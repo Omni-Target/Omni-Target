@@ -102,6 +102,10 @@ Each product assessment (serviceability, geography, channels, readiness, interes
 | Attribution coverage | Channel fit is `unknown` below 30% of orders with a recorded journey | API-created or legacy orders carry no journey |
 | Interest audience | ≥ 200,000 (lower bound) | Kept from the current resolver |
 | Interest re-verification | after 30 days | Meta consolidates interests |
+| Interest seeds | The category's deepest level and the one above it, the product type, interest-bearing specifications, title nouns; at most 8; no default term | Only the product's own evidence |
+| Meta's suggestions | Asked when search finds 1–3 interests; at most 3, each confirmed by interest search | More signals, none unverified |
+| Interest gender | An interest for one gender only when the product's evidence names that gender | Gender only from evidence |
+| Interest price tier | Premium at ≥ 1.5 × the shop's median product price, only when both prices are known | Never assumed premium |
 | Meta API version | Marketing and Graph **v25.0**, in one constant | The only version valid for both APIs today |
 
 ## Tasks
@@ -114,8 +118,10 @@ Each product assessment (serviceability, geography, channels, readiness, interes
 | 4 | Product geography evidence with labelled scope (briefs switch to it in task 8, with channels and interests) | 0061 |
 | 5 | Channel fit from recorded order journeys | 0062 |
 | 6 | Product readiness checks and the order of authority | none |
-| 7 | Meta interest research: evidence seeds, verified results with IDs, storage, Advantage+ framing | 0064 |
-| 8 | Integration: one recorded product assessment; briefs, PDF, plain text and planner render it; AI boundary tests | 0065 |
+| 7 | Meta interest research: evidence seeds, verified results with IDs, storage, Advantage+ framing | 0063 |
+| 8 | Integration: one recorded product assessment; briefs, PDF, plain text and planner render it; AI boundary tests | 0064 |
+
+Tasks 3 and 6 needed no migration, so tasks 7 and 8 take 0063 and 0064 (the table first said 0064 and 0065).
 | 9 | Verification on staging, before-and-after comparison, completion report | none |
 
 ## Acceptance criteria
@@ -257,3 +263,124 @@ Every result states its scope and the number of orders it rests on, as verified 
 - Unread evidence is unknown, never failed.
 
 **Tests:** 5 unit tests: ready; each blocking failure; the economics verdict quoted, with a property check; attention items; unknown evidence. The live check comes with task 8, which assembles the inputs for real products.
+
+### Task 7: Meta interest research (2026-11-30; migration 0063)
+
+**Seeds** (`src/modules/intelligence/interests.ts`, rules version 1). Only the product's own evidence, in this order, at most 8, one per stem:
+
+| Source | What is taken |
+|---|---|
+| Shopify category | The taxonomy path's deepest level, then the level above it ("Skiing & Snowboarding" gives Skiing and Snowboarding). A root level is too broad |
+| Product type | Unless generic ("Other", "Test Gear") |
+| Specifications | Activity, sport, hobby, style, theme, occasion, use, material, fabric, cuisine, pet type and flavour metafields, with metaobject references resolved. Never SEO text, sizes or other fields |
+| Title nouns | The last noun, and it with the word before it, without numbers, sizes, colours or a vendor prefix |
+| Hypotheses | Terms an AI proposes: searched last, and labelled. No caller passes any yet |
+
+- There is no "Online shopping" default and no fashion-only rule.
+- Gift cards are not researched, and neither is a product whose evidence gives nothing to search for.
+
+**Verification** (`meta-interest-search.ts`; Marketing API v25.0, read only):
+1. `search?type=adinterest` for each seed. A seed matches an interest whose name, without its disambiguation, is the seed, singular or plural.
+2. When search found 1–3 interests, `adinterestsuggestion` from up to 3 of them.
+3. Up to 3 of Meta's suggestions are confirmed by `adinterest` search, matched by Meta's ID. Suggestion answers carry no topic or audience bounds.
+
+- **Token:**
+  - it travels in the Authorization header, never in a URL;
+  - the merchant's connected Meta token is used when there is one, else the app token;
+  - if Meta refuses the merchant's token, the app token is used for the rest of the call;
+  - each run records which token it used.
+- **Rate limits:** a rate limit stops further requests. Terms not asked are unchecked, and the run is partial and asked again after 24 hours.
+
+**Relevance guards** (every rejection is recorded with its reason):
+
+| Guard | Rule |
+|---|---|
+| Interest | Meta's interests only, not its behaviours, demographics or job titles |
+| Audience | Meta's lower bound ≥ 200,000, from interest search (a suggestion's size is not used) |
+| Sense | Not a band, publication, place, company, part, chemical compound, software and the like; not another retailer |
+| Topic | One of Meta's buying topics, or a commercial disambiguation such as "(sporting goods)" when Meta gives no topic. "News and entertainment" is not a buying topic |
+| Gender | An interest for one gender only when the product's evidence names that gender (the target-gender specification, else the category, type or title) |
+| Price tier | Premium at ≥ 1.5 × the shop's median product price, only when both are known. A premium product excludes bargain interests. Never assumed |
+
+**Storage** (0063):
+- **`product_interest_research`:** each run, with:
+  - the rules version and the API version;
+  - the token kind and the status;
+  - the inputs, Meta's answers as received, and the output.
+- **`product_interests`:** one row per term:
+  - verified, with Meta's ID, name, path, topic, audience bounds and disambiguation, the seed that found it, how it was found, the API version and when Meta answered;
+  - not found;
+  - rejected, with the reason;
+  - unchecked.
+- **Constraints:** the database refuses a verified row without Meta's ID, its audience or the time it was verified.
+- **Access:**
+  - both tables are written only by `record_product_interest_research` and read by the service role;
+  - RLS is on;
+  - both are deleted with the shop, counted by `shop_synced_row_count`, and listed in the shop-keyed table guard.
+- **Functions:** `product_interest_evidence` reads the seeds' evidence, and `latest_product_interest_research` each product's latest run.
+- **Down:** `.down.sql` restores 0058's deletion functions. Tested locally, down then up; the functions match 0062's.
+
+**Reuse and presentation:**
+- **Reuse:** a stored run is reused when it is under 30 days old, and the terms it searches, the product's gender and the price tier are unchanged. Otherwise Meta is asked again first. Prices that move within a tier, and evidence text, do not force new research: the shop's median price moves with any product's price.
+- **Stale research:** research older than 30 days shows nothing until it is verified again.
+- **Framing:** interests are shown as suggestions for Advantage+ audience. Meta treats them as signals and can deliver beyond them.
+- **Other terms:** not-found, rejected and unchecked terms are listed apart, never as interests.
+- **Recomputation:** decides from the stored answers and never calls Meta (tested with Meta unreachable).
+
+**The old resolver** (`src/lib/meta-interest-resolver.ts`):
+- **Removed:** its "Online shopping" default and its fashion-only rules (apparel and beauty nouns, editorial-phrase translations, clothing, luxury and boutique anchors).
+- **Its seeds now:** the product type, title nouns and the AI's phrases.
+- **Unchanged until task 8:** its three callers, its guards and its fallback to unverified seeds. Task 8 switches the callers to this research and removes the resolver.
+
+**Found while building, against Meta's live answers** (fixed before merge):
+- **Non-interests in suggestions.** Meta's suggestions mix behaviours ("Facebook access (mobile)"), demographics ("Friends of…") and job titles in with interests. Only entries filed under "Interests" are taken.
+- **Lookup by full name.** Interest search does not find "Snowboarding (skiing and snowboarding)" by its full name, but does find it as "Snowboarding". Confirmation therefore searches the name without its disambiguation, and matches by ID.
+- **Audience sizes.** Suggestion audience sizes differ from search bounds: "Backcountry snowboarding" was suggested at 8.5 million, but its search lower bound is 42,755. Only search bounds are used.
+- **Gender.** Meta suggested "Women's clothing" for a thermal top whose evidence names no gender; it is now rejected.
+- **Staging data.** The draft rules had recorded 13 runs on staging. They were deleted, and the research was run again.
+
+**Live on staging** (2026-11-30; nothing published, created or spent):
+- **Token.** No merchant on staging has connected Meta, so every run used the app token. The merchant-token path is tested only with Meta mocked.
+- **Products.** Each store was checked with one product per product type.
+
+| Store | Result |
+|---|---|
+| omni-beta, 15 products | 13 researched: a gift card and a test product give nothing to search. 46 requests to Meta. 7 products have verified interests and 6 have none relevant: 13 verified terms, 24 not found, 12 rejected. All 13 runs recompute exactly. Asking again reused them, with no request |
+| Dev store, 4 products | 3 researched with 15 requests, giving 5 verified terms. All recompute, and reuse made no request |
+
+- **Snowboards:**
+  - Snowboard (6003071930229, from the product type or title) and Snowboarding (6003512053894, Meta's suggestion);
+  - rejected: "Skiing and snowboarding news and content" (a publisher), and "Backcountry snowboarding" (audience 42,755).
+- **Jacket:** Jacket (6003281049823).
+- **Anti-fog goggles (type Eyewear):**
+  - Eyewear, and Meta's suggestion Polaroid Sunglasses;
+  - "Goggles" was not found: Meta's only goggles interest is welding goggles.
+- **Boots, bindings, a helmet and a balaclava:** none relevant. "Boots" finds only brands ("Boots UK", "Ugg boots") and "Helmet" a band, so nothing is shown rather than a guess.
+- **Ski wax:** "Wax" (6003237331810).
+- **Thermal top:**
+  - Top, plus Meta's suggestions Clothing brands and retailers, and Vintage clothing;
+  - rejected: "Women's clothing", for want of gender evidence.
+- **Before:** the old resolver started every product from "Online shopping". Its topic list lacks "Sports and outdoors", so "Snowboard" and "Snowboarding" could never pass its guard.
+
+**Tests:**
+- **Unit** (`interests.test.ts`, 27):
+  - seeds from each source, with no default and no fashion rule;
+  - gender and price tier only from evidence;
+  - every guard;
+  - decisions from Meta's answers, the request order, and the stop on a rate limit;
+  - a seeded property test over 300 runs: no verified interest Meta did not return with its ID, and none below the audience floor;
+  - presentation, reuse, staleness and recomputation.
+- **Mocked API** (`interest-research.test.ts`, 9). The orchestration and the Meta client run against a fake Graph endpoint:
+  - the token travels only in the header, and the token kind is recorded;
+  - a refused merchant token falls back to the app token;
+  - with no token, or with Meta down, nothing is shown or recorded;
+  - 30-day reuse and re-verification;
+  - a term shared by several products is asked once;
+  - recomputation with Meta unreachable.
+- **Database:**
+  - `product-interests.db.test.mjs` (4): the evidence, recording, constraints, isolation and access;
+  - `interest-research.db.test.ts` (1): the app's orchestration on Postgres, covering storage, reuse, exact recomputation from `jsonb`, re-verification and deletion with the shop;
+  - `commerce.db.test.mjs`: both tables in the shop-keyed guard and in shop deletion.
+- **Boundary:** the intelligence module never calls a language model.
+- **Old resolver:** its tests now assert no default and no fashion rule (3).
+- **Live check:** `interests.live.test.ts`, as above.

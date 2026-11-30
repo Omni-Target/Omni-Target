@@ -70,6 +70,8 @@ const SUMMARIES = [
   "ad_campaigns", "ad_campaign_results",
   // Manual reviews of a campaign's counts and recorded campaign evaluations (0058), written only by their functions.
   "ad_campaign_reviews", "ad_campaign_evaluations",
+  // Meta interest research runs and their terms (0063), written only by record_product_interest_research.
+  "product_interest_research", "product_interests",
 ];
 /** Every table that mirrors or is derived from one shop's Shopify data. */
 const SYNCED = [
@@ -132,6 +134,9 @@ async function seed({ id, shop }) {
   // ad_campaign_reviews and ad_campaign_evaluations are written only by their functions (0058); the owner stands in.
   await q("insert into public.ad_campaign_reviews (shop_key, campaign_id, through_day, outcome, note, reviewed_by) values ($1, $2, current_date - 1, 'confirmed', 'Checked counts.', 'user_test')", [id, campaign]);
   await q("insert into public.ad_campaign_evaluations (shop_key, campaign_id, as_of, policy_version, calc_version, action, inputs, output) values ($1, $2, now(), 1, 'econ-1.0.0', 'CONTINUE', '{}', '{}')", [id, campaign]);
+  // product_interest_research and product_interests are written only by record_product_interest_research (0063); the owner stands in.
+  const { id: research } = await one("insert into public.product_interest_research (shop_key, product_shopify_id, rules_version, api_version, token_kind, status, researched_at, inputs, answers, output) values ($1, 10, 1, 'v25.0', 'app', 'complete', now(), '{}', '[]', '{}') returning id", [id]);
+  await q("insert into public.product_interests (research_id, shop_key, product_shopify_id, position, outcome, term, seed_term, seed_source, api_version, verified_at) values ($1, $2, 10, 1, 'not_found', 'Lamp', 'Lamp', 'title', 'v25.0', now())", [research, id]);
   await q("insert into public.history_arrivals (shop_key, subject, digest, month) values ($1, 'order', decode(repeat('ab', 32), 'hex'), date_trunc('month', now()))", [id]);
 }
 const syncedRows = async (shop) => Number((await one("select public.shop_synced_row_count($1) as n", [shop])).n);

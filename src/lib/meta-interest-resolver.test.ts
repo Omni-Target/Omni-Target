@@ -6,7 +6,7 @@ import {
 } from "./meta-interest-resolver";
 
 describe("meta-interest-resolver", () => {
-  it("translates multi-word AI editorial phrases into canonical Meta search seeds", () => {
+  it("seeds from the product's type and title nouns and the AI's phrases: no Online shopping default and no fashion-only rules (Phase 5, task 7)", () => {
     const seeds = buildMetaInterestSearchSeeds({
       candidateInterests: [
         "Online Shopping",
@@ -22,11 +22,15 @@ describe("meta-interest-resolver", () => {
       storeAov: 95000,
     });
 
-    expect(seeds).toContain("Online shopping");
-    expect(seeds).toContain("Shorts");
-    expect(seeds).toContain("Women's clothing");
-    expect(seeds).toContain("Designer clothing");
-    expect(seeds).toContain("Boutiques");
+    expect(seeds).toEqual(["Shorts", "Bubble Short", "Women's Fashion", "Contemporary Fashion Design", "Going Out Outfits", "Boutique Shopping"]);
+    for (const removed of ["Online shopping", "Online Shopping", "Women's clothing", "Designer clothing", "Luxury goods", "Boutiques", "Fashion design", "Nightlife"]) {
+      expect(seeds).not.toContain(removed);
+    }
+  });
+
+  it("is not fashion-specific: a snowboard is searched as a snowboard", () => {
+    expect(buildMetaInterestSearchSeeds({ candidateInterests: [], productTitle: "Freeride Mountain Snowboard #027781", productType: "Snowboards" }))
+      .toEqual(["Snowboards", "Mountain Snowboard"]);
   });
 
   it("verifies interests against Meta adinterest response, rejecting bands, wrong gender, and downmarket tags", async () => {
@@ -54,32 +58,24 @@ describe("meta-interest-resolver", () => {
           audience_size_lower_bound: 120_000_000,
         },
       ],
-      "women's clothing": [
+      "women's fashion": [
         {
           id: "4",
-          name: "men's clothing (clothing)",
+          name: "men's fashion (clothing)",
           topic: "Shopping and fashion",
           audience_size_lower_bound: 90_000_000,
         },
         {
           id: "5",
-          name: "Women's clothing (clothing)",
+          name: "Women's fashion (clothing)",
           topic: "Shopping and fashion",
           audience_size_lower_bound: 450_000_000,
         },
       ],
-      "luxury goods": [
-        {
-          id: "6",
-          name: "Luxury goods (retail)",
-          topic: "Shopping and fashion",
-          audience_size_lower_bound: 500_000_000,
-        },
-      ],
-      boutiques: [
+      "boutique shopping": [
         {
           id: "7",
-          name: "Boutiques (retailers)",
+          name: "Boutique shopping (retail)",
           topic: "Shopping and fashion",
           audience_size_lower_bound: 95_000_000,
         },
@@ -94,9 +90,11 @@ describe("meta-interest-resolver", () => {
       ],
     };
 
+    const queries: string[] = [];
     const mockFetch: typeof fetch = async (input) => {
       const url = new URL(typeof input === "string" ? input : input.toString());
       const q = (url.searchParams.get("q") || "").toLowerCase();
+      queries.push(q);
       return new Response(
         JSON.stringify({ data: mockCatalog[q] || [] }),
         { status: 200, headers: { "Content-Type": "application/json" } }
@@ -120,14 +118,13 @@ describe("meta-interest-resolver", () => {
     });
 
     expect(resolved).toEqual([
-      "Online shopping",
       "Skirt",
-      "Women's clothing",
-      "Boutiques",
-      "Luxury goods",
+      "Women's fashion",
+      "Boutique shopping",
     ]);
     expect(resolved).not.toContain("Modern Skirts");
-    expect(resolved).not.toContain("Men's clothing");
+    expect(resolved).not.toContain("Men's fashion");
     expect(resolved).not.toContain("Fast fashion");
+    expect(queries).not.toContain("online shopping");
   });
 });

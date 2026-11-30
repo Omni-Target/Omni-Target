@@ -1,3 +1,4 @@
+import { interestStem, titleTerms } from "@/modules/intelligence/interests";
 import { createLogger } from "./logger";
 import { META_GRAPH_BASE } from "./meta-api";
 
@@ -88,8 +89,12 @@ export function cleanMetaInterestDisplayName(rawMetaName: string): string {
 }
 
 /**
- * Expands raw AI interest phrases + product attributes into high-probability
- * canonical Meta Detailed Targeting search queries.
+ * Meta search terms from the product's own evidence and the AI's candidate phrases (Phase 5, task 7):
+ *  - the product type and the nouns of its title, by the same rule as src/modules/intelligence/interests.ts;
+ *  - the AI's candidate phrases, searched as hypotheses and kept only if Meta verifies them below.
+ * There is no "Online shopping" default, and none of the fashion-only rules (apparel and beauty nouns, editorial-phrase
+ * translations, clothing, luxury and boutique anchors) that the earlier version added. Task 8 replaces this resolver and
+ * its callers with the recorded interest research of src/modules/intelligence.
  */
 export function buildMetaInterestSearchSeeds(
   input: ResolveMetaInterestsInput
@@ -97,57 +102,11 @@ export function buildMetaInterestSearchSeeds(
   const seeds: string[] = [];
   const add = (term?: string | null) => {
     const cleaned = term?.replace(/\s*\([^)]*\)\s*/g, " ").trim();
-    if (!cleaned || cleaned.length < 2) return;
-    if (!seeds.some((s) => s.toLowerCase() === cleaned.toLowerCase())) {
+    if (!cleaned || cleaned.length < 2 || /^online shopping$/i.test(cleaned)) return;
+    if (!seeds.some((s) => interestStem(s) === interestStem(cleaned))) {
       seeds.push(cleaned);
     }
   };
-
-  // 1. Always seed with Online shopping for e-commerce conversion intent
-  add("Online shopping");
-
-  const combinedProductText = [
-    input.productTitle || "",
-    input.productType || "",
-    ...(input.tags || []),
-  ].join(" ");
-
-  // 2. Extract concrete product category nouns from title/type
-  if (/\b(pant|pants|trouser|trousers|slacks|chinos|cargo)\b/i.test(combinedProductText)) {
-    add("Trousers");
-  }
-  if (/\b(dress|dresses|gown|kaftan|boubou|maxi|midi)\b/i.test(combinedProductText)) {
-    add("Dresses");
-  }
-  if (/\b(skirt|skirts|mini skirt|midi skirt)\b/i.test(combinedProductText)) {
-    add("Skirt");
-  }
-  if (/\b(short|shorts|trunks|bubble short)\b/i.test(combinedProductText)) {
-    add("Shorts");
-  }
-  if (/\b(top|tops|blouse|shirt|camisole|corset|bodysuit|tunic)\b/i.test(combinedProductText)) {
-    add("Blouse");
-  }
-  if (/\b(jacket|coat|blazer|suit|trench|cardigan|sweater|hoodie)\b/i.test(combinedProductText)) {
-    add("Blazer");
-    add("Outerwear");
-  }
-  if (/\b(bag|handbag|tote|clutch|purse)\b/i.test(combinedProductText)) {
-    add("Handbags");
-  }
-  if (/\b(shoe|shoes|sandal|heel|heels|boot|sneaker|loafer|mule)\b/i.test(combinedProductText)) {
-    add("Footwear");
-  }
-  if (/\b(jewel|jewelry|jewellery|necklace|earring|bracelet|ring)\b/i.test(combinedProductText)) {
-    add("Jewellery");
-  }
-  if (/\b(skin|skincare|serum|moisturizer|cleanser|toner|spf|lotion)\b/i.test(combinedProductText)) {
-    add("Skin care");
-    add("Cosmetics");
-  }
-  if (/\b(hair|wig|braid|shampoo|conditioner|curls)\b/i.test(combinedProductText)) {
-    add("Hair care");
-  }
 
   if (
     input.productType &&
@@ -155,91 +114,8 @@ export function buildMetaInterestSearchSeeds(
   ) {
     add(input.productType);
   }
-
-  // 3. Process and translate AI candidate interests (converting multi-word editorial
-  // phrases into canonical Meta interest equivalents first)
-  for (const raw of input.candidateInterests || []) {
-    const item = raw.trim();
-    if (!item) continue;
-
-    let translated = false;
-    if (/\bwomen['’]?s\s+fashion\b/i.test(item)) {
-      add("Women's clothing");
-      translated = true;
-    }
-    if (/\bmen['’]?s\s+fashion\b/i.test(item)) {
-      add("Men's clothing");
-      translated = true;
-    }
-    if (/\bboutique\b/i.test(item)) {
-      add("Boutiques");
-      translated = true;
-    }
-    if (/\b(contemporary|designer|luxury\s+fashion|fashion\s+brand|artisanal|bespoke)\b/i.test(item)) {
-      add("Designer clothing");
-      add("Fashion design");
-      add("Luxury goods");
-      translated = true;
-    }
-    if (/\b(going\s+out|nightlife|cocktail|party|evening|occasion)\b/i.test(item)) {
-      add("Nightlife");
-      add("Dresses");
-      translated = true;
-    }
-    if (/\blinen\b/i.test(item)) {
-      add("Linen");
-      translated = true;
-    }
-    if (/\bsilk\b/i.test(item)) {
-      add("Silk");
-      translated = true;
-    }
-    if (/\b(resort|vacation|holiday|getaway|beachwear)\b/i.test(item)) {
-      add("Resort wear");
-      add("Vacations");
-      translated = true;
-    }
-    if (/\b(streetwear|street\s+style)\b/i.test(item)) {
-      add("Street fashion");
-      translated = true;
-    }
-    if (/\b(sustainable|eco|slow\s+fashion)\b/i.test(item)) {
-      add("Sustainable fashion");
-      translated = true;
-    }
-
-    const words = item.split(/\s+/).filter(Boolean);
-    if (!translated || words.length <= 2) {
-      add(item);
-    }
-  }
-
-  // 4. Add gender + price-tier commercial anchors
-  const isApparelOrFashion =
-    /\b(dress|pant|trouser|skirt|short|top|blouse|shirt|wear|clothing|fashion|apparel|gown|suit|jacket|linen|silk|cotton|noir)\b/i.test(
-      `${combinedProductText} ${(input.candidateInterests || []).join(" ")}`
-    );
-
-  if (isApparelOrFashion) {
-    if (input.gender === "Women") add("Women's clothing");
-    else if (input.gender === "Men") add("Men's clothing");
-    else add("Clothing");
-
-    const isPremium =
-      !input.productPrice ||
-      !input.storeAov ||
-      input.productPrice >= input.storeAov * 0.75;
-
-    if (isPremium) {
-      add("Luxury goods");
-      add("Designer clothing");
-      add("Boutiques");
-      add("Fashion design");
-    } else {
-      add("Boutiques");
-      add("Shopping");
-    }
-  }
+  for (const term of titleTerms(input.productTitle || "", null)) add(term);
+  for (const raw of input.candidateInterests || []) add(raw);
 
   return seeds.slice(0, 14);
 }

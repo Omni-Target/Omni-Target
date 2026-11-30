@@ -100,6 +100,13 @@ describe("financial figures come only from the economics engine (Phase 4, task 8
     expect(offenders).toEqual([]);
   });
 
+  // Phase 5, task 7: locations, channels, readiness and Meta interests are decided by rules and Meta's own answers.
+  it("the intelligence module never calls a language model", () => {
+    const offenders = files.filter((file) => file.path.startsWith("modules/intelligence/") && usesAnthropic(file.text)).map((file) => file.path);
+    expect(files.some((file) => file.path === "modules/intelligence/interests.ts")).toBe(true);
+    expect(offenders).toEqual([]);
+  });
+
   it("no file that calls a language model imports the economics engine, except the brief route, which runs it after every model call", () => {
     const offenders = files.filter((file) => usesAnthropic(file.text) && /@\/modules\/economics\//.test(file.text) && file.path !== "app/api/campaigns/generate/route.ts")
       .map((file) => file.path);

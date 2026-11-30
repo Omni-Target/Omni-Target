@@ -57,6 +57,9 @@ copy of staging's.
   - Merchants must enter their costs and limits in Settings before any budget amount is recommended.
   - Staging holds labelled synthetic economics data for omni-beta (inputs and three ended campaigns entered by `phase4-verification-synthetic`). It never reaches production.
   - Not verified before release: whether Meta deduplicates a merchant pixel's checkout Purchase against Omnitarget's paid-order Purchase for the same order. Advise merchants to send purchases from one source until checked.
+- Phase 5 (product intelligence) adds migrations 0061–0063, applied after 0060 in order. They need no new environment variable and no new schedule.
+  - **0061** adds product geography evidence and **0062** product channel evidence: read-only functions over the mirror.
+  - **0063** adds Meta interest research: `product_interest_research` and `product_interests`, written only through `record_product_interest_research`, and included in shop deletion. Production starts with no research; each product's is made on first use and verified again with Meta after 30 days.
 - Trim existing briefs to bounded evidence (task 9, `brief-archive.md`):
   1. Restore a fresh production backup locally, and prove every brief renders identically once trimmed (`VERIFY_STORED_BRIEFS=1 … pnpm test:db src/modules/briefs`).
   2. Take and verify a new backup.
@@ -106,6 +109,16 @@ copy of staging's.
   Facebook Login still grants the requested permissions, send a Conversions API test event from a paid test order,
   and confirm interest search returns results. Recheck Meta's version changelog before each release; when v25.0
   nears its expiry, change the one constant.
+- Meta interest research (Phase 5, task 7) is read only: it searches Meta's targeting options and publishes, creates
+  and spends nothing.
+  - **Token.** It uses the shop's connected Meta token when there is one, and otherwise the app token built from
+    `META_APP_ID` and `META_APP_SECRET`. Both are already needed for Meta login. Wherever research runs (Vercel, and
+    the Trigger.dev Production environment if task 8 runs it in a worker), these two must be set, or research reports
+    itself unavailable and shows no interest.
+  - **Rate limits.** App-token requests count against the app's Graph API rate limit. A product takes at most about a
+    dozen requests and is reused for 30 days. Watch for `interest-research` warnings in the first week.
+  - **After release.** Research one live product and confirm its interests are recorded with Meta IDs
+    (`product_interests`), with the token kind expected.
 
 ## Shopify approvals
 
