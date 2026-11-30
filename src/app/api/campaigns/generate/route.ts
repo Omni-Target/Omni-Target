@@ -19,8 +19,7 @@ import {
 } from "@/lib/insights-engine";
 import type { MetaRecommendations } from "@/lib/insights-engine";
 import { TargetingGenerationError, assertUsableRecommendations } from "@/lib/campaigns/generation-guard";
-import { resolveVerifiedMetaInterests } from "@/lib/meta-interest-resolver";
-import { getMetaAccessForUser } from "@/modules/credentials/meta";
+import { assessmentForBrief } from "@/modules/intelligence/assessment-service";
 import { reusableRecommendationsFromVersions } from "@/lib/campaigns/reuse-insights";
 import { canonicalRegenerationProduct } from "@/lib/campaigns/regeneration-product";
 import type { StoreProduct } from "@/lib/store-data";
@@ -887,31 +886,13 @@ ${(productDescription || "").trim().split(/\s+/).filter(Boolean).length < 30 ?
     // AI-03: never charge for a brief whose AI targeting or hooks fell back to
     // generic defaults. Throws before the commit (the only credit debit).
     if (!reusableRecommendations) assertUsableRecommendations(recommendations);
-    if (reusableRecommendations) {
-      const verifiedInterests = await resolveVerifiedMetaInterests({
-        candidateInterests:
-          recommendations.advantage_plus_guidance?.seed_audience_suggestions?.seed_interests ||
-          recommendations.targeting?.interests ||
-          ["Online shopping"],
-        productTitle: targetProductOverride.name,
-        productType: targetProductOverride.product_type,
-        tags: targetProductOverride.tags,
-        gender:
-          (recommendations.advantage_plus_guidance?.seed_audience_suggestions?.gender as "All" | "Men" | "Women" | undefined) ||
-          (recommendations.targeting?.gender as "All" | "Men" | "Women" | undefined) ||
-          "All",
-        productPrice: parsedPrice,
-        storeAov: storeAov || undefined,
-        // The current workspace's own Meta credential (task 4), never another workspace's.
-        accessToken: (await getMetaAccessForUser(userId!))?.userToken,
-      });
-      if (recommendations.targeting) {
-        recommendations.targeting.interests = verifiedInterests;
-      }
-      if (recommendations.advantage_plus_guidance?.seed_audience_suggestions) {
-        recommendations.advantage_plus_guidance.seed_audience_suggestions.seed_interests = verifiedInterests;
-      }
-    }
+    // Phase 4: the product's economics and budget, from the deterministic engine, run and recorded after every AI call
+    // above, so no model ever sees or writes a financial figure. Phase 5: then the product's recorded assessment
+    // (readiness; for GO and PILOT, where buyers are, which channels sell it and the Meta interests Meta confirmed), so
+    // no model chooses a location, a channel or an interest. Neither blocks the brief: when they cannot be made, the
+    // snapshot says why and carries no amounts or guidance.
+    const economics = await economicsForBrief({ userId: userId!, productId: matchedProduct?.id, testDays: 14 });
+    const assessment = await assessmentForBrief({ userId: userId!, productId: matchedProduct?.id, economics });
     const generatedAt = new Date().toISOString();
     const context = {
       schemaVersion: 2,
@@ -926,11 +907,9 @@ ${(productDescription || "").trim().split(/\s+/).filter(Boolean).length < 30 ?
       gatewayInsight: buildGenerationContext(integration.store_snapshot, productName).gatewayInsight,
       isNewLaunch: !!isNewLaunch,
       selectedDuration: 14, selectedIntlDuration: 14, selectedStrategyIndex: 1, selectedIntlStrategyIndex: 1,
-      // Phase 4: the product's economics and budget, from the deterministic engine, run and recorded after every AI
-      // call above, so no model ever sees or writes a financial figure. Never blocks the brief: when they cannot
-      // be calculated the snapshot says why and carries no amounts.
       productShopifyId: matchedProduct?.id ?? null,
-      economics: await economicsForBrief({ userId: userId!, productId: matchedProduct?.id, testDays: 14 }),
+      economics,
+      assessment,
     };
     const result = await commitBriefGeneration({
       p_workspace: workspaceId, p_user_id: userId!, p_request_id: requestId, p_request_hash: requestHash,

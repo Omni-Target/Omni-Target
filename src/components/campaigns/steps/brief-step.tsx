@@ -7,6 +7,8 @@ import { CreativeHooksCard } from "../creative-hooks-card";
 import { TargetingSummary } from "../targeting-summary";
 import { BudgetPlanner } from "../budget-planner";
 import type { BriefEconomics } from "@/lib/brief-economics";
+import type { BriefAssessment } from "@/lib/brief-assessment";
+import { ReadinessCard } from "../assessment-panels";
 import type { GeneratedCopy, AiInsights, StoreInsights } from "../types";
 import type { BriefPDFParams } from "@/lib/brief-pdf-types";
 
@@ -41,6 +43,8 @@ export interface BriefStepProps {
   setMaxTestBudget?: (value: number | null) => void;
   /** Phase 4: the engine's recorded economics for the brief's product, and whether they are being recalculated. */
   economics?: BriefEconomics | null;
+  /** Phase 5: the product's recorded assessment (readiness, and verified locations, channels and interests). */
+  assessment?: BriefAssessment | null;
   recalculating?: boolean;
   onConfirmZeroCost?: () => void;
   // Outer container class — defaults to a centered narrow column; the durable
@@ -73,6 +77,7 @@ export function BriefStep({
   maxTestBudget = null,
   setMaxTestBudget,
   economics = null,
+  assessment = null,
   recalculating = false,
   onConfirmZeroCost,
   className = "mx-auto max-w-3xl",
@@ -192,7 +197,10 @@ export function BriefStep({
           selectedStrategyIndex={selectedStrategyIndex}
           selectedIntlStrategyIndex={selectedIntlStrategyIndex}
           goal={goal}
+          assessment={assessment}
         />
+
+        {assessment && <ReadinessCard assessment={assessment} />}
 
         <BudgetPlanner
           key={String(maxTestBudget ?? "")}
@@ -203,6 +211,7 @@ export function BriefStep({
           maxTestBudget={maxTestBudget}
           setMaxTestBudget={setMaxTestBudget ?? (() => {})}
           economics={economics}
+          assessment={assessment}
           recalculating={recalculating}
           onConfirmZeroCost={onConfirmZeroCost}
         />

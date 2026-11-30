@@ -5,11 +5,7 @@ import { enforceRateLimit } from "@/lib/api/rate-limit";
 import { logApiUsage } from "@/lib/db";
 import { loadStoreSnapshot } from "@/modules/insights/read";
 import { getAdvantagePlusGuidance } from "@/lib/advantage-plus";
-import {
-  isTier1Market,
-  isDomesticCity,
-  getEffectiveStoreCountry,
-} from "@/lib/market-geography";
+import { isTier1Market, getEffectiveStoreCountry } from "@/lib/market-geography";
 import {
   validateBrief,
   finalizeCreativeHooks,
@@ -27,8 +23,6 @@ import {
   ADVANTAGE_PLUS_TOOL,
   STRUCTURED_HOOK_THINKING,
 } from "@/lib/insights-engine";
-import { resolveVerifiedMetaInterests } from "@/lib/meta-interest-resolver";
-import { getMetaAccessForUser } from "@/modules/credentials/meta";
 import { retiredEndpointResponse } from "@/lib/api/retired-endpoint";
 
 export const runtime = "nodejs";
@@ -89,11 +83,6 @@ export async function POST(request: Request) {
       storeSnapshot.orders?.orders_last_30_days ?? 0;
     const storeCurrency = storeSnapshot.store?.currency || "USD";
     const guidance = getAdvantagePlusGuidance(monthlyOrders, storeSnapshot.prespend?.analytics?.recent_funnel);
-
-    // Consolidated Buyer Locations
-    const consolidatedLocations = (storeSnapshot.orders?.top_locations || [])
-      .map((l) => `${l.city} (${l.percentage}%)`)
-      .join(", ");
 
     // Target Product Resolution
     const rawTarget =
@@ -156,9 +145,6 @@ export async function POST(request: Request) {
       storeSnapshot.orders?.top_locations
     );
     const isTier1 = isTier1Market(storeCountry, storeCurrency);
-    const hasOverseasBuyers = (storeSnapshot.orders?.top_locations || []).some(
-      (l) => !isDomesticCity(l.city || "", l.country, storeCountry, storeCurrency, storeSnapshot.orders?.top_locations)
-    );
     const aov = Math.round(storeSnapshot.orders?.average_order_value || 0);
     const peakDaysStr =
       storeSnapshot.orders?.peak_days &&
@@ -257,8 +243,6 @@ Store & Market Context:
 - Monthly Order Volume: ${monthlyOrders} orders/month
 - Assigned Campaign Architecture: ${guidance.campaign_type}
 - Assigned Optimization Event: ${guidance.optimization_event}
-- Top Buyer Locations from Order Data: ${consolidatedLocations || "None recorded yet"}
-- Has Recorded Overseas Buyers: ${hasOverseasBuyers ? "Yes" : "No"}
 - Peak Order Days: ${peakDaysStr}
 - Shopify Operational Readiness:
 ${operationalReadiness}
@@ -268,10 +252,9 @@ Instructions for this generation:
 2. Cold Acquisition Safeguard: Hook angles must have broad scroll-stopping appeal. Do NOT use hyper-narrow or hyper-local callouts that choke Meta's broad delivery algorithm.
 3. Founder-Friendly Language: Speak directly to the founder in plain, actionable English without confusing corporate jargon or complex acronyms.
 4. Meta Andromeda Timing: Frame timing guidance around weekly sales rhythm and cash-flow predictability (e.g. expected conversion volume surges). Never advise pausing or day-parting active campaigns, which resets Meta's machine learning.
-5. Dynamic Location Intelligence: Infer commercial hubs as acquisition hypotheses, then check them against the Shopify operational-readiness evidence above. A city may still be recommended for demand testing, but its note must say fulfillment is unverified or blocked when its country lacks an active market or shipping method. Do not imply Shopify sales prove future conversion.
-6. Hook Diversity: Use three different primary propositions: one practical problem/outcome, one concrete product proof, and one identity/occasion or verified risk reversal. Do not repeat the same comfort, movement, fit, quality, or confidence claim under different labels.
-7. Marketing Context Awareness: Note the merchant's Shopify Marketing History. If the merchant has no prior paid ad spend recorded, guide the founder on respecting the initial 7-day learning phase and establishing baseline metrics. If the store has previously run paid campaigns, tailor the recommendations to build upon and scale their past acquisition channels.
-8. Evidence Boundary: First-order, high-spend, repeat, and return metrics are internal planning evidence. Do not turn them into customer-facing ad claims, guarantees, or predictions of Meta performance. Feature only this target product in the brief.
+5. Hook Diversity: Use three different primary propositions: one practical problem/outcome, one concrete product proof, and one identity/occasion or verified risk reversal. Do not repeat the same comfort, movement, fit, quality, or confidence claim under different labels.
+6. Marketing Context Awareness: Note the merchant's Shopify Marketing History. If the merchant has no prior paid ad spend recorded, guide the founder on respecting the initial 7-day learning phase and establishing baseline metrics. If the store has previously run paid campaigns, tailor the recommendations to build upon and scale their past acquisition channels.
+7. Evidence Boundary: First-order, high-spend, repeat, and return metrics are internal planning evidence. Do not turn them into customer-facing ad claims, guarantees, or predictions of Meta performance. Feature only this target product in the brief.
 Generate a high-converting Advantage+ campaign brief for "${targetTitle}" following all rules in the system prompt. Call the generate_advantage_plus_profile tool.`;
 
     const respond = (brief: GeneratedBriefResponse, generationStatus: "generated" | "fallback") => NextResponse.json({
@@ -290,7 +273,8 @@ Generate a high-converting Advantage+ campaign brief for "${targetTitle}" follow
           gender: brief.demographics?.gender || "All",
           demographic_justification: brief.demographics?.demographic_justification ||
             "Demographic profile aligned with product price point and buyer history.",
-          seed_interests: brief.seed_interests || ["Online Shopping"],
+          // Phase 5: interests are suggested only once Meta confirms them, in a brief's recorded assessment.
+          seed_interests: [],
         },
       },
     });
@@ -452,17 +436,6 @@ Generate a high-converting Advantage+ campaign brief for "${targetTitle}" follow
       profile = { ...profile, ...fallback };
       generationStatus = "fallback";
     }
-
-    profile.seed_interests = await resolveVerifiedMetaInterests({
-      candidateInterests: profile.seed_interests || ["Online shopping"],
-      productTitle: targetProductCtx.title,
-      productType: targetProductCtx.product_type,
-      tags: targetProductCtx.tags,
-      gender: profile.demographics?.gender || "All",
-      productPrice: Number(targetProductCtx.price) || undefined,
-      storeAov: Math.round(storeSnapshot.orders?.average_order_value || 0) || undefined,
-      accessToken: (await getMetaAccessForUser(userId))?.userToken,
-    });
 
     return respond(profile, generationStatus);
   } catch (error) {

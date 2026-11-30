@@ -22,6 +22,7 @@ import type {
 import { buildBriefPdfPayload, buildBriefText } from "@/lib/campaigns/brief";
 import { savedMaxTestBudget } from "@/lib/budget-plan";
 import { parseBriefEconomics, type BriefEconomics } from "@/lib/brief-economics";
+import { parseBriefAssessment, type BriefAssessment } from "@/lib/brief-assessment";
 
 // The full-screen PDF modal is only reached on click — load its chunk on demand.
 const PdfBriefModal = dynamic(
@@ -38,6 +39,8 @@ interface BriefData {
   /** Phase 4: the product the economics were run for, and the recorded snapshot. */
   productShopifyId?: string | number | null;
   economics?: unknown;
+  /** Phase 5: the product's recorded assessment snapshot. */
+  assessment?: unknown;
   generatedAt?: string;
   brandName?: string;
   productName?: string;
@@ -199,6 +202,8 @@ export function BriefView({
   // the merchant changes the limit or the test length; nothing is computed here.
   const hasEconomics = bd.productShopifyId !== undefined && bd.productShopifyId !== null;
   const [economics, setEconomics] = useState<BriefEconomics | null>(parseBriefEconomics(bd.economics));
+  // Phase 5: the product's recorded assessment, made again on the server with each recalculation.
+  const [assessment, setAssessment] = useState<BriefAssessment | null>(parseBriefAssessment(bd.assessment));
   const [recalculating, setRecalculating] = useState(false);
   const recalculate = async (limit: number | null | undefined, days: 7 | 14 | 30, confirmZeroCost = false) => {
     if (!hasEconomics) return;
@@ -210,7 +215,11 @@ export function BriefView({
         body: JSON.stringify({ campaignId: campaign.id, testDays: days, ...(limit === undefined ? {} : { maxTestBudget: limit }),
           ...(confirmZeroCost ? { confirmZeroCost: true } : {}) }),
       });
-      if (response.ok) setEconomics(parseBriefEconomics((await response.json()).economics));
+      if (response.ok) {
+        const body = (await response.json()) as { economics?: unknown; assessment?: unknown };
+        setEconomics(parseBriefEconomics(body.economics));
+        if (body.assessment !== undefined) setAssessment(parseBriefAssessment(body.assessment));
+      }
     } finally {
       setRecalculating(false);
     }
@@ -250,10 +259,12 @@ export function BriefView({
         isNewLaunch,
         maxTestBudget,
         economics,
+        assessment,
       }),
     [
       maxTestBudget,
       economics,
+      assessment,
       bd.generatedAt,
       brandName,
       productName,
@@ -292,6 +303,7 @@ export function BriefView({
       gatewayInsight,
       maxTestBudget,
       economics,
+      assessment,
     });
     navigator.clipboard.writeText(briefText);
     setCopiedField("full-brief");
@@ -442,6 +454,7 @@ export function BriefView({
             maxTestBudget={maxTestBudget}
             setMaxTestBudget={hasEconomics ? changeMaxTestBudget : setMaxTestBudget}
             economics={economics}
+            assessment={assessment}
             recalculating={recalculating}
             onConfirmZeroCost={hasEconomics ? () => void recalculate(undefined, selectedDuration, true) : undefined}
           />

@@ -74,6 +74,9 @@ const briefPdfParamsSchema = z.looseObject({
   // Phase 4: the engine's recorded economics snapshot. Bounded here; the template reads it only through the strict
   // parseBriefEconomics(), which drops anything malformed, and escapes every value it renders.
   budget_economics: z.unknown().optional().refine((v) => v === undefined || v === null || JSON.stringify(v).length <= 32_768, "budget_economics too large"),
+  // Phase 5: the product's recorded assessment snapshot. Bounded here; the template reads it only through the strict
+  // parseBriefAssessment(), which drops anything malformed, and escapes every value it renders.
+  assessment: z.unknown().optional().refine((v) => v === undefined || v === null || JSON.stringify(v).length <= 65_536, "assessment too large"),
   storeCountry: optText(100),
   id: optText(100),
   brandName: text(300),

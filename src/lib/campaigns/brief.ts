@@ -14,6 +14,7 @@ import { getAdvantagePlusGuidance } from "@/lib/advantage-plus";
 import { getInternationalStrategies } from "@/lib/market-geography";
 import { computeBudgetPlan, describeBudgetPlan, type BudgetPlan } from "@/lib/budget-plan";
 import { describeBriefEconomics, type BriefEconomics } from "@/lib/brief-economics";
+import { assessmentTextLines, holdBudgetText, type BriefAssessment } from "@/lib/brief-assessment";
 
 /**
  * The merchant's maximum test budget for this brief (S0.6). Same inputs →
@@ -33,10 +34,13 @@ export function budgetPlanFor(input: {
   });
 }
 
-/** Plain-text budget lines (same labels as the PDF budget card): the engine's recorded economics when present. */
-export function budgetPlanTextLines(plan: BudgetPlan, economics?: BriefEconomics | null): string[] {
+/**
+ * Plain-text budget lines (same labels as the PDF budget card): the engine's recorded economics when present. Phase 5: a
+ * product that is not ready to advertise has its amounts held.
+ */
+export function budgetPlanTextLines(plan: BudgetPlan, economics?: BriefEconomics | null, assessment?: BriefAssessment | null): string[] {
   if (economics) {
-    const e = describeBriefEconomics(economics);
+    const e = holdBudgetText(describeBriefEconomics(economics), assessment);
     return [
       `Verdict: ${e.verdict_label}`,
       ...e.figures.map(([label, value]) => `${label}: ${value}`),
@@ -48,7 +52,7 @@ export function budgetPlanTextLines(plan: BudgetPlan, economics?: BriefEconomics
       e.explanation,
     ];
   }
-  const text = describeBudgetPlan(plan);
+  const text = holdBudgetText(describeBudgetPlan(plan), assessment);
   return [
     text.heading,
     `Daily cap: ${text.daily}`,
@@ -79,6 +83,8 @@ export interface BuildBriefPdfPayloadParams {
   maxTestBudget?: number | null;
   /** Phase 4: the engine's recorded economics for the brief's product. */
   economics?: BriefEconomics | null;
+  /** Phase 5: the product's recorded assessment; locations and interests come only from it. */
+  assessment?: BriefAssessment | null;
 }
 
 function usableCreativeHooks(aiInsights: AiInsights | null | undefined): CreativeHook[] {
@@ -149,6 +155,7 @@ export function buildBriefPdfPayload({
   isNewLaunch,
   maxTestBudget,
   economics,
+  assessment,
 }: BuildBriefPdfPayloadParams): BriefPDFParams {
   const cp = storeInsights?.products?.find((p) => p.name === productName);
   const finalProductPrice =
@@ -185,10 +192,7 @@ export function buildBriefPdfPayload({
         demographic_justification:
           aiInsights?.targeting?.age_reasoning ||
           "Targeting broad age and gender gives Meta the flexibility to find your best buyers across your whole audience.",
-        seed_interests: aiInsights?.targeting?.interests ?? [
-          "Online Shopping",
-          "Fashion",
-        ],
+        seed_interests: aiInsights?.targeting?.interests ?? [],
     },
   };
 
@@ -228,10 +232,7 @@ export function buildBriefPdfPayload({
     demographic_justification:
       aiInsights?.targeting?.age_reasoning ||
       "Targeting broad age and gender gives Meta the flexibility to find your best buyers across your whole audience.",
-    seed_interests: aiInsights?.targeting?.interests ?? [
-      "Online Shopping",
-      "Fashion",
-    ],
+    seed_interests: aiInsights?.targeting?.interests ?? [],
   };
 
   const implementation_steps: ImplementationStep[] = [
@@ -276,6 +277,7 @@ export function buildBriefPdfPayload({
     // S0.6: the template renders budget amounts only from this plan.
     budget_plan: budgetPlanFor({ aiInsights, storeInsights, maxTestBudget, selectedDuration }),
     budget_economics: economics ?? null,
+    assessment: assessment ?? null,
     brandName,
     storeCountry: storeInsights?.store?.country,
     productName,
@@ -456,6 +458,8 @@ export interface BuildBriefTextParams {
   maxTestBudget?: number | null;
   /** Phase 4: the engine's recorded economics for the brief's product. */
   economics?: BriefEconomics | null;
+  /** Phase 5: the product's recorded assessment; locations and interests come only from it. */
+  assessment?: BriefAssessment | null;
 }
 
 /** Builds the plain-text campaign brief copied to the clipboard. Pure. */
@@ -468,6 +472,7 @@ export function buildBriefText({
   gatewayInsight,
   maxTestBudget,
   economics,
+  assessment,
 }: BuildBriefTextParams): string {
   const monthlyOrders =
     storeInsights?.orders?.orders_last_30_days ?? 0;
@@ -482,11 +487,12 @@ export function buildBriefText({
       age_max: aiInsights?.targeting?.age_max ?? 44,
       gender: (aiInsights?.targeting?.gender as "All" | "Men" | "Women") || "All",
       demographic_justification: "Broad demographic exploration for Advantage+.",
-      seed_interests: aiInsights?.targeting?.interests ?? ["Online Shopping"],
+      seed_interests: aiInsights?.targeting?.interests ?? [],
     },
   };
 
   const hooks = usableCreativeHooks(aiInsights);
+  const assessed = assessment ? assessmentTextLines(assessment) : null;
 
   const hooksSection =
     hooks.length > 0
@@ -582,15 +588,20 @@ export function buildBriefText({
     `Optimization Strategy: ${guidance.optimization_reasoning}`,
     `Suggested Age: ${guidance.seed_audience_suggestions?.age_min ?? 25} — ${guidance.seed_audience_suggestions?.age_max ?? 44}`,
     `Suggested Gender: ${guidance.seed_audience_suggestions?.gender ?? "All"}`,
-    `Suggested Interests (AI Starting Hints): ${(guidance.seed_audience_suggestions?.seed_interests ?? ["Online Shopping"]).join(", ")}`,
-    aiInsights?.targeting?.locations && aiInsights.targeting.locations.length > 0
-      ? `Locations: ${aiInsights.targeting.locations.map((l) => l.name || l.city || "").filter(Boolean).join(", ") || "Set manually in Meta Ads Manager"}`
-      : "Locations: Set manually in Meta Ads Manager",
+    // Phase 5: a brief with a recorded assessment shows only its located buyers, channels and Meta-confirmed interests.
+    // Briefs saved before it keep the AI's suggestions they stored.
+    ...(assessed
+      ? assessed.targeting
+      : [`Suggested Interests (AI Starting Hints): ${(guidance.seed_audience_suggestions?.seed_interests ?? []).join(", ") || "None suggested"}`,
+        aiInsights?.targeting?.locations && aiInsights.targeting.locations.length > 0
+          ? `Locations: ${aiInsights.targeting.locations.map((l) => l.name || l.city || "").filter(Boolean).join(", ") || "Set manually in Meta Ads Manager"}`
+          : "Locations: Set manually in Meta Ads Manager"]),
     "",
+    ...(assessed ? ["── READY TO ADVERTISE? ──", ...assessed.readiness, ""] : []),
     "── BUDGET ──",
     // S0.6: the merchant's own maximum test budget is the only budget shown;
     // wording comes from describeBudgetPlan() so it matches the brief and PDF.
-    ...budgetPlanTextLines(budgetPlanFor({ aiInsights, storeInsights, maxTestBudget, selectedDuration }), economics),
+    ...budgetPlanTextLines(budgetPlanFor({ aiInsights, storeInsights, maxTestBudget, selectedDuration }), economics, assessment),
     "",
     "── TIMING ──",
     storeInsights?.orders?.peak_days &&

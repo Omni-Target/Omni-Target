@@ -3,6 +3,7 @@ import { getMetaAccessForShop } from "@/modules/credentials/meta";
 import { insightShopContext } from "@/modules/insights/repository";
 import { createLogger } from "@/platform/logger";
 import { supabaseAdmin } from "@/platform/supabase";
+import { recordedRecommendationFrom, type AssessmentInputs, type ProductAssessment, type RecordedRecommendation } from "./assessment";
 import { normaliseChannelEvidence, type ChannelEvidence } from "./channels";
 import { normaliseGeographyEvidence, type GeographyEvidence } from "./geography";
 import type { InterestResearchPorts, InterestSearchToken, NewInterestResearch } from "./interest-research";
@@ -16,12 +17,70 @@ const log = createLogger({ module: "intelligence-repository" });
  * shop-context-refresh). Null when the context has never been read: serviceability is then unknown, never negative.
  */
 export async function shopMarketContext(shopKey: number): Promise<ShopMarketContext | null> {
+  return (await shopAssessmentContext(shopKey)).context;
+}
+
+/**
+ * The stored shop context (0048) as an assessment reads it: markets and shipping for serviceability and geography, and
+ * the published policies for readiness. Both null when the context has never been read (unknown, never negative).
+ */
+export async function shopAssessmentContext(shopKey: number): Promise<{ context: ShopMarketContext | null; policies: Array<{ type: string; title: string }> | null }> {
   const stored = await insightShopContext(shopKey);
-  if (!stored?.settings) return null;
+  if (!stored?.settings) return { context: null, policies: null };
   const capabilities = (stored.context?.capabilities as Record<string, unknown> | undefined) ?? null;
   const syncedAt = typeof stored.context?.synced_at === "string" ? stored.context.synced_at
     : typeof stored.settings.synced_at === "string" ? stored.settings.synced_at : null;
-  return toShopMarketContext(stored.settings, capabilities, syncedAt);
+  const items = (stored.settings.policies as { items?: unknown } | null)?.items;
+  const policies = Array.isArray(items)
+    ? (items as Array<Record<string, unknown>>).slice(0, 20).map((p) => ({ type: String(p.type ?? ""), title: String(p.title ?? "") }))
+    : null;
+  return { context: toShopMarketContext(stored.settings, capabilities, syncedAt), policies };
+}
+
+/** The recommendation the economics engine recorded for one product in one run (product_recommendations, 0054). */
+export async function recordedRecommendation(shopKey: number, runId: string, productId: number): Promise<RecordedRecommendation | null> {
+  const { data, error } = await supabaseAdmin.from("product_recommendations").select("outputs")
+    .eq("shop_key", shopKey).eq("run_id", runId).eq("product_shopify_id", productId).maybeSingle();
+  if (error) throw new Error(`product_recommendations read failed: ${error.message}`);
+  return data ? recordedRecommendationFrom(runId, data.outputs) : null;
+}
+
+/** Whether the product has a page to send people to, and whether it is shipped. */
+export async function productPageFacts(shopKey: number, productId: number):
+  Promise<{ product: { product_id: number; status: string | null; online_store_url: string | null; published_at: string | null; page_read: boolean };
+    requires_shipping: boolean | null } | null> {
+  const [products, variants] = await Promise.all([
+    supabaseAdmin.from("products").select("status, online_store_url, published_at, fields_version").eq("shop_key", shopKey).eq("shopify_id", productId).maybeSingle(),
+    supabaseAdmin.from("product_variants").select("requires_shipping").eq("shop_key", shopKey).eq("product_shopify_id", productId).limit(250),
+  ]);
+  if (products.error) throw new Error(`products read failed: ${products.error.message}`);
+  if (variants.error) throw new Error(`product_variants read failed: ${variants.error.message}`);
+  if (!products.data) return null;
+  const rows = (variants.data ?? []) as Array<{ requires_shipping: boolean | null }>;
+  return {
+    // Product pages (onlineStoreUrl) are read with Phase 3's product fields (fields_version 2); earlier reads did not ask.
+    product: { product_id: productId, status: products.data.status ?? null, online_store_url: products.data.online_store_url ?? null,
+      published_at: products.data.published_at ?? null, page_read: Number(products.data.fields_version ?? 0) >= 2 },
+    requires_shipping: rows.some((r) => r.requires_shipping === true) ? true : rows.length > 0 && rows.every((r) => r.requires_shipping === false) ? false : null,
+  };
+}
+
+/** Records one product assessment (record_product_assessment, 0064). */
+export async function recordProductAssessment(shopKey: number, record: {
+  product_id: number; economics_run_id: string; interest_research_id: string | null; version: number; rules: ProductAssessment["rules"];
+  assessed_at: string; verdict: string; readiness: string; holds_budget: boolean; guidance_given: boolean; inputs: AssessmentInputs; output: ProductAssessment;
+}, requestedBy: string): Promise<string> {
+  const { data, error } = await supabaseAdmin.rpc("record_product_assessment", { p_shop_key: shopKey, p_assessment: record, p_by: requestedBy });
+  if (error) throw new Error(`record_product_assessment failed: ${error.message}`);
+  return String(data);
+}
+
+/** One recorded assessment with its inputs (product_assessment, 0064), for audit and recomputation. */
+export async function storedProductAssessment(shopKey: number, id: string): Promise<{ inputs: AssessmentInputs; output: ProductAssessment } | null> {
+  const { data, error } = await supabaseAdmin.rpc("product_assessment", { p_shop_key: shopKey, p_id: id });
+  if (error) throw new Error(`product_assessment failed: ${error.message}`);
+  const row = data as { inputs?: AssessmentInputs; output?: ProductAssessment } | null;
+  return row?.inputs && row.output ? { inputs: row.inputs, output: row.output } : null;
 }
 
 /** Where at most 200 products' buyers are, at product, category and store scope (product_geography_evidence, 0061). */

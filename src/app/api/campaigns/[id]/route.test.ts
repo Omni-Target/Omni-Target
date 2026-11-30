@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { requireUser, tenantFor, getCampaign, getBriefVersions, finalizeBriefVersion, economicsForBrief } = vi.hoisted(() => ({
+const { requireUser, tenantFor, getCampaign, getBriefVersions, finalizeBriefVersion, economicsForBrief, assessmentForBrief } = vi.hoisted(() => ({
   economicsForBrief: vi.fn(),
+  assessmentForBrief: vi.fn(),
   requireUser: vi.fn(),
   tenantFor: vi.fn(),
   getCampaign: vi.fn(),
@@ -11,6 +12,7 @@ const { requireUser, tenantFor, getCampaign, getBriefVersions, finalizeBriefVers
 vi.mock("@/lib/api/require-user", () => ({ requireUser }));
 vi.mock("@/modules/campaigns/repository", () => ({ tenantFor, getCampaign, getBriefVersions, finalizeBriefVersion }));
 vi.mock("@/modules/economics/brief-run", () => ({ economicsForBrief }));
+vi.mock("@/modules/intelligence/assessment-service", () => ({ assessmentForBrief }));
 
 import { PUT } from "./route";
 
@@ -96,12 +98,14 @@ describe("PUT /api/campaigns/[id] — merchant test budget (S0.6)", () => {
 
 describe("PUT /api/campaigns/[id] — Phase 4 economics", () => {
   const ENGINE = { version: 1, status: "computed", verdict: "PILOT", currency: "NGN", run_id: "run-1", product_id: 42 };
+  const ASSESSED = { version: 1, status: "assessed", verdict: "PILOT", economics_run_id: "run-1", readiness: { status: "READY", holds_budget: false, checks: [] } };
   beforeEach(() => {
     requireUser.mockReset().mockResolvedValue({ ok: true, userId: "user-1" });
     tenantFor.mockReset().mockResolvedValue({ userId: "user-1", workspaceId: "ws-1" });
     getBriefVersions.mockReset().mockResolvedValue([{ id: "version-1", is_selected: true }]);
     finalizeBriefVersion.mockReset().mockResolvedValue(undefined);
     economicsForBrief.mockReset().mockResolvedValue(ENGINE);
+    assessmentForBrief.mockReset().mockResolvedValue(ASSESSED);
   });
 
   it("recomputes on the server for the saved product, with the merchant's limit, and never stores client figures", async () => {
@@ -110,15 +114,19 @@ describe("PUT /api/campaigns/[id] — Phase 4 economics", () => {
       selectedDuration: 30, maxTestBudget: "500", productShopifyId: 999,
       economics: { version: 1, status: "computed", verdict: "GO", budget: { status: "recommended", test_budget: 1e9 } },
       budget_plan: { daily_cap: 999999 },
+      assessment: { version: 1, status: "assessed", verdict: "GO", guidance: { given: true, interests: { interests: [{ meta_id: "1", name: "Online shopping" }] } } },
     } });
     expect(response.status).toBe(200);
     expect(economicsForBrief).toHaveBeenCalledWith({ userId: "user-1", productId: 42, testDays: 30, testLimit: 500 });
     const context = savedContext();
     expect(context.economics).toEqual(ENGINE);
+    // Phase 5: the assessment is made on the server from the new run; the client-sent one is never stored.
+    expect(assessmentForBrief).toHaveBeenCalledWith({ userId: "user-1", productId: 42, economics: ENGINE });
+    expect(context.assessment).toEqual(ASSESSED);
     expect(context.productShopifyId).toBe(42);
     expect(context).not.toHaveProperty("budget_plan");
     expect(context).not.toHaveProperty("maxTestBudget");
-    expect(await response.json()).toMatchObject({ ok: true, economics: ENGINE });
+    expect(await response.json()).toMatchObject({ ok: true, economics: ENGINE, assessment: ASSESSED });
   });
 
   it("leaves the product's limit unchanged when none is sent, and clears it when emptied", async () => {
@@ -132,10 +140,13 @@ describe("PUT /api/campaigns/[id] — Phase 4 economics", () => {
 
   it("keeps the S0.6 plan for briefs saved before Phase 4, and drops any client-sent economics", async () => {
     getCampaign.mockReset().mockResolvedValue({ id: "campaign-1", brief_data: { storeInsights: { store: { currency: "USD" } } } });
-    await put({ versionId: "version-1", briefData: { selectedDuration: 14, maxTestBudget: 140, economics: { version: 1, status: "computed" } } });
+    await put({ versionId: "version-1", briefData: { selectedDuration: 14, maxTestBudget: 140, economics: { version: 1, status: "computed" },
+      assessment: { version: 1, status: "assessed" } } });
     expect(economicsForBrief).not.toHaveBeenCalled();
+    expect(assessmentForBrief).not.toHaveBeenCalled();
     const context = savedContext();
     expect(context).not.toHaveProperty("economics");
+    expect(context).not.toHaveProperty("assessment");
     expect(context.budget_plan).toMatchObject({ basis: "merchant_cap", max_total_budget: 140, daily_cap: 10 });
   });
 });

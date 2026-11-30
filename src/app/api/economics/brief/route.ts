@@ -4,11 +4,13 @@ import { enforceRateLimit } from "@/lib/api/rate-limit";
 import { normalizeMaxTotalBudget } from "@/lib/budget-plan";
 import { getCampaign, tenantFor } from "@/modules/campaigns/repository";
 import { economicsForBrief } from "@/modules/economics/brief-run";
+import { assessmentForBrief } from "@/modules/intelligence/assessment-service";
 
 /**
  * Recalculates a brief product's economics and budget (Phase 4, task 8), saving the merchant's maximum for this
  * test as the product's own limit. The brief itself changes only when it is saved (PUT /api/campaigns/[id]),
  * which recalculates again on the server. The product comes from the saved brief, never from the request.
+ * Phase 5: the product's assessment is made again from the new run, since readiness quotes its verdict and stock.
  */
 export async function POST(request: Request) {
   const auth = await requireUser();
@@ -28,5 +30,6 @@ export async function POST(request: Request) {
   if (productId === undefined || productId === null) return NextResponse.json({ error: "This brief has no product economics" }, { status: 409 });
   const economics = await economicsForBrief({ userId: auth.userId, productId: productId as string | number, testDays: body.testDays as number | undefined,
     testLimit: max === undefined ? undefined : parsed, confirmZeroCost: body.confirmZeroCost === true });
-  return NextResponse.json({ economics });
+  const assessment = await assessmentForBrief({ userId: auth.userId, productId, economics });
+  return NextResponse.json({ economics, assessment });
 }

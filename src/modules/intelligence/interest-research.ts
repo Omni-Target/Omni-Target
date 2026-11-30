@@ -38,6 +38,11 @@ export interface ProductInterestResearch {
   reused: boolean;
   reason: ReuseReason | "not_researched" | "unavailable";
   presentation: InterestPresentation;
+  /** What the presentation was made from, for a product assessment to record (task 8): the inputs, and the research run shown. */
+  inputs: InterestInputs;
+  research: (Pick<StoredInterestResearch, "output" | "researched_at" | "token_kind"> & { id: string }) | null;
+  /** Why no research is shown, when none is (search unavailable or not answering). */
+  unavailable: string | null;
 }
 
 /** Products researched per call: each can take up to a dozen requests to Meta. */
@@ -64,19 +69,22 @@ export async function researchProductInterests(ports: InterestResearchPorts, sho
   for (const product of evidence.products) {
     const inputs = interestInputs(product, evidence.store_median_price, options.hypotheses?.[product.product_id]);
     if (inputs.not_researched) {
-      results.push({ product_id: product.product_id, research_id: null, reused: false, reason: "not_researched", presentation: presentInterests(inputs, null, now()) });
+      results.push({ product_id: product.product_id, research_id: null, reused: false, reason: "not_researched", presentation: presentInterests(inputs, null, now()),
+        inputs, research: null, unavailable: null });
       continue;
     }
     const prior = stored.find((s) => s.product_id === product.product_id) ?? null;
     const decision = reuseDecision(prior, inputs, now());
     if (decision.reuse && prior) {
-      results.push({ product_id: product.product_id, research_id: prior.id, reused: true, reason: "fresh", presentation: presentInterests(inputs, prior, now()) });
+      results.push({ product_id: product.product_id, research_id: prior.id, reused: true, reason: "fresh", presentation: presentInterests(inputs, prior, now()),
+        inputs, research: { id: prior.id, output: prior.output, researched_at: prior.researched_at, token_kind: prior.token_kind }, unavailable: null });
       continue;
     }
     tokens ??= await ports.tokens(shopKey);
     if (!tokens.length) {
+      const unavailable = "Meta interest search is not available: the shop has no Meta connection and no app credentials are set.";
       results.push({ product_id: product.product_id, research_id: null, reused: false, reason: "unavailable",
-        presentation: presentInterests(inputs, null, now(), "Meta interest search is not available: the shop has no Meta connection and no app credentials are set.") });
+        presentation: presentInterests(inputs, null, now(), unavailable), inputs, research: null, unavailable });
       continue;
     }
     let research: NewInterestResearch | null = null;
@@ -99,14 +107,16 @@ export async function researchProductInterests(ports: InterestResearchPorts, sho
       break;
     }
     if (!research) {
+      const unavailable = "Meta's interest search did not answer; nothing is shown until it does.";
       results.push({ product_id: product.product_id, research_id: null, reused: false, reason: "unavailable",
-        presentation: presentInterests(inputs, null, now(), "Meta's interest search did not answer; nothing is shown until it does.") });
+        presentation: presentInterests(inputs, null, now(), unavailable), inputs, research: null, unavailable });
       continue;
     }
     const id = await ports.record(shopKey, research, options.requestedBy);
     log.info("Interest research recorded", { shopKey, productId: product.product_id, tokenKind: research.token_kind, status: research.status,
       reason: decision.reason, requests: research.answers.length, verified: research.output.terms.filter((t) => t.outcome === "verified").length });
-    results.push({ product_id: product.product_id, research_id: id, reused: false, reason: decision.reason, presentation: presentInterests(inputs, research, now()) });
+    results.push({ product_id: product.product_id, research_id: id, reused: false, reason: decision.reason, presentation: presentInterests(inputs, research, now()),
+      inputs, research: { id, output: research.output, researched_at: research.researched_at, token_kind: research.token_kind }, unavailable: null });
   }
   return results;
 }

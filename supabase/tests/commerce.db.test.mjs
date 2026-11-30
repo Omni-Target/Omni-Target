@@ -72,6 +72,8 @@ const SUMMARIES = [
   "ad_campaign_reviews", "ad_campaign_evaluations",
   // Meta interest research runs and their terms (0063), written only by record_product_interest_research.
   "product_interest_research", "product_interests",
+  // Recorded product assessments (0064), written only by record_product_assessment.
+  "product_assessments",
 ];
 /** Every table that mirrors or is derived from one shop's Shopify data. */
 const SYNCED = [
@@ -137,6 +139,8 @@ async function seed({ id, shop }) {
   // product_interest_research and product_interests are written only by record_product_interest_research (0063); the owner stands in.
   const { id: research } = await one("insert into public.product_interest_research (shop_key, product_shopify_id, rules_version, api_version, token_kind, status, researched_at, inputs, answers, output) values ($1, 10, 1, 'v25.0', 'app', 'complete', now(), '{}', '[]', '{}') returning id", [id]);
   await q("insert into public.product_interests (research_id, shop_key, product_shopify_id, position, outcome, term, seed_term, seed_source, api_version, verified_at) values ($1, $2, 10, 1, 'not_found', 'Lamp', 'Lamp', 'title', 'v25.0', now())", [research, id]);
+  // product_assessments is written only by record_product_assessment (0064); the owner stands in.
+  await q("insert into public.product_assessments (shop_key, product_shopify_id, economics_run_id, interest_research_id, version, rules, assessed_at, verdict, readiness, holds_budget, guidance_given, inputs, output) values ($1, 10, $2, $3, 1, '{}', now(), 'PILOT', 'READY', false, true, '{}', '{}')", [id, run, research]);
   await q("insert into public.history_arrivals (shop_key, subject, digest, month) values ($1, 'order', decode(repeat('ab', 32), 'hex'), date_trunc('month', now()))", [id]);
 }
 const syncedRows = async (shop) => Number((await one("select public.shop_synced_row_count($1) as n", [shop])).n);

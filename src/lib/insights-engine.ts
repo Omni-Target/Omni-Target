@@ -7,12 +7,7 @@ import { getAdvantagePlusGuidance } from "./advantage-plus";
 import { summarizeShopifyReadiness } from "./shopify-readiness";
 import { summarizeMarketingHistory } from "./marketing-evidence";
 import { compareProductsForTest, selectGatewayTestCandidate } from "./gateway-decision";
-import {
-  isDomesticCity,
-  getEffectiveStoreCountry,
-  isTier1Market,
-  isFallbackCountryEntry,
-} from "./market-geography";
+import { getEffectiveStoreCountry, isTier1Market } from "./market-geography";
 import type {
   CreativeHook,
   AdvantagePlusGuidance,
@@ -29,7 +24,6 @@ import {
 
 const anthropicClient = new Anthropic();
 import { logApiUsage } from "@/lib/db";
-import { resolveVerifiedMetaInterests } from "./meta-interest-resolver";
 
 // Claude Sonnet 5 enables adaptive thinking by default, while Anthropic does
 // not allow forced tool_choice with thinking enabled. Hook generation relies
@@ -59,7 +53,6 @@ export interface TimingOutput {
 export interface TargetingProfile {
   generation_status?: "generated" | "fallback";
   creative_hooks_status?: "generated" | "fallback";
-  locations: LocationResult[];
   demographics: {
     gender: "All" | "Men" | "Women";
     demographic_justification: string;
@@ -67,7 +60,6 @@ export interface TargetingProfile {
     age_max: number;
     age_reasoning: string;
   };
-  seed_interests: string[];
   creative_hooks: CreativeHook[];
   optimization_reasoning: string;
   timing: TimingOutput;
@@ -109,9 +101,9 @@ Meta removed the vast majority of detailed-targeting interest categories on Janu
 Under Meta's 2026 Advantage+ system:
 1. Seed Suggestions Only: Any interest or demographic input provided to Meta's Ads Manager serves solely as a "seed suggestion" for initial delivery. It is never a hard constraint or exclusionary boundary once conversion signals begin registering.
 2. Hard Boundaries: Location, minimum age, and language are the ONLY remaining hard constraints respected by the delivery system.
-3. Behavior Tags Exclusion: Manual behavioral tags (e.g. "Engaged Shoppers", "Frequent Travelers") are soft suggestions already internalized by Meta's algorithmic graph. Do NOT output manual behavioral tags; stick purely to broad category seed interests in the seed_interests field.
+3. Behavior Tags Exclusion: Manual behavioral tags (e.g. "Engaged Shoppers", "Frequent Travelers") are soft suggestions already internalized by Meta's algorithmic graph. Do NOT output behavioral tags.
 4. Creative IS Targeting: In 2026, creative assets — the visual cue, the on-screen overlay text, and the opening primary text hook — do 100% of the audience segmentation work that manual interest stacking used to do. The creative itself filters, attracts, and converts the exact right prospective customer.
-5. Seed Interests Brand-Alignment: For luxury, premium contemporary, artisanal, or high-ticket products, NEVER include "Fast Fashion", "Bargain Hunting", discount retail, or coupon tags in seed_interests. For investment and premium pieces, stick to brand-aligned lifestyle, aesthetic, occasion, or category interests matching the product's actual price tier and brand positioning.
+5. Locations and Interests Are Not Yours to Choose: Omnitarget takes locations from the product's recorded orders and Shopify's market and shipping settings, and interests from Meta's own verified targeting options. Never name a city, region, country, or interest in any field, and never assume where buyers are.
 
 ═══════════════════════════════════════════════════════════════════
 SECTION 2: STRICT SINGLE-SKU ISOLATION & ANTI-HALLUCINATION MANDATE
@@ -165,28 +157,9 @@ Hook Formatting Rules:
 - primary_text_hook: Engaging 1-2 sentence opening hook designed to halt the thumb scroll in Meta feeds.
 
 ═══════════════════════════════════════════════════════════════════
-SECTION 4: GEOGRAPHIC INTELLIGENCE & LOCATION STRATEGY
+SECTION 4: LOCATIONS AND INTERESTS (DECIDED BY OMNITARGET, NOT BY YOU)
 ═══════════════════════════════════════════════════════════════════
-Meta Advantage+ campaigns require precise geographic strategy tailored to the merchant's operational market:
-
-1. Canonical Metro Areas Only:
-   - Output specific metropolitan cities or urban commercial centers.
-   - NEVER output broad countries, regions, provinces, or states as location names.
-2. Country & Market Type Allocation:
-   - For every location object, you MUST specify:
-     * name: The city or metropolitan area name.
-     * country: The canonical country where this specific city is situated.
-     * market_type: Strict mutual exclusivity:
-       - "domestic": MUST be physically located inside the merchant's home store country.
-       - "international": MUST be outside the merchant's home store country (cross-border export or high-intent overseas buyer hubs).
-     * source: "from_data" if the city appears in recorded customer order history, or "recommended" if inferred by you for market expansion.
-     * percentage: Order percentage from data if available, or null if recommended.
-     * note: A 1-sentence plain-English justification explaining why this city's purchasing power and e-commerce buyer profile fits this product.
-3. Market Protocols:
-   - Tier 1 Domestic Markets (e.g., US, UK, CA, AU, Western Europe):
-     Advise broad nationwide targeting for lower ad costs. Provide 3–5 top buyer metro hubs from recorded order data or the highest-density commercial metros in that country matching the product's price point. Keep international locations empty unless explicit overseas order volume exists in the store data.
-   - Dual-Market / Emerging & Developing Markets:
-     Dynamically evaluate the merchant's specific home country, product category, and unit price point. Recommend 3–5 domestic commercial metropolitan hubs with high disposable income, active digital payment adoption, and established delivery infrastructure in that country (combining recorded order data with high-purchasing-power cities capable of buying at this price point). In addition, recommend 2–4 strategic international expansion cities where shoppers have high disposable income, relevant commercial or diaspora affinity for products originating from the merchant's market in this category, and high propensity to purchase cross-border. Do not rely on hardcoded defaults — tailor both domestic and international hubs dynamically to the store's actual country, currency, and product tier.
+Omnitarget decides where to advertise from the product's own paid orders and Shopify's market and shipping settings, and which Meta interests to suggest from Meta's own verified targeting options. Do not suggest locations, cities, countries, regions, or interests anywhere in your output.
 
 ═══════════════════════════════════════════════════════════════════
 SECTION 5: DEMOGRAPHICS & SEED AUDIENCE GUIDANCE
@@ -198,9 +171,6 @@ SECTION 5: DEMOGRAPHICS & SEED AUDIENCE GUIDANCE
    - Provide 1 clear sentence in demographic_justification explaining the purchasing power fit.
 2. Age Brackets:
    - Set age_min (minimum 18) and age_max realistically based on product price point and disposable income (e.g. 22-45 for contemporary trend items; 28-55 for high-ticket luxury investment items).
-3. Seed Interests:
-   - Select 4 to 5 real, concise 1-to-2-word Meta Ads Manager Detailed Targeting interest names aligned with the buyer's price tier and category (e.g., "Online shopping", "Women's clothing", "Men's clothing", "Dresses", "Trousers", "Skirt", "Shorts", "Blouse", "Luxury goods", "Designer clothing", "Boutiques", "Fashion design", "Skin care", "Cosmetics", "Jewellery", "Footwear", "Handbags").
-   - Always include "Online shopping". Never invent 3-to-4-word editorial phrases (such as "Contemporary Fashion Design", "Going Out Outfits", "African Fashion Brands", or "Boutique Fashion Brands") that do not exist in Meta Ads Manager's Detailed Targeting search box.
 
 ═══════════════════════════════════════════════════════════════════
 SECTION 6: CAMPAIGN OPTIMIZATION & TIMING PACING
@@ -222,7 +192,7 @@ You are communicating with a busy founder who values direct, actionable clarity 
 export const ADVANTAGE_PLUS_TOOL: Anthropic.Tool = {
   name: "generate_advantage_plus_profile",
   description:
-    "Single-SKU Meta Advantage+ campaign brief: creative hooks, seed audience, timing.",
+    "Single-SKU Meta Advantage+ campaign brief: creative hooks, demographics, timing. No locations or interests.",
   cache_control: { type: "ephemeral" },
   input_schema: {
     type: "object",
@@ -231,45 +201,6 @@ export const ADVANTAGE_PLUS_TOOL: Anthropic.Tool = {
         type: "string",
         description:
           "Echo the exact target product title back — used by the validator to confirm no drift.",
-      },
-      locations: {
-        type: "array",
-        minItems: 2,
-        maxItems: 12,
-        items: {
-          type: "object",
-          properties: {
-            name: {
-              type: "string",
-              description:
-                "Specific high-converting city or metro area. Never whole countries.",
-            },
-            country: {
-              type: "string",
-              description: "The country where this city is located.",
-            },
-            market_type: {
-              type: "string",
-              enum: ["domestic", "international"],
-              description:
-                "Whether this city is in the store's primary local market ('domestic') or an export/diaspora market abroad ('international').",
-            },
-            source: {
-              type: "string",
-              enum: ["from_data", "recommended"],
-            },
-            percentage: { type: ["number", "null"] },
-            note: { type: "string" },
-          },
-          required: [
-            "name",
-            "country",
-            "market_type",
-            "source",
-            "percentage",
-            "note",
-          ],
-        },
       },
       demographics: {
         type: "object",
@@ -290,12 +221,6 @@ export const ADVANTAGE_PLUS_TOOL: Anthropic.Tool = {
           "age_max",
           "age_reasoning",
         ],
-      },
-      seed_interests: {
-        type: "array",
-        minItems: 3,
-        maxItems: 5,
-        items: { type: "string" },
       },
       creative_hooks: {
         type: "array",
@@ -343,9 +268,7 @@ export const ADVANTAGE_PLUS_TOOL: Anthropic.Tool = {
     },
     required: [
       "target_product_title",
-      "locations",
       "demographics",
-      "seed_interests",
       "creative_hooks",
       "optimization_reasoning",
       "timing",
@@ -371,13 +294,6 @@ async function generateRawTargetingProfile(
     storeData.orders.orders_last_30_days ?? 0;
   const guidance = getAdvantagePlusGuidance(monthlyOrders, storeData.prespend?.analytics?.recent_funnel);
 
-  // Format top locations (excluding country-only fallback entries)
-  const validTopLocations = (storeData.orders.top_locations || []).filter((l) => !isFallbackCountryEntry(l));
-  const consolidatedLocations = validTopLocations.length > 0
-    ? validTopLocations.map((l) => `${l.city} (${l.percentage}%)`).join(", ")
-    : storeData.orders.top_order_countries?.length
-      ? `Order cities unavailable; paid-order countries: ${storeData.orders.top_order_countries.map((c) => `${c.country} (${c.order_count} orders)`).join(", ")}`
-      : "Paid-order locations unavailable";
 
   // Identify target single product using the proprietary Gateway Election engine
   const targetProduct =
@@ -441,9 +357,6 @@ async function generateRawTargetingProfile(
     storeData.orders.top_locations
   );
   const isTier1 = isTier1Market(storeCountry, storeCurrency);
-  const hasOverseasBuyers = storeData.orders.top_locations.some(
-    (l) => !isDomesticCity(l.city || "", l.country, storeCountry, storeCurrency, storeData.orders.top_locations)
-  );
   const aov = Math.round(storeData.orders.average_order_value);
   const peakDaysStr =
     storeData.orders.peak_days.length > 0
@@ -549,8 +462,6 @@ Store & Market Context:
 - Monthly Order Volume: ${monthlyOrders} orders/month
 - Assigned Campaign Architecture: ${guidance.campaign_type}
 - Assigned Optimization Event: ${guidance.optimization_event}
-- Top Buyer Locations from Order Data: ${consolidatedLocations || "None recorded yet"}
-- Has Recorded Overseas Buyers: ${hasOverseasBuyers ? "Yes" : "No"}
 - Peak Order Days: ${peakDaysStr}
 - Shopify Operational Readiness:
 ${operationalReadiness}
@@ -560,42 +471,12 @@ Instructions for this generation:
 2. Cold Acquisition Safeguard: Hook angles must have broad scroll-stopping appeal. Do NOT use hyper-narrow or hyper-local callouts that choke Meta's broad delivery algorithm.
 3. Founder-Friendly Language: Speak directly to the founder in plain, actionable English without confusing corporate jargon or complex acronyms.
 4. Meta Andromeda Timing: Frame timing guidance around weekly sales rhythm and cash-flow predictability (e.g. expected conversion volume surges). Never advise pausing or day-parting active campaigns, which resets Meta's machine learning.
-5. Dynamic Location Intelligence: Analyze the merchant's home country (${storeCountry}), category (${targetProductType}), and unit price (${targetProductPrice} ${storeCurrency}). Infer commercial hubs as acquisition hypotheses, then check them against the Shopify operational-readiness evidence above. A city may still be recommended for demand testing, but its note must say fulfillment is unverified or blocked when its country lacks an active market or shipping method. Do not imply Shopify sales prove future conversion.
-6. Factual Grounding in Store Data: Anchor your angles and hooks on the verified materials, craftsmanship details, cut, and features documented in the Product Title and Description above. Never invent unstated fabrics, certifications, or exaggerated claims not found in the merchant's Shopify store data.
-7. Marketing Context Awareness: Note the merchant's Shopify Marketing History. If the merchant has no prior paid ad spend recorded, guide the founder on respecting the initial 7-day learning phase and establishing baseline metrics. If the store has previously run paid campaigns, tailor the recommendations to build upon and scale their past acquisition channels.
-8. Evidence Boundary: First-order, high-spend, repeat, and return metrics are internal planning evidence. Do not turn them into customer-facing ad claims, guarantees, or predictions of Meta performance. Feature only this target product in the brief.
+5. Factual Grounding in Store Data: Anchor your angles and hooks on the verified materials, craftsmanship details, cut, and features documented in the Product Title and Description above. Never invent unstated fabrics, certifications, or exaggerated claims not found in the merchant's Shopify store data.
+6. Marketing Context Awareness: Note the merchant's Shopify Marketing History. If the merchant has no prior paid ad spend recorded, guide the founder on respecting the initial 7-day learning phase and establishing baseline metrics. If the store has previously run paid campaigns, tailor the recommendations to build upon and scale their past acquisition channels.
+7. Evidence Boundary: First-order, high-spend, repeat, and return metrics are internal planning evidence. Do not turn them into customer-facing ad claims, guarantees, or predictions of Meta performance. Feature only this target product in the brief.
+8. No Locations or Interests: Do not suggest where to advertise or which interests to target; Omnitarget decides both from recorded orders and Meta's verified targeting options.
 ${excludedAngle ? `9. ANGLE EXCLUSION — CRITICAL: The ad copy for this campaign has already been written and leads on this primary angle: "${excludedAngle}". None of your 3 creative hooks may centre on this claim as their primary hook. Your hooks must be genuinely additive — covering psychological territory the copy does not. A founder seeing copy and hooks that all say the same thing loses confidence in both.` : ""}
 Generate a high-converting Advantage+ campaign brief for "${targetProductTitle}" following all rules in the system prompt. Call the generate_advantage_plus_profile tool.`;
-
-  // Fallback defaults in case of API failure or tool parsing error
-  const defaultLocations: LocationResult[] =
-    storeData.orders.top_locations.length > 0
-      ? storeData.orders.top_locations.map((l) => ({
-          name: l.city,
-          country: l.country,
-          market_type: isDomesticCity(
-            l.city || "",
-            l.country,
-            storeCountry,
-            storeCurrency,
-            storeData.orders.top_locations
-          )
-            ? ("domestic" as const)
-            : ("international" as const),
-          source: ((storeData.data_quality?.schema_version || 0) >= 2 ? "from_data" : "recommended") as "from_data" | "recommended",
-          percentage: l.percentage,
-          note: `Top buyer hub representing ${l.percentage}% of your customer orders.`,
-        }))
-      : [
-          {
-            name: storeCountry || "Domestic Market",
-            country: storeCountry,
-            market_type: "domestic" as const,
-            source: ((storeData.data_quality?.schema_version || 0) >= 2 ? "from_data" : "recommended") as "from_data" | "recommended",
-            percentage: 100,
-            note: "Defaulting targeting to your store's home market.",
-          },
-        ];
 
   try {
     const response = await anthropicClient.messages.create({
@@ -672,26 +553,6 @@ Generate a high-converting Advantage+ campaign brief for "${targetProductTitle}"
               "Standard e-commerce age targeting (25-44) is recommended for early validation campaigns.",
           };
 
-      const raw_seed_interests =
-        Array.isArray(profile.seed_interests) && profile.seed_interests.length > 0
-          ? profile.seed_interests.filter((i): i is string => typeof i === "string" && i.trim().length > 0)
-          : ["Online shopping", "Clothing"];
-
-      const seed_interests = await resolveVerifiedMetaInterests({
-        candidateInterests: raw_seed_interests,
-        productTitle: targetProductTitle,
-        productType: targetProductType,
-        tags: targetProduct.tags,
-        gender: demographics.gender,
-        productPrice: Number(targetProductPrice) || undefined,
-        storeAov: aov || undefined,
-      });
-
-      const locations =
-        Array.isArray(profile.locations) && profile.locations.length > 0
-          ? profile.locations
-          : defaultLocations;
-
       const timing = profile.timing || {
         peak_days:
           storeData.orders?.peak_days && storeData.orders.peak_days.length > 0
@@ -747,9 +608,7 @@ Generate a high-converting Advantage+ campaign brief for "${targetProductTitle}"
         creative_hooks_status: verifiedHooks.length === 3
           ? "generated"
           : "fallback",
-        locations,
         demographics,
-        seed_interests,
         creative_hooks: verifiedHooks,
         optimization_reasoning: guidance.default_reasoning,
         timing,
@@ -762,7 +621,6 @@ Generate a high-converting Advantage+ campaign brief for "${targetProductTitle}"
   return {
     generation_status: "fallback",
     creative_hooks_status: "fallback",
-    locations: defaultLocations,
     demographics: {
       gender: "All",
       demographic_justification:
@@ -772,7 +630,6 @@ Generate a high-converting Advantage+ campaign brief for "${targetProductTitle}"
       age_reasoning:
         "Standard e-commerce age targeting (25-44) is recommended for early validation campaigns.",
     },
-    seed_interests: ["Online Shopping", "Fashion"],
     creative_hooks: [],
     optimization_reasoning: guidance.default_reasoning,
     timing: {
@@ -1035,28 +892,20 @@ export async function generateRecommendations(
           gender: "All",
           demographic_justification:
             "Starting with broad demographics gives Meta the freedom to discover your best buyers naturally.",
-          seed_interests: ["Online Shopping", "Fashion"],
+          seed_interests: [],
         },
       },
       targeting: {
-        locations:
-          storeData.orders.top_locations.length > 0
-            ? storeData.orders.top_locations.map((l) => ({
-                name: l.city,
-                source: ((storeData.data_quality?.schema_version || 0) >= 2 ? "from_data" : "recommended") as "from_data" | "recommended",
-                percentage: l.percentage,
-                note: `Top buyer city representing ${l.percentage}% of your customer orders.`,
-              }))
-            : [],
+        // Phase 5: locations come from the brief's recorded assessment (the product's own orders), never from here.
+        locations: [],
         age_min: 25,
         age_max: 44,
         age_reasoning: "Age is a suggested test range, not observed customer age.",
         gender: "All",
         gender_reasoning:
           "We recommend starting with broad gender targeting to let Meta's pixel learn your buyer profile.",
-        interests: ["Online Shopping", "Fashion"],
-        interest_reasoning:
-          "Starting with broad interest seed hints is recommended for stores with low order volume.",
+        interests: [],
+        interest_reasoning: "Omnitarget suggests interests only once Meta confirms them for the product (the brief's assessment), never from the AI.",
       },
       // S0.6: no budget amounts; the merchant sets the test budget (BudgetPlan).
       budget: withdrawnEngineBudget({
@@ -1138,33 +987,6 @@ export async function generateRecommendations(
     }
   }
 
-  const effectiveStoreCountry = getEffectiveStoreCountry(
-    storeData.store?.country,
-    storeData.store?.currency,
-    storeData.orders.top_locations
-  );
-
-  // ── Multi-Market & Ad Sets Intelligence ──
-  const isDomestic = (city: string, country: string | undefined) =>
-    isDomesticCity(
-      city,
-      country,
-      effectiveStoreCountry,
-      storeData.store?.currency,
-      storeData.orders.top_locations
-    );
-
-  // Categorize order locations into domestic vs international (excluding country-only fallback entries)
-  const validOrderLocations = (storeData.orders.top_locations || []).filter(
-    (l) => !isFallbackCountryEntry(l)
-  );
-  const domesticLocations = validOrderLocations.filter((l) =>
-    isDomestic(l.city, l.country)
-  );
-
-  const internationalLocations = validOrderLocations.filter(
-    (l) => !isDomestic(l.city, l.country)
-  );
 
   // ── BUDGET (S0.6 containment) ──
   // Revenue-derived budgets are withdrawn: the engine produces no budget
@@ -1193,7 +1015,8 @@ export async function generateRecommendations(
       age_max: profile.demographics.age_max,
       gender: profile.demographics.gender,
       demographic_justification: profile.demographics.demographic_justification,
-      seed_interests: profile.seed_interests,
+      // Phase 5: interests come only from the brief's assessment, verified by Meta.
+      seed_interests: [],
     },
   };
 
@@ -1209,8 +1032,6 @@ export async function generateRecommendations(
   const finalAgeReasoning =
     profile.demographics.age_reasoning ||
     "Standard e-commerce age targeting (25-44) is highly recommended for early validation campaigns.";
-  const locations = profile.locations;
-  const interests = profile.seed_interests;
 
   // --- TIMING ---
   const timing = profile.timing;
@@ -1321,80 +1142,6 @@ export async function generateRecommendations(
     );
   }
 
-  const effectiveCountry = getEffectiveStoreCountry(
-    storeData.store.country,
-    storeCurrency,
-    storeData.orders.top_locations
-  );
-  const isTier1 = isTier1Market(effectiveCountry, storeCurrency);
-
-    // Always include ALL domestic cities from store order data first, then supplement with AI-suggested ones
-    const storeDataDomesticLocs: LocationResult[] = domesticLocations.map((l) => ({
-      name: l.city,
-      country: l.country,
-      market_type: "domestic" as const,
-      source: ((storeData.data_quality?.schema_version || 0) >= 2 ? "from_data" : "recommended") as "from_data" | "recommended",
-      percentage: l.percentage,
-      note: "Top shopping city from your customer orders",
-    }));
-    const storeDataDomesticNames = new Set(storeDataDomesticLocs.map((l) => l.name.toLowerCase()));
-    const aiDomesticExtra = locations
-      .filter((l) => {
-        const isDom =
-          l.market_type === "domestic"
-            ? true
-            : l.market_type === "international"
-            ? false
-            : isDomestic(l.name || "", (l as { country?: string }).country);
-        return isDom && !storeDataDomesticNames.has((l.name || "").toLowerCase());
-      })
-      .map((l) => ({ ...l, source: "recommended" as const, market_type: "domestic" as const }));
-
-    const finalDomesticLocations: LocationResult[] =
-      storeDataDomesticLocs.length > 0
-        ? [...storeDataDomesticLocs, ...aiDomesticExtra]
-        : locations
-            .filter((l) => {
-              if (l.market_type === "domestic") return true;
-              if (l.market_type === "international") return false;
-              return isDomestic(l.name || "", (l as { country?: string }).country);
-            })
-            .map((l) => ({ ...l, source: "recommended" as const, market_type: "domestic" as const }));
-
-    // International locations: combine real store order data with strategic international hubs
-    const storeDataIntlLocs: LocationResult[] = internationalLocations.map((l) => ({
-      name: l.city,
-      country: l.country,
-      market_type: "international" as const,
-      source: ((storeData.data_quality?.schema_version || 0) >= 2 ? "from_data" : "recommended") as "from_data" | "recommended",
-      percentage: l.percentage,
-      note: "Overseas city from your customer orders",
-    }));
-    const storeDataIntlNames = new Set(storeDataIntlLocs.map((l) => l.name.toLowerCase()));
-    const aiIntlExtra = locations
-      .filter((l) => {
-        const isIntl =
-          l.market_type === "international"
-            ? true
-            : l.market_type === "domestic"
-            ? false
-            : !isDomestic(l.name || "", (l as { country?: string }).country);
-        return isIntl && !storeDataIntlNames.has((l.name || "").toLowerCase());
-      })
-      .map((l) => ({ ...l, source: "recommended" as const, market_type: "international" as const }));
-
-    const finalInternationalLocations: LocationResult[] =
-      storeDataIntlLocs.length > 0
-        ? [...storeDataIntlLocs, ...aiIntlExtra]
-        : isTier1
-        ? []
-        : locations
-            .filter((l) => {
-              if (l.market_type === "international") return true;
-              if (l.market_type === "domestic") return false;
-              return !isDomestic(l.name || "", (l as { country?: string }).country);
-            })
-            .map((l) => ({ ...l, source: "recommended" as const, market_type: "international" as const }));
 
     return {
     generation_status: profile.generation_status,
@@ -1408,24 +1155,16 @@ export async function generateRecommendations(
     creative_hooks,
     advantage_plus_guidance,
     targeting: {
-      locations: finalDomesticLocations,
-      domestic_locations: finalDomesticLocations,
-      international_locations:
-        finalInternationalLocations.length > 0
-          ? finalInternationalLocations
-          : undefined,
-      overseas_demand:
-        finalInternationalLocations.length > 0
-          ? finalInternationalLocations.map((l) => l.name)
-          : undefined,
+      // Phase 5: where to advertise and which interests to suggest come from the brief's recorded assessment
+      // (the product's own orders, Shopify's markets and shipping, Meta's verified interests), never from the AI.
+      locations: [],
       age_min: finalAgeMin,
       age_max: finalAgeMax,
       age_reasoning: finalAgeReasoning,
       gender,
       gender_reasoning: profile.demographics.demographic_justification,
-      interests,
-      interest_reasoning:
-        "Starting interest suggestions to help Meta find your first wave of shoppers.",
+      interests: [],
+      interest_reasoning: "Omnitarget suggests interests only once Meta confirms them for the product (the brief's assessment), never from the AI.",
     },
     // S0.6: no revenue-derived amounts; the merchant sets the test budget (BudgetPlan).
     budget: withdrawnEngineBudget({

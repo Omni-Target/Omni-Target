@@ -12,7 +12,12 @@ import type { MarketServiceability } from "./serviceability";
  * blocking failures (no product page, the target market not served, the economics verdict) make it NOT_READY; anything
  * else needs attention. Omnitarget cannot see a merchant's own Meta pixel, so tracking is never blocking.
  */
-export const READINESS_RULES_VERSION = 1;
+/**
+ * Version 2 (task 8's live check): a product page Shopify was never asked about is unknown, not failed (products imported
+ * before Phase 3's fields), and a product published to the online store without a page address (as Shopify reports while
+ * the storefront is password-protected) needs attention rather than blocking.
+ */
+export const READINESS_RULES_VERSION = 2;
 
 export type CheckStatus = "pass" | "attention" | "fail" | "unknown";
 export interface ReadinessCheck { key: string; label: string; status: CheckStatus; blocking: boolean; evidence: string; fix: string | null }
@@ -39,7 +44,13 @@ export interface ReadinessRecommendation {
 }
 
 export interface ReadinessInput {
-  product: { product_id: number; status: string | null; online_store_url: string | null };
+  product: {
+    product_id: number; status: string | null; online_store_url: string | null;
+    /** When Shopify says the product was published to the online store; null when it was not. */
+    published_at?: string | null;
+    /** False when the product was read before Omnitarget read product pages (Phase 3 fields): its page is unknown. */
+    page_read?: boolean;
+  };
   /** Phase 3 data-quality flags; null when not read. */
   quality: ProductQuality | null;
   market: MarketServiceability | null;
@@ -65,12 +76,16 @@ export function assessReadiness(input: ReadinessInput): ProductReadiness {
     : check("economics", "Economics", "fail", `The economics engine says ${verdict.replace(/_/g, " ")}: ${rec.reasons.join(", ") || "see the economics"}.`,
       "Resolve the reasons the economics engine gives; readiness cannot override them.", true));
 
-  // 2. A product page to send people to.
+  // 2. A product page to send people to. What was not read is unknown, never failed.
   const active = (product.status ?? "").toLowerCase() === "active";
-  checks.push(active && product.online_store_url
-    ? check("product_page", "Product page", "pass", "Active and published to the online store.")
-    : check("product_page", "Product page", "fail", active ? "The product is active but not published to the online store, so an ad has no page to open." : "The product is not active in Shopify.",
-      "Publish the product to the Online Store sales channel.", true));
+  const page = (status: CheckStatus, evidence: string, fix: string | null = null) => check("product_page", "Product page", status, evidence, fix, status === "fail");
+  checks.push(!active ? page("fail", "The product is not active in Shopify.", "Set the product to Active and publish it to the Online Store sales channel.")
+    : product.online_store_url ? page("pass", "Active and published to the online store.")
+    : product.page_read === false ? page("unknown", "Whether the product has an online-store page was not read from Shopify: it was imported before Omnitarget read product pages.",
+      "Refresh the product from Shopify.")
+    : product.published_at ? page("attention", "Published to the online store, but Shopify gives no page address, as it does while the storefront is password-protected.",
+      "Make sure shoppers can open the storefront before advertising.")
+    : page("fail", "The product is active but not published to the online store, so an ad has no page to open.", "Publish the product to the Online Store sales channel."));
 
   // 3. Can it be sold and delivered where it will be advertised?
   checks.push(!market ? check("market", "Sells and ships to the target country", "unknown", "Market and shipping were not assessed.", "Refresh the shop's settings from Shopify.")

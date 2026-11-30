@@ -264,6 +264,8 @@ Every result states its scope and the number of orders it rests on, as verified 
 
 **Tests:** 5 unit tests: ready; each blocking failure; the economics verdict quoted, with a property check; attention items; unknown evidence. The live check comes with task 8, which assembles the inputs for real products.
 
+**Version 2 (task 8):** the live check found product pages Shopify was never asked about, and published products without a page address, failing the product-page check. A page never read is now unknown, and a published product without an address needs attention (see Task 8).
+
 ### Task 7: Meta interest research (2026-11-30; migration 0063)
 
 **Seeds** (`src/modules/intelligence/interests.ts`, rules version 1). Only the product's own evidence, in this order, at most 8, one per stem:
@@ -384,3 +386,115 @@ Every result states its scope and the number of orders it rests on, as verified 
 - **Boundary:** the intelligence module never calls a language model.
 - **Old resolver:** its tests now assert no default and no fashion rule (3).
 - **Live check:** `interests.live.test.ts`, as above.
+
+### Task 8: integration (2026-11-30; migration 0064)
+
+**One recorded product assessment** (`src/modules/intelligence/assessment.ts`, version 1; `assessment-service.ts`). For a brief's product, after the economics engine has run and recorded its recommendation:
+
+1. **Quoted from the recorded run:** the economics verdict and its reasons, and the market serviceability (task 3) recorded with it. Neither is recomputed.
+2. **Readiness** (task 6). It can hold an amount back; it never releases one.
+3. **Guidance, for GO and PILOT products only:**
+   - where buyers are (task 4);
+   - which channels sell the product (task 5);
+   - the Meta interests Meta confirmed (task 7, read only).
+
+   Any other verdict gets no guidance, with the reason given.
+
+**Recording** (0064, `product_assessments`):
+- **What each assessment keeps:** its rule versions, its complete inputs, the economics run it quoted, and the interest research it used.
+  - The inputs are the recorded recommendation, the product-page facts, the quality flags, the policies, tracking, and the geography, channel and interest evidence.
+- **The table enforces the order of authority:**
+  - guidance only with GO or PILOT;
+  - any other verdict is `NOT_READY`;
+  - the hold applies exactly when the product is `NOT_READY`.
+- **`record_product_assessment` refuses:**
+  - a verdict that is not the one the engine recorded for that run and product;
+  - interest research that is not the product's own.
+- **Access:** written only by that function, read by the service role, with RLS on. It is deleted with the shop, counted by `shop_synced_row_count`, and in the shop-keyed guard.
+- **Down:** `.down.sql` restores 0063's deletion functions. Tested locally, down then up; the functions match 0063's.
+- **Reads:** `latest_product_assessments` and `product_assessment`, the full record for recomputation.
+- **Recomputation:** every assessment recomputes exactly from its stored inputs, without Meta or the database. This is property-tested over 300 random assessments, and checked live.
+
+**Briefs:**
+- **Generation** (`POST /api/campaigns/generate`):
+  - the economics and then the assessment run after every model call;
+  - the assessment quotes the run the economics just recorded;
+  - the brief stores a bounded snapshot (`src/lib/brief-assessment.ts`).
+- **Recalculation:** `POST /api/economics/brief` and saving the brief (`PUT /api/campaigns/[id]`) make the assessment again on the server, because readiness quotes the verdict and stock. A client-sent assessment is never stored.
+- **Never blocks:** when a brief has no product, no economics or an error, the snapshot says why and carries no guidance.
+- **Rendering:** the brief view, PDF and plain text render it through one wording function, `describeBriefAssessment`:
+  - the brief view has a targeting panel and a readiness card;
+  - the PDF has an audience card, a readiness block and the summary sheet's cities;
+  - stored briefs are verified through `brief-renderings`.
+- **The `NOT_READY` hold:** a GO or PILOT product that fails a blocking readiness check shows "Held" in place of every amount, in the planner, PDF and plain text. The economics stay as recorded.
+
+**The AI no longer chooses a location or an interest:**
+- **The targeting tool** (`ADVANTAGE_PLUS_TOOL`) has no `locations` or `seed_interests` field.
+- **The prompts** say Omnitarget decides both. They no longer ask for international or diaspora cities, which were the prompt's Section 4, or for interests.
+- **`generateRecommendations`** returns no locations and no "Online Shopping" defaults.
+- **Profiles reused from older versions** (voice variations) are stripped of the AI targeting they stored.
+- **The old resolver** (`src/lib/meta-interest-resolver.ts`) is removed, along with its three callers' uses: the brief route, the insights engine, and the retired `/api/generate-brief`, which now returns no interests.
+- **Briefs saved before Phase 5** keep the AI's suggestions they stored, labelled as such, as Phase 4 kept older budget plans.
+- **The suggested age range and gender** are still AI suggestions, as before: they are not a location, interest, channel or figure.
+
+**Readiness version 2**, found by the live check:
+- **The problem:** version 1 failed the product page whenever Shopify had given no page address, holding every product on both stores.
+- **The causes:**
+  - 99,927 omni-beta products (capacity fixtures) were imported before Omnitarget read product pages, so their page was never asked about;
+  - Shopify returned no `onlineStoreUrl` for any product read since, including 28 it reports as published to the online store (`publishedAt`), as it does while a store's storefront is password-protected.
+- **The rule now:**
+  - a page never read is unknown;
+  - a published product without an address needs attention;
+  - an active product that is read and not published fails, and is blocking.
+- **Earlier records:** version 1 was never recorded outside this task's first live run. Those 16 draft assessments were deleted from staging, and the check was run again.
+
+**Boundary tests** (3 new):
+- the targeting tool has no location or interest field, and the prompts ask for none;
+- no source supplies a default interest, and the resolver is gone;
+- the only file that both calls a model and uses the intelligence module is the brief route, which assesses after every model call and after the economics run it quotes.
+
+**Live on staging** (2026-11-30; 0064 applied: 64 migrations, 0 pending; one active product per product type; nothing published, created or spent):
+
+| Store | Result |
+|---|---|
+| omni-beta, 12 products | Economics run `51568cfc`: 3 PILOT, 2 DO NOT LAUNCH, 7 BLOCKED. All quoted unchanged; all recompute exactly |
+| Dev store, 4 products | Run `2e63cab9`: 3 INSUFFICIENT DATA, 1 BLOCKED. All `NOT_READY` with no guidance, the reason given; all recompute |
+
+On omni-beta, readiness found 11 products `NOT_READY` and 1 needing attention:
+- **Selling Plans Ski Wax** (PILOT): needs attention, not held. It is published, but the storefront gives no address, and stock, refund policy and tracking need attention.
+  - Guidance: buyers at store scope (830 orders: Lagos 271, Abuja 159, Port Harcourt 118, Ibadan 69); channel fit unknown, since the orders were created through the API; and Meta's "Wax" interest.
+- **MIPS Ultralight Helmet and Precision Aluminum Bindings** (PILOT): held. They are not published to the online store, so an ad would have no page to open.
+  - Their guidance is still given:
+    - buyers at store scope for the helmet, and category scope (52 orders) for the bindings;
+    - no relevant Meta interest for either.
+- **The other 9:** `NOT_READY` through their economics verdict, with no guidance.
+
+**Tests:**
+- **Assessment and snapshot** (`assessment.test.ts`, 9):
+  - guidance only for GO and PILOT;
+  - the verdict quoted unchanged;
+  - the hold;
+  - a property test over 300 random inputs, with recomputation through jsonb key order;
+  - strict parsing (an interest without Meta's ID or verification time is dropped);
+  - the wording, and the hold's wording.
+- **Rendering** (`brief-assessment-render.test.ts`, 6):
+  - plain text and PDF show the assessment, never the AI's locations or interests;
+  - held amounts appear nowhere;
+  - assessment text is escaped;
+  - briefs saved before Phase 5 are labelled.
+- **Other unit tests:**
+  - readiness version 2 (1 new);
+  - reused profiles stripped (1 new);
+  - timing grounding (2, rewritten);
+  - the save route makes the assessment on the server and never stores a client-sent one (updated);
+  - the boundaries (3 new).
+- **Database:**
+  - `product-assessments.db.test.mjs` (5): recording, the recorded-verdict check, the order of authority, research ownership, isolation and access, and deletion with the shop;
+  - `commerce.db.test.mjs`: the shop-keyed guard and deletion.
+- **Totals:** unit 1,214 and database 288, on a fresh database. The production build succeeds.
+- **Live check:** `assessment.live.test.ts`, which is also readiness's live check.
+
+**Limits, for task 9:**
+- channel fit is unknown on both test stores (no recorded visits);
+- the dev stores' storefronts give no page address;
+- the merchant's own Meta token has not been exercised live.

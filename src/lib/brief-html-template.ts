@@ -9,6 +9,7 @@ import {
 } from "./market-geography";
 import { readBudgetPlan } from "./budget-plan";
 import { describeBriefBudget, describeBriefEconomics, formatAmount, parseBriefEconomics } from "./brief-economics";
+import { budgetHeld, describeBriefAssessment, holdBudgetText, parseBriefAssessment } from "./brief-assessment";
 import fs from "fs";
 import path from "path";
 import { randomBytes } from "crypto";
@@ -239,12 +240,17 @@ export async function buildBriefHTML(
   // Phase 4: a brief with recorded economics shows the engine's recommendation; older briefs keep their plan.
   const economics = parseBriefEconomics(params.budget_economics);
   const economicsText = economics ? describeBriefEconomics(economics) : null;
-  const budgetPlanText = describeBriefBudget(budgetPlan, economics);
-  const recommended = economics?.status === "computed" && economics.budget?.status === "recommended" ? economics.budget : null;
-  const hasBudget = economics ? recommended !== null : budgetPlan.basis === "merchant_cap";
-  const daily = economics ? recommended?.daily_budget ?? null : budgetPlan.daily_cap;
+  // Phase 5: the product's recorded assessment. Locations, channels and interests come only from it, and a product that
+  // is not ready to advertise has its amounts held.
+  const assessment = parseBriefAssessment(params.assessment);
+  const assessmentText = assessment ? describeBriefAssessment(assessment) : null;
+  const held = budgetHeld(assessment);
+  const budgetPlanText = holdBudgetText(describeBriefBudget(budgetPlan, economics), assessment);
+  const recommended = !held && economics?.status === "computed" && economics.budget?.status === "recommended" ? economics.budget : null;
+  const hasBudget = held ? false : economics ? recommended !== null : budgetPlan.basis === "merchant_cap";
+  const daily = held ? null : economics ? recommended?.daily_budget ?? null : budgetPlan.daily_cap;
   const duration = economics ? recommended?.test_days ?? budgetPlan.duration_days : budgetPlan.duration_days;
-  const testTotal = economics ? recommended?.test_budget ?? 0 : budgetPlan.max_total_budget ?? 0;
+  const testTotal = held ? 0 : economics ? recommended?.test_budget ?? 0 : budgetPlan.max_total_budget ?? 0;
   const money = (n: number) => (economics?.currency ? formatAmount(n, economics.currency) : fmt(n, currency, symbol));
 
   const campaignType =
@@ -535,8 +541,12 @@ export async function buildBriefHTML(
   }
 
   // ── Executive Campaign Flight Deck (Page 1 Control Panel) ──
-  const primaryDomesticStr =
-    domesticLocs
+  // Phase 5: an assessed brief names only the places its product's own orders establish.
+  const assessedGeo = assessment?.guidance?.given ? assessment.guidance.geography : null;
+  const assessedPlaces = assessedGeo ? (assessedGeo.cities.length ? assessedGeo.cities : assessedGeo.regions).map((p) => p.name) : [];
+  const primaryDomesticStr = assessmentText
+    ? assessedPlaces.join(", ") || (assessedGeo ? "Nationwide (no single city or region holds enough orders)" : "None suggested")
+    : domesticLocs
       .map((l: { name?: string; city?: string }) => (l?.name || l?.city || "").split(",")[0].trim())
       .filter(Boolean)
       .join(", ") || "Nationwide Broad";
@@ -569,8 +579,8 @@ export async function buildBriefHTML(
 
     <div class="flight-metric-grid">
       <div class="flight-metric">
-        <div class="flight-metric-val">${daily ? money(daily) : economics ? "None" : "Not set"}<span class="flight-metric-unit">/day</span></div>
-        <div class="flight-metric-label">${economics ? (hasBudget ? "Recommended Daily Budget" : esc(economicsText?.verdict_label ?? "Daily Budget")) : hasBudget ? "Your Daily Cap" : "Daily Budget"}</div>
+        <div class="flight-metric-val">${held ? "Held" : daily ? money(daily) : economics ? "None" : "Not set"}<span class="flight-metric-unit">/day</span></div>
+        <div class="flight-metric-label">${held ? "Budget held: not ready to advertise" : economics ? (hasBudget ? "Recommended Daily Budget" : esc(economicsText?.verdict_label ?? "Daily Budget")) : hasBudget ? "Your Daily Cap" : "Daily Budget"}</div>
         <div class="flight-metric-sub">${esc(budgetPlanText.duration)} · 1 Ad Set</div>
       </div>
       <div class="flight-metric">
@@ -876,19 +886,29 @@ export async function buildBriefHTML(
     `;
   }
 
-  const audienceHTML = card(
-    "Target audience & locations",
-    `
-    ${engineLogic(
-      `Optimization Goal · ${optimizationEvent === "AddToCart" ? "Add to Cart" : optimizationEvent}`,
-      `<p><strong>Why this goal:</strong> ${esc(cleanOptimizationReasoning || "Purchase is the sales-goal hypothesis. Verify the selected website event in Meta Events Manager before publishing; Shopify order counts do not establish Meta event volume.")}</p>
-       ${
-         optimizationEvent === "AddToCart"
-           ? `<p style="margin-top:8px; color:#fde68a;"><strong>💡 Quality Check:</strong> Compare observed cart, checkout and completed-checkout sessions during the test. A cart addition alone is not a purchase; review delivery fees, payment issues, sizing and return-policy clarity before changing the event.</p>`
-           : ""
-       }`
-    )}
+  const muted = (t: string) => `<div style="font-size:11px; color:#4b5563; margin-top:6px; line-height:1.45;">${esc(t)}</div>`;
+  const assessedTargetingHTML = !assessmentText ? null
+    : !assessmentText.available || assessmentText.note
+      ? `<div class="callout callout-info"><p class="prose">${esc(assessmentText.note ?? "")}</p></div>`
+      : [
+        assessmentText.locations ? field(assessmentText.locations.heading,
+          (assessmentText.locations.places.length ? tagList(assessmentText.locations.places, "success") : `<span class="muted">No single city or region holds enough orders to name</span>`)
+          + muted(assessmentText.locations.explanation)) : "",
+        assessmentText.cross_border.length ? field("Measured demand abroad", assessmentText.cross_border.map((l) => muted(l)).join("")) : "",
+        assessmentText.channels ? field("Where buyers come from", `<p class="prose">${esc(assessmentText.channels.explanation)}</p>`
+          + assessmentText.channels.lines.map((l) => muted(l)).join("")) : "",
+        assessmentText.interests ? field("Meta interests (Advantage+ audience suggestions)",
+          (assessmentText.interests.names.length ? tagList(assessmentText.interests.names) : "")
+          + muted(assessmentText.interests.explanation) + assessmentText.interests.lines.map((l) => muted(l)).join("")) : "",
+      ].join("");
+  const readinessHTML = assessmentText?.readiness
+    ? `<div class="callout callout-info"><div class="callout-label">${esc(assessmentText.readiness.label)}</div>
+      <p class="prose">${esc(assessmentText.readiness.explanation)}</p>
+      ${assessmentText.readiness.checks.filter((c) => c.status !== "pass").map((c) => row(c.label, esc(`${c.blocking ? "Blocks advertising" : c.status_label}: ${c.evidence}${c.fix ? ` Fix: ${c.fix}` : ""}`))).join("")}</div>`
+    : "";
 
+  // Briefs saved before Phase 5 keep the locations and interests the AI suggested, labelled as such.
+  const legacyLocationsHTML = `<div class="callout callout-info"><p class="prose">Saved before Omnitarget verified locations and interests: these were suggested by the AI. Create a new brief for locations from your own orders and interests confirmed by Meta.</p></div>
     ${field(
       isTier1 && isUS ? "Where to run ads (Advantage+ Audience)" : "Where to run ads (Local)",
       isTier1 && isUS
@@ -921,7 +941,32 @@ export async function buildBriefHTML(
             intlLocationMarkup
           )
         : ""
-    }
+    }`;
+  const legacyInterestsHTML = `${field(
+      "Suggested interests (Starting hints)",
+      seedInterests.length > 0
+        ? `${tagList(seedInterests)}
+           <div style="font-size:10px; color:#475569; margin-top:4px; line-height:1.45; background:#f8fafc; border-left:3px solid #cbd5e1; padding:5px 8px; border-radius:4px;">
+             <span style="font-weight:600; color:#334155;">💡 Starting interest hints:</span>
+             These broad interests help Meta find your first wave of shoppers. Once people start clicking and buying, Meta automatically discovers more customers just like them.
+           </div>`
+        : `<span class="muted">Add initial interest hints based on your niche</span>`
+    )}`;
+
+  const audienceHTML = card(
+    "Target audience & locations",
+    `
+    ${engineLogic(
+      `Optimization Goal · ${optimizationEvent === "AddToCart" ? "Add to Cart" : optimizationEvent}`,
+      `<p><strong>Why this goal:</strong> ${esc(cleanOptimizationReasoning || "Purchase is the sales-goal hypothesis. Verify the selected website event in Meta Events Manager before publishing; Shopify order counts do not establish Meta event volume.")}</p>
+       ${
+         optimizationEvent === "AddToCart"
+           ? `<p style="margin-top:8px; color:#fde68a;"><strong>💡 Quality Check:</strong> Compare observed cart, checkout and completed-checkout sessions during the test. A cart addition alone is not a purchase; review delivery fees, payment issues, sizing and return-policy clarity before changing the event.</p>`
+           : ""
+       }`
+    )}
+
+    ${assessedTargetingHTML !== null ? assessedTargetingHTML : legacyLocationsHTML}
 
     <div class="two-col">
       ${field(
@@ -935,16 +980,7 @@ export async function buildBriefHTML(
       Shopify does not track customer age. We recommend ${ageMin}–${ageMax} as an initial test range based on your product price point, giving Meta a clean starting window while its algorithm learns from live delivery.
     </div>
 
-    ${field(
-      "Suggested interests (Starting hints)",
-      seedInterests.length > 0
-        ? `${tagList(seedInterests)}
-           <div style="font-size:10px; color:#475569; margin-top:4px; line-height:1.45; background:#f8fafc; border-left:3px solid #cbd5e1; padding:5px 8px; border-radius:4px;">
-             <span style="font-weight:600; color:#334155;">💡 Starting interest hints:</span>
-             These broad interests help Meta find your first wave of shoppers. Once people start clicking and buying, Meta automatically discovers more customers just like them.
-           </div>`
-        : `<span class="muted">Add initial interest hints based on your niche</span>`
-    )}`,
+    ${assessedTargetingHTML !== null ? "" : legacyInterestsHTML}`,
     ICONS.target,
     "neutral",
     4,
@@ -958,6 +994,7 @@ export async function buildBriefHTML(
   const budgetHTML = card(
     "Budget & spending plan",
     `
+    ${readinessHTML}
     ${economicsText ? `<div class="callout callout-info"><div class="callout-label">Verdict: ${esc(economicsText.verdict_label)}</div>
       ${economicsText.reasons.length ? `<p class="prose">${esc(economicsText.reasons.join(" "))}</p>` : ""}</div>
     ${economicsText.figures.map(([label, value]) => row(esc(label), esc(value))).join("")}` : ""}

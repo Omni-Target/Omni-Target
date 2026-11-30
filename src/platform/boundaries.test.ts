@@ -118,3 +118,41 @@ describe("financial figures come only from the economics engine (Phase 4, task 8
     expect(economics).toBeGreaterThan(lastModelCall);
   });
 });
+
+describe("locations, channels and interests never come from the AI (Phase 5, task 8)", () => {
+  const text = (path: string) => files.find((file) => file.path === path)?.text ?? "";
+  const usesModel = (source: string) => /@anthropic-ai\/sdk/.test(source);
+  const engine = text("lib/insights-engine.ts");
+  const block = (start: string, end: string) => engine.slice(engine.indexOf(start), engine.indexOf(end, engine.indexOf(start)));
+
+  it("the AI's targeting tool has no location or interest field, and its prompts ask for none", () => {
+    const tool = block("export const ADVANTAGE_PLUS_TOOL", "\n};");
+    const system = block("export const ADVANTAGE_PLUS_SYSTEM_PROMPT", "`;");
+    expect(tool.length).toBeGreaterThan(100);
+    expect(tool).not.toMatch(/\blocations\s*:|\bseed_interests\s*:|\binterests\s*:/);
+    expect(system).not.toMatch(/seed_interests|expansion cities|Always include "Online shopping"/);
+    expect(system).toMatch(/Never name a city, region, country, or interest/);
+    for (const path of ["lib/insights-engine.ts", "app/api/generate-brief/route.ts"]) {
+      expect(text(path), path).not.toMatch(/Dynamic Location Intelligence/);
+    }
+  });
+
+  it("no source supplies a default interest, and the unverified resolver is gone", () => {
+    const offenders = files.filter((file) => /["']online shopping["']\s*[,\]]|\[\s*["']online shopping["']/i.test(file.text)).map((file) => file.path);
+    expect(offenders).toEqual([]);
+    expect(files.some((file) => file.path === "lib/meta-interest-resolver.ts" || /meta-interest-resolver/.test(file.text))).toBe(false);
+  });
+
+  it("no file that calls a language model uses the intelligence module, except the brief route, which assesses after every model call", () => {
+    const offenders = files.filter((file) => usesModel(file.text) && /@\/modules\/intelligence\//.test(file.text) && file.path !== "app/api/campaigns/generate/route.ts")
+      .map((file) => file.path);
+    expect(offenders).toEqual([]);
+    const route = text("app/api/campaigns/generate/route.ts");
+    const lastModelCall = Math.max(route.lastIndexOf("messages.create("), route.lastIndexOf("generateRecommendations("));
+    const economics = route.indexOf("economicsForBrief(");
+    const assessment = route.indexOf("assessmentForBrief(");
+    expect(lastModelCall).toBeGreaterThan(0);
+    expect(assessment).toBeGreaterThan(lastModelCall);
+    expect(assessment).toBeGreaterThan(economics);   // it quotes the run the economics engine has just recorded
+  });
+});

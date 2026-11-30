@@ -104,6 +104,8 @@ export interface BriefPDFParams {
   budget_plan?: import("./budget-plan").BudgetPlan;
   /** Phase 4: the engine's recorded recommendation for the brief's product (rendered when present). */
   budget_economics?: import("./brief-economics").BriefEconomics | null;
+  /** Phase 5: the product's recorded assessment (readiness, located buyers, channels, Meta-confirmed interests). */
+  assessment?: import("./brief-assessment").BriefAssessment | null;
   budget: {
     calculation?: import("./budget-evidence").BudgetCalculation;
     recommended_daily?: number;

@@ -39,6 +39,7 @@ import {
 import { buildGenerationContext } from "@/lib/campaigns/insights";
 import { buildBriefPdfPayload, buildBriefText } from "@/lib/campaigns/brief";
 import { parseBriefEconomics, type BriefEconomics } from "@/lib/brief-economics";
+import { parseBriefAssessment, type BriefAssessment } from "@/lib/brief-assessment";
 import {
   PENDING_GENERATION_KEY,
   clearPendingGeneration,
@@ -187,6 +188,8 @@ function CampaignsContent() {
   const [campaignId, setCampaignId] = useState<string | null>(null);
   // Phase 4: the engine's recorded economics for the brief's product, as the server returned them.
   const [economics, setEconomics] = useState<BriefEconomics | null>(null);
+  // Phase 5: the product's recorded assessment, as the server returned it.
+  const [assessment, setAssessment] = useState<BriefAssessment | null>(null);
   const [currentVersionId, setCurrentVersionId] = useState<string | null>(null);
   // Every generation attempt this session, retained so the review step can
   // compare variations; selectedVariationIndex is the one shown/proceeded with.
@@ -556,6 +559,7 @@ function CampaignsContent() {
       generationRequestRef.current = null;
       setGeneratedAt(data.briefData?.generatedAt);
       setEconomics(parseBriefEconomics(data.briefData?.economics));
+      setAssessment(parseBriefAssessment(data.briefData?.assessment));
       setProductAiInsights(data.aiInsights);
       const generatedCopyData: GeneratedCopy = data;
       const newVersionId: string | null = data.versionId ?? null;
@@ -724,9 +728,11 @@ function CampaignsContent() {
       gatewayInsight,
       isNewLaunch,
       economics,
+      assessment,
     });
   }, [
     economics,
+    assessment,
     brandName,
     productName,
     generatedAt,
@@ -788,6 +794,7 @@ function CampaignsContent() {
       selectedIntlDuration,
       gatewayInsight,
       economics,
+      assessment,
     });
     navigator.clipboard.writeText(briefText);
     setCopiedField("full-brief");
@@ -1091,6 +1098,7 @@ function CampaignsContent() {
               gatewayInsight={gatewayInsight}
               productPrice={productPrice ? parseFloat(productPrice) : undefined}
               economics={economics}
+              assessment={assessment}
             />
           )}
         </div>

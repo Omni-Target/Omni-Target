@@ -4,6 +4,8 @@ import { Alert } from "@/components/ui/alert";
 import { Sparkles, Zap, Target } from "lucide-react";
 import type { AiInsights, StoreInsights } from "./types";
 import { isDomesticCity, getEffectiveStoreCountry, isTier1Market } from "@/lib/market-geography";
+import type { BriefAssessment } from "@/lib/brief-assessment";
+import { AssessedTargeting } from "./assessment-panels";
 
 type DisplayLocation = {
   name?: string;
@@ -17,10 +19,13 @@ export function TargetingSummary({
   storeInsights,
   aiInsights,
   loadingAiInsights,
+  assessment = null,
 }: {
   storeInsights: StoreInsights | null;
   aiInsights: AiInsights | null;
   loadingAiInsights: boolean;
+  /** Phase 5: the brief's recorded assessment. When present, locations, channels and interests come only from it. */
+  assessment?: BriefAssessment | null;
   selectedStrategyIndex?: number;
   selectedIntlStrategyIndex?: number;
   goal?: string;
@@ -200,6 +205,12 @@ export function TargetingSummary({
             )}
           </div>
 
+          {assessment ? <AssessedTargeting assessment={assessment} /> : (
+            <>
+          <Alert variant="neutral">
+            Saved before Omnitarget verified locations and interests: these were suggested by the AI. Create a new brief for locations from your
+            own orders and interests confirmed by Meta.
+          </Alert>
           <div className="space-y-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-faint-foreground block">
               {isTier1 && isUS ? "Suggested locations (Advantage+ Audience)" : "Suggested locations (Local Market)"}
@@ -353,6 +364,9 @@ export function TargetingSummary({
             </div>
           )}
 
+            </>
+          )}
+
           <div className="grid grid-cols-2 gap-4">
             <Field
               label="Suggested starting age"
@@ -370,6 +384,7 @@ export function TargetingSummary({
             />
           </div>
 
+          {!assessment && (
           <div>
             <div className="flex items-center justify-between">
               <Label>Suggested interests (Starting hints)</Label>
@@ -399,6 +414,7 @@ export function TargetingSummary({
               Store-informed suggestions based on your catalog and buyer interests. Enter these under Detailed Targeting in Ads Manager to guide Meta&apos;s Advantage+ audience discovery.
             </p>
           </div>
+          )}
         </div>
       ) : (
         <Alert variant="brand">

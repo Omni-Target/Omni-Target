@@ -24,6 +24,19 @@ const input = (patch: Partial<ReadinessInput> = {}): ReadinessInput => ({
   tracking: { meta_connected: true, pixel_set: true }, ...patch });
 
 describe("product readiness", () => {
+  it("version 2: a page Shopify was never asked about is unknown, and a published product without an address needs attention; neither holds", () => {
+    const unread = assessReadiness(input({ product: { product_id: 1, status: "active", online_store_url: null, published_at: null, page_read: false } }));
+    expect(unread).toMatchObject({ status: "NEEDS_ATTENTION", holds_budget: false });
+    expect(unread.checks.find((c) => c.key === "product_page")).toMatchObject({ status: "unknown", blocking: false, fix: "Refresh the product from Shopify." });
+    const locked = assessReadiness(input({ product: { product_id: 1, status: "active", online_store_url: null, published_at: "2026-11-01T00:00:00Z", page_read: true } }));
+    expect(locked).toMatchObject({ status: "NEEDS_ATTENTION", holds_budget: false });
+    expect(locked.checks.find((c) => c.key === "product_page")).toMatchObject({ status: "attention", evidence: expect.stringMatching(/password-protected/) });
+    const unpublished = assessReadiness(input({ product: { product_id: 1, status: "active", online_store_url: null, published_at: null, page_read: true } }));
+    expect(unpublished).toMatchObject({ status: "NOT_READY", holds_budget: true });
+    const inactive = assessReadiness(input({ product: { product_id: 1, status: "draft", online_store_url: null, published_at: null, page_read: false } }));
+    expect(inactive.checks.find((c) => c.key === "product_page")).toMatchObject({ status: "fail", blocking: true });   // known from status alone
+  });
+
   it("READY when every check passes, with no fix to make", () => {
     const r = assessReadiness(input());
     expect(r).toMatchObject({ status: "READY", holds_budget: false });

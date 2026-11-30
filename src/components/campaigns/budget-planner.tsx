@@ -8,6 +8,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { budgetPlanFor } from "@/lib/campaigns/brief";
 import { BUDGET_TEST_DURATIONS, describeBudgetPlan, normalizeMaxTotalBudget } from "@/lib/budget-plan";
 import { describeBriefEconomics, type BriefEconomics } from "@/lib/brief-economics";
+import { holdBudgetText, type BriefAssessment } from "@/lib/brief-assessment";
 import type { AiInsights, StoreInsights } from "./types";
 
 /**
@@ -15,6 +16,7 @@ import type { AiInsights, StoreInsights } from "./types";
  * (verdict, per-order economics and a budget within the merchant's limits), worded by describeBriefEconomics()
  * like the PDF and plain text. Changing the limit or the test length asks the server to recalculate; nothing is
  * computed here. Briefs saved before Phase 4 keep the S0.6 view: the merchant's own maximum, split evenly.
+ * Phase 5: a product that is not ready to advertise has its amounts held (holdBudgetText), whatever the economics allow.
  */
 interface BudgetPlannerProps {
   aiInsights: AiInsights | null;
@@ -24,6 +26,8 @@ interface BudgetPlannerProps {
   maxTestBudget: number | null;
   setMaxTestBudget: (value: number | null) => void;
   economics?: BriefEconomics | null;
+  /** Phase 5: the product's recorded assessment; a NOT_READY product's amounts are held. */
+  assessment?: BriefAssessment | null;
   recalculating?: boolean;
   /** Records the merchant's confirmation that the product's zero unit cost is correct, then recalculates. */
   onConfirmZeroCost?: () => void;
@@ -45,6 +49,7 @@ export function BudgetPlanner({
   maxTestBudget,
   setMaxTestBudget,
   economics = null,
+  assessment = null,
   recalculating = false,
   onConfirmZeroCost,
 }: BudgetPlannerProps) {
@@ -54,7 +59,7 @@ export function BudgetPlanner({
 
   const plan = budgetPlanFor({ aiInsights, storeInsights, maxTestBudget, selectedDuration });
   const engine = economics ? describeBriefEconomics(economics) : null;
-  const text = engine ?? describeBudgetPlan(plan);
+  const text = holdBudgetText(engine ?? describeBudgetPlan(plan), assessment);
   const currency = economics?.currency ?? plan.currency;
 
   const commit = () => {
