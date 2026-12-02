@@ -96,6 +96,8 @@ Each product assessment (serviceability, geography, channels, readiness, interes
 |---|---|---|
 | Product-level geography | ≥ 20 paid orders with a shipping address | Below that a product's own mix is noise; fall back to category, then store |
 | Category-level geography | ≥ 50 paid orders | Same, at the wider scope |
+| Store-level geography | ≥ 20 paid orders with a shipping address, else nothing is said about location | The last fallback still needs a sample |
+| Target country | The shop's own country unless the merchant chooses another | The home market is the default plan |
 | A location listed | ≥ 5% of the scope's orders and ≥ 3 orders | No single-order cities |
 | Cross-border target | ≥ 10 paid orders shipped to the country in 365 days, plus an active market and shipping | Measured demand, not inference |
 | Channel `supported` | ≥ 20% of the product's attributed paid orders and ≥ 10 orders | A channel that already sells the product |
@@ -106,6 +108,7 @@ Each product assessment (serviceability, geography, channels, readiness, interes
 | Meta's suggestions | Asked when search finds 1–3 interests; at most 3, each confirmed by interest search | More signals, none unverified |
 | Interest gender | An interest for one gender only when the product's evidence names that gender | Gender only from evidence |
 | Interest price tier | Premium at ≥ 1.5 × the shop's median product price, only when both prices are known | Never assumed premium |
+| Readiness holds an amount | Only when a blocking check fails: the economics verdict is not GO or PILOT; the product is inactive, or read and not published to the online store; the target market is not served; it is out of stock. A page never read is unknown, a published page without an address needs attention, and tracking never blocks | Only certain failures hold money back; unread evidence never does |
 | Meta API version | Marketing and Graph **v25.0**, in one constant | The only version valid for both APIs today |
 
 ## Tasks
@@ -498,3 +501,63 @@ On omni-beta, readiness found 11 products `NOT_READY` and 1 needing attention:
 - channel fit is unknown on both test stores (no recorded visits);
 - the dev stores' storefronts give no page address;
 - the merchant's own Meta token has not been exercised live.
+
+### Task 9: verification, comparison and reports (2026-12-02; no migration)
+
+**Verification** (`phase5.live.test.ts`). On each staging store, one active product per product type:
+- an economics run for the home country, and one for Ghana, where neither store has a market or shipping;
+- each product assessed and recorded;
+- each brief rendered as plain text and PDF with AI-written locations and interests planted in its AI profile.
+
+Nothing was published, created or spent.
+
+| Acceptance criterion | omni-beta (Nigeria, 12 products) | Dev store (United States, 4) |
+|---|---|---|
+| `TARGET_MARKET_NOT_SERVICED` fires for an unserved target, never on unknown data | Ghana: the 3 PILOT products become BLOCKED with no amount; the 9 others are unchanged | Ghana: all 4 unchanged (3 INSUFFICIENT DATA, 1 BLOCKED) |
+| No location, interest or channel from the AI; each with its evidence and scope; international only with measured demand | None of the planted AI strings reached the 12 plain-text and PDF briefs. Locations are labelled store or category scope, with counts. GB 68, CA 57 and US 56 are measured demand Shopify cannot serve, so none is recommended | None reached the 4 briefs. No guidance (verdicts) |
+| Every interest shown verified by Meta, with its ID and the time | Wax (6003237331810, Marketing API v25.0, verified within 30 days) | No guidance |
+| No Phase 5 output changes a verdict or budget, except `TARGET_MARKET_NOT_SERVICED` or a `NOT_READY` hold | Every assessment quotes its run's verdict. 2 PILOT products are held (not published to the online store); no held amount appears on any surface | Every verdict quoted |
+| Every assessment recomputes from its recorded inputs | 12 of 12 | 4 of 4 |
+| Live checks on omni-beta and the dev store | Done | Done |
+
+**Property tests** behind the criteria:
+- serviceability over 200 random products (task 3);
+- interests over 300 random answer sets (task 7);
+- assessments over 300 random inputs (task 8).
+
+**Recorded on staging** (`phase5-task9-live`):
+- omni-beta: economics runs `b767eb54` (home) and `45c514fc` (Ghana);
+- dev store: runs `bbdbe340` and `f9768847`;
+- 16 assessments.
+
+**Before and after**, on the same omni-beta products. "Before" is production (`main@ad56bfc`), whose interest resolver is frozen in `test/legacy/` for this comparison only.
+
+| | Before (production) | After (Phase 5) |
+|---|---|---|
+| Advertising in Ghana | The 3 PILOT products keep ₦110,602.20, ₦387,140.10 and ₦248,333.90: no serviceability check reached the engine | BLOCKED (`TARGET_MARKET_NOT_SERVICED`), no amount |
+| Helmet and bindings, not on the online store | ₦387,140.10 and ₦248,333.90 shown | Held: an ad would have no page to open |
+| Locations | The same list for every product (Lagos 32%, Abuja 20%, Port Harcourt 13%, Ibadan 8%, London 6%). For a Nigerian store, the prompt also asked the AI for 2–4 international or diaspora cities | Each product's scope with counts: the store's 821 orders for the wax and helmet, the category's 50 for the bindings (Lagos 15, Abuja 11, Port Harcourt 7, Enugu 3, Ibadan 3). Demand abroad shown, none recommended |
+| Channel | "Direct / Organic", because orders created through the API were counted as direct | Unknown, with the reason |
+| Interests | "Online shopping" for all 16 products on both stores. Snowboards, wax, helmet and bindings got "Online shopping, Clothing, E-commerce, Consumer electronics retailers"; the jacket got "Online shopping, Outerwear, Jacket, Clothing, Luxury goods". Names only, with no ID or verification time. The resolver here ran without the AI's own candidates, and the AI was told to include "Online shopping" | Wax: "Wax", with its Meta ID. Helmet and bindings: none relevant, with the terms not found listed. Others: no guidance, with the verdict as the reason |
+| Readiness | None | 9 checks, each with evidence and the fix |
+
+### Phase 5 closure (2026-12-02)
+
+**Acceptance criteria:** met, as above. Verify and Database CI passed on every pull request, #82–#90 (and this task's). Migrations 0061–0064 are applied to staging, each with a tested `.down.sql`.
+
+**Decisions for the CEO:** the rules and defaults above.
+
+**Already decided, and open to review:**
+- briefs saved before Phase 5 keep the AI suggestions they stored, labelled;
+- the suggested age range and gender remain AI suggestions, since they are not a location, interest, channel or figure.
+
+**Limits, and what must still be validated:**
+1. **Channel fit** is unknown on both test stores, whose orders were created through the API with no recorded visits. Validate it on a store with real traffic.
+2. **Market serviceability** does not read which products a custom shipping profile holds, nor market-level product availability. Countries served only that way stay unknown.
+3. **Product pages on the test stores:** their storefronts give no page address (password-protected), so readiness says "needs attention" there.
+4. **The merchant's own Meta token** has not been used live, since no staging merchant has connected Meta. The app token, and Meta's answer to it, have been.
+5. **Meta's interest rate limits** at production volume are not yet measured. Research is reused for 30 days.
+6. **The dev store's orders** have no shipping address, so nothing is said about location there.
+7. **Production** keeps its current behaviour until release. The release checklist lists 0061–0064, the app credentials interest research needs, and how briefs change.
+
+**Reports:** the completion report and the CEO's review of the defaults are private artifacts owned by the operator.
