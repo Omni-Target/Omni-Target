@@ -5,6 +5,18 @@ then, production is left untouched: these items are configured only when the
 release starts. Add to this file whenever implementation introduces something
 production will need.
 
+## Decisions that must be settled before release
+
+- **Phase 5 defaults (CEO review).** The production release does not start until the CEO has settled the review
+  "Omnitarget Phase 5 defaults: CEO review" (`architecture/phase-5-intelligence.md`, "Rules and defaults" and
+  "Phase 5 closure"):
+  - each of the 15 rules is approved or changed;
+  - the CEO has decided whether briefs saved before Phase 5 keep their labelled AI suggestions;
+  - the CEO has decided whether the suggested age range and gender stay AI suggestions.
+
+  Record the outcome in the plan's closure. A changed default is a code change with a new rule version, merged and
+  verified on staging before the release.
+
 ## Environment variables
 
 Staging values come from `.env.local` (and, for the staging deployment, Vercel
