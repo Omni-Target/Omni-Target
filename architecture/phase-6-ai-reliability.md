@@ -1,0 +1,1000 @@
+# Phase 6: AI reliability
+
+**Status: Task 1 (audit and plan), revision 5, final. Approved 2026-12-03.**
+
+- **Approved:** revision 4, in principle, together with the final safeguards recorded here: the D8 safeguards, D13, D14 and the I4 addendum.
+- **Scope of the approval:** the audit and plan task only. Implementation tasks 2–12 each need their own authorisation.
+- **Defaults marked [P]:** approved in principle with revision 4. Each one is confirmed, with evidence, in the PR of the task that uses it.
+
+Phase 5 closed on 2026-12-02 (staging `614a3f7`). The Phase 5 defaults review is a release gate (`fecf105`). This document audits how a brief's copy, hooks and targeting text are produced and checked today, and sets out the Phase 6 work.
+
+## Where the scope comes from
+
+The scope is the Phase 0 plan (rev. 2), recovered verbatim. It is the authority for this phase. Every quotation below is exact.
+
+- **§5.6 AI-01 · High:** "Copy is free-text JSON parsed by regex (`route.ts:731-751`). There are no CTA or length checks."
+- **§5.6 AI-02 · High:** "Weak evidence rules. 'Made in/Designed in {storeCountry}' is whitelisted as evidence (`copy-evidence.ts:19`). Tags are treated as factual evidence (`route.ts:404`). The product title is supplied by the client." S1 fixed the first two. The S1 closure notes pass the third to this phase: "The product name in the prompt still comes from the client (Phase 6)".
+- **§5.6 AI-03 · High:** "Silent degradation still costs a credit. `insights-engine.ts:745-747,763-765` swallow failures. The 'No credit was charged' branch can never be reached." S0.6 fixed this.
+- **§5.6 AI-04 · Medium:** "No SDK timeouts. Up to 4 sequential Sonnet calls run inside a 180 s limit. A run that is killed leaves the receipt `pending` forever. Thinking tokens may truncate output at 4096 tokens [suspected]."
+- **§5.6 AI-05 · Medium:** "Copy and prompt quality. No em-dash handling or brand-voice settings. PDF 'punctuation fixes' alter the copy, for example 'AirPods' becomes 'Air Pods' (a test asserts this). The prompt carries about 1,000 sibling product titles."
+- **§7, target:** "evidence package → schema-constrained output → Zod → semantic validators → Promptfoo regression (Phase 6)."
+- **§9, Phase 6:**
+  - "Evidence packages → tool-schema output → Zod → semantic validators: numbers, units, model numbers and dimensions, compatibility, and patent, durability and offer claims. Title and description take precedence over tags."
+  - "Brand voice settings, with no em-dashes by default."
+  - "Model routing measured on cost and quality."
+  - "SDK timeouts."
+  - "Promptfoo suite seeded with this audit's incidents, using deterministic assertions first."
+- **§11, testing:** "AI: Promptfoo." "Every test traces to a finding ID or acceptance criterion; no low-value bulk tests."
+- `architecture/capacity-measurements.md:127` defers trimming the stored metafields until "the evidence rules (Phase 6)".
+
+**Phase 7 owns these, not Phase 6:**
+- bounded payloads;
+- server-stored generation state per product and request ID;
+- the shared metric formatter;
+- brief content fixes, including Meta creative specs;
+- one `BudgetPlan`;
+- clean copy export;
+- FE-01 to FE-11.
+
+**Labels:**
+- **[C]** a confirmed requirement quoted above.
+- **[F]** an issue this audit found.
+- **[D]** your decision.
+- **[P]** a default or threshold I propose. It needs your approval before the task that uses it.
+
+## Decisions [D]
+
+| # | Date | Decision |
+|---|---|---|
+| D1 | 2026-12-03 | A merchant's own description is merchant-stated context, not independently verified evidence. An objective claim needs supporting facts, or an explicit merchant attestation where one is allowed |
+| D2 | 2026-12-03 | Every brief refers to an existing product in the signed-in workspace. The browser sends an identifier; the server resolves the record |
+| D3 | 2026-12-03 | Three workspace-scoped brand-voice fields: em-dashes allowed (off by default), words to avoid, and default tone |
+| D4 | 2026-12-03 | Hard limits of $25 per complete live-evaluation run and $150 in total, covering every model, retry and evaluation call |
+| D5 | 2026-12-03, revised | **Anthropic is the only AI provider**, used in tiers:<ul><li>Sonnet is the default for brief generation, copy and hooks.</li><li>Opus only where it shows measurable value.</li><li>Haiku only for lightweight, low-risk language tasks justified by cost and latency.</li></ul>Further rules:<ul><li>Use one evaluation dataset for every model.</li><li>Route on evidence, never on a model's confidence; keep Sonnet unless a defined condition justifies another tier.</li><li>Use no AI for work that code can do reliably.</li><li>Keep model configuration in one place, and record model, version, cost, latency and outcome for every generation.</li><li>Keep the spend limits and bounded failure handling.</li><li>Allow no automatic multi-provider fallback.</li></ul> |
+| D6 | 2026-12-03 | Persistent generation-progress tracking moves to Phase 7. Phase 6 still guarantees bounded execution, clear failure reporting and no charge for unusable output |
+| D7 | 2026-12-03 | Strict output structure and factual-evidence validation. Visual directions are creatively free within defined limits. The writer's note is optional, may be null, and is never invented |
+| D8 | 2026-12-03, final | Merchant attestation is approved, with the categories and expiry defaults approved provisionally, and these refinements:<ul><li>Quantified or safety-critical durability and performance claims need supporting documentation; attestation alone is not enough.</li><li>Origin claims need identifiable manufacturer or supplier documentation.</li><li>Time-bounded promotional offers are separated from standing policies such as returns and shipping, and each has its own source and revalidation rules.</li><li>Certification, environmental, ethical and regulatory claims need identifiable supporting evidence; being in the catalogue is not enough.</li><li>Active attestations are re-evaluated when the product information behind them changes, or contradicts them.</li><li>Invitations to attest are single-use and bound to the exact workspace, product, claim and generation request.</li><li>Environmental claims stay non-attestable, and so do all categories excluded earlier (health, certification, patent, award).</li></ul> |
+| D9 | 2026-12-03, revised | Gemini is out of Phase 6. It is recorded as a possible future extension (see the end of this document) |
+| D10 | 2026-12-03 | The "Omnitarget-calculated" provenance class is approved. It records inputs, rule or calculation version, and timestamp. Provenance reflects actual origin, and catalogue data is never described as independently verified |
+| D11 | 2026-12-03 | Promptfoo is local and code-only, with telemetry and caching off. Outbound traffic is restricted at network or container level, the allowed destinations are documented, and the restriction is verified by experiment |
+| D12 | 2026-12-03 | Spend reservations cover input, output and thinking tokens, failed calls and every attempt. Enforcement is atomic and fails closed |
+| I1 | 2026-12-03, approved | The evidence package is built on the server, immutable and reproducible. It carries provenance, source references, captured timestamps, validity, schema version and calculation and rule versions. Every factual claim maps to supporting evidence |
+| I3 | 2026-12-03, approved | The stated word and sentence limits are enforced with deterministic counting rules and automated edge-case tests |
+| I4 | 2026-12-03, approved | The seven CTA options are mapped to Meta's enum values under the pinned API version v25.0, with contextual suitability checked. GET_OFFER needs active offer evidence. No campaign-objective restrictions beyond Phase 6's existing scope |
+| I6 | 2026-12-03, approved | Promptfoo uses code-only assertions. Copy quality in the model benchmark is judged separately by blinded human evaluation. No model-as-judge |
+| D8 safeguards | 2026-12-03, final | <ul><li>Origin claims stated in the catalogue stay acceptable under the existing S1 behaviour. They are labelled catalogue-sourced, not independently verified.</li><li>A document's fingerprint establishes integrity, not authenticity.</li><li>Safety-critical claims need independent verification by the issuer, or they are unavailable for generated advertising copy. Phase 6 builds no issuer verification, so in Phase 6 they are unavailable.</li><li>Documents get file validation, malware scanning, controlled access, and retention and deletion that respect compliance duties.</li><li>The safety-critical category list is explicit, with examples and evidence requirements.</li><li>Ambiguous claims default to unsupported.</li></ul> |
+| D13 | 2026-12-03 | The initial evaluation uses 20 cases and two blind raters, the product owner and the CEO, scoring independently. Routing decisions need at least 30 paired cases in each eligible product group. The existing thresholds for Opus improvement, factual compliance and cost stay. Output order is randomised for each rater |
+| D14 | 2026-12-03 | Anthropic's server-side refusal fallback stays disabled |
+| I4 addendum | 2026-12-03 | CTA suitability is validated against the pinned Meta API version, v25.0. The model may only choose from the eligible CTA list that code works out |
+
+**Still pending elsewhere:** the CEO's decision on the AI's age and gender suggestions (Phase 5 defaults review). Phase 6 leaves those fields unchanged and only validates their structure.
+
+## Constraints carried forward
+
+- **Staging only.**
+  - All work happens on `staging`, and every PR targets it.
+  - `main`, production data, credentials, configuration and deployments are untouched.
+  - New production requirements go on the release checklist.
+- **Phase 4 and 5 invariants still hold.**
+  - The economics engine is the financial authority.
+  - The assessment decides readiness, geography, channels and interests.
+  - The AI writes no figure, location, channel or interest.
+  - Economics and the assessment run after the last model call.
+  - The boundary tests stay green.
+- No Meta publishing, campaign creation or spend.
+- Anthropic is the only model provider.
+- Evaluation stays within D4 and D11.
+- One PR per task, merged after Verify and Database CI pass, each with a regression test that fails on the old code.
+- Decided matters are not reopened.
+
+## How a brief is generated today (staging `fecf105`)
+
+1. **Product hand-off.** The products and dashboard pages save a `campaign_draft` to session storage (`src/app/(app)/products/page.tsx:129-147, 159-176`; `dashboard/page.tsx:220, 250`).
+   - The draft holds the name, description, image, in-stock variant names, price, `is_new_launch` and gateway class.
+   - **It holds no product ID.**
+   - The manual form has a free-text product name and a free-text description (`src/components/campaigns/steps/input-step.tsx:200-230`).
+2. **The request.** The browser sends these fields to `POST /api/campaigns/generate` (`src/app/(app)/campaigns/page.tsx:501-522`):
+   - product: `productName`, `productDescription`, `productPrice`, `productVariants`;
+   - media: `imageUrl`;
+   - store context: `gatewayInsight`, `isNewLaunch`, `storeAov`, `shopifyStoreCountry`, `topCustomerLocations`;
+   - campaign: `brandName`, `targetAudience`, `campaignGoal`, `tonePreference`, `platform`.
+3. **Product lookup by name.** The route finds the product by case-insensitive title, or by `id === productName`. The first match wins (`route.ts:379-383`, `660-664`).
+4. **The copy prompt** is built from the browser fields. Only the tags and the catalogue claims come from the server (`route.ts:400-476`).
+5. **The copy call.**
+   - `claude-sonnet-5`, `max_tokens` 4096, no `thinking` setting, free-text output (`route.ts:697-708`).
+   - JSON is extracted by regex (`735-747`).
+   - A missing writer's note is replaced with an invented one (`757-771`).
+   - `!` is rewritten to `.` (`772`).
+6. **Validation.** Checks run against the browser's name and description, plus the catalogue claims and product type. There is one retry. A failure returns 422 with `charged: false` (`778-866`).
+7. **Targeting and hooks.**
+   - A forced-tool call carries the whole catalogue in its prompt (`src/lib/insights-engine.ts:366-369, 438, 482-497`).
+   - Hooks recovery follows (`659-702`).
+   - Degraded output returns 502 with `charged: false` (`route.ts:888`).
+8. **Economics, then the assessment**, after the last model call (`route.ts:894-895`).
+9. **The commit.** It saves the browser's fields, the copy and the context, and debits the credit; this is the only debit (`route.ts:914-935`). The saved gateway class is recomputed on the server (`907`).
+10. **Rendering.**
+    - The PDF runs text through `fixPunctuationSpacing` (`src/lib/brief-html-template.ts:128-137`).
+    - Three renderers invent a writer's note when none is stored (F11).
+11. **A lost response.** The browser polls the receipt for up to 195 s. The server answers `pending` for any unknown request ID (`campaigns/page.tsx:292-313`; `src/app/api/campaigns/generate/receipt/route.ts:19-21`).
+
+### Model calls in the codebase
+
+| Call | Where | Model | `max_tokens` | Thinking | Output | Timeout |
+|---|---|---|---|---|---|---|
+| Copy | `route.ts:697` | `claude-sonnet-5` | 4096 | Not set (adaptive by default) | Free text, regex | None (SDK 0.80.0: 10 min, 2 retries) |
+| Copy retry | `route.ts:800` | same | 4096 | Not set | Free text, regex | None |
+| Targeting | `insights-engine.ts:482` | `claude-sonnet-5` | 4096 | Disabled | Forced tool, cast (`:523`) | None |
+| Hooks recovery | `insights-engine.ts:680`; `/api/campaigns/generate/targeting` | `claude-sonnet-5` | 1200 | Disabled | Forced tool, cast (`:695`) | None |
+| City consolidation | `src/lib/locations.ts:45` | `claude-haiku-4-5` | 1000 | — | Free text | None; unreachable (`canonical.ts:324` passes a no-op) |
+| Retired `generate-brief` | `src/app/api/generate-brief/route.ts:31` | — | — | — | Retired before any call | Builds an unused client |
+
+## Task 1 findings
+
+### Confirmed requirements, mapped to the code [C]
+
+**AI-01 (open).**
+- The copy is free text, extracted by regex (`route.ts:735-747, 826-836`). No model output passes through Zod.
+- The prompt states these limits (`route.ts:220-228`):
+  - a headline of at most 8 words;
+  - primary text of 2 or 3 sentences;
+  - a description of one sentence under 20 words;
+  - one of seven CTAs.
+
+  No code checks any of them (`validate-copy.ts:48-50`).
+- The hooks prompt's limit of 8 words of on-screen text is not checked (`insights-engine.ts:684`).
+- Tool outputs are cast without validation (`:523, 695`).
+
+**AI-02 (the title item is open, and the problem is wider than the title).**
+- S1's fixes still hold: `factual-claims.ts:19`, `copy-evidence.ts:18-25`.
+- No product ID exists in the hand-off, so the route resolves the product from browser text. That causes three problems:
+  1. **Trust.** Browser text counts as proof. A product named "100% Silk Wrap" validates the claim "100% silk" (`factual-claims.ts:53-59`).
+  2. **Integrity.** A name that matches nothing gets no economics, assessment or claims. A name that matches another product gets that product's. Duplicate titles resolve to the first match.
+  3. **Context.** `gatewayInsight` (presented to the model as "verified … proven by store cohort data"), `isNewLaunch`, AOV, country, locations, variants and price all come from the browser (`route.ts:404-419, 451-457`). The saved gateway class is recomputed on the server (`907`), so it can differ from what the model saw.
+
+**AI-03 (fixed in S0.6; stays fixed).**
+- `assertUsableRecommendations` runs before the commit, which is the only debit (`route.ts:888, 914`).
+- Leftovers:
+  - **F5:** the invented writer's note (`767-769`).
+  - **F6:** a parse failure returns 500 without `charged: false` (`748-754`), so the browser keeps polling for 195 s.
+
+**AI-04 (open).**
+- No timeouts on any call.
+- Up to four sequential calls.
+- The receipt reports `pending` indefinitely.
+- The copy call shares 4,096 tokens with Sonnet 5's default thinking, and `stop_reason` is never checked (`route.ts:717`).
+- Not yet measured: staging has no records of brief-generation calls.
+
+**AI-05 (open).**
+- No brand voice settings, and the prompts themselves contain 16 em-dashes.
+- The PDF alters copy: "AirPods" becomes "Air Pods", "iPhone" becomes "i Phone", "4K" becomes "4 K", and "shop.example" becomes "shop. example". The test at `src/lib/campaigns/brief.test.ts:862-889` asserts this behaviour.
+- The 1,000 product titles in staging shop 2 add about 42,000 characters to every targeting prompt.
+
+### The evidence rules today [C, F]
+
+| Rule | Stated in | Enforced in code | Gap |
+|---|---|---|---|
+| Only title, description and catalogue claims support a claim | `copy-evidence.ts:18-20`; `route.ts:196` | `factual-claims.ts:53-59`, `validate-copy.ts:113-121`, `validate-brief.ts:202-226` | Browser-supplied title and description; `product_type` also counts |
+| Tags are not facts | `route.ts:407`; `insights-engine.ts:434` | Excluded from evidence | The hooks-only prompt omits the warning and calls the browser's description "Verified" (`:687`). Tags switch a check off (`validate-copy.ts:157-160`) |
+| "Made in" needs evidence | — | `factual-claims.ts:19` | None (S1) |
+| Materials and hardware | `route.ts:196` | Apparel vocabulary only (`validate-copy.ts:97-110`) | Other materials enforced only by the prompt |
+| Image-visible facts | `route.ts:196` | The validator cannot see images | Contradiction |
+| Numbers, units, model numbers, dimensions, compatibility | §9 | None | Missing |
+| Patent, durability | §9 | Partial (`factual-claims.ts:18`; "lifetime guarantee") | Mostly missing; the prompt suggests "superior durability" (`route.ts:469`) |
+| Offers | §9 | A few phrases, checked against the description (`validate-copy.ts:196-206`) | Promotions and store policies are not distinguished or sourced; "Get Offer" is unchecked |
+| Certifications, medical, eco | — | `factual-claims.ts:14-17` | Any text match counts as support, catalogue text included |
+| Demand, scarcity | Prompt | Phrase list (`validate-copy.ts:65-84`) | The prompt itself orders scarcity (`route.ts:443-447`) and asserts demand (`:456`) |
+| Siblings | Prompt | Validators | Enforced; the prompt list is the cost |
+| Price, stock counts, location | Prompt | None | Prompt only |
+| Length, CTA | Prompts | None | AI-01 |
+| Text checked | — | Copy, plus hook on-screen and primary text | Visual cues, the writer's note and `angleUsed` are not checked |
+
+### Other directly related issues [F]
+
+- **F1, browser context presented as verified:** see AI-02.
+- **F2, identity by name:** see AI-02.
+- **F3, nothing records what copy was checked against.** `ruleVersion: "prespend-v1"` is a constant (`route.ts:900`).
+- **F4, the prompt and the validator use different inputs** (`route.ts:673-689, 778-788`).
+- **F5, the invented writer's note.**
+- **F6, a parse failure is not definitive.**
+- **F7, unvalidated tool output**, and the tools are not strict.
+- **F8, calls outside the brief route have no timeouts.** The retired route builds a client it never uses.
+- **F9, the model name is hard-coded in five places.** Sonnet 5.5 and Opus 5.5 reject forced tool choice. Sonnet 5.5 rejects disabled thinking, and Opus 5.5 always thinks.
+- **F10, the evidence is a 600-character description excerpt** (`src/modules/ingestion/queries.ts:23`).
+- **F11, renderers invent a writer's note:**
+  - `brief-view.tsx:96-98`;
+  - `src/lib/campaigns/brief.ts:292-294`;
+  - `review-step.tsx:280-281`.
+
+  The PDF types require the note (`src/lib/brief-pdf-types.ts:47, 83`).
+- **F12, merchant-supplied or calculated data is labelled "verified".**
+  - In prompts: `route.ts:407, 451`; `insights-engine.ts:437, 474, 684, 687`.
+  - In merchant-facing text:
+    - `brief-html-template.ts:437, 468, 911, 1138`;
+    - `generating-state.tsx:63`;
+    - `brief-view.tsx:331`;
+    - `campaigns/page.tsx:692`;
+    - `targeting-summary.tsx:211`.
+  - Meta-confirmed interests (`brief-assessment.ts:233`) are correctly labelled.
+- **F13, the model does work code already does:**
+  - echoing the product title;
+  - repeating peak days that the snapshot already holds (`insights-engine.ts:362-363`);
+  - writing timing prose that code already produces (`:1136`);
+  - the unreachable Haiku city consolidation.
+
+## Design
+
+**Principles:**
+- **One evidence package per brief.** The server builds it. It is immutable, reproducible and stored, and every fact carries its provenance. Prompts are rendered from it and validators check against it.
+- **The model writes language only, into a schema.**
+  - Code decides acceptability.
+  - Code produces whatever is deterministic.
+  - Nothing is silently rewritten (`!` → `.` stays until Task 6 measures it).
+- **Rules are pure, versioned code** in `src/modules/creative/`, which never calls a model.
+- **Model configuration lives in one module.** Business logic names steps, not models.
+- **Every attempt has a deadline and a record.** A brief either commits, or fails with a coded reason and `charged: false`, before the function limit.
+
+### Provenance [D1, D8, D10]
+
+| Class | Origin | Records | Supports a claim? | Shown to the merchant as |
+|---|---|---|---|---|
+| `catalogue` | The merchant's Shopify records, from the mirror | Field, or metafield namespace and key, or metaobject reference; Shopify `updated_at`; our `synced_at`. App-owned metafield namespaces (`app--…`) are marked as written by an app | Yes, within each category's rules below | "From your Shopify product data", "From your Shopify store policies", or "Set by a Shopify app (namespace.key)". Never "verified" |
+| `merchant_stated` | Text typed into Omnitarget for this brief | Text, user, time | No; context only | "You described the product as…" |
+| `merchant_attested` | The owner's explicit confirmation of one claim for one product | Attestation record | Only in categories where attestation is allowed | "Confirmed by the workspace owner on {date}" |
+| `merchant_documented` | An identifiable supporting document supplied by the owner | Document record (type, issuer, identifier, dates, file hash) | Yes, in the categories that accept documents | "Supported by a {type} from {issuer} ({identifier}), provided by the workspace owner on {date}. Omnitarget has not verified this document." |
+| `externally_confirmed` | A named outside source, through its API | Source, API version, response ID, time | For that fact only. In Phase 6 only Meta-confirmed interests carry this class; no product fact does | "Confirmed by Meta on {date}" |
+| `omnitarget_calculated` | Omnitarget's own deterministic calculation | Inputs (or the recorded run they came from), rule ID and version, timestamp | Not a product claim | "Calculated by Omnitarget from your store's orders on {date}" |
+
+**Calculated values and what each records:**
+- **Gateway class:** its inputs, a new `GATEWAY_RULE_VERSION`, and the time it was computed.
+- **New-launch status:** units sold, the threshold, the rule version and the time.
+- **Economics and assessment:** the IDs of their recorded Phase 4 and 5 runs.
+
+`merchant_documented` is a separate class from `merchant_attested`.
+- A document is evidence the owner supplies but Omnitarget does not authenticate, so it is never labelled "verified".
+- The file's SHA-256 fingerprint proves only integrity: the file is unchanged since upload. It does not prove authenticity, that the document is genuine.
+
+Catalogue facts, including origin statements, are labelled catalogue-sourced, never independently verified.
+
+### Evidence package (Task 4) [D2, I1]
+
+- **Built by the server.**
+  - The browser sends only the Shopify product ID.
+  - The server resolves it inside the signed-in workspace (workspace → shop → mirror product).
+  - An unknown ID, or one from another workspace, gets `product_not_found` before any model call.
+- **Contents:**
+  - `schema_version` (`EVIDENCE_PACKAGE_SCHEMA_VERSION`), `captured_at`, product identity.
+  - **Facts.** Each fact carries:
+    - its provenance class;
+    - a source reference (field, metafield key, policy, discount ID, attestation ID or document ID);
+    - `captured_at`, Shopify `updated_at` and `synced_at`;
+    - validity (`valid_from` and `valid_until` where they apply: offers, policies, attestations, documents);
+    - its status at capture (active, expired, suspended).
+  - **Context** (never claimable):
+    - tags, product type and category;
+    - the calculated values above;
+    - the merchant's stated description;
+    - store country, and locations as aggregates.
+  - **Code-only:** sibling titles.
+  - **Versions:** rules, attestation policy, text counting, CTA map, prompt, and model routing.
+- **Immutable.**
+  - Stored as canonical JSON (keys sorted, Unicode NFC, facts in a stable order) in a new append-only table `brief_evidence_packages`, keyed by its SHA-256.
+  - The brief version references it.
+  - A trigger rejects `UPDATE` and `DELETE`, except through compliance deletion.
+  - In memory, the package is deep-frozen once built.
+- **Reproducible.**
+  - Rebuilding from the same mirror state with the same `captured_at` gives the same hash.
+  - Re-validating the stored output against the stored package gives the same results and the same claim-to-evidence mapping.
+- **Every factual claim maps to evidence.** Each claim in saved copy, hooks, visual directions or the writer's note is stored with the fact that supported it. Copy containing a claim without such a fact is not saved.
+- **The request after Task 4:**
+  - **Kept:**
+    - `requestId`, `productId`;
+    - `imageUrl` / `mediaUrl`;
+    - `campaignGoal`, `tonePreference`, `targetAudience`, `brandName`, `platform`;
+    - the regeneration fields;
+    - an optional `merchantDescription`.
+  - **Rejected:**
+    - product fields: `productName`, `productDescription`, `productPrice`, `productVariants`;
+    - store context: `gatewayInsight`, `isNewLaunch`, `storeAov`, `shopifyStoreCountry`, `topCustomerLocations`.
+  - **Legacy briefs** stay readable and regenerate by name.
+
+### Claim categories and evidence routes (Tasks 6–8) [D8; defaults approved provisionally; P where marked]
+
+**The evidence routes:**
+- **Catalogue:** a catalogue fact.
+- **Attestation:** the owner's statement alone.
+- **Document:** an identifiable supporting document.
+
+Externally confirmed product facts do not exist in Phase 6.
+
+| Category | Examples | Catalogue fact enough? | Attestation alone? | Document | Attestation expiry | Notes |
+|---|---|---|---|---|---|---|
+| Materials and composition | "100% linen", "solid oak" | Yes | Yes | Accepted | 12 months | Percentages must match exactly |
+| Construction and closures | "hand-stitched", "zip closure" | Yes | Yes | Accepted | 12 months | — |
+| Dimensions, units, capacity | "30 × 40 cm", "500 ml" | Yes | Yes | Accepted | 12 months | Unit required; compared after normalising |
+| Model numbers | "Model X200" | Yes | Yes | Accepted | 12 months | — |
+| Compatibility | "fits iPhone 15" | Yes | Yes | Accepted | 6 months | The compatible product or standard must be named |
+| Durability and performance: qualitative, not safety-critical | "scratch-resistant", "reinforced seams" | Yes | Yes | Accepted | 6 months | — |
+| Durability and performance: quantified, outside the safety-critical list | "battery lasts 12 hours", "holds 20 kg" (a storage box) | Yes (the merchant's published specification) | **No** | **Required** when the claim is not in the catalogue | The document's validity | The figure and unit must match the source exactly |
+| Safety-critical capabilities (list below) | Fire resistance, child safety, ingress ratings | **No** | **No** | **Not enough** in Phase 6 | — | **Unavailable for generated copy** until independent issuer verification exists |
+| Origin | "made in Portugal" | Yes (S1), labelled catalogue-sourced, not independently verified | **No** | **Required** when the claim is not in the catalogue: manufacturer or supplier documentation naming the company and country | The document's validity, at most 12 months [P] | — |
+| Promotional offers (time-bounded) | "20% off", "buy one get one", "sale ends Sunday" | Yes, when an active Shopify discount covers the product | Yes, with an offer window | — | The offer's end date, at most 90 days | Rules below |
+| Standing store policies | "free shipping over $50", "30-day returns", "1-year warranty" | Yes, when the synced store policy or delivery settings state the term | Yes | Accepted (for example warranty terms) | 6 months, and re-evaluated when the policy changes | Rules below |
+| Health, medical, clinical | "relieves back pain", "clinically tested" | **No** | **No** | **Required**: identifiable issuing body or study or registration reference | The document's validity | Regulatory |
+| Certifications and regulatory approvals | "certified organic", "CE marked", "dermatologist-tested" | **No** | **No** | **Required**: certifying body, certificate or registration number, scope, validity | The certificate's validity | — |
+| Environmental and ethical | "eco-friendly", "vegan", "cruelty-free", "recyclable", "fair trade" | **No** | **No** | **Required** | The document's validity | Non-attestable (D8) |
+| Patents | "patented", "patent-pending" | Only if the catalogue fact states the patent or application number [P] | **No** | Accepted (the patent document) | — | — |
+| Awards and rankings | "award-winning", "#1" | Only if the catalogue fact names the awarding body and year [P] | **No** | Accepted | — | — |
+| Demand, scarcity, social proof | "selling fast", "loved by thousands" | Banned | Banned | Banned | — | As today |
+
+**Origin (decided).**
+- A catalogue origin statement stays acceptable under S1. It is labelled "From your Shopify product data", never as verified.
+- An origin claim that is not in the catalogue needs manufacturer or supplier documentation. Attestation alone is not enough.
+
+**Safety-critical claims (D8 safeguard): explicit list, unavailable for generated copy in Phase 6.**
+- These claims need independent verification by the issuer (for example, a lookup in the issuing body's own register). Phase 6 builds no such verification.
+- Until it exists, no route unlocks them for generated advertising copy: not the catalogue, not attestation, and not an uploaded document. The validator rejects them, and the failure explains why.
+
+| Group | Examples | What would be needed (future) | Phase 6 |
+|---|---|---|---|
+| Fire and flame resistance | "fire-resistant", "flame-retardant", "fireproof", "self-extinguishing" | A test report to a named standard (for example EN 13501, BS 5852, ASTM E84), confirmed by the issuing laboratory | Unavailable |
+| Child and infant safety | "child-safe", "baby-safe", "choke-safe", "meets toy safety standards", "childproof" | A conformity report (for example EN 71, ASTM F963, CPSIA), confirmed by the issuer | Unavailable |
+| Protective equipment and ratings | "impact-rated", "cut-resistant level 5", "protective eyewear", "bulletproof", "crash-tested" | A certificate to the standard (for example EN 1078, EN 388, ANSI Z87.1), confirmed by the notified body | Unavailable |
+| Electrical and battery safety | "shock-proof", "overheat protection", "UL listed", "safe to charge overnight" | A listing or test report (for example UL, IEC 62133), confirmed in the issuer's register | Unavailable |
+| Food contact and chemical safety | "food-safe", "food-grade", "BPA-free", "lead-free", "non-toxic", "phthalate-free" | A compliance report (for example EU 10/2011, FDA 21 CFR, REACH), confirmed by the laboratory | Unavailable |
+| Skin and sun protection | "SPF 50", "UPF 50+", "UV protection", "hypoallergenic" | A test report (for example ISO 24444, AS/NZS 4399), confirmed by the laboratory | Unavailable |
+| Water and ingress ratings | "IP67", "waterproof to 30 m", "water-resistant 5 ATM" on electronics or watches | A rating report (for example IEC 60529, ISO 22810), confirmed by the issuer | Unavailable |
+| Load and structural safety | "holds 150 kg" on ladders, climbing gear, child seats, wall anchors; "anti-tip" | A certificate to the standard (for example EN 131, UN R129, EN 12572), confirmed by the issuer | Unavailable |
+| Vehicle and road safety | "crash-tested", "DOT-approved", "E-marked" | Type approval, confirmed in the authority's register | Unavailable |
+
+**Ambiguous claims default to unsupported:**
+- **Several categories:** a claim that fits more than one category is held to the strictest.
+- **Safety words:** "safe", "protective", "non-toxic", "-proof" compounds ("fireproof", "shockproof", "childproof"), "rated", "certified", "tested" and "approved" count as safety-critical unless a rule places the claim elsewhere.
+- **Product category:** where the meaning depends on the product, the rules use the product's Shopify standard category. "Waterproof" on outerwear is a qualitative performance claim; on electronics or a watch it is an ingress rating. If the category is unknown, the stricter reading applies.
+- **Unplaced claims:** a phrase that the rules recognise as a factual claim but cannot place in a category is unsupported.
+
+**Promotional offers: source and revalidation [P].**
+- **Source:** the active Shopify discounts in the synced shop context (`active_discounts`).
+  - The record holds: discount ID, type, value, start and end, and whether it applies to all products (`src/lib/store-data.ts:251, 309`).
+  - A discount that does not apply to all products supports a claim only if the mirror records that it applies to this product. Task 4 checks what is stored. If applicability is unknown, the claim is unsupported.
+- **Revalidated at every generation.** The offer must be:
+  - active now;
+  - with an end date after the generation;
+  - with the value in the copy equal to the discount value;
+  - backed by shop context synced within the last 24 hours.
+- **Attestation** needs the offer's start, end, value and conditions. The offer window is at most 90 days, and the attestation expires at the offer's end.
+- **The brief** shows "Offer valid until {date}" next to any offer copy.
+
+**Standing store policies: source and revalidation [P].**
+- **Source:**
+  - the synced Shopify store policies (`shop_context.policies`: refund, shipping, terms), recorded with a hash of the text;
+  - the delivery settings (`delivery_summary`) for free-shipping thresholds.
+- **Revalidated at every generation.**
+  - The claimed term must appear in the current synced text. Numbers, units and currency must match.
+  - Shop context must have been synced within 7 days. The refresh runs daily.
+- **When a policy changes,** attestations about it are re-evaluated.
+
+**Three time limits, kept apart:**
+1. **The offer's own window.** An offer claim is supported only inside it.
+2. **The attestation's or document's expiry.** How long the confirmation lasts (the table above).
+3. **The invitation's lapse.** 24 hours [P], and single-use.
+
+**Single-use invitations.** A `claims_unsupported` failure returns one invitation per eligible claim, offering an attestation or a document upload as the category allows. Each invitation is:
+- a server record, holding:
+  - a random ID;
+  - the workspace, product, claim category, exact normalised claim text and its hash;
+  - the generation request ID;
+  - created and lapse times;
+- consumed in the same database transaction as the attestation or document record it creates, under a uniqueness constraint, so it can be used only once;
+- valid only for the owner of the same active workspace, the same product, the same claim text and the same request.
+
+**Who may attest or supply documents: the workspace owner only.** A workspace has exactly one owner (`workspaces.owner_clerk_user_id`) and no member roles (`workspace_for_actor`, migration 0018). The record stores the user and the role `owner`. Any future member role needs a new policy version that grants it explicitly.
+
+**Immutable, product-specific records.**
+- **Attestations and documents are append-only events,** one record per product. Each event records:
+  - the workspace, shop and product;
+  - the product title and a hash of the relevant catalogue fields at that moment;
+  - the category, the exact and normalised claim text, and the offer window;
+  - the expiry;
+  - the statement text and its version;
+  - the policy version;
+  - the user and role;
+  - the invitation and request IDs;
+  - the time.
+
+  Documents also record: type, issuer, issuer country (for origin), identifier, scope, issue and expiry dates, and the file's private storage key, SHA-256, size, type and scan result. File handling is described below.
+- **Events:** `attested` or `documented`, `revoked`, `reconfirmation_required`, `contradicted`, `reconfirmed`.
+- **A trigger rejects** `UPDATE` and `DELETE`. The exception is compliance deletion (shop redaction and workspace deletion), which also removes stored files. The deletion guard test covers the new tables.
+
+**Re-evaluation when product information changes or contradicts a claim.**
+- **Inputs:** the catalogue fields relevant to each category:
+  - materials, construction, dimensions, durability: description, title, catalogue claims, variant options;
+  - compatibility: description and catalogue claims;
+  - store policies: the policy text and delivery settings;
+  - offers: the discounts.
+- **When it runs:**
+  - at every generation, which is authoritative, before the attestation or document is used;
+  - after a product sync, or a shop-context refresh, that touches those inputs. The sync worker calls the same pure function and records any status change.
+- **Outcomes:**
+  - **Unchanged:** the record stays active.
+  - **Inputs changed with no contradiction:** `reconfirmation_required`.
+  - **Contradiction:** `contradicted`. A deterministic rule triggers this when:
+    - the catalogue now states a different material or percentage;
+    - the number or unit differs;
+    - the claim is negated ("not waterproof");
+    - a catalogue claim has the same key but another value;
+    - the policy no longer states the term.
+- **While a record is not active,** it supports nothing. The owner sees the reason and can reconfirm (a new event) or revoke.
+
+**Revocation.** Revocation takes effect at once for new generations. Saved briefs keep their recorded provenance and show the record as revoked when viewed.
+
+**Statements.**
+- **Attestation:** "I confirm this is true for this product and that I can substantiate it if asked."
+- **Document:** "This document is genuine and applies to this product."
+
+Neither is shown as Omnitarget verification.
+
+**Supporting documents: file handling (D8 safeguards).**
+1. **Upload into quarantine.** The owner uploads through a presigned request to a private quarantine prefix. Nothing in quarantine can be used or downloaded.
+2. **Validation.** The upload is rejected if:
+   - the file's magic bytes do not match an allowed type (PDF, JPEG, PNG);
+   - it is larger than 10 MB [P];
+   - it is an encrypted PDF;
+   - it is a PDF containing JavaScript, embedded files, launch actions or XFA forms;
+   - it is an image larger than 10,000 px on either side.
+
+   The server sets the content type and stores a sanitised file name.
+3. **Malware scanning.**
+   - A background task scans the file with ClamAV in the worker image. The signature database is refreshed daily, and its version is recorded with the result.
+   - Only a clean result moves the file to the accepted prefix and creates the document record.
+   - A detection, a scan error or an unavailable scanner deletes the file and rejects the upload (fail closed).
+   - Task 8 confirms that ClamAV runs in the worker environment. If it cannot, document uploads stay disabled, and Task 8 reports why.
+4. **Controlled access.**
+   - Only the owner of the active workspace can download, through a checked route that issues a short-lived signed URL (5 minutes [P]) with `Content-Disposition: attachment`.
+   - Every download is logged with user and time.
+   - There are no public URLs.
+   - Files are never sent to a model, and the server never renders their contents. Only the structured fields (type, issuer, identifier, scope, dates, claim text) enter the evidence package.
+5. **Retention and deletion.**
+   - **Compliance deletion** (shop redaction, workspace deletion) always removes files and records.
+   - **Time-based deletion [P]:** keep the file while its record is active, and for 12 months after revocation or expiry, so saved briefs stay substantiable. Then delete the file and keep the metadata and fingerprint. This runs only after the retention policy is approved under the existing approval gate for retention and pruning.
+
+### Output contract (Task 5) [D7, I3, I4]
+
+**The copy object.**
+- **Required:** `headline`, `primaryText`, `description`, `cta` and `angleUsed`.
+- **`copywriterNote`:** nullable. It is never filled in by the route or by renderers.
+- **Hooks:** exactly three, with distinct angles and strict structure.
+- **Visual directions:** a length cap, no unsupported claim, no other product.
+- **Targeting:** strict, without the fields moved to code.
+- **Calls:**
+  - use structured output or strict tools with `tool_choice: auto`;
+  - any `stop_reason` other than `end_turn` is a definite failure.
+
+**Deterministic counting (I3).** The rules are our own, versioned as `TEXT_COUNT_RULES_VERSION`. They do not use `Intl.Segmenter`, whose results depend on the ICU build bundled with Node.
+- **Words.**
+  - **Text preparation:** normalise to Unicode NFC, then collapse whitespace.
+  - **What counts as a word:** a word is a run of letters, digits and combining marks. It may be joined inside by an apostrophe, a hyphen, a decimal point or a slash between digits:
+    - "hand-stitched", "don't", "3.5mm" and "24/7" each count as 1;
+    - "500 ml" is 2 words;
+    - "30 × 40 cm" is 3 ("×" is not a word);
+    - "#1" is 1;
+    - a URL or domain is 1;
+    - "e.g." is 1.
+  - **What does not count:** emoji and standalone punctuation, including dashes between spaces.
+- **Sentences.**
+  - **Where a sentence ends:** at `.`, `!`, `?`, `…` or `...`, followed by whitespace or the end of the text. Closing quotes or brackets belong to the sentence they close.
+  - **These do not end a sentence:**
+    - decimals;
+    - domains and URLs;
+    - a fixed list of abbreviations ("e.g.", "i.e.", "etc.", "vs.", "Mr.", "Mrs.", "Ms.", "Dr.", "St.", "No.", "approx.");
+    - single-letter initials ("U.S.").
+  - **Line breaks:** a line break ends a sentence when the line holds a word [P].
+  - **Trailing text:** text after the last end mark counts as a sentence if it holds a word.
+- **Limits:**
+  - headline ≤ 8 words;
+  - primary text 2–3 sentences;
+  - description exactly 1 sentence and ≤ 19 words ("under 20");
+  - hook on-screen text ≤ 8 words.
+
+**CTA mapping and suitability (I4).** The mapping is versioned as `CTA_MAP_VERSION`, with `META_API_VERSION = "v25.0"` (`src/lib/meta-api.ts:10`).
+
+| Option | Meta `call_to_action.type` | Suitable when [P] |
+|---|---|---|
+| Shop Now | `SHOP_NOW` | The product is purchasable now: published to the online store, at least one sellable variant (Phase 3), not a gift card |
+| Order Now | `ORDER_NOW` | As Shop Now |
+| Learn More | `LEARN_MORE` | Always |
+| Get Offer | `GET_OFFER` | An **active promotional offer** for this product is in the package (a standing policy is not enough) |
+| Sign Up | `SIGN_UP` | The product is sold by subscription, if the mirror records that (checked in Task 5); otherwise not offered |
+| Book Now | `BOOK_NOW` | The product's Shopify standard category is a service; otherwise not offered |
+| Contact Us | `CONTACT_US` | The synced shop context holds a published contact method |
+
+- **Suitability is computed before the call.** Code works out the eligible list, and the schema's CTA enum for the request contains only those options. The model may choose only from that list (I4 addendum).
+- **Validation against v25.0.**
+  - All seven values appear in Meta's call-to-action reference, which currently documents v27.0.
+  - Task 5 validates the mapping against the pinned version, v25.0, and records the check (version, date, values found).
+  - Any value not confirmed under v25.0 is left off the eligible list (fail closed).
+  - Meta's per-objective availability is not applied (I4).
+
+### Work moved from the model to code (Task 5) [D5]
+
+| Output | After |
+|---|---|
+| `target_product_title` | Removed from the model's output; code supplies the catalogue title |
+| `timing.peak_days` | From the snapshot |
+| `timing.launch_recommendation`, `timing.reasoning` | A deterministic template (like `insights-engine.ts:1136`), versioned |
+| City consolidation (`locations.ts`) | Removed; the dictionary stays |
+| Age and gender hints | Unchanged until the CEO decides; structure validated |
+
+### Validators (Task 6)
+
+- **One versioned rule table,** `CREATIVE_RULES_VERSION`, implements the categories table. For each category it records:
+  - the allowed evidence routes;
+  - the matching rules;
+  - the revalidation rules (offers and policies);
+  - negation handling (`factual-claims.ts:32-46`).
+- **What never supports a claim:** merchant-stated text, tags, product type and category. Tags never switch a check off.
+- **Scope:**
+  - customer copy and hooks: every rule;
+  - visual directions and a non-null writer's note: the claim categories only.
+- **Wording (F12):**
+  - "verified" is removed from every description of catalogue, calculated, attested or documented data;
+  - the prompts lose the scarcity, "superior durability", "High customer demand" and image-as-evidence lines.
+
+### Brand voice (Task 9) [D3]
+
+- **Storage:** one workspace-scoped setting.
+- **Prompts:** the prompt carries it, and the prompts lose their own em-dashes.
+- **Validation:** the validator rejects em-dashes and avoided words in customer text, which triggers one retry.
+- **Settings page:** a minimal form, built after reading the Next.js 16 docs.
+
+### Model access, routing and generation records (Task 3; routing rules from Task 11) [D5, D6]
+
+- **One configuration module.** `src/platform/ai/models.ts` holds, per step:
+  - tier and model ID;
+  - thinking and effort;
+  - output cap and timeout;
+  - price entry;
+  - `MODEL_ROUTING_VERSION`.
+
+  Business logic requests a step (`copy`, `copy_retry`, `targeting`, `hooks_recovery`). Model IDs appear only in this module and in the evaluation code (boundary test).
+- **Sonnet is the default for every step.** Another tier applies only under a defined condition that code evaluates. No such condition exists until Task 11 proposes one.
+- **No fallback to another provider.** Only `@anthropic-ai/sdk` may be imported. Anthropic's server-side refusal fallback stays **disabled** (D14). A refusal ends as `model_refused`, with no charge.
+- **Client factory.** Explicit timeouts. The SDK's own retries are off; bounded retries are counted and recorded.
+- **Deadline.** Model calls get about 150 s of the route's 180 s; hooks recovery gets the same treatment within its 60 s.
+- **Failure codes.** Every failure returns a code, a message, `charged: false` and the request ID:
+  - `product_not_found` (404);
+  - `model_timeout` (503);
+  - `model_unavailable` (503);
+  - `model_refused` (422);
+  - `output_truncated` (502);
+  - `output_invalid` (502);
+  - `claims_unsupported` (422), which lists each claim, what would support it, and any invitations;
+  - `style_rules_failed` (422);
+  - `targeting_unusable` and `hooks_unusable` (502).
+
+  The only ambiguous outcome left is an unconfirmed commit. Its stored progress belongs to Phase 7.
+- **Generation records (migration).** `api_usage_log` gains one row for every attempt, failures and timeouts included. Each row holds:
+  - request ID, workspace, step, attempt and tier;
+  - model requested and model served;
+  - the routing, prompt and price versions;
+  - tokens, including cache writes and reads;
+  - cost, latency and stop reason;
+  - the outcome code and any failed rule IDs.
+
+  No copy or product text is stored. The brief keeps a summary per step.
+
+### Evaluation: dataset, data protection and network containment [D11]
+
+- **One dataset for every model.**
+  - **Synthetic cases** cover the incidents, every category, every evidence route and the edge cases. They are committed to the repository, which is public.
+  - **Staging catalogue cases** contain only catalogue fields from our two test stores. They live in a gitignored local file and are deleted at closure.
+  - No order, customer or address data enters any prompt. All calls go to Anthropic, the existing processor.
+  - The outbound guard is a safety check, not anonymisation.
+- **Containers:**
+
+| Stage | Allowed destinations | Enforcement |
+|---|---|---|
+| Prepare (extract the staging catalogue cases) | The staging database pooler only (`aws-0-eu-west-1.pooler.supabase.com:5432`) | Internal network; allow-list proxy |
+| Run (model calls) | `api.anthropic.com:443` only | Internal network; allow-list proxy |
+| Score (Promptfoo, and the deterministic suite in CI) | None | `docker run --network none`. Dependencies are installed beforehand |
+
+- **Experimental verification (Task 2, repeated in CI for the scoring stage).** Probes try DNS, TCP and HTTPS to:
+  - Promptfoo's hosts (`a.promptfoo.app`, `api.promptfoo.app`, `api.promptfoo.dev`);
+  - `registry.npmjs.org`;
+  - `api.anthropic.com`;
+  - `generativelanguage.googleapis.com`;
+  - `1.1.1.1:443`;
+  - the stage's own allowed host.
+
+  Only the allowed host may answer. Promptfoo is also run once with its telemetry variables unset, to show the container alone blocks it. The results are recorded here.
+- **Defence in depth.**
+  - Promptfoo runs with telemetry, updates, sharing and remote generation off, `PROMPTFOO_SELF_HOSTED=1`, and no cache.
+  - It holds no API keys.
+  - A config lint allows code assertions only, so there is no model-as-judge.
+  - Its local store is deleted after each run.
+  - Nobody signs in to it.
+  - Raw outputs stay local and are deleted at closure.
+
+### Evaluation: spend control [D4, D12]
+
+- **Prices** are pinned with their source and date (2026-12-03, per million tokens, input / output):
+
+  | Model | Input / output | Notes |
+  |---|---|---|
+  | Sonnet 5 | $2 / $10 | — |
+  | Sonnet 5.5 | $2 / $10 | Cache reads $0.10 |
+  | Opus 5.5 | $4 / $20 | — |
+  | Haiku 5.5 | $0.10 / $0.50 | $0.50 / $2.50 beyond 100K prompt tokens |
+
+  Cache writes cost 1.25 × input. A missing price means no call.
+- **Reservation, before every attempt.** The runner reserves:
+  - the input, counted by Anthropic's token-counting endpoint, at the higher of the input or cache-write rate, using the long-prompt tier where it applies;
+  - plus the full output cap, which includes thinking.
+
+  Every attempt reserves separately, and the SDK's own retries are off.
+- **Settlement.**
+  - When the response reports usage, the reservation is replaced with billed usage.
+  - A failure without usage keeps the full reservation.
+  - A crash between reserving and settling stays counted.
+- **Atomic and fail-closed.**
+  - Live runs happen only on the operator's machine.
+  - The ledger is an append-only journal. Each update is a single append under an exclusive OS lock, flushed to disk.
+  - Check: spent + open reservations + new reservation ≤ $25 for the run and ≤ $150 overall.
+  - No call is made if the journal is missing (it is initialised only from the committed summary), unreadable, corrupt or locked too long, or if a price or token count is missing.
+  - Three consecutive failures stop the run.
+- **Committed summary:** `evals/brief/spend-ledger.json`, holding amounts only. It is reconciled with the Anthropic console; a gap above 10% stops further runs.
+
+**Allocation (within $150):**
+
+| Use | Cap |
+|---|---|
+| Task 2 baseline | $10 |
+| Task 5 structure check | $5 |
+| Task 6 validators check | $10 |
+| Task 9 brand-voice check | $5 |
+| Task 10 prompt-size check | $5 |
+| Task 11 tier benchmark, one complete run | $25 |
+| Task 11 confirmation run, if needed | $25 |
+| Task 12 final verification | $25 |
+| Reserve | $40 |
+
+### Tier benchmark, blinded human evaluation and routing rules (Task 11) [D5, I6]
+
+- **Models:** `claude-sonnet-5` (the baseline), `claude-sonnet-5-5`, `claude-opus-5-5` and `claude-haiku-5-5`, all on the same dataset, packages, prompts, schema and validators. Each model's settings are documented before the run.
+- **Measured automatically:**
+  - compliance: unsupported claims, structure, brand voice, siblings, refusals;
+  - acceptance at the first attempt and after a retry;
+  - latency at p50 and p95, and deadline misses;
+  - cost per accepted output.
+- **Blinded human evaluation, separate from Promptfoo, with no model-as-judge:**
+  - **Raters (D13):** the product owner and the CEO, scoring independently. Neither sees the other's ratings until both are done.
+  - **Initial sample (D13):** 20 cases, mixing synthetic and staging catalogue cases. For each case, every model's copy and hooks for the same product are shown together.
+  - **Order:** randomised separately for each rater and each case, with the labels A–D shuffled each time. The random seed is recorded with the key.
+  - **Blinding:** the model key is stored separately and opened only after all ratings are in. A model with no valid output for a case shows an empty slot. That slot is counted as a failure and not rated.
+  - **What raters see:** the evidence package, for judging faithfulness.
+  - **Rubric (1–5):** clarity, persuasiveness, specificity to the product, brand-voice fit and faithfulness to the evidence, plus an overall ranking.
+  - **Tool:** a static local page, generated from the results, that works offline and saves ratings to a local file. No external service is involved.
+  - **Agreement:** inter-rater agreement is reported as ordinal Krippendorff's alpha. Below 0.4 [P], human scores are reported but not used for routing.
+  - **Effort:** about 1–1.5 hours per rater. No extra model calls.
+- **Routing criteria:**
+  - **Evidence first (D13).** No routing decision of any kind is made until the affected product group has **at least 30 paired cases**. That covers the choice of Sonnet version, Opus, Opus as the second attempt, and Haiku. A paired case is the same case run on both models being compared, and rated by both raters.
+    - The initial 20 cases calibrate the rubric and the agreement measure. They cannot change routing on their own.
+    - More paired cases come from the confirmation run, within the $150 limit.
+    - If a group cannot reach 30 paired cases within the budget, Sonnet stays the default for it.
+  - **Sonnet version:** the better compliance first, then the better human quality score, then the lower cost.
+  - **Opus for a group.** A group is defined by code from the package (for example: video input, many catalogue claims, a long description). It needs at least 30 paired cases and no unsupported claims. It must also show **either** first-attempt acceptance at least 10 points above Sonnet's, **or** a blinded human mean score at least 0.5 higher, with agreement of at least 0.4 [P]. In addition, cost per accepted output must be at most 2.5 × Sonnet's, and p95 latency must fit the deadline. These are the existing thresholds, kept by D13.
+  - **Opus as the second attempt** after a failed Sonnet validation: adopted only if it recovers more briefs per dollar than a Sonnet retry.
+  - **Haiku:** only for steps that are not customer-facing and carry no product claims. It needs no compliance failures, a human mean within 0.25 of Sonnet's, acceptance within 2 points, a lower cost and a p95 no slower.
+  - **Insufficient evidence:** Sonnet stays.
+- **Output:** a per-step table, the proposed conditions and the configuration change, for your approval.
+
+## Tasks
+
+Each task has one PR into `staging` and regression tests that fail on the old code. Results are recorded in this document.
+
+**Task 2: evaluation harness, containment, spend guard and baseline.**
+- Promptfoo (pinned, dev-only).
+- The dataset (the synthetic part is committed).
+- The deterministic suite in Verify, inside a no-network container.
+- The three-stage runner, with network containment, the atomic ledger and the outbound guard.
+- The probe experiments.
+- The baseline on current code (Sonnet 5, at most $10).
+- **Acceptance:**
+  - the probes show only each stage's allowed host;
+  - the spend-guard tests pass;
+  - the baseline is recorded.
+
+**Task 3: model access, bounded execution, failure codes and generation records (AI-04, F6, F8, F9; D5, D6; migration).**
+- **Acceptance:**
+  - every call goes through the configuration module and the factory;
+  - no model ID appears elsewhere;
+  - fault injection gives coded `charged: false` failures within the limits;
+  - every attempt leaves a record;
+  - the migration round-trips.
+
+**Task 4: product identity and the immutable evidence package (AI-02, F1–F4, F10; D1, D2, D10, I1; migration).**
+- **Acceptance:**
+  - removed browser fields are rejected;
+  - a cross-workspace or unknown ID gets `product_not_found` with no model call;
+  - the package has every field I1 lists;
+  - the stored package cannot be updated or deleted outside compliance deletion;
+  - a rebuild gives the same hash;
+  - re-validation reproduces the results and the mapping;
+  - calculated values carry their inputs, version and timestamp;
+  - discount applicability in the mirror is confirmed.
+
+**Task 5: structured output, counting, CTA mapping and deterministic fields (AI-01, F5, F7, F11, F13; D5, D7, I3, I4).**
+- **Acceptance:**
+  - no `JSON.parse` of model text remains;
+  - a null writer's note renders as absent everywhere;
+  - the counting edge cases pass;
+  - the schema offers only the CTAs suitable for the request;
+  - the seven Meta values are validated under v25.0, and any value not confirmed is left off the eligible list;
+  - the model can only return a value from the eligible list;
+  - GET_OFFER is never offered without an active promotional offer;
+  - the model is no longer asked for the title, peak days or timing text.
+
+**Task 6: claim validators, provenance mapping, offer and policy revalidation, and wording (§9, F12; D1, D7, D8).**
+- **Acceptance:**
+  - every category has positive, negative, negation and unit tests;
+  - each category accepts only its allowed routes;
+  - catalogue text alone never supports a certification, environmental, ethical, regulatory or health claim;
+  - every group on the safety-critical list is rejected by every route;
+  - ambiguous claims are unsupported, following the four rules above;
+  - origin claims stated in the catalogue are accepted and labelled catalogue-sourced;
+  - offers and policies follow their own source and revalidation rules;
+  - every saved claim maps to evidence;
+  - the "verified" wording scan passes.
+
+  Until tasks 7 and 8 land, claims that need an attestation or a document are simply unsupported (fail closed).
+
+**Task 7: attestation, single-use invitations and re-evaluation (D8; migration).**
+- **Acceptance:**
+  - owner-only;
+  - eligible categories only;
+  - invitations are single-use and bound to workspace, product, claim and request;
+  - the three time limits are kept apart;
+  - records are immutable except under compliance deletion;
+  - re-evaluation runs at generation time and after syncs, with change and contradiction cases;
+  - revocation takes effect;
+  - workspace isolation holds;
+  - the migration round-trips.
+
+**Task 8: supporting documents (D8; migration).**
+- **Changes:**
+  - document records;
+  - private storage with owner-only download;
+  - upload through a presigned request, so files never pass through the function body;
+  - the upload offered from invitations where the category accepts documents;
+  - the same immutability, re-evaluation and expiry rules as attestations.
+- **Acceptance:**
+  - documents unlock only the categories that accept them, and never a safety-critical claim;
+  - the required identifying fields are enforced;
+  - validation rejects each forbidden file case;
+  - malware scanning rejects the EICAR test file and fails closed when the scanner is unavailable;
+  - quarantined files cannot be used or downloaded;
+  - only the owner can download, through short-lived signed URLs, and each download is logged;
+  - files are never sent to a model;
+  - compliance deletion removes records and files;
+  - time-based deletion is not run until the retention policy is approved;
+  - the brief says "Omnitarget has not verified this document";
+  - the migration round-trips.
+
+**Task 9: brand voice (AI-05; D3; migration).**
+- **Acceptance:**
+  - no em-dash appears in the subset run under the defaults;
+  - avoided words are rejected;
+  - settings are isolated by workspace;
+  - the migration round-trips.
+
+**Task 10: rendering fidelity and prompt size (AI-05).**
+- **Acceptance:**
+  - stored copy equals rendered copy; the AirPods, iPhone, 4K and URL test replaces `brief.test.ts:862-889`;
+  - targeting input tokens fall by about the size of the list;
+  - no sibling leaks.
+
+**Task 11: tier benchmark, blinded human evaluation and routing rules (D5, I6).**
+- **Acceptance:**
+  - the automatic and human results are recorded;
+  - the product owner and the CEO rated independently;
+  - order was randomised per rater, and the seed is recorded;
+  - the blinding is verified (no model identity in the rating material; the key stays separate until both raters finish);
+  - agreement is reported;
+  - no routing change is proposed for a group with fewer than 30 paired cases;
+  - proposed conditions meet the criteria;
+  - the configuration changes only after your approval.
+
+**Task 12: verification, before-and-after comparison and closure.**
+- **Changes:**
+  - full suites on both staging shops;
+  - the brief journey driven in a browser;
+  - spend reconciled;
+  - local evaluation data deleted;
+  - the completion report written;
+  - the release checklist updated.
+
+**Migrations,** numbered as they land: generation records (Task 3), evidence packages (4), attestations and invitations (7), supporting documents (8), brand voice (9).
+
+### Dependencies
+
+```
+2 ─► 3 ─────────────┐
+2 ─► 4 ─────────────┴─► 5 ─► 6 ─┬─► 7 ─► 8 ─┐
+                                ├─► 9 ──────┼─► 11 ─► 12
+2 ─► 10 (PDF part any time; prompt part after 6) ┘
+```
+
+- **Task 2 comes first:** it sets the baseline, the containment and the spend guard.
+- **Task 5 needs tasks 3 and 4.**
+- **Task 7 needs Task 6's** categories and pipeline.
+- **Task 8 needs Task 7's** invitations, immutability and re-evaluation.
+- **Task 9 needs Task 6.**
+- **Task 11 needs tasks 3 and 5–10,** so the models are compared on the final rules, the final evidence routes and the trimmed prompt.
+
+## Phase acceptance criteria
+
+1. **Product identity.** Every brief names a product resolved by the server within the signed-in workspace. No product fact or store context is accepted from the browser.
+2. **The evidence package** is server-built, immutable (stored append-only) and reproducible (same hash on rebuild; same results on re-validation). It carries provenance, source references, captured timestamps, validity, schema version and rule and calculation versions.
+3. **Every factual claim** in saved copy, hooks, visual directions or the writer's note maps to supporting evidence of an allowed route for its category.
+4. **Provenance reflects actual origin.**
+   - Catalogue data, including origin statements, is labelled as the merchant's Shopify data, or a Shopify app's.
+   - Documents are labelled as supplied by the owner and not verified by Omnitarget. Their fingerprint is treated as proof of integrity only.
+   - Calculated values carry inputs, version and timestamp.
+   - Nothing is called "verified" unless a named external source confirmed it.
+5. **Category rules hold exactly as tabled.**
+   - Catalogue presence alone supports no certification, environmental, ethical, regulatory or health claim.
+   - Every safety-critical group is unavailable for generated copy by any route.
+   - Ambiguous claims are unsupported.
+   - Quantified claims, and origin claims not in the catalogue, cannot rest on attestation alone.
+   - Promotional offers and standing policies each follow their own source and revalidation rules.
+6. **Attestations and documents.**
+   - Owner-only, product-specific, immutable, revocable and expiring.
+   - Re-evaluated on change or contradiction.
+   - Invitations are single-use and bound to workspace, product, claim and request.
+   - The offer window, record expiry and invitation lapse are separate.
+   - Document files are validated, scanned (failing closed), quarantined until clean, downloadable only by the owner, never sent to a model, and deleted under compliance deletion.
+   - Time-based deletion waits for retention approval.
+7. **Structure and counting.**
+   - Every output passes its schema.
+   - Word and sentence limits are enforced by the versioned counting rules.
+   - No regex JSON extraction.
+   - The writer's note is nullable and never invented.
+8. **CTAs.**
+   - The mapping is validated against Meta's v25.0 enum.
+   - The model chooses only from the eligible list that code works out.
+   - GET_OFFER needs an active promotional offer.
+9. **Brand voice.** Settings are per workspace. No em-dash reaches copy or hooks under the defaults.
+10. **Rendering and prompt size.** The PDF renders stored copy unchanged. The targeting prompt no longer carries the catalogue, and no sibling leaks.
+11. **No AI for deterministic work** (the "moved to code" table).
+12. **Model configuration and records.**
+    - Models live in one configuration module.
+    - Anthropic only, with no automatic fallback.
+    - Every attempt records model requested and served, versions, tokens, cost, latency, stop reason and outcome.
+13. **Routing.**
+    - Sonnet is the default.
+    - Another tier is used only under a code-defined condition. The condition must be backed by automatic results and by blinded human results (the product owner and the CEO, scoring independently, with order randomised per rater). It needs at least 30 paired cases in the group, and your approval.
+    - There is no model-as-judge.
+    - Anthropic's refusal fallback stays disabled.
+14. **Bounded execution.** Every attempt has a deadline. Every failure is coded, with `charged: false`, before the limit. AI-03's no-charge paths still hold.
+15. **Spend.** At most $25 per run and $150 overall. Reservations cover input, output, thinking, failed calls and every attempt. The guard is atomic and fails closed, and the ledger is reconciled with billing.
+16. **Containment.** Enforced at container level and verified by experiment. No order or customer data is used in evaluation.
+17. **Phase 4 and 5 invariants and boundary tests** are unchanged.
+
+## Risks
+
+| Risk | Effect | Mitigation |
+|---|---|---|
+| Stricter evidence rules reject more copy | More 422s, plainer copy | Intended. Failures name what would support each claim, and invitations offer the right route. Rates are compared with the baseline |
+| Owners attest or upload false material | False claims in ads | Owner-only, explicit, recorded and labelled as owner-supplied. High-risk categories need documents. Expiry and re-evaluation apply |
+| Immutability versus compliance deletion | Conflict with redaction duties | Deletion only through the compliance function, tested, including stored files |
+| Re-evaluation misses or over-flags changes | A stale claim is supported, or the owner is asked to reconfirm needlessly | The check at generation time is authoritative and fails closed. Contradiction rules are tested per category |
+| Discount applicability not in the mirror | Product-specific offers unsupported | Fail closed. Task 4 confirms; attestation remains available |
+| Small benchmark and human-rating samples | Weak routing evidence | At least 30 paired cases per group before any routing decision. Sonnet stays the default otherwise |
+| Rater time | The benchmark is delayed | About 1–1.5 hours for the initial 20 cases, and more for each group that reaches 30 paired cases. Scheduled with Task 11 |
+| ClamAV in the worker environment | Uploads cannot be scanned | Task 8 measures it. Uploads stay disabled if scanning cannot run (fail closed) |
+| Safety-critical claims unavailable | Some merchants lose claims they could substantiate | Intended for Phase 6. Independent issuer verification is a later extension |
+| Meta's reference now documents v27.0 | The values could differ in v25.0 | Task 5 confirms under v25.0. The pinned version is not changed here |
+| Price changes | Spend miscounted | Pinned prices, reconciliation, stop on mismatch |
+| Container networking | Setup effort; false passes | Probes recorded and repeated in CI. Any unexpected success fails the job |
+| Age and gender still with the CEO | The targeting output may change later | Left unchanged; structure validated |
+| 600-character description excerpt | Facts late in a long description are unsupported | Measured in Task 2; a Phase 3 data decision |
+
+## Tests
+
+- **Unit (Vitest):**
+  - **Product and package:**
+    - product resolution, including cross-workspace rejection;
+    - the package builder with every I1 field;
+    - canonical JSON and the hash;
+    - rebuild reproducibility;
+    - re-validation reproducibility.
+  - **Evidence and categories:**
+    - calculated values;
+    - each category against each route (accepted, refused, negated, units);
+    - catalogue-only rejection for certification, environmental, ethical, regulatory and health claims;
+    - every safety-critical group rejected by every route, with a test case for each example in the list;
+    - ambiguous claims: multi-category, safety words, product-category-dependent wording ("waterproof" on a jacket and on a watch), unknown category, and unplaced claims;
+    - origin rules, including the catalogue-sourced label;
+    - offer revalidation: active, expired, other product, value mismatch, stale shop context;
+    - policy revalidation: term present or removed, number or currency mismatch, staleness.
+  - **Attestations and documents:**
+    - owner-only attestation;
+    - single-use invitations: reuse, another product, another claim, another workspace, another request, lapse;
+    - the three time limits;
+    - re-evaluation outcomes for each category;
+    - document fields;
+    - file validation: magic-byte mismatch, oversize, encrypted PDF, PDF with JavaScript, embedded file, launch action or XFA, oversized image;
+    - malware scanning: EICAR rejected, scanner unavailable rejected, clean file accepted;
+    - access: non-owner refused, quarantined file refused, signed-URL expiry, downloads logged.
+  - **Output and CTAs:**
+    - counting edge cases: hyphens, apostrophes, decimals, units, "×", "#1", URLs, abbreviations, initials, ellipses, closing quotes, emoji, line breaks, trailing fragments;
+    - CTA mapping and suitability, an unconfirmed v25.0 value being excluded, and an out-of-list value from the model being rejected;
+    - the nullable note in every renderer;
+    - the timing template.
+  - **Runtime:**
+    - deadlines and failure codes;
+    - generation-record contents;
+    - routing configuration;
+    - rendering fidelity;
+    - brand voice;
+    - the outbound guard;
+    - the Promptfoo config lint.
+- **Spend guard:**
+  - reservation arithmetic for input, cache writes, output and thinking, and the long-prompt tier;
+  - every attempt is reserved;
+  - failed and timed-out attempts are settled in full;
+  - concurrent processes never exceed a limit;
+  - a crash between reserve and settle stays counted;
+  - it fails closed on a missing, corrupt or locked ledger, or a missing price or count;
+  - the three-failure stop.
+- **Boundary tests:**
+  - `modules/creative` never calls a model;
+  - model IDs appear only in configuration and evaluation code;
+  - only `@anthropic-ai/sdk`;
+  - no forced tool;
+  - no `JSON.parse` of model text;
+  - prompts come only from the package;
+  - the "verified" wording scan;
+  - Promptfoo assertions are code-only;
+  - the Phase 4 and 5 ordering is kept.
+- **Database (Database CI):**
+  - generation records;
+  - evidence packages (append-only, compliance exception);
+  - attestations and invitations (append-only, single-use uniqueness, compliance exception, deletion guard, RLS, grants, workspace isolation, down migration);
+  - supporting documents (the same, plus file cleanup in compliance deletion);
+  - brand voice.
+- **Containment:** the probe matrix per stage, in Task 2 and in every CI run for the scoring stage.
+- **Promptfoo:** the deterministic replay suite in Verify.
+- **Live, within D4:** baseline, subset, benchmark and final runs, each entered in the ledger.
+- **Human evaluation:**
+  - a blinding check on the generated rating material (no model identity in it);
+  - a check that order and labels differ per rater and per case;
+  - an agreement calculation test;
+  - a gate test refusing a routing proposal for a group with fewer than 30 paired cases.
+- **End to end:** the brief journey in a browser on both staging shops.
+- Every test traces to a finding ID or an acceptance criterion.
+
+## Approval record
+
+- **2026-12-03:** revision 4 approved in principle, and revision 5 records the final safeguards.
+  - **Decided:** origin labelling; documents prove integrity, not authenticity; safety-critical claims unavailable without issuer verification; document validation, scanning, access and retention; the explicit safety-critical list; ambiguous claims unsupported; 20 initial cases; the product owner and the CEO as independent blind raters; at least 30 paired cases per group before routing; per-rater randomised order; CTA validation against v25.0 with the model limited to the eligible list; Anthropic's refusal fallback disabled.
+  - **Defaults marked [P]:** approved in principle. Each is confirmed, with evidence, in the PR of the task that uses it.
+  - **The time-based deletion of documents** also needs the existing retention approval.
+- **This approval covers Task 1, the audit and plan, only.** Implementation tasks 2–12 each need their own authorisation. The staging-only and production restrictions remain binding.
+
+## Possible future extension: other model providers (not Phase 6)
+
+Gemini (for example `gemini-4-carbon`), or any other provider, may be evaluated later only under the conditions recorded on 2026-12-03:
+- benchmarking on synthetic data only is acceptable in principle;
+- real merchant data, or identifiable staging-store data, needs separate data-processing approval first, even for benchmarking;
+- production use always needs explicit approval;
+- rejecting email, phone and address fields is not anonymisation.
+
+The configuration module and the harness make such an evaluation possible without changing business logic. Nothing in Phase 6 depends on it.
+
+## Release checklist (entries added as tasks land)
+
+- Five Phase 6 migrations are applied at release: generation records, evidence packages, attestations and invitations, supporting documents, brand voice.
+- No new production environment variables. Documents use a private prefix in the existing private storage; Task 8 confirms which bucket.
+- The production worker image includes ClamAV, with a daily signature refresh, if Task 8 adopts it.
+- Time-based deletion of documents is not enabled in production until the retention policy is approved.
+- Promptfoo and the evaluation containers are dev-only.
