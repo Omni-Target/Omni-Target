@@ -22,6 +22,25 @@ Every stage container also runs:
 
 `bash evals/brief/bin/eval.sh probe all` checks all of this by experiment. It tries Promptfoo's hosts, npm, Google, raw IPv4 and IPv6 addresses, the host and its neighbours, plain HTTP, other ports, IP literals, a mismatched TLS server name and redirects. In each case it confirms that only the stage's own destination answers.
 
+## Verified TLS to the staging pooler
+
+The prepare stage sends staging credentials only to a server whose identity it has verified (`stages/pooler-tls.mjs`):
+
+- **Trust:** only Supabase's two production root CAs, in `net/supabase-root-cas.pem`. Node's default trust store does not contain them. The file must hold exactly the two pinned SHA-256 fingerprints, or the stage refuses to run.
+- **Source:** copied unchanged from the official Supabase CLI (`supabase/cli` at `cf95fa8684b2356ac9e6def1fd70acde8b044f0d`, `apps/cli/src/command-internal/supabase-ca-templates/prod-ca-2021.ts` and `prod-ca-2025.ts`), on 2026-12-05. The 2021 root matched the root the staging pooler presented that day.
+- **Name:** the certificate is verified against the pooler's name, `ALLOWED.prepare.host`, which is also sent for SNI. The client connects to the relay's IP address because `pg` replaces the configured server name with the host whenever the host is a name.
+- **Tests:** `stages/pooler-tls.test.mjs` shows that a certificate from another CA, or for another name, is refused before anything is sent.
+
+## Exit status and cleanup
+
+The commands inside the score and CI containers are `bin/stage-score.sh` and `bin/stage-ci.sh`. Both run with `set -eu` and an `EXIT` trap:
+
+- The first failing step (probe, Promptfoo or aggregate) ends the stage with that step's exit status.
+- Cleanup always runs and never replaces that status.
+- A failed network probe always fails `eval.sh ci`.
+
+`bin/stages.test.mjs` injects each failure through a stub `node`, and also reproduces the earlier command lines that lost the status.
+
 ## Promptfoo
 
 - Promptfoo only scores outputs that were already recorded. Its only provider is a replay that reads them back; it calls no model and holds no API key.

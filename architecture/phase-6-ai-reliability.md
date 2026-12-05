@@ -997,7 +997,9 @@ Each task has one PR into `staging` and regression tests that fail on the old co
 | Network containment (egress proxy with server-name check, fixed relay, probe-only redirector, probes, plan) | `evals/brief/net/` |
 | Orchestration (credentials never pass through a shell) | `evals/brief/bin/eval.sh`, `launch.mjs`, `ledger.mjs` |
 | Committed results (aggregates only) | `evals/brief/results/`, `evals/brief/spend-ledger.json` |
-| Tests (spend guard, wrapper, scorer, proxy rules): 68 tests | `evals/brief/**/*.test.*`; the `vitest.config.ts` include now covers `evals/` |
+| Tests (spend guard, wrapper, scorer, proxy rules, verified TLS, stage exit status): 92 tests | `evals/brief/**/*.test.*`; the `vitest.config.ts` include now covers `evals/` |
+| Verified TLS to the staging pooler (pinned Supabase roots) | `evals/brief/stages/pooler-tls.mjs`, `evals/brief/net/supabase-root-cas.pem` |
+| Commands inside the score and CI containers (`set -eu`, `EXIT` trap) | `evals/brief/bin/stage-score.sh`, `stage-ci.sh` |
 | CI: "Evaluation scoring (no network)" in Verify | `.github/workflows/ci.yml` |
 | Operator guide | `evals/brief/README.md` |
 
@@ -1009,6 +1011,22 @@ Each task has one PR into `staging` and regression tests that fail on the old co
   - a catalogue length stored as a metafield (`{"value":159.0,"unit":"CENTIMETERS"}`) was not matched to "159cm".
 
   All results below use v2. Rescoring is offline and cost nothing.
+
+**Corrections from the PR #94 review (2026-12-05).** Neither changes the dataset, the baseline results, the model configuration or the spending, and neither made a model call.
+
+- **TLS to the staging pooler is now verified.**
+  - **Before:** the prepare stage connected with `rejectUnauthorized: false`. Also, because it connected to the relay by name, `pg` 8.22 replaced the configured server name with `p6-relay` (`lib/connection.js:116-117`). So the pooler's name was never sent for SNI.
+  - **Now:** it trusts only Supabase's two production root CAs, pinned by SHA-256. These were copied from the official Supabase CLI (`supabase/cli@cf95fa8`), and the 2021 root matched the root the pooler presented. It verifies the certificate against the pooler's name and sends that name for SNI, by connecting to the relay's IP address.
+  - **Checked against the real staging pooler through the relay:**
+    - with Node's default trust store, the connection was refused (`SELF_SIGNED_CERT_IN_CHAIN`) before any credentials were sent;
+    - with the pinned roots it connected over TLS 1.3, `authorized` true, in a read-only transaction that found exactly the two test shops.
+- **The score and CI stages now fail on any failing step.**
+  - **Before:** in the score stage, the cleanup's status replaced the probe's, Promptfoo's or the aggregate's. In the CI check, the probe's status was lost through `| tail`.
+  - **Now:** both run as `bin/stage-score.sh` and `bin/stage-ci.sh` under `set -eu`, with an `EXIT` trap for cleanup.
+  - **Shown by injection:**
+    - with a stub `node`, each failing step returns its own status and cleanup still runs, under `sh` locally and inside the pinned image;
+    - with a real broken probe in the pinned image, the CI stage exits 1, while the original command line exited 0;
+    - the successful path is unchanged (39 probes, 6 fixtures, 0 failures).
 
 **How the baseline harness differs from production.** This affects comparability, and every later task runs under the same harness:
 - SDK retries are 0, against production's 2: required so that no attempt escapes the spend accounting. No API error occurred, so this made no difference here.

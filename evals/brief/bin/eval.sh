@@ -26,7 +26,8 @@ HARDEN=(--cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp
 PROMPTFOO_ENV=(-e PROMPTFOO_DISABLE_TELEMETRY=1 -e PROMPTFOO_DISABLE_UPDATE=1 -e PROMPTFOO_DISABLE_SHARING=1
   -e PROMPTFOO_DISABLE_REMOTE_GENERATION=true -e PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION=true -e PROMPTFOO_SELF_HOSTED=1
   -e PROMPTFOO_CACHE_ENABLED=false)
-PROMPTFOO_EVAL="node node_modules/promptfoo/dist/src/entrypoint.js eval -c evals/brief/score/promptfooconfig.yaml --no-cache --no-share --no-write --no-table --no-progress-bar"
+# The commands run inside the score and CI containers live in stage-score.sh and stage-ci.sh (set -eu, an EXIT trap for
+# cleanup), so any failing step fails the stage with its own status. bin/stages.test.mjs injects each failure.
 
 plan() {
   local gateway=""
@@ -120,12 +121,8 @@ score() {
   docker run --rm --network none "${HARDEN[@]}" "${PROMPTFOO_ENV[@]}" -e PROMPTFOO_FAILED_TEST_EXIT_CODE=0 -e EVAL_SCORE_MODE=baseline \
     -e EVAL_OUTPUTS=/work/run/outputs.jsonl -e EVAL_STAGING_FIXTURES=/work/evals/brief/.local/fixtures/staging-catalogue.json \
     -e PROBE_PLAN="$plan_json" -v "$EVAL":/work/evals/brief:ro -v "$ROOT/node_modules":/work/node_modules:ro \
-    -v "$LOCAL/runs/$run_id":/work/run:ro -v "$LOCAL/scores/$run_id":/work/out -w /work "$IMG" sh -c "
-      node evals/brief/net/probe.mjs score >/work/out/probe-score.jsonl &&
-      $PROMPTFOO_EVAL -o /work/out/promptfoo.json >/work/out/promptfoo.log 2>&1 &&
-      node evals/brief/score/aggregate.mjs --mode baseline --outputs /work/run/outputs.jsonl --attempts /work/run/attempts.jsonl \
-        --run /work/run/run.json --promptfoo /work/out/promptfoo.json --out /work/out/aggregate.json &&
-      ls -A /tmp/home/.promptfoo >/work/out/promptfoo-local-store.txt 2>&1; rm -rf /tmp/home"
+    -v "$LOCAL/runs/$run_id":/work/run:ro -v "$LOCAL/scores/$run_id":/work/out -w /work "$IMG" \
+    sh evals/brief/bin/stage-score.sh
 }
 
 ci() {
@@ -133,11 +130,8 @@ ci() {
   plan_json="$(plan)"
   docker run --rm --network none "${HARDEN[@]}" "${PROMPTFOO_ENV[@]}" -e EVAL_SCORE_MODE=ci \
     -e EVAL_OUTPUTS=/work/evals/brief/fixtures/replay-outputs.jsonl -e PROBE_PLAN="$plan_json" \
-    -v "$EVAL":/work/evals/brief:ro -v "$ROOT/node_modules":/work/node_modules:ro -w /work "$IMG" sh -c "
-      node evals/brief/net/probe.mjs score | tail -n 1 &&
-      mkdir -p /tmp/out && $PROMPTFOO_EVAL -o /tmp/out/promptfoo.json >/tmp/out/promptfoo.log 2>&1 || { cat /tmp/out/promptfoo.log; exit 1; }
-      node evals/brief/score/aggregate.mjs --mode ci --outputs evals/brief/fixtures/replay-outputs.jsonl \
-        --promptfoo /tmp/out/promptfoo.json --out /tmp/out/ci.json"
+    -v "$EVAL":/work/evals/brief:ro -v "$ROOT/node_modules":/work/node_modules:ro -w /work "$IMG" \
+    sh evals/brief/bin/stage-ci.sh
 }
 
 command="${1:-}"

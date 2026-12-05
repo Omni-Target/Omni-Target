@@ -6,7 +6,8 @@
 import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import pg from "pg";
-import { DATASET_VERSION, STAGING_CASES_PER_SHOP, TEST_SHOP_DOMAINS } from "../config.mjs";
+import { ALLOWED, DATASET_VERSION, STAGING_CASES_PER_SHOP, TEST_SHOP_DOMAINS } from "../config.mjs";
+import { loadPinnedCas, poolerClientConfig } from "./pooler-tls.mjs";
 
 const env = process.env;
 function refuse(reason) {
@@ -20,13 +21,14 @@ if (!expected) refuse("PREP_EXPECT_REF (the staging project reference) is requir
 if (env.PREP_DB_REF !== expected) refuse("the database URL is not for the expected project");
 if (env.PREP_SUPABASE_REF !== expected) refuse("the Supabase URL is not for the expected project");
 if (env.PREP_DB_USER !== `postgres.${expected}`) refuse("the pooler user is not for the expected project");
+if (env.PREP_SERVERNAME !== ALLOWED.prepare.host) refuse("PREP_SERVERNAME is not the configured pooler host");
 
-const client = new pg.Client({
-  host: env.PREP_RELAY_HOST ?? "p6-relay", port: 5432, user: env.PREP_DB_USER, password: env.PREP_DB_PASSWORD,
-  database: env.PREP_DB_NAME ?? "postgres", connectionTimeoutMillis: 30_000,
-  // TLS through the relay to the pooler, with the pooler's own name for SNI.
-  ssl: { servername: env.PREP_SERVERNAME, rejectUnauthorized: false },
-});
+// TLS through the relay to the pooler, verified: the chain against the pinned Supabase roots only, the certificate
+// against the pooler's name, which is also sent for SNI. Credentials are sent only after verification succeeds.
+const client = new pg.Client(await poolerClientConfig({
+  relayHost: env.PREP_RELAY_HOST ?? "p6-relay", servername: env.PREP_SERVERNAME, ca: loadPinnedCas(),
+  user: env.PREP_DB_USER, password: env.PREP_DB_PASSWORD, database: env.PREP_DB_NAME ?? "postgres",
+}));
 
 await client.connect();
 try {

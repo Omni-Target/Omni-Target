@@ -60,3 +60,6 @@ skills-lock.json
 SUPABASE_MIGRATION_HANDOFF.md
 # Phase 6 evaluation: local fixtures, raw outputs, journal and scores. Never committed.
 /evals/brief/.local/
+# The one committed .pem: Supabase's two public root CA certificates (no private key), pinned by SHA-256 in
+# evals/brief/stages/pooler-tls.mjs.
+!/evals/brief/net/supabase-root-cas.pem
