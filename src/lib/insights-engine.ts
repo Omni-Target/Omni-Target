@@ -1,6 +1,15 @@
 import { groundTargetingProfile } from "./recommendation-evidence";
 import { StoreData, StoreProduct } from "./store-data";
-import Anthropic from "@anthropic-ai/sdk";
+import { randomUUID } from "node:crypto";
+import {
+  callModel,
+  MODEL_BUDGET_MS,
+  ModelCallError,
+  settleModelAttempt,
+  startGenerationRun,
+  type GenerationRun,
+  type ModelTool,
+} from "@/platform/ai/gateway";
 import { fetchExchangeRateSnapshot } from "./exchange-rates";
 import { withdrawnEngineBudget } from "./budget-plan";
 import { getAdvantagePlusGuidance } from "./advantage-plus";
@@ -22,13 +31,13 @@ import {
   type GeneratedBriefResponse,
 } from "./validate-brief";
 
-const anthropicClient = new Anthropic();
-import { logApiUsage } from "@/lib/db";
+// Model access goes through @/platform/ai/gateway (Phase 6, task 3). The targeting and hooks steps use a forced tool
+// call, which Anthropic does not allow with thinking enabled, so their configuration in models.ts disables thinking.
 
-// Claude Sonnet 5 enables adaptive thinking by default, while Anthropic does
-// not allow forced tool_choice with thinking enabled. Hook generation relies
-// on a forced tool call for schema-safe output, so this must stay disabled.
-export const STRUCTURED_HOOK_THINKING = { type: "disabled" } as const;
+/** A run for callers that do not pass one (the retired insights endpoint): its own request ID and the brief budget. */
+function runFor(run: GenerationRun | undefined, userId?: string | null): GenerationRun {
+  return run ?? startGenerationRun({ requestId: randomUUID(), workspaceId: null, userId: userId ?? null, budgetMs: MODEL_BUDGET_MS.brief });
+}
 
 // Defined in a dependency-free module (see generation-errors.ts); re-exported
 // here so existing imports from the engine keep working.
@@ -65,7 +74,7 @@ export interface TargetingProfile {
   timing: TimingOutput;
 }
 
-const CREATIVE_HOOKS_TOOL: Anthropic.Tool = {
+const CREATIVE_HOOKS_TOOL: ModelTool = {
   name: "generate_product_hooks",
   description: "Three distinct, verified creative hooks for one product.",
   input_schema: {
@@ -189,7 +198,7 @@ You are communicating with a busy founder who values direct, actionable clarity 
 - STRICT BAN on corporate or media-buyer jargon: Never write "algorithmic liquidity", "signal volume", "exit the learning phase", "starving the algorithm", "CPM imbalance", "acquisition signal", "behavioral velocity", "cohort signals", "seed mechanisms", "catalog cannibalization", "pixel conversion signals", "inferred diaspora demand", "bid headroom", "conversion velocity", or "event frequency". Always use plain, encouraging founder-friendly language.
 - Speak like a trusted growth advisor: clear, confident, pragmatic, and immediately understandable.`;
 
-export const ADVANTAGE_PLUS_TOOL: Anthropic.Tool = {
+export const ADVANTAGE_PLUS_TOOL: ModelTool = {
   name: "generate_advantage_plus_profile",
   description:
     "Single-SKU Meta Advantage+ campaign brief: creative hooks, demographics, timing. No locations or interests.",
@@ -287,8 +296,10 @@ async function generateRawTargetingProfile(
   dailyBudget: number,
   userId?: string | null,
   targetProductOverride?: StoreProduct,
-  excludedAngle?: string | null
+  excludedAngle?: string | null,
+  run?: GenerationRun,
 ): Promise<TargetingProfile> {
+  const activeRun = runFor(run, userId);
   const storeCurrency = storeData.store?.currency || "USD";
   const monthlyOrders =
     storeData.orders.orders_last_30_days ?? 0;
@@ -479,10 +490,7 @@ ${excludedAngle ? `9. ANGLE EXCLUSION — CRITICAL: The ad copy for this campaig
 Generate a high-converting Advantage+ campaign brief for "${targetProductTitle}" following all rules in the system prompt. Call the generate_advantage_plus_profile tool.`;
 
   try {
-    const response = await anthropicClient.messages.create({
-      model: "claude-sonnet-5",
-      max_tokens: 4096,
-      thinking: STRUCTURED_HOOK_THINKING,
+    const targetingCall = await callModel("targeting", {
       system: [
         {
           type: "text",
@@ -496,9 +504,8 @@ Generate a high-converting Advantage+ campaign brief for "${targetProductTitle}"
         type: "tool",
         name: "generate_advantage_plus_profile",
       },
-    });
-
-    await logApiUsage(userId ?? null, "targeting_profile", response.usage, response.model);
+    }, activeRun);
+    const response = targetingCall.message;
 
     console.log("[Anthropic Prompt Caching - Targeting Profile]", {
       input_tokens: response.usage.input_tokens,
@@ -519,6 +526,7 @@ Generate a high-converting Advantage+ campaign brief for "${targetProductTitle}"
         content_types: response.content.map((c) => c.type),
         output_tokens: response.usage.output_tokens,
       });
+      await settleModelAttempt(activeRun, targetingCall, "output_invalid");
     } else {
       const profile = toolUseBlock.input as GeneratedBriefResponse;
 
@@ -530,6 +538,8 @@ Generate a high-converting Advantage+ campaign brief for "${targetProductTitle}"
         typeof profile.demographics.age_max === "number" &&
         profile.demographics.age_min >= 18 &&
         profile.demographics.age_max >= profile.demographics.age_min;
+      // Without usable demographics the profile is a fallback, which the brief route refuses: the record says so.
+      if (!hasAiDemographics) await settleModelAttempt(activeRun, targetingCall, "targeting_unusable");
 
       const demographics = hasAiDemographics
         ? {
@@ -585,7 +595,8 @@ Generate a high-converting Advantage+ campaign brief for "${targetProductTitle}"
             storeData,
             targetProduct as StoreProduct,
             excludedAngle,
-            userId
+            userId,
+            activeRun,
           );
           if (recovered && recovered.length === 3) {
             verifiedHooks = recovered;
@@ -599,6 +610,8 @@ Generate a high-converting Advantage+ campaign brief for "${targetProductTitle}"
             );
           }
         } catch (recoverErr) {
+          // A model failure (timeout, unavailable, refusal, truncation) ends the request with its own code (task 3).
+          if (recoverErr instanceof ModelCallError) throw recoverErr;
           console.warn("[Advantage+ Validator] Auto-recovery failed:", recoverErr);
         }
       }
@@ -615,6 +628,9 @@ Generate a high-converting Advantage+ campaign brief for "${targetProductTitle}"
       };
     }
   } catch (err) {
+    // A model failure ends the request with its own code (task 3); anything else keeps the fallback profile, which the
+    // brief route then refuses as targeting_unusable or hooks_unusable before any charge.
+    if (err instanceof ModelCallError) throw err;
     console.error("AI Advantage+ profile generation error:", err);
   }
 
@@ -661,7 +677,9 @@ export async function generateCreativeHooksOnly(
   product: StoreProduct,
   excludedAngle?: string | null,
   userId?: string | null,
+  run?: GenerationRun,
 ): Promise<CreativeHook[]> {
+  const activeRun = runFor(run, userId);
   const target: TargetProductContext = {
     id: product.id || product.name,
     title: product.name,
@@ -677,10 +695,7 @@ export async function generateCreativeHooksOnly(
     id: item.id || item.name,
     title: item.name,
   }));
-  const response = await anthropicClient.messages.create({
-    model: "claude-sonnet-5",
-    max_tokens: 1200,
-    thinking: STRUCTURED_HOOK_THINKING,
+  const hooksCall = await callModel("hooks_recovery", {
     system: `Write three distinct Meta feed creative hooks for one product. Use only the verified product facts supplied by the merchant. Each hook must have a specific opening visual, on-screen text of at most eight words, and an opening primary-text line. Use one practical benefit, one concrete construction or material proof, and one styling or identity angle. Give each hook a different angle from the tool enum. Avoid generic lines such as "Style it your way" or "A closer look at the details". Never invent guarantees, certifications, reviews, or features. Echo the exact product title.`,
     messages: [{
       role: "user",
@@ -688,14 +703,17 @@ export async function generateCreativeHooksOnly(
     }],
     tools: [CREATIVE_HOOKS_TOOL],
     tool_choice: { type: "tool", name: "generate_product_hooks" },
-  });
-  await logApiUsage(userId ?? null, "creative_hooks_retry", response.usage, response.model);
-  const block = response.content.find((item) => item.type === "tool_use");
-  if (!block || block.type !== "tool_use") throw new CreativeHookGenerationError();
+  }, activeRun);
+  const block = hooksCall.message.content.find((item) => item.type === "tool_use");
+  if (!block || block.type !== "tool_use") {
+    await settleModelAttempt(activeRun, hooksCall, "output_invalid");
+    throw new CreativeHookGenerationError();
+  }
   const verified = finalizeCreativeHooks(block.input as GeneratedBriefResponse, target, catalog);
   if (!verified) {
     console.warn("[Creative Hooks Retry] Hook validation failed:",
       validateBrief(block.input as GeneratedBriefResponse, target, catalog));
+    await settleModelAttempt(activeRun, hooksCall, "hooks_unusable");
     throw new CreativeHookGenerationError();
   }
   return verified.creative_hooks;
@@ -858,7 +876,8 @@ export async function generateRecommendations(
   dynamicExchangeRates?: Record<string, number>,
   userId?: string | null,
   targetProductOverride?: StoreProduct,
-  excludedAngle?: string | null
+  excludedAngle?: string | null,
+  run?: GenerationRun,
 ): Promise<MetaRecommendations> {
   const storeCurrency = storeData.store.currency || "USD";
   const fx = dynamicExchangeRates
@@ -1001,7 +1020,8 @@ export async function generateRecommendations(
     0, // budget is not an input to targeting (S0.6: no engine budget amounts)
     userId,
     targetProductOverride,
-    excludedAngle
+    excludedAngle,
+    run,
   );
 
   // --- Advantage+ Guidance & Creative Hooks ---

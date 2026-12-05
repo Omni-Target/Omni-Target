@@ -1180,6 +1180,97 @@ The full aggregate is in `evals/brief/results/baseline-task2-20261204.json`.
 - **IPv6 containment** is shown by configuration evidence, not proven by experiment, on this host.
 - **The billing reconciliation** is to the console's displayed precision (about $0.01), not to the micro-dollar.
 
+### Task 3: model access, bounded execution, failure codes and generation records (2026-12-05; migration 0065)
+
+**Status:**
+- Implemented on branch `phase6/task3-model-access`, from `staging` at `bdbe130` (Task 2 merged).
+- Migration `0065_generation_records`, numbered after the latest on staging (0064). Round-tripped on a fresh Postgres 17. **Not yet applied to the staging database**: that waits for the merge decision.
+- No live model call and no Anthropic spending: every test uses a scripted client. The Phase 6 spend journal is untouched.
+- No Task 4–12 work.
+
+**Implementation:**
+
+| Part | Where |
+|---|---|
+| Configuration: steps, tier, model ID, output cap, thinking, effort, timeout, prices, routing and price versions, budgets, retry limit | `src/platform/ai/models.ts` (the only model ID in `src/`) |
+| Client factory: the only SDK import; SDK retries off, default timeout | `src/platform/ai/client.ts` |
+| Gateway: allowed request fields, deadline, bounded retry, classification, one record per attempt, verdicts | `src/platform/ai/gateway.ts` |
+| Failure codes, statuses, messages and the response body | `src/platform/ai/failures.ts` |
+| Generation run, cost, token fields, prompt version, the brief's per-step summary (pure) | `src/platform/ai/attempts.ts` |
+| Record writes to `api_usage_log` | `src/platform/ai/records.ts` |
+| Callers: copy, copy retry, targeting, hooks recovery | `src/app/api/campaigns/generate/route.ts`, `targeting/route.ts`, `src/lib/insights-engine.ts` |
+| Retired `/api/generate-brief` (reachable only with `LEGACY_AI_ENDPOINTS_ENABLED=true`) | routed through the gateway as the `targeting` step; behaviour otherwise unchanged |
+| Migration and rollback | `supabase/migrations/0065_generation_records.sql`, `.down.sql` |
+
+**How it behaves:**
+- **Steps, not models.** Callers name `copy`, `copy_retry`, `targeting` or `hooks_recovery`. Every step is Sonnet (`claude-sonnet-5`), with exactly the request settings the calls used at `bdbe130`: copy and its retry send no `thinking`; the forced-tool steps disable it; output caps 4,096, and 1,200 for hooks. Prompts are unchanged, so outputs do not change.
+- **Only the prompt can be set.** The gateway accepts `system`, `messages`, `tools` and `tool_choice`, and refuses any other field before calling or recording. No fallback model, beta header or server-side refusal fallback can be switched on (D14).
+- **Bounded execution.**
+  - The brief route's models get 150 s of its 180 s, measured from the request's arrival. Hooks recovery gets 45 s of its 60 s.
+  - Each attempt's timeout is the step's (60 s, or 30 s for hooks), capped by what is left of the run. No attempt starts with less than 5 s left.
+  - The SDK's retries are off. A transient failure (connection error, 408, 409, 429, 5xx including overload) is retried once after 1 s, if time allows. Timeouts, refusals, truncation and other 4xx are never retried.
+  - Worst case for a brief: 8 attempts (2 per step), all inside the 150 s budget.
+- **Failure codes.** Every failure before the commit returns `{ code, message, error, charged: false, requestId }` with the approved status. `error` repeats the message for the existing pages. The brief page's `isDefinitiveGenerationResponse` treats every one as final, so it stops instead of polling for a receipt (F6).
+  - Model failures (`model_timeout`, `model_unavailable`, `model_refused`, `output_truncated`) from any step now end the request with their own code. Before, a targeting or hooks model failure became the fallback profile.
+  - Unparseable copy is `output_invalid` (502), no longer an unconfirmed 500.
+  - Copy that fails validation twice is `claims_unsupported` (422). A model failure on the retry ends with the retry's code.
+  - Targeting or hooks output that cannot be used is `targeting_unusable` or `hooks_unusable` (502), as before but coded.
+  - A rejected product image keeps its own message, under `model_unavailable`.
+  - The only uncoded failure left is an error the route cannot place before the commit: still a generic 500, confirmed through the receipt (Phase 7).
+- **Generation records (migration 0065).** One `api_usage_log` row per attempt, failures and timeouts included, with: request ID, workspace, user, step, attempt, tier, model requested and served, routing, prompt and price versions, tokens including cache writes and reads, cost (micro-dollar, pinned prices), latency, stop reason, outcome and failed rule IDs.
+  - **No text is stored.** The prompt version is a hash of the system prompt and tool definitions only. The DB test checks that every text column is an identifier, version or code.
+  - **The verdict on an output** (`output_invalid`, `claims_unsupported`, `targeting_unusable`, `hooks_unusable`) narrows the attempt's `ok` row. A model failure is never overwritten.
+  - **Checks** reject unknown steps, outcomes and tiers; a third attempt; anything but a hash as the prompt version; negative cost or latency; and an incomplete record. Rows written before this task stay valid.
+  - **A failed record write is logged** and never fails the generation.
+- **The brief keeps a per-step summary** in its context (`generation`: attempts, serving model, outcome, latency and cost per step, with the routing and price versions), and `model` is now the model that served the copy.
+
+**Verification (local, on the final tree):**
+
+| Check | Result |
+|---|---|
+| `tsc --noEmit` | clean |
+| `pnpm lint` | 0 errors, 17 warnings; the same 17 as `bdbe130` |
+| Unit suite | 151 files, 1,386 tests passed |
+| New: gateway fault injection (fake client and clock) | 37 tests |
+| New: brief route under fault injection (real route, gateway, engine and validator; scripted model) | 17 tests |
+| New: hooks route under fault injection | 5 tests |
+| New: cost, tokens, prompt version, summary, configuration invariants; client factory | 13 + 2 tests |
+| Boundary tests: 7 new, and the Phase 4/5 ordering checks widened to the gateway | 23 tests. A probe file breaking each new rule failed all 5 relevant checks. |
+| `eval.sh ci` (scorer, no network) | 39 probes, 6 fixtures, 0 failures |
+| `pnpm build` (CI placeholders) | succeeds |
+| DB tests on a fresh Postgres 17 at 0065 | 40 files: 307 passed, 1 skipped (existing); 19 new for 0065 |
+| Round trip: up to 0064 → catalogue → up 0065 → DB tests → down 0065 → compare → up 0065 → compare | schema identical to the 0064 catalogue after rollback and to the 0065 catalogue after re-apply; a pre-0065 row survived both |
+
+**Fault-injection results (each ends before the commit, `charged: false`, with the request ID):**
+
+| Injected | Response | Records |
+|---|---|---|
+| Copy timeout | 503 `model_timeout` | copy #1 `model_timeout` |
+| Copy refusal | 422 `model_refused` | copy #1 `model_refused` |
+| Copy cut off at `max_tokens` | 502 `output_truncated` | copy #1 `output_truncated` |
+| Copy not JSON | 502 `output_invalid` | copy #1 `output_invalid` |
+| Overload (529), twice | 503 `model_unavailable` after one retry | copy #1, #2 `model_unavailable` |
+| Image rejected (400) | 503, image message | copy #1 `model_unavailable` |
+| Unsupported claims, twice | 422 `claims_unsupported` | copy #1, copy_retry #1 `claims_unsupported` |
+| Unsupported claims, then retry timeout | 503 `model_timeout` | copy `claims_unsupported`, copy_retry `model_timeout` |
+| Targeting timeout / refusal | 503 `model_timeout` / 422 `model_refused` | copy `ok`, targeting as coded |
+| Targeting without tool output / demographics | 502 `targeting_unusable` | targeting `output_invalid` / `targeting_unusable` |
+| Hooks rejected, recovery timeout | 503 `model_timeout` | targeting `ok`, hooks_recovery `model_timeout` |
+| Hooks rejected twice | 502 `hooks_unusable` | hooks_recovery `hooks_unusable` |
+| No API key | 503 `model_unavailable` | none (no call) |
+| Every step timing out (gateway) | coded; total model time ≤ 150 s | three attempts; the fourth is never started |
+
+**Deviations and limitations:**
+- **The Haiku city consolidation is removed in this task**, not Task 5. `consolidateLocationsWithAI` (`claude-haiku-4-5`) had no reachable caller: the canonical path injects its own normaliser, and the legacy `fetchShopifyStoreData` passes none. It is removed so that no model ID is left outside the configuration. `logApiUsage` is removed with it, having no callers left.
+- **`failed_rule_ids` is written as null** until Task 6 gives the validators rule IDs. `claims_unsupported` returns the generic message; listing each claim, what would support it and any invitations comes with Tasks 6–8.
+- **`product_not_found` and `style_rules_failed` are defined but not yet returned:** they are wired by Tasks 4 and 6/9.
+- **No record is written when the deadline leaves less than 5 s**, because no attempt is made. The request still ends as `model_timeout`.
+- **`feature` now holds the step name** (`copy`, not `brief_generation`). No application code reads `api_usage_log`.
+- **`/api/store/insights`** calls the engine without a request run, so its attempts get their own request ID and no workspace. It is not a brief path.
+- **Account deletion is unchanged:** `delete_user_data` still clears `user_id` (tested). `workspace_id` and `request_id` stay, as they do on anonymised payments and `workspace_events`. They are internal identifiers, and the row holds no text. This is a decision you may revisit.
+- **The hooks route's own non-model errors** (missing snapshot, unknown brief) keep their existing responses.
+- **Evaluation harness:** the run stage now captures the gateway's records instead of `logApiUsage`, and maps `output_invalid` to its existing category. It has not been re-run (no spending).
+
 ## Approval record
 
 - **2026-12-03:** revision 4 approved in principle, and revision 5 records the final safeguards.
@@ -1187,6 +1278,7 @@ The full aggregate is in `evals/brief/results/baseline-task2-20261204.json`.
   - **Decided:** origin labelling; documents prove integrity, not authenticity; safety-critical claims unavailable without issuer verification; document validation, scanning, access and retention; the explicit safety-critical list; ambiguous claims unsupported; 20 initial cases; the product owner and the CEO as independent blind raters; at least 30 paired cases per group before routing; per-rater randomised order; CTA validation against v25.0 with the model limited to the eligible list; Anthropic's refusal fallback disabled.
   - **Defaults marked [P]:** approved in principle. Each is confirmed, with evidence, in the PR of the task that uses it.
   - **The time-based deletion of documents** also needs the existing retention approval.
+- **2026-12-05:** PR #94 (Task 2) merged at `bdbe130`. Task 3 authorised: implementation, migration and one PR into `staging`. Merging Task 3 needs separate approval, and Task 4 is not authorised.
 - **This approval covers Task 1, the audit and plan, only.** Implementation tasks 2–12 each need their own authorisation. The staging-only and production restrictions remain binding.
 
 ## Possible future extension: other model providers (not Phase 6)
@@ -1202,6 +1294,7 @@ The configuration module and the harness make such an evaluation possible withou
 ## Release checklist (entries added as tasks land)
 
 - Five Phase 6 migrations are applied at release: generation records, evidence packages, attestations and invitations, supporting documents, brand voice.
+  - `0065_generation_records` (Task 3): additive. Apply it before or with the code, which otherwise logs a failed record write per attempt without failing the generation.
 - No new production environment variables. Documents use a private prefix in the existing private storage; Task 8 confirms which bucket.
 - The production worker image includes ClamAV, with a daily signature refresh, if Task 8 adopts it.
 - Time-based deletion of documents is not enabled in production until the retention policy is approved.

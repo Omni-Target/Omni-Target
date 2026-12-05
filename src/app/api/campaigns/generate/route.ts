@@ -4,10 +4,24 @@ import { buildGenerationContext } from "@/lib/campaigns/insights";
 import { normalizeCopyPunctuation, validateCopy } from "@/lib/campaigns/validate-copy";
 import { buildCopyValidationEvidence } from "@/lib/campaigns/copy-evidence";
 import { NextResponse } from "next/server";
-import { Anthropic } from "@anthropic-ai/sdk";
 import { requireUser } from "@/lib/api/require-user";
 import { enforceRateLimit } from "@/lib/api/rate-limit";
-import { logApiUsage, isBriefRegenerationCommitReady, commitBriefGeneration } from "@/lib/db";
+import { isBriefRegenerationCommitReady, commitBriefGeneration } from "@/lib/db";
+import {
+  callModel,
+  failureBody,
+  failureStatus,
+  generationSummary,
+  MODEL_BUDGET_MS,
+  MODEL_ROUTING_VERSION,
+  ModelCallError,
+  modelAccessConfigured,
+  PRICE_VERSION,
+  settleModelAttempt,
+  startGenerationRun,
+  type FailureCode,
+  type ModelContentBlockParam,
+} from "@/platform/ai/gateway";
 import { economicsForBrief } from "@/modules/economics/brief-run";
 import { loadStoreSnapshot } from "@/modules/insights/read";
 import { getBriefVersions, getCampaign, getGenerationReceipt } from "@/modules/campaigns/repository";
@@ -232,7 +246,15 @@ Respond ONLY with a valid JSON object matching this exact structure:
  * @param request The incoming HTTP request containing campaign form data
  * @returns JSON response with AI-generated ad creatives or an error object
  */
+/** A coded failure before the commit: nothing was saved or charged, so the browser stops waiting (task 3). */
+function coded(code: FailureCode, requestId: string | null, message?: string) {
+  return NextResponse.json(failureBody(code, requestId, message), { status: failureStatus(code) });
+}
+
 export async function POST(request: Request) {
+  // Every model call shares one deadline, measured from the request's arrival (task 3, AI-04).
+  const startedAt = Date.now();
+  let failureRequestId: string | null = null;
   const authResult = await requireUser();
   if (!authResult.ok) return authResult.response;
   const { userId } = authResult;
@@ -271,6 +293,7 @@ export async function POST(request: Request) {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
       return NextResponse.json({ error: "Invalid request ID" }, { status: 400 });
     }
+    failureRequestId = requestId;
     const requestInput = { ...body };
     delete requestInput.requestId;
     const requestHash = createHash("sha256").update(JSON.stringify(requestInput)).digest("hex");
@@ -334,14 +357,11 @@ export async function POST(request: Request) {
 
     const currency = integration?.store_snapshot?.store?.currency || "USD";
 
-    const apiKey = process.env.ANTHROPIC_API_KEY;
-    if (!apiKey) {
-      return NextResponse.json(
-        { error: "Anthropic API key not configured" },
-        { status: 500 }
-      );
+    if (!modelAccessConfigured()) {
+      console.error("[Model access] ANTHROPIC_API_KEY is not configured.");
+      return coded("model_unavailable", requestId);
     }
-    const client = new Anthropic({ apiKey });
+    const run = startGenerationRun({ requestId, workspaceId, userId: userId ?? null, budgetMs: MODEL_BUDGET_MS.brief, startedAt });
 
     // Validate required fields
     if (![brandName, productName, productDescription].every((v) => typeof v === "string" && v.trim().length > 0 && v.length <= 20000)) {
@@ -474,7 +494,7 @@ ${(productDescription || "").trim().split(/\s+/).filter(Boolean).length < 30 ?
   Stay anchored exclusively to what is confirmed in the product title, description, verified catalog claims, or what is directly visible in the image.
   Narrow and specific copy grounded in confirmed truth always outperforms broad plausible-sounding copy. Write less and mean more.` : ""}`;
 
-    const messageContent: Anthropic.ContentBlockParam[] = [];
+    const messageContent: ModelContentBlockParam[] = [];
 
     // Max base64 size we'll send to Anthropic (4.5 MB leaves headroom under the 5 MB API limit)
     const MAX_BASE64_BYTES = 4_500_000;
@@ -694,9 +714,7 @@ ${(productDescription || "").trim().split(/\s+/).filter(Boolean).length < 30 ?
     // summary of the primary psychological claim the copy leads on. That field
     // is then passed to the hooks engine so the brief's 3 hooks cover genuinely
     // different territory rather than converging on the same gateway angle.
-    const message = await client.messages.create({
-      model: "claude-sonnet-5",
-      max_tokens: 4096,
+    const copyCall = await callModel("copy", {
       system: [
         {
           type: "text",
@@ -705,11 +723,8 @@ ${(productDescription || "").trim().split(/\s+/).filter(Boolean).length < 30 ?
         },
       ],
       messages: [{ role: "user", content: messageContent }],
-    });
-
-    if (userId) {
-      await logApiUsage(userId, "brief_generation", message.usage, message.model);
-    }
+    }, run);
+    const message = copyCall.message;
 
     console.log("[Anthropic Prompt Caching - Copy Generation]", {
       input_tokens: message.usage.input_tokens,
@@ -727,8 +742,9 @@ ${(productDescription || "").trim().split(/\s+/).filter(Boolean).length < 30 ?
     // Check if we received text content
     const responseBlock = message.content.find((block) => block.type === "text");
     if (!responseBlock || responseBlock.type !== "text") {
-      console.error("Claude returned non-text blocks:", message.content);
-      throw new Error("No text content returned from Claude");
+      console.error("Claude returned non-text blocks:", message.content.map((block) => block.type));
+      await settleModelAttempt(run, copyCall, "output_invalid");
+      return coded("output_invalid", requestId);
     }
 
     let parsedResponse;
@@ -746,11 +762,10 @@ ${(productDescription || "").trim().split(/\s+/).filter(Boolean).length < 30 ?
       }
       parsedResponse = JSON.parse(cleaned);
     } catch (parseError) {
+      // F6: an unparseable answer is definitive. Nothing was saved or charged, so the browser must not poll.
       console.error("JSON Parsing Error:", parseError);
-      return NextResponse.json(
-        { error: "Copy generation failed. Try again." },
-        { status: 500 }
-      );
+      await settleModelAttempt(run, copyCall, "output_invalid");
+      return coded("output_invalid", requestId);
     }
 
     // Normalize snake_case or variant keys and guarantee a high-converting copywriterNote
@@ -795,75 +810,74 @@ ${(productDescription || "").trim().split(/\s+/).filter(Boolean).length < 30 ?
 
     if (copyValidationErrors.length > 0) {
       console.warn("[Copy Validator] Initial copy failed validation:", copyValidationErrors);
+      await settleModelAttempt(run, copyCall, "claims_unsupported");
 
-      try {
-        const retryMessage = await client.messages.create({
-          model: "claude-sonnet-5",
-          max_tokens: 4096,
-          system: [
-            {
-              type: "text",
-              text: COPYWRITER_SYSTEM_PROMPT,
-              cache_control: { type: "ephemeral" },
-            },
-          ],
-          messages: [
-            { role: "user", content: messageContent },
-            {
-              role: "assistant",
-              content: responseBlock.text,
-            },
-            {
-              role: "user",
-              content: `The generated copy failed quality validation with the following issues:\n${copyValidationErrors.map((e) => `- ${e}`).join("\n")}\n\nPlease regenerate the copy strictly fixing each issue. Maintain the same product, same strategic angle — only correct the specific violations listed above.`,
-            },
-          ],
-        });
-        await logApiUsage(userId, "copy_validation_retry", retryMessage.usage, retryMessage.model);
+      // A model failure on the retry (timeout, unavailable, refusal, truncation) propagates and ends the request with
+      // its own code, below (task 3).
+      const retryCall = await callModel("copy_retry", {
+        system: [
+          {
+            type: "text",
+            text: COPYWRITER_SYSTEM_PROMPT,
+            cache_control: { type: "ephemeral" },
+          },
+        ],
+        messages: [
+          { role: "user", content: messageContent },
+          {
+            role: "assistant",
+            content: responseBlock.text,
+          },
+          {
+            role: "user",
+            content: `The generated copy failed quality validation with the following issues:\n${copyValidationErrors.map((e) => `- ${e}`).join("\n")}\n\nPlease regenerate the copy strictly fixing each issue. Maintain the same product, same strategic angle — only correct the specific violations listed above.`,
+          },
+        ],
+      }, run);
 
-        const retryBlock = retryMessage.content.find((b) => b.type === "text");
-        if (retryBlock && retryBlock.type === "text") {
-          try {
-            let retryCleaned = retryBlock.text.trim();
-            const retryJsonMatch = retryCleaned.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
-            if (retryJsonMatch) {
-              retryCleaned = retryJsonMatch[1].trim();
-            } else {
-              const s = retryCleaned.indexOf("{");
-              const e = retryCleaned.lastIndexOf("}");
-              if (s !== -1 && e !== -1 && e > s) retryCleaned = retryCleaned.substring(s, e + 1);
-            }
-            let retryParsed = JSON.parse(retryCleaned);
-            if (retryParsed.primary_text && !retryParsed.primaryText) {
-              retryParsed.primaryText = retryParsed.primary_text;
-            }
-            retryParsed.copywriterNote = retryParsed.copywriterNote || copywriterNote;
-            retryParsed = normalizeCopyPunctuation(retryParsed);
-
-            copyValidationErrors = validateCopy(
-              retryParsed,
-              groundedProductEvidence,
-              forbiddenProductNames,
-              factualEvidence,
-            );
-            if (copyValidationErrors.length === 0) {
-              parsedResponse = retryParsed;
-              console.log("[Copy Validator] Retry passed validation.");
-            } else {
-              console.error("[Copy Validator Alert] Copy still failed after retry:", copyValidationErrors);
-              // Reject below; never deliver known-invalid facts.
-            }
-          } catch (retryParseErr) {
-            console.error("[Copy Validator] Retry JSON parse failed:", retryParseErr);
-          }
-        }
-      } catch (retryErr) {
-        console.error("[Copy Validator] Retry API call failed:", retryErr);
+      const retryBlock = retryCall.message.content.find((b) => b.type === "text");
+      if (!retryBlock || retryBlock.type !== "text") {
+        await settleModelAttempt(run, retryCall, "output_invalid");
+        return coded("output_invalid", requestId);
       }
-    }
+      let retryParsed;
+      try {
+        let retryCleaned = retryBlock.text.trim();
+        const retryJsonMatch = retryCleaned.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+        if (retryJsonMatch) {
+          retryCleaned = retryJsonMatch[1].trim();
+        } else {
+          const s = retryCleaned.indexOf("{");
+          const e = retryCleaned.lastIndexOf("}");
+          if (s !== -1 && e !== -1 && e > s) retryCleaned = retryCleaned.substring(s, e + 1);
+        }
+        retryParsed = JSON.parse(retryCleaned);
+      } catch (retryParseErr) {
+        console.error("[Copy Validator] Retry JSON parse failed:", retryParseErr);
+        await settleModelAttempt(run, retryCall, "output_invalid");
+        return coded("output_invalid", requestId);
+      }
+      if (retryParsed.primary_text && !retryParsed.primaryText) {
+        retryParsed.primaryText = retryParsed.primary_text;
+      }
+      retryParsed.copywriterNote = retryParsed.copywriterNote || copywriterNote;
+      retryParsed = normalizeCopyPunctuation(retryParsed);
 
-    if (copyValidationErrors.length > 0) {
-      return NextResponse.json({ error: "We could not validate the product claims in this copy. Please retry. No credit was charged.", charged: false }, { status: 422 });
+      copyValidationErrors = validateCopy(
+        retryParsed,
+        groundedProductEvidence,
+        forbiddenProductNames,
+        factualEvidence,
+      );
+      if (copyValidationErrors.length === 0) {
+        parsedResponse = retryParsed;
+        console.log("[Copy Validator] Retry passed validation.");
+      } else {
+        // Reject; never deliver known-invalid facts.
+        console.error("[Copy Validator Alert] Copy still failed after retry:", copyValidationErrors);
+        await settleModelAttempt(run, retryCall, "claims_unsupported");
+        return coded("claims_unsupported", requestId);
+      }
     }
 
     // ── Step 2: Generate targeting profile with copy angle as exclusion ──────
@@ -881,7 +895,7 @@ ${(productDescription || "").trim().split(/\s+/).filter(Boolean).length < 30 ?
     // A voice change keeps the product and campaign settings. Reuse the saved
     // audience, budget and hooks instead of regenerating the full profile.
     const recommendations = reusableRecommendations ?? await generateRecommendations(
-      integration.store_snapshot, undefined, userId, targetProductOverride, angleUsed
+      integration.store_snapshot, undefined, userId, targetProductOverride, angleUsed, run
     );
     // AI-03: never charge for a brief whose AI targeting or hooks fell back to
     // generic defaults. Throws before the commit (the only credit debit).
@@ -898,7 +912,10 @@ ${(productDescription || "").trim().split(/\s+/).filter(Boolean).length < 30 ?
       schemaVersion: 2,
       generatedAt,
       ruleVersion: "prespend-v1",
-      model: "claude-sonnet-5",
+      // The model that served the copy, and a summary of every step's attempts (task 3; per-attempt rows are in
+      // api_usage_log). No copy or product text is in the summary.
+      model: message.model,
+      generation: generationSummary(run, MODEL_ROUTING_VERSION, PRICE_VERSION),
       brandName, productName, productPrice: parsedPrice, goal: campaignGoal,
       generatedCopy: parsedResponse, selectedCta: parsedResponse.cta,
       aiInsights: recommendations,
@@ -955,41 +972,27 @@ ${(productDescription || "").trim().split(/\s+/).filter(Boolean).length < 30 ?
       return NextResponse.json({ error: error.message }, { status: 503 });
     }
 
-    // Definitive pre-commit failures: nothing was saved or charged, so the
-    // client must not poll for a receipt (`charged: false`).
+    // Definitive pre-commit failures, each with its code (task 3): nothing was saved or charged, so the client must
+    // not poll for a receipt (`charged: false`).
+    if (error instanceof ModelCallError) {
+      const imageMessage = error.detail === "image rejected"
+        ? "Product image could not be processed. Try a different image or generate without one. No credit was charged."
+        : undefined;
+      return coded(error.code, failureRequestId, imageMessage);
+    }
+
     if (error instanceof CreativeHookGenerationError) {
-      return NextResponse.json(
-        {
-          error:
-            "Creative hooks could not be generated. Please retry. No credit was charged.",
-          charged: false,
-        },
-        { status: 502 }
-      );
+      return coded("hooks_unusable", failureRequestId);
     }
 
     if (error instanceof TargetingGenerationError) {
-      return NextResponse.json(
-        {
-          error:
-            "Audience targeting could not be generated. Please retry. No credit was charged.",
-          charged: false,
-        },
-        { status: 502 }
-      );
+      return coded("targeting_unusable", failureRequestId);
     }
 
-    // Map known Anthropic error types to user-friendly messages
-    const err = error as { status?: number; message?: string };
-    const message =
-      err?.status === 400 && err?.message?.includes("image")
-        ? "Product image could not be processed. Try a different image or generate without one."
-        : err?.status === 429
-          ? "AI is temporarily busy. Please try again in a moment."
-          : "Something went wrong generating your brief. Please try again.";
-
+    // Anything else is unexpected and may have happened after the commit, so it is not declared uncharged; the
+    // browser confirms through the receipt. This is the only ambiguous outcome left.
     return NextResponse.json(
-      { error: message },
+      { error: "Something went wrong generating your brief. Please try again." },
       { status: 500 }
     );
   }

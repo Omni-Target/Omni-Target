@@ -7,7 +7,12 @@ vi.mock("@anthropic-ai/sdk", () => ({
     messages = { create: createMessage };
   },
 }));
-vi.mock("@/lib/db", () => ({ logApiUsage: vi.fn() }));
+// Generation records (Phase 6, task 3) are captured instead of written: one per model attempt.
+const records = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[], settled: [] as [string | null, string][] }));
+vi.mock("@/platform/ai/records", () => ({
+  insertAttempt: async (row: Record<string, unknown>) => { records.rows.push(row); return `record-${records.rows.length}`; },
+  settleAttempt: async (id: string | null, outcome: string) => { records.settled.push([id, outcome]); },
+}));
 
 import { generateCreativeHooksOnly, generateRecommendations, generateTargetingProfile } from "./insights-engine";
 
@@ -86,6 +91,8 @@ it("auto-recovers verified creative hooks when first-pass hooks are missing or r
 
   // Both calls occurred seamlessly without requiring manual user retry
   expect(createMessage).toHaveBeenCalledTimes(2);
+  // Each went through the gateway: one record per attempt, in order, and the model's empty hooks were settled.
+  expect(records.rows.slice(-2).map((row) => [row.step, row.attempt, row.outcome])).toEqual([["targeting", 1, "ok"], ["hooks_recovery", 1, "ok"]]);
   expect(profile.creative_hooks).toHaveLength(3);
   expect(profile.creative_hooks_status).toBe("generated");
   expect(profile.creative_hooks[0].angle).toBe("Problem / Friction");
@@ -135,6 +142,8 @@ it("falls back gracefully when both initial pass and auto-recovery fail validati
   const profile = await generateTargetingProfile(store, 1, 50, null, product);
 
   expect(createMessage).toHaveBeenCalledTimes(2);
+  // The recovery attempt completed but its hooks failed validation: its record says so.
+  expect(records.settled.at(-1)).toEqual([`record-${records.rows.length}`, "hooks_unusable"]);
   expect(profile.generation_status).toBe("fallback");
   expect(profile.creative_hooks_status).toBe("fallback");
   expect(profile.creative_hooks).toEqual([]);
@@ -205,7 +214,13 @@ it("generateCreativeHooksOnly standalone recovery succeeds and uses generate_pro
   expect(createMessage.mock.calls[0][0]).toMatchObject({
     max_tokens: 1200,
     tool_choice: { name: "generate_product_hooks" },
+    thinking: { type: "disabled" },
   });
+  // The model comes from the configuration, never the caller; the SDK never retries; the attempt has a deadline.
+  const { STEP_CONFIG } = await import("@/platform/ai/models");
+  expect(createMessage.mock.calls[0][0].model).toBe(STEP_CONFIG.hooks_recovery.model);
+  expect(createMessage.mock.calls[0][1]).toMatchObject({ maxRetries: 0 });
+  expect(createMessage.mock.calls[0][1].timeout).toBeLessThanOrEqual(STEP_CONFIG.hooks_recovery.timeoutMs);
 });
 
 it("never derives a budget from store revenue — a $78k/month store gets no engine budget amounts (S0.6 / BIZ-01)", async () => {

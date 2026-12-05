@@ -1,9 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 
-// The snapshot computation's module builds an AI client and a usage log on import; neither is used here.
-vi.mock("@anthropic-ai/sdk", () => ({ default: class { messages = { create: vi.fn() }; } }));
-vi.mock("@/lib/db", () => ({ logApiUsage: vi.fn() }));
-
 import type { ShopifyIntelligenceResult } from "@/lib/connectors/shopify-intelligence";
 import { parseTrafficSource } from "@/lib/connectors/traffic-source";
 import {

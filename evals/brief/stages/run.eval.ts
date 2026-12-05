@@ -1,8 +1,8 @@
 // @vitest-environment node
 // Phase 6 Task 2, run stage: drive the brief route exactly as it is on staging (POST /api/campaigns/generate, unmodified)
 // over the common dataset. Only its I/O is substituted: auth, credits, the stored snapshot, economics, the assessment,
-// the commit and usage logging are captured locally; exchange rates use the app's own fallback table; and the SDK
-// client is the guarded subclass, so every model attempt is counted, reserved and settled. Runs only inside the
+// the commit and the generation records (Phase 6, task 3) are captured locally; exchange rates use the app's own
+// fallback table; and the SDK client is the guarded subclass, so every model attempt is counted, reserved and settled. Runs only inside the
 // contained run container (bin/eval.sh run), whose only reachable destination is api.anthropic.com:443.
 import { randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
@@ -31,10 +31,24 @@ vi.mock("@/modules/insights/read", async () => {
   const { currentCase: active } = await import("./run-context");
   return { loadStoreSnapshot: async () => active().snapshot };
 });
+// The app's own generation records, one per attempt, kept beside the guard's attempts instead of in the database.
+vi.mock("@/platform/ai/records", async () => {
+  const { currentCase: active } = await import("./run-context");
+  return {
+    insertAttempt: async (row: Record<string, unknown>) => {
+      const id = `${active().caseKey}:r${active().appUsage.length + 1}`;
+      active().appUsage.push({ id, ...row });
+      return id;
+    },
+    settleAttempt: async (id: string | null, outcome: string, failedRuleIds: string[] | null) => {
+      const row = active().appUsage.find((item) => (item as { id?: string }).id === id) as Record<string, unknown> | undefined;
+      if (row && row.outcome === "ok") Object.assign(row, { outcome, failed_rule_ids: failedRuleIds });
+    },
+  };
+});
 vi.mock("@/lib/db", async () => {
   const { currentCase: active } = await import("./run-context");
   return {
-    logApiUsage: async (_userId: unknown, feature: unknown, usage: unknown, model: unknown) => { active().appUsage.push({ feature, usage, model }); },
     isBriefRegenerationCommitReady: async () => true,
     commitBriefGeneration: async (params: Record<string, unknown>) => {
       active().commit = params;
@@ -55,7 +69,7 @@ const required = (name: string) => {
   return value;
 };
 
-function failureCategory(status: number, error: string | null, context: CaseContext) {
+function failureCategory(status: number, error: string | null, context: CaseContext, code: string | null = null) {
   if (status === 200) return "accepted";
   const attempts = context.attempts;
   if (attempts.some((attempt) => attempt.outcome === "refused")) return "spend_guard_refused";
@@ -64,7 +78,7 @@ function failureCategory(status: number, error: string | null, context: CaseCont
   if (attempts.some((attempt) => attempt.outcome === "error" && /timeout|timed out/i.test(attempt.error ?? ""))) return "model_timeout";
   if (attempts.some((attempt) => attempt.outcome === "error")) return "model_api_error";
   if (status === 422) return "copy_claims_failed_validation";
-  if (status === 500 && /Copy generation failed/.test(error ?? "")) return "copy_invalid_output";
+  if (code === "output_invalid" || (status === 500 && /Copy generation failed/.test(error ?? ""))) return "copy_invalid_output";
   if (status === 502 && /hooks/i.test(error ?? "")) return "hooks_unusable";
   if (status === 502 && /targeting/i.test(error ?? "")) return "targeting_unusable";
   return `http_${status}`;
@@ -135,7 +149,7 @@ it("runs the brief-generation baseline over the common dataset", async () => {
     const error = typeof reply.error === "string" ? reply.error : null;
     const record = {
       case_id: evalCase.id, rep, kind: evalCase.kind, refs: evalCase.refs, status, error,
-      failure_category: failureCategory(status, error, context), latency_ms: Date.now() - started,
+      failure_category: failureCategory(status, error, context, typeof reply.code === "string" ? reply.code : null), latency_ms: Date.now() - started,
       copy, hooks: commit?.p_response?.creative_hooks ?? null,
       steps, copy_first_pass: status === 200 && !steps.copy_retry, hooks_recovered: Boolean(steps.hooks_recovery),
       cost_micros: context.attempts.reduce((sum, attempt) => sum + attempt.settled_micros, 0),

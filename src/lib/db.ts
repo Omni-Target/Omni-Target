@@ -535,37 +535,6 @@ export interface CampaignInsert extends BriefCopyFields {
 
 
 
-/** Record every billed token category, including prompt-cache reads and writes. */
-export async function logApiUsage(
-  userId: string | null,
-  feature: string,
-  usage: {
-    input_tokens: number;
-    output_tokens: number;
-    cache_creation_input_tokens?: number | null;
-    cache_read_input_tokens?: number | null;
-  },
-  model: string,
-) {
-  if (!userId) return;
-  const cacheCreation = usage.cache_creation_input_tokens ?? 0;
-  const cacheRead = usage.cache_read_input_tokens ?? 0;
-  try {
-    const { error } = await supabaseAdmin.from("api_usage_log").insert({
-      user_id: userId,
-      feature,
-      model,
-      input_tokens: usage.input_tokens,
-      output_tokens: usage.output_tokens,
-      cache_creation_input_tokens: cacheCreation,
-      cache_read_input_tokens: cacheRead,
-      total_tokens: usage.input_tokens + cacheCreation + cacheRead + usage.output_tokens,
-    });
-    if (error) console.error("Failed to log API usage to Supabase:", error);
-  } catch (error) {
-    console.error("Exception logging API usage:", error);
-  }
-}
 
 
 

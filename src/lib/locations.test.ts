@@ -1,13 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
-
-// Mock external dependencies to prevent initialization errors in tests
-vi.mock("@anthropic-ai/sdk", () => {
-  class MockAnthropic { messages = { create: vi.fn() }; }
-  return { default: MockAnthropic };
-});
-vi.mock("@/lib/db", () => ({
-  logApiUsage: vi.fn(),
-}));
+import { describe, expect, it } from "vitest";
 
 import { consolidateLocation, formatCityName, LAGOS_AREAS, ABUJA_AREAS, PH_AREAS } from "./locations";
 
