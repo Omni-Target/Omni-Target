@@ -1,16 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("@anthropic-ai/sdk", () => {
-  class MockAnthropic {
-    messages = { create: vi.fn() };
-  }
-  return { default: MockAnthropic };
-});
-
-vi.mock("@/lib/db", () => ({
-  logApiUsage: vi.fn(),
-}));
-
 import {
   shopifyGetPaginatedWithMeta,
   fetchMissingOrderProducts,

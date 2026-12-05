@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { rpc, from } = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn() }));
 vi.mock("@/platform/supabase", () => ({ supabaseAdmin: { rpc, from } }));
 
-import { commitBriefGeneration, isBriefRegenerationCommitReady, logApiUsage } from "./db";
+import { commitBriefGeneration, isBriefRegenerationCommitReady } from "./db";
 
 const params = {
   p_workspace: "00000000-0000-4000-8000-0000000000aa",
@@ -87,26 +87,4 @@ describe("isBriefRegenerationCommitReady", () => {
       log.mockRestore();
     }
   });
-});
-
-it("records cached tokens in the full usage total", async () => {
-  const insert = vi.fn().mockResolvedValue({ error: null });
-  from.mockReset().mockReturnValue({ insert });
-
-  await logApiUsage("user-1", "brief_generation", {
-    input_tokens: 1,
-    cache_creation_input_tokens: 250,
-    cache_read_input_tokens: 4000,
-    output_tokens: 300,
-  }, "claude-sonnet-5");
-
-  expect(from).toHaveBeenCalledWith("api_usage_log");
-  expect(insert).toHaveBeenCalledWith(expect.objectContaining({
-    input_tokens: 1,
-    cache_creation_input_tokens: 250,
-    cache_read_input_tokens: 4000,
-    output_tokens: 300,
-    total_tokens: 4551,
-    model: "claude-sonnet-5",
-  }));
 });

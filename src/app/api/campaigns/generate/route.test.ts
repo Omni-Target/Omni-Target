@@ -1,0 +1,260 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { APIConnectionTimeoutError, APIError } from "@anthropic-ai/sdk";
+
+/**
+ * The brief route under fault injection (Phase 6, task 3; AI-04, F6). The route, the gateway, the insights engine and
+ * the copy validator run as they are; only I/O is substituted: the model answers from a script, generation records and
+ * the commit are captured, and auth, credits, the stored snapshot, economics and the assessment are stubbed. Every
+ * failure must be coded, with `charged: false` and the request ID, end before the commit, and leave one record per
+ * model attempt.
+ */
+type Scripted = Record<string, unknown> | Error;
+const model = vi.hoisted(() => ({ script: [] as unknown[], calls: [] as { body: Record<string, unknown>; options: Record<string, unknown> }[] }));
+vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@anthropic-ai/sdk")>();
+  class Scripted {
+    messages = {
+      create: async (body: Record<string, unknown>, options: Record<string, unknown>) => {
+        model.calls.push({ body, options });
+        const next = model.script.shift();
+        if (!next) throw new Error("no scripted answer");
+        if (next instanceof Error) throw next;
+        return next;
+      },
+    };
+  }
+  return { ...actual, default: Scripted };
+});
+const records = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[] }));
+vi.mock("@/platform/ai/records", () => ({
+  insertAttempt: async (row: Record<string, unknown>) => { records.rows.push({ ...row }); return `record-${records.rows.length}`; },
+  settleAttempt: async (id: string | null, outcome: string, failedRuleIds: string[] | null) => {
+    const row = records.rows[Number(String(id).replace("record-", "")) - 1];
+    if (row && row.outcome === "ok") Object.assign(row, { outcome, failed_rule_ids: failedRuleIds });
+  },
+}));
+const commit = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/db", () => ({
+  isBriefRegenerationCommitReady: async () => true,
+  commitBriefGeneration: commit,
+  getExchangeRateCache: async () => null,
+}));
+vi.mock("@/lib/api/require-user", () => ({ requireUser: async () => ({ ok: true, userId: "user_test" }) }));
+vi.mock("@/lib/api/rate-limit", () => ({ enforceRateLimit: async () => ({ ok: true }) }));
+vi.mock("@/modules/credits/ledger", () => ({ creditStatusFor: async () => ({ workspaceId: "8fe41d08-0000-4000-8000-000000000001", isUnlimited: false, balance: 3 }) }));
+vi.mock("@/modules/campaigns/repository", () => ({ getGenerationReceipt: async () => null, getCampaign: async () => null, getBriefVersions: async () => [] }));
+vi.mock("@/modules/economics/brief-run", () => ({ economicsForBrief: async () => null }));
+vi.mock("@/modules/intelligence/assessment-service", () => ({ assessmentForBrief: async () => null }));
+vi.mock("@/modules/insights/read", () => ({ loadStoreSnapshot: async () => snapshot }));
+vi.mock("@/lib/exchange-rates", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/exchange-rates")>();
+  return { ...actual, fetchExchangeRateSnapshot: async () => ({ rates: actual.FALLBACK_RATES, source: "fallback", fetched_at: null }) };
+});
+
+import { POST } from "./route";
+import { isDefinitiveGenerationResponse } from "@/lib/campaigns/pending-generation";
+import { STEP_CONFIG } from "@/platform/ai/models";
+
+const PRODUCT = "Ego Pants (Noir)";
+const DESCRIPTION = "Wide-leg linen pants with hand-beaded cowrie details.";
+const snapshot = {
+  store: { name: "KASA", domain: "example.com", currency: "NGN", country: "Nigeria", platform: "shopify" },
+  orders: {
+    total_revenue: 30000, order_count: 3, average_order_value: 10000,
+    top_locations: [{ city: "Lagos", country: "Nigeria", percentage: 100 }],
+    peak_days: ["Friday"], peak_hours: [], repeat_customer_rate: 0, revenue_last_30_days: 30000, orders_last_30_days: 3,
+  },
+  products: [{
+    id: "pants-1", name: PRODUCT, revenue: 30000, units_sold: 3, in_stock: true, price: 10000, collection: "Pants", image_url: "",
+    should_advertise: true, description: DESCRIPTION, tags: ["linen"], product_type: "Pants", has_partial_stock: false,
+    in_stock_variant_count: 1, total_variant_count: 1,
+  }],
+  customers: { total_count: 3, new_count: 3, returning_count: 0 },
+  generated_at: "2026-09-26T00:00:00.000Z",
+};
+const HOOKS = [
+  { angle: "Problem / Friction", visual_cue: "Open on the wide-leg cut in motion.", on_screen_text: "Room in every step.", primary_text_hook: `See how the wide-leg cut moves on ${PRODUCT}.` },
+  { angle: "Material / Craftsmanship", visual_cue: "Macro shot of the hand-beaded cowrie details.", on_screen_text: "Hand-beaded cowrie details.", primary_text_hook: "A closer view of the hand-beaded cowrie details." },
+  { angle: "Identity / Status", visual_cue: "Style the pants with two different tops.", on_screen_text: "One pair. Two looks.", primary_text_hook: `Build a look around ${PRODUCT}.` },
+];
+
+const usage = { input_tokens: 1000, output_tokens: 400, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
+const answer = (content: unknown[], stop_reason = "end_turn") => ({ id: "msg", type: "message", role: "assistant", model: STEP_CONFIG.copy.model, content, stop_reason, stop_sequence: null, usage });
+const text = (value: string, stop_reason = "end_turn") => answer([{ type: "text", text: value, citations: null }], stop_reason);
+const tool = (name: string, input: unknown) => answer([{ type: "tool_use", id: "tool", name, input }], "tool_use");
+
+const GOOD_COPY = text(JSON.stringify({
+  headline: "Wide-leg linen, made to move",
+  primaryText: `${PRODUCT}: wide-leg linen pants finished with hand-beaded cowrie details.`,
+  description: "Wide-leg linen pants",
+  cta: "Shop Now",
+  copywriterNote: "Leads on the cut and the beadwork the description names.",
+  angleUsed: "The wide-leg linen cut",
+}));
+const UNSUPPORTED_COPY = text(JSON.stringify({
+  headline: "Clinically proven comfort",
+  primaryText: `${PRODUCT} are made from 100% organic Egyptian cotton, award-winning and dermatologist approved.`,
+  description: "Organic cotton pants",
+  cta: "Shop Now",
+  angleUsed: "Certified organic comfort",
+}));
+const TARGETING = tool("generate_advantage_plus_profile", {
+  target_product_title: PRODUCT,
+  demographics: { gender: "All", age_min: 25, age_max: 44, demographic_justification: "Broad.", age_reasoning: "Core buyers." },
+  creative_hooks: HOOKS,
+});
+const status = (code: number, message = "error") => APIError.generate(code, { type: "error", error: { type: "x", message } }, message, new Headers());
+
+const REQUEST_ID = "2f6a1c3e-6b8f-4c1d-9a7e-0d1f2a3b4c5d";
+async function generate(script: Scripted[]) {
+  model.script = [...script];
+  const response = await POST(new Request("http://test.invalid/api/campaigns/generate", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ requestId: REQUEST_ID, brandName: "KASA", productName: PRODUCT, productDescription: DESCRIPTION, productPrice: "10000" }),
+  }));
+  return { status: response.status, body: await response.json() as Record<string, unknown> };
+}
+const trail = () => records.rows.map((row) => [row.step, row.attempt, row.outcome]);
+
+beforeEach(() => {
+  vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
+  model.calls = [];
+  records.rows = [];
+  commit.mockReset().mockResolvedValue({ campaignId: "c-1", versionId: "v-1" });
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+/** A definitive, uncharged failure: its code, status and message, the request ID, nothing committed. */
+function expectCoded(result: { status: number; body: Record<string, unknown> }, code: string, status: number) {
+  expect(result.status).toBe(status);
+  expect(result.body).toMatchObject({ code, charged: false, requestId: REQUEST_ID });
+  expect(result.body.error).toBe(result.body.message);
+  expect(String(result.body.message)).toMatch(/No credit was charged\.$/);
+  // The brief page stops here instead of polling for a receipt that cannot exist (F6).
+  expect(isDefinitiveGenerationResponse(result.status, result.body)).toBe(true);
+  expect(commit).not.toHaveBeenCalled();
+}
+
+describe("a brief that succeeds", () => {
+  it("commits once, records every attempt and keeps a per-step summary with no text", async () => {
+    const result = await generate([GOOD_COPY, TARGETING]);
+    expect(result.status).toBe(200);
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(trail()).toEqual([["copy", 1, "ok"], ["targeting", 1, "ok"]]);
+    expect(records.rows.every((row) => row.request_id === REQUEST_ID && row.workspace_id === "8fe41d08-0000-4000-8000-000000000001")).toBe(true);
+    const context = commit.mock.calls[0][0].p_context;
+    expect(context.model).toBe(STEP_CONFIG.copy.model);
+    expect(Object.keys(context.generation.steps)).toEqual(["copy", "targeting"]);
+    expect(JSON.stringify(context.generation)).not.toContain(DESCRIPTION);
+    expect(JSON.stringify(records.rows)).not.toContain(DESCRIPTION);
+    expect(model.calls.map((call) => [call.body.model, call.options.maxRetries])).toEqual([[STEP_CONFIG.copy.model, 0], [STEP_CONFIG.targeting.model, 0]]);
+  });
+});
+
+describe("fault injection on the copy step", () => {
+  it("a timeout is model_timeout (503), recorded, never retried", async () => {
+    expectCoded(await generate([new APIConnectionTimeoutError()]), "model_timeout", 503);
+    expect(trail()).toEqual([["copy", 1, "model_timeout"]]);
+  });
+
+  it("a refusal is model_refused (422)", async () => {
+    expectCoded(await generate([text("", "refusal")]), "model_refused", 422);
+    expect(trail()).toEqual([["copy", 1, "model_refused"]]);
+  });
+
+  it("an answer cut off at the output cap is output_truncated (502)", async () => {
+    expectCoded(await generate([text("{\"headline\": \"Wide", "max_tokens")]), "output_truncated", 502);
+    expect(trail()).toEqual([["copy", 1, "output_truncated"]]);
+  });
+
+  it("unparseable output is output_invalid (502), not an unconfirmed 500 (F6)", async () => {
+    expectCoded(await generate([text("I cannot produce JSON today.")]), "output_invalid", 502);
+    expect(trail()).toEqual([["copy", 1, "output_invalid"]]);
+  });
+
+  it("a persistent overload is model_unavailable (503) after one bounded retry, both attempts recorded", async () => {
+    expectCoded(await generate([status(529), status(529), GOOD_COPY]), "model_unavailable", 503);
+    expect(trail()).toEqual([["copy", 1, "model_unavailable"], ["copy", 2, "model_unavailable"]]);
+    expect(model.calls).toHaveLength(2);
+  });
+
+  it("a rejected product image keeps its own message", async () => {
+    const result = await generate([status(400, "messages.0.content.1.image.source: could not process image")]);
+    expectCoded(result, "model_unavailable", 503);
+    expect(result.body.message).toMatch(/^Product image could not be processed/);
+  });
+
+  it("copy whose claims fail twice is claims_unsupported (422), both attempts recorded with that outcome", async () => {
+    expectCoded(await generate([UNSUPPORTED_COPY, UNSUPPORTED_COPY]), "claims_unsupported", 422);
+    expect(trail()).toEqual([["copy", 1, "claims_unsupported"], ["copy_retry", 1, "claims_unsupported"]]);
+  });
+
+  it("a retry that times out ends with the retry's code", async () => {
+    expectCoded(await generate([UNSUPPORTED_COPY, new APIConnectionTimeoutError()]), "model_timeout", 503);
+    expect(trail()).toEqual([["copy", 1, "claims_unsupported"], ["copy_retry", 1, "model_timeout"]]);
+  });
+
+  it("a retry that fixes the claims goes on to a committed brief", async () => {
+    const result = await generate([UNSUPPORTED_COPY, GOOD_COPY, TARGETING]);
+    expect(result.status).toBe(200);
+    expect(trail()).toEqual([["copy", 1, "claims_unsupported"], ["copy_retry", 1, "ok"], ["targeting", 1, "ok"]]);
+    expect(commit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("fault injection on the targeting and hooks steps", () => {
+  it("a targeting timeout is model_timeout (503), after the copy, before any commit", async () => {
+    expectCoded(await generate([GOOD_COPY, new APIConnectionTimeoutError()]), "model_timeout", 503);
+    expect(trail()).toEqual([["copy", 1, "ok"], ["targeting", 1, "model_timeout"]]);
+  });
+
+  it("a targeting refusal is model_refused (422)", async () => {
+    expectCoded(await generate([GOOD_COPY, answer([], "refusal")]), "model_refused", 422);
+    expect(trail()).toEqual([["copy", 1, "ok"], ["targeting", 1, "model_refused"]]);
+  });
+
+  it("targeting without its tool output is targeting_unusable (502), the attempt recorded as output_invalid", async () => {
+    expectCoded(await generate([GOOD_COPY, text("no tool call")]), "targeting_unusable", 502);
+    expect(trail()).toEqual([["copy", 1, "ok"], ["targeting", 1, "output_invalid"]]);
+  });
+
+  it("targeting without usable demographics is targeting_unusable (502), and its record says so", async () => {
+    const noDemographics = tool("generate_advantage_plus_profile", { target_product_title: PRODUCT, creative_hooks: HOOKS });
+    expectCoded(await generate([GOOD_COPY, noDemographics]), "targeting_unusable", 502);
+    expect(trail()).toEqual([["copy", 1, "ok"], ["targeting", 1, "targeting_unusable"]]);
+  });
+
+  it("hooks that fail and whose recovery times out end as model_timeout (503)", async () => {
+    const noHooks = tool("generate_advantage_plus_profile", {
+      target_product_title: PRODUCT, demographics: { gender: "All", age_min: 25, age_max: 44 }, creative_hooks: [],
+    });
+    expectCoded(await generate([GOOD_COPY, noHooks, new APIConnectionTimeoutError()]), "model_timeout", 503);
+    expect(trail()).toEqual([["copy", 1, "ok"], ["targeting", 1, "ok"], ["hooks_recovery", 1, "model_timeout"]]);
+  });
+
+  it("hooks that fail again in recovery are hooks_unusable (502)", async () => {
+    const noHooks = tool("generate_advantage_plus_profile", {
+      target_product_title: PRODUCT, demographics: { gender: "All", age_min: 25, age_max: 44 }, creative_hooks: [],
+    });
+    const stillNoHooks = tool("generate_product_hooks", { target_product_title: PRODUCT, creative_hooks: [] });
+    expectCoded(await generate([GOOD_COPY, noHooks, stillNoHooks]), "hooks_unusable", 502);
+    expect(trail()).toEqual([["copy", 1, "ok"], ["targeting", 1, "ok"], ["hooks_recovery", 1, "hooks_unusable"]]);
+  });
+});
+
+describe("without model access", () => {
+  it("answers model_unavailable (503) before any call or record", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "");
+    expectCoded(await generate([GOOD_COPY]), "model_unavailable", 503);
+    expect(model.calls).toHaveLength(0);
+    expect(records.rows).toHaveLength(0);
+  });
+});

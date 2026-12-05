@@ -88,7 +88,8 @@ describe("frozen budget engines stay out of the app (Phase 4, task 1)", () => {
 
 describe("financial figures come only from the economics engine (Phase 4, task 8)", () => {
   const COMPUTING = /from\s+["']@\/modules\/economics\/(contribution|recommend|portfolio|run|feedback|stats)["']|from\s+["']\.\.?\/(contribution|recommend|portfolio|run|feedback)["']/;
-  const usesAnthropic = (text: string) => /@anthropic-ai\/sdk/.test(text);
+  // Since Phase 6 (task 3) model calls go through the gateway; the SDK itself is imported only by platform/ai/client.ts.
+  const usesAnthropic = (text: string) => /@anthropic-ai\/sdk|@\/platform\/ai\/gateway/.test(text);
 
   it("no page, component, route or library computes economics: only the economics module does", () => {
     const offenders = files.filter((file) => COMPUTING.test(file.text) && !file.path.startsWith("modules/economics/")).map((file) => file.path);
@@ -112,7 +113,8 @@ describe("financial figures come only from the economics engine (Phase 4, task 8
       .map((file) => file.path);
     expect(offenders).toEqual([]);
     const route = files.find((file) => file.path === "app/api/campaigns/generate/route.ts")!.text;
-    const lastModelCall = Math.max(route.lastIndexOf("messages.create("), route.lastIndexOf("generateRecommendations("));
+    expect(usesAnthropic(route)).toBe(true);
+    const lastModelCall = Math.max(route.lastIndexOf("messages.create("), route.lastIndexOf("callModel("), route.lastIndexOf("generateRecommendations("));
     const economics = route.indexOf("economicsForBrief(");
     expect(lastModelCall).toBeGreaterThan(0);
     expect(economics).toBeGreaterThan(lastModelCall);
@@ -121,7 +123,7 @@ describe("financial figures come only from the economics engine (Phase 4, task 8
 
 describe("locations, channels and interests never come from the AI (Phase 5, task 8)", () => {
   const text = (path: string) => files.find((file) => file.path === path)?.text ?? "";
-  const usesModel = (source: string) => /@anthropic-ai\/sdk/.test(source);
+  const usesModel = (source: string) => /@anthropic-ai\/sdk|@\/platform\/ai\/gateway/.test(source);
   const engine = text("lib/insights-engine.ts");
   const block = (start: string, end: string) => engine.slice(engine.indexOf(start), engine.indexOf(end, engine.indexOf(start)));
 
@@ -148,11 +150,59 @@ describe("locations, channels and interests never come from the AI (Phase 5, tas
       .map((file) => file.path);
     expect(offenders).toEqual([]);
     const route = text("app/api/campaigns/generate/route.ts");
-    const lastModelCall = Math.max(route.lastIndexOf("messages.create("), route.lastIndexOf("generateRecommendations("));
+    expect(usesModel(route)).toBe(true);
+    const lastModelCall = Math.max(route.lastIndexOf("messages.create("), route.lastIndexOf("callModel("), route.lastIndexOf("generateRecommendations("));
     const economics = route.indexOf("economicsForBrief(");
     const assessment = route.indexOf("assessmentForBrief(");
     expect(lastModelCall).toBeGreaterThan(0);
     expect(assessment).toBeGreaterThan(lastModelCall);
     expect(assessment).toBeGreaterThan(economics);   // it quotes the run the economics engine has just recorded
+  });
+});
+
+describe("model access goes through one configuration and one gateway (Phase 6, task 3; D5, D14)", () => {
+  const MODEL_ID = /\bclaude-[a-z0-9]/i;
+  const OTHER_PROVIDERS = /from\s+["'](openai|@google\/(genai|generative-ai)|@ai-sdk\/[\w-]+|ai|cohere-ai|@mistralai\/[\w-]+|groq-sdk|ollama|replicate|@aws-sdk\/client-bedrock[\w-]*|@langchain\/[\w-]+|langchain|@anthropic-ai\/(?!sdk["'])[\w-]+)["']/;
+
+  it("imports the Anthropic SDK only in the client factory", () => {
+    expect(files.filter((file) => /from\s+["']@anthropic-ai\/sdk["']|require\(["']@anthropic-ai\/sdk["']\)/.test(file.text)).map((file) => file.path))
+      .toEqual(["platform/ai/client.ts"]);
+  });
+
+  it("names a model only in the configuration module", () => {
+    expect(files.filter((file) => MODEL_ID.test(file.text)).map((file) => file.path)).toEqual(["platform/ai/models.ts"]);
+  });
+
+  it("sends a request to the model only from the gateway", () => {
+    const callers = files.filter((file) => /\bmessages\.(create|stream|parse|countTokens)\s*\(|\bmessages\.batches\b/.test(file.text)).map((file) => file.path);
+    expect(callers).toEqual(["platform/ai/gateway.ts"]);
+  });
+
+  it("reaches the client only through the gateway", () => {
+    const users = files.filter((file) => /getModelClient\(|from\s+["'](@\/platform\/ai\/client|\.\/client)["']/.test(file.text)).map((file) => file.path).sort();
+    expect(users).toEqual(["platform/ai/client.ts", "platform/ai/gateway.ts"]);
+  });
+
+  it("uses no other AI provider, in the source or in the runtime dependencies", () => {
+    expect(files.filter((file) => OTHER_PROVIDERS.test(file.text)).map((file) => file.path)).toEqual([]);
+    const pkg = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8")) as { dependencies: Record<string, string> };
+    const runtime = Object.keys(pkg.dependencies).filter((name) => /^(openai|@google\/(genai|generative-ai)|@ai-sdk\/|ai$|cohere-ai|@mistralai\/|groq-sdk|ollama|replicate|@aws-sdk\/client-bedrock|@langchain\/|langchain|@anthropic-ai\/(?!sdk$))/.test(name));
+    expect(runtime).toEqual([]);
+  });
+
+  it("asks for a step, never a model, wherever a model is called", () => {
+    const callers = files.filter((file) => /\bcallModel\(/.test(file.text) && file.path !== "platform/ai/gateway.ts").map((file) => file.path).sort();
+    expect(callers).toEqual(["app/api/campaigns/generate/route.ts", "app/api/generate-brief/route.ts", "lib/insights-engine.ts"]);
+    for (const path of callers) {
+      const text = files.find((file) => file.path === path)!.text;
+      for (const match of text.matchAll(/\bcallModel\(\s*["']([\w-]+)["']/g)) expect(["copy", "copy_retry", "targeting", "hooks_recovery"], path).toContain(match[1]);
+      expect(text, path).not.toMatch(/\bmax_tokens\s*:|\bmodel\s*:\s*["']/);
+    }
+  });
+
+  it("keeps Anthropic's server-side fallbacks and beta features off: the gateway sends only the prompt fields", () => {
+    const gateway = files.find((file) => file.path === "platform/ai/gateway.ts")!.text;
+    expect(gateway).toMatch(/const ALLOWED_FIELDS = new Set<string>\(\["system", "messages", "tools", "tool_choice"\]\)/);
+    expect(files.filter((file) => /anthropic-beta|\bbetas\s*:|\.beta\.messages/.test(file.text)).map((file) => file.path)).toEqual([]);
   });
 });

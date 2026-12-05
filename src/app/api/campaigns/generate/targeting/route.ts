@@ -5,6 +5,22 @@ import { loadStoreSnapshot } from "@/modules/insights/read";
 import { getBriefVersions, getCampaign, saveRecoveredCreativeHooks, tenantFor } from "@/modules/campaigns/repository";
 import { generateCreativeHooksOnly } from "@/lib/insights-engine";
 import type { StoreData, StoreProduct } from "@/lib/store-data";
+import { randomUUID } from "node:crypto";
+import {
+  failureBody,
+  failureStatus,
+  MODEL_BUDGET_MS,
+  ModelCallError,
+  modelAccessConfigured,
+  startGenerationRun,
+  type FailureCode,
+} from "@/platform/ai/gateway";
+
+/** Hooks recovery is credit-free; every failure is still coded, with `charged: false` and the request ID (task 3). */
+function coded(code: FailureCode, requestId: string, message?: string) {
+  return NextResponse.json(failureBody(code, requestId, message), { status: failureStatus(code) });
+}
+const HOOKS_RETRY_MESSAGE = "Creative hooks could not be generated. Your ad copy is safe; retry hooks only.";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -20,6 +36,9 @@ interface GenerateTargetingRequestBody {
 }
 
 export async function POST(request: Request) {
+  // The model budget is measured from the request's arrival (task 3, AI-04).
+  const startedAt = Date.now();
+  const requestId = randomUUID();
   const authResult = await requireUser();
   if (!authResult.ok) return authResult.response;
   const { userId } = authResult;
@@ -124,8 +143,15 @@ export async function POST(request: Request) {
     const cleanAngleUsed =
       typeof angleUsed === "string" ? angleUsed.trim() || null : null;
 
+    if (!modelAccessConfigured()) {
+      console.error("[Model access] ANTHROPIC_API_KEY is not configured.");
+      return coded("model_unavailable", requestId);
+    }
+    const run = startGenerationRun({
+      requestId, workspaceId: tenant?.workspaceId ?? null, userId: userId ?? null, budgetMs: MODEL_BUDGET_MS.hooks, startedAt,
+    });
     const creativeHooks = await generateCreativeHooksOnly(
-      storeSnapshot, targetProductOverride, cleanAngleUsed, userId
+      storeSnapshot, targetProductOverride, cleanAngleUsed, userId, run
     );
     if (tenant && body.campaignId && body.versionId) {
       await saveRecoveredCreativeHooks(tenant, body.campaignId, body.versionId, creativeHooks);
@@ -137,11 +163,7 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     console.error("[/api/campaigns/generate/targeting] Error:", error);
-    return NextResponse.json(
-      {
-        error: "Creative hooks could not be generated. Your ad copy is safe; retry hooks only.",
-      },
-      { status: 502 }
-    );
+    if (error instanceof ModelCallError) return coded(error.code, requestId);
+    return coded("hooks_unusable", requestId, HOOKS_RETRY_MESSAGE);
   }
 }

@@ -1,5 +1,5 @@
 import { StoreAcquisitionChannel, StoreData, StoreLocation, StoreProduct } from "../store-data";
-import { consolidateLocation, consolidateLocationsWithAI, formatCityName } from "../locations";
+import { consolidateLocation, formatCityName } from "../locations";
 import { fetchWithRetry } from "../http";
 import { getEffectiveStoreCountry, isSameCountry, lookupCityCountry, normalizeCountry } from "../market-geography";
 import { shopifyAdminRestUrl } from "../shopify-config";
@@ -404,8 +404,8 @@ export interface StoreComputeInput {
   productsTruncated: boolean;
 }
 export interface StoreComputeDeps {
-  /** Names for cities the local dictionary does not know (an AI call). The canonical path normalises cities at ingest. */
-  consolidateLocations?: typeof consolidateLocationsWithAI;
+  /** Optional names for cities the local dictionary does not know. No model is called for this (Phase 6). */
+  consolidateLocations?: (locations: { city: string; country: string }[], userId?: string | null) => Promise<Record<string, string>>;
 }
 
 /** The snapshot computation, apart from its fetching; pure except for the optional city consolidation. */
@@ -550,12 +550,15 @@ export async function computeStoreData(input: StoreComputeInput, deps: StoreComp
     ({ city, country }) => !consolidateLocation(city, country),
   );
 
+  // The AI city consolidation is removed (Phase 6: Task 5's table, done in Task 3 so that no model ID is left outside
+  // src/platform/ai/models.ts). Cities the dictionary does not know keep their own names, as on the canonical path,
+  // which always injected a no-op. An injected consolidation is still honoured.
   let aiMapping: Record<string, string> = {};
-  if (unresolvedLocations.length > 0) {
+  if (unresolvedLocations.length > 0 && deps.consolidateLocations) {
     try {
-      aiMapping = await (deps.consolidateLocations ?? consolidateLocationsWithAI)(unresolvedLocations, userId);
+      aiMapping = await deps.consolidateLocations(unresolvedLocations, userId);
     } catch (e) {
-      console.error("AI location consolidation failed, using static fallback:", e);
+      console.error("Location consolidation failed, using static fallback:", e);
     }
   }
 

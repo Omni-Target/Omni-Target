@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import Anthropic from "@anthropic-ai/sdk";
+import { randomUUID } from "node:crypto";
 import { requireUser } from "@/lib/api/require-user";
 import { enforceRateLimit } from "@/lib/api/rate-limit";
-import { logApiUsage } from "@/lib/db";
+import { callModel, MODEL_BUDGET_MS, startGenerationRun, type ModelMessage } from "@/platform/ai/gateway";
 import { loadStoreSnapshot } from "@/modules/insights/read";
 import { getAdvantagePlusGuidance } from "@/lib/advantage-plus";
 import { isTier1Market, getEffectiveStoreCountry } from "@/lib/market-geography";
@@ -21,14 +21,12 @@ import { summarizeMarketingHistory } from "@/lib/marketing-evidence";
 import {
   ADVANTAGE_PLUS_SYSTEM_PROMPT,
   ADVANTAGE_PLUS_TOOL,
-  STRUCTURED_HOOK_THINKING,
 } from "@/lib/insights-engine";
 import { retiredEndpointResponse } from "@/lib/api/retired-endpoint";
 
 export const runtime = "nodejs";
 export const maxDuration = 180;
 
-const anthropicClient = new Anthropic();
 
 interface GenerateBriefRequestBody {
   targetProduct?: {
@@ -287,12 +285,11 @@ Generate a high-converting Advantage+ campaign brief for "${targetTitle}" follow
       { status: 422 },
     );
 
-    let response: Anthropic.Message;
+    // Model access through the gateway (Phase 6, task 3): bounded, recorded, Sonnet from configuration.
+    const run = startGenerationRun({ requestId: randomUUID(), workspaceId: null, userId: userId ?? null, budgetMs: MODEL_BUDGET_MS.brief });
+    let response: ModelMessage;
     try {
-      response = await anthropicClient.messages.create({
-      model: "claude-sonnet-5",
-      max_tokens: 4096,
-      thinking: STRUCTURED_HOOK_THINKING,
+      response = (await callModel("targeting", {
       system: [
         {
           type: "text",
@@ -306,14 +303,12 @@ Generate a high-converting Advantage+ campaign brief for "${targetTitle}" follow
         type: "tool",
         name: "generate_advantage_plus_profile",
       },
-      });
+      }, run)).message;
     } catch (error) {
       console.error("[Standalone Brief] Model request failed:", error);
       const fallback = verifiedFallback();
       return fallback ? respond(fallback, "fallback") : unavailableResponse();
     }
-
-    await logApiUsage(userId, "brief_generation_v4", response.usage, response.model);
 
     console.log("[Anthropic Prompt Caching - Standalone Brief]", {
       input_tokens: response.usage.input_tokens,
@@ -367,10 +362,7 @@ Generate a high-converting Advantage+ campaign brief for "${targetTitle}" follow
                   "\n"
                 )}\n\nPlease regenerate the profile strictly addressing these errors. Ensure exactly 3 distinct angles, zero references to sibling catalog items, and describe only "${targetTitle}".`;
 
-        const retryResponse = await anthropicClient.messages.create({
-          model: "claude-sonnet-5",
-          max_tokens: 4096,
-          thinking: STRUCTURED_HOOK_THINKING,
+        const retryResponse = (await callModel("targeting", {
           system: [
             {
               type: "text",
@@ -399,8 +391,7 @@ Generate a high-converting Advantage+ campaign brief for "${targetTitle}" follow
             type: "tool",
             name: "generate_advantage_plus_profile",
           },
-        });
-        await logApiUsage(userId, "brief_generation_v4_retry", retryResponse.usage, retryResponse.model);
+        }, run)).message;
 
         console.log("[Anthropic Prompt Caching - Standalone Brief Retry]", {
           input_tokens: retryResponse.usage.input_tokens,
