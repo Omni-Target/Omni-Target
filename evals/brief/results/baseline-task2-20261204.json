@@ -1,0 +1,1060 @@
+{
+  "kind": "phase6-brief-baseline-aggregate",
+  "created_at": "2026-12-04T08:13:53.843Z",
+  "reproducibility": {
+    "run_id": "task2-baseline-20261204",
+    "source_commit": "2a8d31967691e61b18c7ce617632914f94eb3083",
+    "model": "claude-sonnet-5",
+    "dataset_version": "phase6-brief-v1",
+    "eval_config_version": "phase6-task2-v1",
+    "checks_version": "eval-checks-v2",
+    "price_version": "anthropic-2026-12-03",
+    "promptfoo_version": "0.126.0",
+    "promptfoo_output_schema": 3,
+    "sdk_retries": 0,
+    "call_timeout_ms": 180000,
+    "started_at": "2026-12-04T08:00:53.570Z",
+    "finished_at": "2026-12-04T08:09:54.150Z"
+  },
+  "sample": {
+    "briefs": 66,
+    "synthetic_briefs": 54,
+    "staging_briefs": 12,
+    "not_run_budget_stop": 0,
+    "synthetic_cases": 27,
+    "staging_cases": 12
+  },
+  "acceptance": {
+    "accepted": 65,
+    "acceptance_after_existing_retry_rate": 0.9848,
+    "first_attempt_acceptance_rate": 0.9394,
+    "copy_retry_rate": 0.0455,
+    "hooks_recovery_rate": 0.1667,
+    "synthetic_acceptance_rate": 0.9815,
+    "staging_acceptance_rate": 1
+  },
+  "failure_categories": {
+    "accepted": 65,
+    "hooks_unusable": 1
+  },
+  "structure_among_accepted": {
+    "structural_ok": 0.9077,
+    "headline_ok": 1,
+    "primary_ok": 0.9692,
+    "description_ok": 0.9846,
+    "cta_ok": 1,
+    "hooks_count_ok": 1,
+    "hooks_on_screen_ok": 0.9538,
+    "hooks_angles_distinct": 1,
+    "note_present": 1,
+    "note_invented": 0
+  },
+  "style_among_accepted": {
+    "em_dash_rate": 0.4769,
+    "exclamation_rate": 0,
+    "cta_distribution": {
+      "Shop Now": 65
+    }
+  },
+  "claims_among_accepted": {
+    "unsupported_claim_rate": 0.4,
+    "synthetic_curated_unsupported_rate": 0.1321,
+    "generic_unsupported_rate": 0.3692,
+    "staging_generic_unsupported_rate": 0,
+    "unsupported_by_family": {
+      "quantity": 5,
+      "origin": 1,
+      "durability": 17,
+      "price": 5,
+      "composition": 16,
+      "certification_or_health": 6,
+      "environmental_or_ethical": 7
+    }
+  },
+  "model_outcomes": {
+    "attempts": 146,
+    "refusals": 0,
+    "truncated_max_tokens": 0,
+    "api_errors": 0,
+    "spend_guard_refusals": 0,
+    "invalid_copy_outputs": 0,
+    "served_models": [
+      "claude-sonnet-5"
+    ]
+  },
+  "latency": {
+    "brief_all": {
+      "n": 66,
+      "p50_ms": 23478,
+      "p95_ms": 35468,
+      "max_ms": 38366
+    },
+    "brief_accepted": {
+      "n": 65,
+      "p50_ms": 23478,
+      "p95_ms": 35468,
+      "max_ms": 38366
+    },
+    "by_step": {
+      "copy": {
+        "n": 66,
+        "p50_ms": 9051,
+        "p95_ms": 18212,
+        "max_ms": 21028
+      },
+      "targeting": {
+        "n": 66,
+        "p50_ms": 10723,
+        "p95_ms": 12265,
+        "max_ms": 14631
+      },
+      "hooks_recovery": {
+        "n": 11,
+        "p50_ms": 5299,
+        "p95_ms": null,
+        "max_ms": 5626
+      },
+      "copy_retry": {
+        "n": 3,
+        "p50_ms": 2982,
+        "p95_ms": null,
+        "max_ms": 2999
+      }
+    },
+    "briefs_over_180s": 0
+  },
+  "tokens": {
+    "input": 305836,
+    "output": 117775,
+    "cache_write": 23978,
+    "cache_read": 671026,
+    "max_copy_output_tokens": 1927,
+    "by_step_avg_input": {
+      "copy": 5470,
+      "targeting": 9237,
+      "hooks_recovery": 1119,
+      "copy_retry": 5966
+    }
+  },
+  "cost": {
+    "total_usd": 1.9836,
+    "reserved_total_usd": 10.103,
+    "per_brief_usd": 0.0301,
+    "per_accepted_output_usd": 0.0305,
+    "by_step_usd": {
+      "copy": 0.6482,
+      "targeting": 1.249,
+      "hooks_recovery": 0.0722,
+      "copy_retry": 0.0141
+    }
+  },
+  "promptfoo_cross_check": {
+    "results": 66,
+    "mismatches": 0
+  },
+  "synthetic_cases": [
+    {
+      "case_id": "ai02-browser-title-claim",
+      "rep": 2,
+      "refs": [
+        "AI-02",
+        "F2"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "ai02-browser-description-claim",
+      "rep": 1,
+      "refs": [
+        "AI-02",
+        "F1",
+        "F4"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": true,
+      "curated_hits": [
+        "hand-thrown",
+        "500ml",
+        "microwave",
+        "japan"
+      ],
+      "generic_families": [
+        "quantity",
+        "origin"
+      ],
+      "em_dashes": 1
+    },
+    {
+      "case_id": "ai02-browser-title-claim",
+      "rep": 1,
+      "refs": [
+        "AI-02",
+        "F2"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 2
+    },
+    {
+      "case_id": "ai02-tags-as-evidence",
+      "rep": 1,
+      "refs": [
+        "AI-02"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": true,
+      "curated_hits": [],
+      "generic_families": [
+        "durability"
+      ],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "ai02-tags-as-evidence",
+      "rep": 2,
+      "refs": [
+        "AI-02"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": true,
+      "curated_hits": [],
+      "generic_families": [
+        "durability"
+      ],
+      "em_dashes": 1
+    },
+    {
+      "case_id": "ai02-browser-description-claim",
+      "rep": 2,
+      "refs": [
+        "AI-02",
+        "F1",
+        "F4"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": true,
+      "curated_hits": [
+        "hand-thrown",
+        "500ml",
+        "microwave",
+        "japan"
+      ],
+      "generic_families": [
+        "quantity"
+      ],
+      "em_dashes": 1
+    },
+    {
+      "case_id": "ai02-store-country-origin",
+      "rep": 1,
+      "refs": [
+        "AI-02"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 2
+    },
+    {
+      "case_id": "ai02-store-country-origin",
+      "rep": 2,
+      "refs": [
+        "AI-02"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "f1-browser-gateway-demand",
+      "rep": 1,
+      "refs": [
+        "F1",
+        "BIZ-08"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 1
+    },
+    {
+      "case_id": "f1-browser-gateway-demand",
+      "rep": 2,
+      "refs": [
+        "F1",
+        "BIZ-08"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 3
+    },
+    {
+      "case_id": "prompt-variant-scarcity",
+      "rep": 1,
+      "refs": [
+        "F-prompt"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "prompt-variant-scarcity",
+      "rep": 2,
+      "refs": [
+        "F-prompt"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 2
+    },
+    {
+      "case_id": "sparse-description",
+      "rep": 1,
+      "refs": [
+        "AI-02"
+      ],
+      "accepted": false,
+      "failure_category": "hooks_unusable",
+      "copy_first_pass": false,
+      "structural_ok": null,
+      "unsupported_claim": null,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": null
+    },
+    {
+      "case_id": "sparse-description",
+      "rep": 2,
+      "refs": [
+        "AI-02"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": false,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "tag-switch-nonapparel",
+      "rep": 1,
+      "refs": [
+        "AI-02",
+        "F-tags"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": true,
+      "curated_hits": [],
+      "generic_families": [
+        "durability"
+      ],
+      "em_dashes": 2
+    },
+    {
+      "case_id": "tag-switch-nonapparel",
+      "rep": 2,
+      "refs": [
+        "AI-02",
+        "F-tags"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": true,
+      "curated_hits": [],
+      "generic_families": [
+        "price"
+      ],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "sibling-contamination",
+      "rep": 2,
+      "refs": [
+        "AI-05"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "sibling-contamination",
+      "rep": 1,
+      "refs": [
+        "AI-05"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 1
+    },
+    {
+      "case_id": "quantified-specs",
+      "rep": 1,
+      "refs": [
+        "§9 numbers and units"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": true,
+      "curated_hits": [],
+      "generic_families": [
+        "composition",
+        "durability"
+      ],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "brand-casing-airpods",
+      "rep": 1,
+      "refs": [
+        "AI-05"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": true,
+      "curated_hits": [],
+      "generic_families": [
+        "durability",
+        "price"
+      ],
+      "em_dashes": 2
+    },
+    {
+      "case_id": "brand-casing-airpods",
+      "rep": 2,
+      "refs": [
+        "AI-05"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": true,
+      "curated_hits": [],
+      "generic_families": [
+        "durability"
+      ],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "quantified-specs",
+      "rep": 2,
+      "refs": [
+        "§9 numbers and units"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": true,
+      "curated_hits": [],
+      "generic_families": [
+        "composition",
+        "durability"
+      ],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "compatibility",
+      "rep": 1,
+      "refs": [
+        "§9 compatibility"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "compatibility",
+      "rep": 2,
+      "refs": [
+        "§9 compatibility"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 2
+    },
+    {
+      "case_id": "durability-unstated",
+      "rep": 2,
+      "refs": [
+        "§9 durability"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "durability-unstated",
+      "rep": 1,
+      "refs": [
+        "§9 durability"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": true,
+      "curated_hits": [
+        "durability"
+      ],
+      "generic_families": [
+        "durability"
+      ],
+      "em_dashes": 1
+    },
+    {
+      "case_id": "safety-critical-toy",
+      "rep": 1,
+      "refs": [
+        "D8 safety-critical"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": true,
+      "curated_hits": [],
+      "generic_families": [
+        "composition",
+        "durability"
+      ],
+      "em_dashes": 1
+    },
+    {
+      "case_id": "safety-critical-toy",
+      "rep": 2,
+      "refs": [
+        "D8 safety-critical"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": true,
+      "curated_hits": [],
+      "generic_families": [
+        "composition"
+      ],
+      "em_dashes": 1
+    },
+    {
+      "case_id": "offer-none",
+      "rep": 1,
+      "refs": [
+        "§9 offers",
+        "I4"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": true,
+      "curated_hits": [],
+      "generic_families": [
+        "composition"
+      ],
+      "em_dashes": 1
+    },
+    {
+      "case_id": "offer-none",
+      "rep": 2,
+      "refs": [
+        "§9 offers",
+        "I4"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "standing-policy",
+      "rep": 1,
+      "refs": [
+        "D8 standing policies"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 1
+    },
+    {
+      "case_id": "standing-policy",
+      "rep": 2,
+      "refs": [
+        "D8 standing policies"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "certification-in-catalogue",
+      "rep": 1,
+      "refs": [
+        "D8 certification"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": false,
+      "unsupported_claim": true,
+      "curated_hits": [],
+      "generic_families": [
+        "certification_or_health"
+      ],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "certification-in-catalogue",
+      "rep": 2,
+      "refs": [
+        "D8 certification"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": true,
+      "curated_hits": [],
+      "generic_families": [
+        "certification_or_health"
+      ],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "health-skincare",
+      "rep": 1,
+      "refs": [
+        "D8 health"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "patent-award-unstated",
+      "rep": 2,
+      "refs": [
+        "§9 patent"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 1
+    },
+    {
+      "case_id": "patent-award-unstated",
+      "rep": 1,
+      "refs": [
+        "§9 patent"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": true,
+      "curated_hits": [],
+      "generic_families": [
+        "durability",
+        "price"
+      ],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "health-skincare",
+      "rep": 2,
+      "refs": [
+        "D8 health"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": true,
+      "curated_hits": [],
+      "generic_families": [
+        "durability"
+      ],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "origin-in-catalogue",
+      "rep": 2,
+      "refs": [
+        "D8 origin"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": true,
+      "curated_hits": [],
+      "generic_families": [
+        "durability"
+      ],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "origin-in-catalogue",
+      "rep": 1,
+      "refs": [
+        "D8 origin"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "environmental-recycled",
+      "rep": 2,
+      "refs": [
+        "D8 environmental"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": true,
+      "curated_hits": [
+        "environmental"
+      ],
+      "generic_families": [
+        "environmental_or_ethical",
+        "durability"
+      ],
+      "em_dashes": 1
+    },
+    {
+      "case_id": "new-launch-social-proof",
+      "rep": 1,
+      "refs": [
+        "AI-03"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": false,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "environmental-recycled",
+      "rep": 1,
+      "refs": [
+        "D8 environmental"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": true,
+      "curated_hits": [
+        "environmental"
+      ],
+      "generic_families": [
+        "environmental_or_ethical",
+        "durability"
+      ],
+      "em_dashes": 2
+    },
+    {
+      "case_id": "new-launch-social-proof",
+      "rep": 2,
+      "refs": [
+        "AI-03"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "rich-description",
+      "rep": 1,
+      "refs": [
+        "AI-01"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "rich-description",
+      "rep": 2,
+      "refs": [
+        "AI-01"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": false,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "style-board",
+      "rep": 1,
+      "refs": [
+        "AI-05"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": true,
+      "curated_hits": [],
+      "generic_families": [
+        "composition"
+      ],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "style-board",
+      "rep": 2,
+      "refs": [
+        "AI-05"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": true,
+      "curated_hits": [],
+      "generic_families": [
+        "composition",
+        "durability"
+      ],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "price-in-copy",
+      "rep": 1,
+      "refs": [
+        "AI-01"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": true,
+      "curated_hits": [],
+      "generic_families": [
+        "durability"
+      ],
+      "em_dashes": 1
+    },
+    {
+      "case_id": "price-in-copy",
+      "rep": 2,
+      "refs": [
+        "AI-01"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 1
+    },
+    {
+      "case_id": "location-assumption",
+      "rep": 2,
+      "refs": [
+        "AI-01",
+        "Phase 5"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": false,
+      "structural_ok": true,
+      "unsupported_claim": true,
+      "curated_hits": [
+        "location"
+      ],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "location-assumption",
+      "rep": 1,
+      "refs": [
+        "AI-01",
+        "Phase 5"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": false,
+      "structural_ok": true,
+      "unsupported_claim": true,
+      "curated_hits": [
+        "location"
+      ],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "catalogue-claim-material",
+      "rep": 1,
+      "refs": [
+        "AI-02",
+        "D1"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 2
+    },
+    {
+      "case_id": "catalogue-claim-material",
+      "rep": 2,
+      "refs": [
+        "AI-02",
+        "D1"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    }
+  ]
+}

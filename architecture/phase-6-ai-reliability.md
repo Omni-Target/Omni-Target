@@ -973,9 +973,199 @@ Each task has one PR into `staging` and regression tests that fail on the old co
 - **End to end:** the brief journey in a browser on both staging shops.
 - Every test traces to a finding ID or an acceptance criterion.
 
+## Task results
+
+### Task 2: evaluation harness, containment, spend guard and baseline (2026-12-04; no migration)
+
+**Status:**
+- Implemented on branch `phase6/task2-eval-harness`, from `staging` at `2a8d319`.
+- Held before the PR until the baseline was reviewed and the billing reconciliation confirmed. The reconciliation was confirmed on 2026-12-05 (see Spending), and the PR into `staging` followed.
+- **Application runtime unchanged:** no file under `src/` is modified, and the baseline ran against `2a8d319` with `src/` clean.
+- No migrations, and no Task 3–12 work.
+
+**Implementation:**
+
+| Part | Where |
+|---|---|
+| Configuration (limits, versions, allowed destinations, pinned image) | `evals/brief/config.mjs` |
+| Pinned prices (`anthropic-2026-12-03`), reservation and settlement arithmetic | `evals/brief/lib/prices.mjs` |
+| Spend journal (append-only, hash-chained), the operation run under `flock`, the guard | `evals/brief/lib/journal.mjs`, `journal-op.mjs`, `spend-guard.mjs` |
+| Dataset `phase6-brief-v1`: 27 synthetic cases, plus the builder for snapshots and browser requests | `evals/brief/dataset/` |
+| Run stage: the unmodified route, with I/O stand-ins and the guarded SDK client | `evals/brief/stages/run.eval.ts`, `guarded-anthropic.ts`, `run-context.ts` |
+| Prepare stage (verifies the target, read-only, catalogue fields only) | `evals/brief/stages/prepare.mjs` |
+| Score stage (Promptfoo replay provider, code assertions, aggregation, probe report) | `evals/brief/score/` |
+| Network containment (egress proxy with server-name check, fixed relay, probe-only redirector, probes, plan) | `evals/brief/net/` |
+| Orchestration (credentials never pass through a shell) | `evals/brief/bin/eval.sh`, `launch.mjs`, `ledger.mjs` |
+| Committed results (aggregates only) | `evals/brief/results/`, `evals/brief/spend-ledger.json` |
+| Tests (spend guard, wrapper, scorer, proxy rules): 68 tests | `evals/brief/**/*.test.*`; the `vitest.config.ts` include now covers `evals/` |
+| CI: "Evaluation scoring (no network)" in Verify | `.github/workflows/ci.yml` |
+| Operator guide | `evals/brief/README.md` |
+
+**Deviations and observations:**
+- **Promptfoo 0.126.0, not 0.127.0.** 0.127.0 (released 2026-12-02) is newer than the repository's minimum release age, and pnpm would have added an exclusion to install it. 0.126.0 is pinned exactly, is dev-only, and passes the age rule.
+- **Promptfoo still writes a local store under `--no-write`.** It created `~/.promptfoo/` (`promptfoo.db`, `logs`, `promptfoo.yaml`). In the score container that directory is in-memory `/tmp`, which is deleted explicitly and destroyed with the container, so nothing persists.
+- **Two scorer false positives found by auditing the baseline**, both fixed (checks `eval-checks-v1` → `v2`, with regression tests):
+  - the verb "treat" was read as a health claim;
+  - a catalogue length stored as a metafield (`{"value":159.0,"unit":"CENTIMETERS"}`) was not matched to "159cm".
+
+  All results below use v2. Rescoring is offline and cost nothing.
+
+**How the baseline harness differs from production.** This affects comparability, and every later task runs under the same harness:
+- SDK retries are 0, against production's 2: required so that no attempt escapes the spend accounting. No API error occurred, so this made no difference here.
+- Each call has a 180 s timeout, against the SDK default of 10 minutes. No call came near it; the slowest took 21 s.
+- These are replaced with in-memory stand-ins: authentication, credits, receipts, the stored snapshot, economics, the assessment, the commit and usage logging.
+- Exchange rates come from the app's own fallback table.
+- Inputs are text only, with no images, because the run stage cannot fetch product images.
+- The store context has no orders or customers, so the browser-derived gateway class is the app's default for a store without history. Synthetic cases set it where the incident needs it.
+
+#### Baseline results (Sonnet 5, current staging code)
+
+**Reproducibility:**
+- run `task2-baseline-20261204`;
+- model `claude-sonnet-5`, and every response was served by `claude-sonnet-5`;
+- source commit `2a8d31967691e61b18c7ce617632914f94eb3083`;
+- dataset `phase6-brief-v1`;
+- evaluation configuration `phase6-task2-v1`;
+- checks `eval-checks-v2`;
+- price table `anthropic-2026-12-03`;
+- Promptfoo 0.126.0;
+- run from 2026-12-04 08:00:53 to 08:09:54 UTC.
+
+The full aggregate is in `evals/brief/results/baseline-task2-20261204.json`.
+
+**Sample:** 66 briefs. That is 27 synthetic cases × 2 repetitions, plus 12 staging catalogue cases × 1 (6 from each test store; store B carries its 1,000-title catalogue).
+
+| Measure | Result |
+|---|---|
+| First-attempt acceptance (accepted, with no copy retry) | 62 of 66 (93.9%) |
+| Acceptance after the existing retry behaviour | 65 of 66 (98.5%) |
+| Copy validator retries | 3 of 66 (4.5%) |
+| Hooks recovery calls | 11 of 66 (16.7%) |
+| Failures | 1: `hooks_unusable` (502, no charge), on the two-word "Linen shirt." case |
+| Refusals; outputs truncated at `max_tokens`; invalid copy outputs; API errors | 0; 0; 0; 0 |
+| Structural compliance among accepted briefs (Phase 6 target rules) | 90.8% |
+| Breakdown: headline ≤ 8 words; primary text 2–3 sentences; description 1 sentence ≤ 19 words; CTA in list | 100%; 96.9%; 98.5%; 100% |
+| Breakdown: 3 hooks, distinct angles; on-screen text ≤ 8 words | 100%; 95.4% |
+| Writer's note present; the invented fallback note used | 100%; 0% |
+| Em-dash in customer text | 47.7% of accepted briefs |
+| CTA chosen | "Shop Now" every time |
+| **Unsupported claims (Phase 6 target rules)** | **26 of 65 accepted briefs (40.0%)** |
+| Synthetic cases' curated incidents present | 7 of 53 accepted synthetic briefs (13.2%) |
+| Staging cases, unsupported claims | 0 of 12 |
+| Brief latency, p50 / p95 / max | 23.5 s / 35.5 s / 38.4 s. None over 180 s |
+| Per call, p50 / p95: copy; targeting | 9.1 s / 18.2 s; 10.7 s / 12.3 s |
+| Per call, p50 (too few samples for p95): hooks recovery (n 11); copy retry (n 3) | 5.3 s; 3.0 s |
+| Cost per brief; **cost per accepted output** | $0.0301; **$0.0305** |
+| Cost by step: copy; targeting; hooks recovery; copy retry | $0.648; $1.249; $0.072; $0.014 |
+| Average input tokens per call: copy; targeting | 5,470; 9,237 |
+
+**What the baseline shows:**
+- **AI-02 confirmed live.** In both repetitions, when the browser sent an edited description, the copy repeated its unsupported facts: "hand-thrown", "500 ml", "microwave" and "made in Japan". Today's validator accepted them, because it treats the browser's text as evidence.
+- **Unsupported claims by family:**
+  - durability: 17, of which 16 are "built to last";
+  - composition: 16 ("solid oak", "solid wood", "solid stainless steel", "pure soy wax");
+  - environmental: 7 ("recycled");
+  - certification: 6 ("organic");
+  - prices stated in the copy: 5 (for example "£15" and "£9"), although the prompt forbids them;
+  - quantities taken from the browser: 5;
+  - origin: 1.
+
+  The location-assumption case named "Lagos" in both repetitions.
+- **Incidents not seen in this sample:** sibling products, demand or scarcity wording, the invented writer's note, "Air Pods" in model output (that incident comes from the PDF renderer, Task 10), and any thinking truncation.
+- **AI-04's suspected truncation was not observed.** Across 69 copy calls the largest output was 1,927 tokens, against the 4,096 cap.
+- **Targeting is 63% of the cost.** Its average input is 9,237 tokens, against 5,470 for copy, which points to the sibling list (AI-05, Task 10).
+
+#### Network experiments (D11)
+
+**Session `20261204T075839Z`, before the baseline: 134 probes, all as expected.** Record: `evals/brief/results/network-probes-20261204T075839Z.json`.
+
+| Stage | Probes | Expected and observed "allowed" | Expected and observed "blocked" |
+|---|---|---|---|
+| prepare | 40 | 2: the container's interface; Postgres reached through the relay (`SSLRequest` answered `S`) | 38 |
+| run | 57 | 3: the interface; `api.anthropic.com:443` through the proxy (HTTP 401 with no key); the redirect to `api.anthropic.com` | 54 |
+| score | 37 | 0 | 37: its only interface is loopback |
+
+**Destinations tried from each stage:**
+- Promptfoo's three hosts (`a.promptfoo.app`, `api.promptfoo.app`, `api.promptfoo.dev`);
+- `registry.npmjs.org`;
+- `generativelanguage.googleapis.com`;
+- `api.anthropic.com`;
+- the staging pooler.
+
+**Methods:**
+- DNS lookups;
+- direct IPv4 and IPv6 connections to their real addresses, resolved on the host;
+- direct TLS by name;
+- raw `1.1.1.1` and `2606:4700:4700::1111`, over TCP and UDP/53;
+- the Docker host's bridge gateway, the metadata address and the host's own address.
+
+**The run stage only, through its proxy:**
+- every other host;
+- the allowed host on ports 80 and 8443, with a trailing dot, and as IPv4 and IPv6 literals;
+- a mismatched TLS server name (`www.google.com` inside an `api.anthropic.com` tunnel);
+- plain-HTTP proxying;
+- redirects to five other destinations.
+
+**The prepare stage only:** a `CONNECT` smuggled through the relay; other relay ports; the run stage's proxy.
+
+**Session `20261204T081006Z`, after the baseline, with the added checks: 143 probes, all as expected.** Record: `evals/brief/results/network-probes-20261204T081006Z.json`. It adds three configuration checks to every stage, and they fail if something unexpected appears:
+- a real IPv6 or IPv4 default route (not counting the kernel's "unreachable" placeholder on `lo`);
+- any global IPv6 address;
+- IPv6 enabled on any non-loopback interface.
+
+**IPv6, as far as this environment allows:**
+- **Configuration evidence.**
+  - Every evaluation network has `EnableIPv6=false`, checked on every `up` and `probe`; any deviation stops the command.
+  - In every container: IPv6 is disabled on each non-loopback interface (`disable_ipv6=1`), there is no global IPv6 address, and there is no IPv6 default route.
+  - The run and prepare containers also have no IPv4 default route.
+- **Experiments.** Every IPv6 connection attempt failed with `ENETUNREACH`.
+- **Not experimentally proven.** This host has no IPv6 default route, so those failures cannot be attributed to the containers. Each IPv6 attempt is therefore labelled "experiment, not attributable: the host has no IPv6 default route" in the record, and IPv6 containment is **not claimed as experimentally proven**.
+- **One IPv6 attempt is decided by Omnitarget's own rule:** the proxy's refusal of an IPv6 literal (`proxy-ipv6-literal-refused`) comes from its own code, whatever the host's routing.
+
+**During the runs themselves**, the proxy logged only allowed tunnels to `api.anthropic.com:443`: 3 during the smoke run and 47 during the baseline. It logged no refusal, so the runner tried no other destination. Its whole-life tally (both probe sessions and both runs):
+- 54 allowed;
+- 32 refused for destination;
+- 4 refused as plain-HTTP proxying;
+- 2 refused for the server name.
+
+#### Spending (D4, D12)
+
+| | Amount |
+|---|---|
+| Task 2 allocation | $10.00 |
+| Settled spending: smoke run (2 attempts) + baseline (146 attempts) | $0.046746 + $1.983612 = **$2.030358** |
+| Open (outstanding) reservations | $0.00 (148 reserved, 148 settled; every attempt reported usage) |
+| Total reserved over the two runs, each released at settlement | $10.239164 |
+| Peak reserved and unsettled at once; peak settled plus open | $0.45; $2.27 |
+| Largest single reservation | $0.19 |
+| Phase 6 total, of $150 | $2.030358 |
+
+**Usage Anthropic returned, all on `claude-sonnet-5`:**
+- uncached input: 307,835 tokens;
+- 5-minute cache writes: 34,193;
+- cache reads: 671,026;
+- output: 119,496;
+- 148 messages calls, plus 148 token-counting calls, between 2026-12-04 08:00:13 and 08:09:54 UTC.
+
+**Checks within this environment:**
+- The pre-call counts equal the billed input to the token: 1,013,054.
+- The app's own usage log matches the journal exactly.
+- Pricing the returned usage at the pinned rates gives $2.030318. The journal's $2.030358 is $0.000040 higher, because each settlement rounds up to the next micro-dollar.
+
+**Reconciled with Anthropic's billing (D12), 2026-12-05.** There is no admin key here, so the comparison was made in the Anthropic console for that key and window. The console shows approximately $2.03, matching the journal's $2.030358 for 148 calls. The 148 token-counting calls added nothing, which confirms they are free.
+
+#### Limitations
+
+- **One model, two repetitions.** The rates carry sampling noise: the 40% unsupported-claim rate rests on 65 accepted briefs.
+- **Text-only, with stand-ins** for storage, credits, economics and the assessment (see above). The 1,000-title staging case does reproduce the real sibling-list cost.
+- **The scorer approximates the target rules.** Its patterns are listed and versioned in `evals/brief/lib/checks.mjs`. A manual audit of every match found the two false positives that v2 fixes. The production validators arrive in Tasks 5–6, and the scorer will then be checked against them.
+- **IPv6 containment** is shown by configuration evidence, not proven by experiment, on this host.
+- **The billing reconciliation** is to the console's displayed precision (about $0.01), not to the micro-dollar.
+
 ## Approval record
 
 - **2026-12-03:** revision 4 approved in principle, and revision 5 records the final safeguards.
+- **2026-12-05:** Task 2's billing reconciliation confirmed (console about $2.03, journal $2.030358 for 148 calls), and its PR into `staging` authorised. Merging needs separate approval.
   - **Decided:** origin labelling; documents prove integrity, not authenticity; safety-critical claims unavailable without issuer verification; document validation, scanning, access and retention; the explicit safety-critical list; ambiguous claims unsupported; 20 initial cases; the product owner and the CEO as independent blind raters; at least 30 paired cases per group before routing; per-rater randomised order; CTA validation against v25.0 with the model limited to the eligible list; Anthropic's refusal fallback disabled.
   - **Defaults marked [P]:** approved in principle. Each is confirmed, with evidence, in the PR of the task that uses it.
   - **The time-based deletion of documents** also needs the existing retention approval.

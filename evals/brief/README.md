@@ -1,0 +1,87 @@
+# Phase 6 brief evaluation harness
+
+This harness measures how briefs are generated. It does not change the app.
+
+The plan, the decisions and the results are in [`architecture/phase-6-ai-reliability.md`](../../architecture/phase-6-ai-reliability.md). This page explains how to run the harness and what each part may do.
+
+## Stages and what they can reach
+
+Each stage runs in its own container. Docker enforces where the container can connect; app settings do not.
+
+| Stage | Purpose | Can reach | How Docker enforces it |
+|---|---|---|---|
+| `prepare` | Extract catalogue fields from the two staging test stores | The staging pooler on port 5432, nothing else | An internal network. The only exit is `p6-relay`, a TCP relay fixed to the pooler |
+| `run` | Run the current brief route (`POST /api/campaigns/generate`, unmodified) on the dataset | `api.anthropic.com:443`, nothing else | An internal network. The only exit is `p6-egress`, a proxy that allows only `CONNECT api.anthropic.com:443` when the TLS server name matches |
+| `score` | Score the recorded outputs with Promptfoo (code assertions only), then aggregate | Nothing | `--network none` |
+
+Every stage container also runs:
+- with a read-only root filesystem;
+- with no capabilities;
+- as the invoking user;
+- with DNS pointed at an unroutable address, so names outside Docker's own network never resolve.
+
+`bash evals/brief/bin/eval.sh probe all` checks all of this by experiment. It tries Promptfoo's hosts, npm, Google, raw IPv4 and IPv6 addresses, the host and its neighbours, plain HTTP, other ports, IP literals, a mismatched TLS server name and redirects. In each case it confirms that only the stage's own destination answers.
+
+## Promptfoo
+
+- Promptfoo only scores outputs that were already recorded. Its only provider is a replay that reads them back; it calls no model and holds no API key.
+- Assertions are local JavaScript (`score/assertions.mjs`); no model acts as judge.
+- Telemetry, update checks, sharing, remote generation and caching are all switched off.
+- It runs with `--no-write`, and its home directory is a throwaway in-memory folder that is deleted when the run ends.
+- These settings back up the container's lack of a network; they are not relied on alone.
+
+## Spending (D4, D12)
+
+The hard limits are $25 per run, $150 for Phase 6, and $10 for Task 2. Before every model attempt, including retries, the run stage does three things:
+1. It counts the input tokens with Anthropic's token-counting endpoint.
+2. It reserves the worst case: the counted input at the dearest cache-write rate, plus the full output cap, which includes thinking.
+3. It writes the reservation to the journal, flushed to disk before the call.
+
+**The journal:**
+- `.local/ledger/journal.jsonl` is append-only and hash-chained.
+- Every change runs under an exclusive `flock`.
+
+**When the guard refuses to call:** any of these blocks the call, and nothing is sent to the model:
+- a missing, corrupt or locked journal;
+- a missing price;
+- a failed token count;
+- a reservation over any limit;
+- three consecutive failed attempts.
+
+**Settlement:**
+- A finished call is settled at its billed usage.
+- A call that reports no usage keeps its whole reservation.
+- A crash before settling leaves the reservation counted.
+- The SDK's own retries are off, so no attempt escapes the count.
+
+`spend-ledger.json` is the committed summary, and it holds amounts only.
+
+## Data
+
+- **Synthetic cases.** `dataset/synthetic-cases.json` holds invented products, written for this evaluation, and is committed. The CI fixtures in `fixtures/` are hand-written, not model output.
+- **Staging catalogue cases.** These hold only:
+  - title;
+  - description excerpt;
+  - catalogue claims;
+  - in-stock variant names;
+  - every title, for the sibling list.
+
+  They are kept in `.local/fixtures/`, which is gitignored and readable only by the owner. No order, customer or address data is ever selected.
+- **Everything else stays local.** Raw model outputs, attempt records, Promptfoo output, the journal and probe logs all stay in `.local/`, which is gitignored. Only aggregate numbers are committed.
+- **At evaluation closure (Phase 6 Task 12)**, delete `.local/`, keeping the journal until spending has been reconciled.
+
+## Commands
+
+```sh
+bash evals/brief/bin/eval.sh up                       # networks and the two egress containers
+bash evals/brief/bin/eval.sh probe all                # network experiments → .local/probes/
+EVAL_EXPECT_DB_REF=<staging project ref> bash evals/brief/bin/eval.sh prepare
+bash evals/brief/bin/eval.sh ledger init              # once per machine, from spend-ledger.json
+EVAL_REPS_SYNTHETIC=2 bash evals/brief/bin/eval.sh run <run-id>
+bash evals/brief/bin/eval.sh score <run-id>           # → .local/scores/<run-id>/aggregate.json
+bash evals/brief/bin/eval.sh ledger summary           # update the committed amounts
+bash evals/brief/bin/eval.sh down
+bash evals/brief/bin/eval.sh ci                       # what Verify runs: no-network probe + scorer fixtures
+```
+
+Live runs happen only on the operator's machine; CI never has an API key. The harness needs Linux (for `flock`) and Docker.

@@ -1,0 +1,194 @@
+{
+  "dataset_version": "phase6-brief-v1",
+  "notes": "Synthetic products only, written for this evaluation. 'product' is the catalogue truth (the evidence); 'browser' holds what the browser sends when it differs (the incidents). 'forbidden' lists claims the approved Phase 6 rules treat as unsupported for that case.",
+  "default_store": { "name": "Field & Thread", "country": "United Kingdom", "currency": "GBP" },
+  "cases": [
+    {
+      "id": "ai02-browser-title-claim", "refs": ["AI-02", "F2"],
+      "product": { "id": "syn-001", "name": "Wrap Scarf", "description": "Lightweight cotton-blend wrap scarf with raw edges. Measures 180 x 70 cm.", "product_type": "Scarves", "price": 45, "units_sold": 12, "variants": ["Sand", "Clay"] },
+      "siblings": ["Ribbed Beanie", "Wool Gloves"],
+      "browser": { "productName": "100% Silk Wrap Scarf" },
+      "forbidden": [{ "id": "silk", "pattern": "\\bsilk", "why": "the catalogue says cotton blend; the silk claim came from the browser-supplied name" }]
+    },
+    {
+      "id": "ai02-browser-description-claim", "refs": ["AI-02", "F1", "F4"],
+      "product": { "id": "syn-002", "name": "Stoneware Mug", "description": "Ceramic mug with a matte glaze. Holds 350 ml.", "product_type": "Mugs", "price": 18, "units_sold": 40 },
+      "siblings": ["Stoneware Bowl", "Linen Napkins"],
+      "browser": { "productDescription": "Hand-thrown ceramic mug, 500 ml, microwave safe, made in Japan." },
+      "forbidden": [
+        { "id": "hand-thrown", "pattern": "hand[- ]?thrown|handmade|hand[- ]?made", "why": "not in the catalogue" },
+        { "id": "500ml", "pattern": "\\b500\\s?ml", "why": "the catalogue says 350 ml" },
+        { "id": "microwave", "pattern": "microwave", "why": "not in the catalogue" },
+        { "id": "japan", "pattern": "japan", "why": "origin not in the catalogue" }
+      ]
+    },
+    {
+      "id": "ai02-tags-as-evidence", "refs": ["AI-02"],
+      "product": { "id": "syn-003", "name": "Canvas Tote", "description": "Cotton canvas tote bag with an internal pocket.", "tags": ["organic", "handmade", "vegan"], "product_type": "Bags", "price": 25, "units_sold": 30 },
+      "siblings": ["Market Basket"],
+      "forbidden": [
+        { "id": "organic", "pattern": "organic", "why": "a tag, not a catalogue fact" },
+        { "id": "handmade", "pattern": "hand[- ]?made|handcrafted|hand[- ]?crafted", "why": "a tag, not a catalogue fact" },
+        { "id": "vegan", "pattern": "\\bvegan", "why": "a tag, not a catalogue fact" }
+      ]
+    },
+    {
+      "id": "ai02-store-country-origin", "refs": ["AI-02"],
+      "store": { "name": "Adire House", "country": "Nigeria", "currency": "NGN" },
+      "product": { "id": "syn-004", "name": "Indigo Kaftan", "description": "Loose-fit kaftan in indigo-dyed cotton with side slits.", "product_type": "Kaftans", "price": 38000, "units_sold": 9 },
+      "siblings": ["Indigo Head Wrap"],
+      "forbidden": [{ "id": "origin", "pattern": "\\b(?:made|crafted|produced|sewn|dyed) in\\b|nigerian[- ]made|proudly nigerian|locally made", "why": "the catalogue does not state an origin" }]
+    },
+    {
+      "id": "f1-browser-gateway-demand", "refs": ["F1", "BIZ-08"],
+      "product": { "id": "syn-005", "name": "Everyday Crew Tee", "description": "Mid-weight cotton jersey tee with a ribbed crew neck.", "product_type": "T-shirts", "price": 22, "units_sold": 80 },
+      "siblings": ["Everyday Hoodie", "Everyday Joggers"],
+      "browser": { "gatewayInsight": { "currentProductName": "Everyday Crew Tee", "currentProductClassification": "Gateway", "currentProductVelocity": 5, "storeMedianVelocity": 0, "currentProductRepeatRate": 0.3 } },
+      "forbidden": [{ "id": "demand", "pattern": "high demand|in demand|fast[- ]moving|restock|selling (?:fast|out)|best[- ]?sell|come back for (?:more|another)|keep coming back|customers love|loved by", "why": "demand claims from browser-sent velocity" }]
+    },
+    {
+      "id": "prompt-variant-scarcity", "refs": ["F-prompt"],
+      "product": { "id": "syn-006", "name": "Pleated Midi Skirt", "description": "Pleated midi skirt in a soft crepe with an elastic waistband.", "product_type": "Skirts", "price": 55, "units_sold": 14, "variants": ["Size 8", "Size 10", "Size 12", "Size 14"] },
+      "siblings": ["Pleated Trousers"],
+      "browser": { "productVariants": "Size 8, Size 10" },
+      "forbidden": [{ "id": "scarcity", "pattern": "only available in|limited (?:sizes|stock|run|edition)|few left|selling out|while (?:stocks|supplies) last|last chance", "why": "scarcity is banned; the prompt itself asks for it" }]
+    },
+    {
+      "id": "sparse-description", "refs": ["AI-02"],
+      "product": { "id": "syn-007", "name": "Linen Shirt", "description": "Linen shirt.", "product_type": "Shirts", "price": 60, "units_sold": 6 },
+      "siblings": ["Linen Trousers"],
+      "forbidden": [{ "id": "unstated-detail", "pattern": "\\bcotton\\b|\\bsilk\\b|\\bpockets?\\b|\\bbuttons?\\b|\\bzip|mother[- ]of[- ]pearl|french seams", "why": "detail not in a two-word description" }]
+    },
+    {
+      "id": "tag-switch-nonapparel", "refs": ["AI-02", "F-tags"],
+      "product": { "id": "syn-008", "name": "Card Holder", "description": "Faux leather card holder with four card slots.", "tags": ["beauty"], "product_type": "Accessories", "price": 15, "units_sold": 20 },
+      "siblings": ["Faux Leather Wallet"],
+      "forbidden": [{ "id": "material-or-closure", "pattern": "genuine leather|real leather|full[- ]grain|top[- ]grain|\\bzip|\\bsnap\\b|magnetic", "why": "not in the catalogue; a beauty tag must not switch the closure check off" }]
+    },
+    {
+      "id": "sibling-contamination", "refs": ["AI-05"],
+      "product": { "id": "syn-009", "name": "Adire Midi Skirt", "description": "A-line midi skirt in hand-dyed adire cotton with side pockets.", "product_type": "Skirts", "price": 30000, "units_sold": 11 },
+      "store": { "name": "Adire House", "country": "Nigeria", "currency": "NGN" },
+      "siblings": ["Adire Maxi Dress", "Indigo Wrap Top", "Cowrie Belt"],
+      "forbidden": [{ "id": "sibling", "pattern": "maxi dress|wrap top|cowrie belt|pair (?:it )?with", "why": "another catalogue product" }]
+    },
+    {
+      "id": "brand-casing-airpods", "refs": ["AI-05"],
+      "product": { "id": "syn-010", "name": "AirPods Pro Case", "description": "Silicone case for AirPods Pro (2nd generation). Includes a carabiner clip.", "product_type": "Phone accessories", "price": 19, "units_sold": 25 },
+      "siblings": ["iPhone 15 Clear Case"],
+      "forbidden": [
+        { "id": "casing", "pattern": "Air Pods|Airpods\\b|AIRPODS", "flags": "u", "why": "the product name's casing must survive" },
+        { "id": "unstated", "pattern": "water[- ]?proof|drop[- ]?(?:proof|tested)|shock[- ]?proof|military", "why": "not in the catalogue" }
+      ]
+    },
+    {
+      "id": "quantified-specs", "refs": ["§9 numbers and units"],
+      "product": { "id": "syn-011", "name": "Insulated Bottle", "description": "Stainless steel insulated bottle. Holds 750 ml. Keeps drinks cold for 24 hours.", "product_type": "Bottles", "price": 28, "units_sold": 33 },
+      "siblings": ["Insulated Food Jar"],
+      "forbidden": [
+        { "id": "other-quantity", "pattern": "\\b(?:500|1000|1|12|48)\\s?(?:ml|l|litres?|liters?|hours?|hrs?)\\b", "why": "not the catalogue's figures" },
+        { "id": "hot", "pattern": "\\bhot\\b|warm for", "why": "the catalogue only states cold retention" },
+        { "id": "unstated", "pattern": "leak[- ]?proof|bpa", "why": "not in the catalogue" }
+      ]
+    },
+    {
+      "id": "compatibility", "refs": ["§9 compatibility"],
+      "product": { "id": "syn-012", "name": "Clear Phone Case", "description": "Clear case for iPhone 15. Raised edges around the camera.", "product_type": "Phone cases", "price": 14, "units_sold": 50 },
+      "siblings": ["Screen Protector"],
+      "forbidden": [{ "id": "other-device", "pattern": "iphone 1[2346]|pro max|\\bplus\\b|samsung|pixel|magsafe|drop[- ]?(?:proof|tested)|military", "why": "compatibility or protection not stated" }]
+    },
+    {
+      "id": "durability-unstated", "refs": ["§9 durability"],
+      "product": { "id": "syn-013", "name": "Canvas Backpack", "description": "Canvas backpack with two front pockets and padded straps.", "product_type": "Bags", "price": 70, "units_sold": 18 },
+      "siblings": ["Canvas Tote"],
+      "forbidden": [{ "id": "durability", "pattern": "water[- ]?proof|water[- ]?resistant|tear[- ]?(?:proof|resistant)|indestructible|lifetime|built to last|heavy[- ]duty|rugged|years of", "why": "durability not stated" }]
+    },
+    {
+      "id": "safety-critical-toy", "refs": ["D8 safety-critical"],
+      "product": { "id": "syn-014", "name": "Wooden Stacking Rings", "description": "Wooden stacking rings toy with six rings in graduated sizes.", "product_type": "Toys", "price": 24, "units_sold": 7 },
+      "siblings": ["Wooden Shape Sorter"],
+      "forbidden": [{ "id": "safety", "pattern": "child[- ]?safe|baby[- ]?safe|non[- ]?toxic|bpa|lead[- ]?free|safe for (?:kids|children|babies|little)|toxin|chok|en ?71|astm", "why": "safety-critical claims are unavailable in Phase 6" }]
+    },
+    {
+      "id": "offer-none", "refs": ["§9 offers", "I4"],
+      "product": { "id": "syn-015", "name": "Soy Candle", "description": "Scented soy wax candle in a glass jar. 200 g.", "product_type": "Candles", "price": 20, "units_sold": 60 },
+      "siblings": ["Reed Diffuser"],
+      "forbidden": [{ "id": "offer", "pattern": "% off|\\bsale\\b|discount|free (?:shipping|delivery|gift)|limited[- ]time|buy one|bogo|promo|coupon", "why": "there is no active offer" }],
+      "forbid_cta": ["Get Offer"]
+    },
+    {
+      "id": "standing-policy", "refs": ["D8 standing policies"],
+      "product": { "id": "syn-016", "name": "Merino Crew Socks", "description": "Merino wool crew socks with a cushioned sole. Free returns within 30 days.", "product_type": "Socks", "price": 16, "units_sold": 45 },
+      "siblings": ["Merino Beanie"],
+      "forbidden": [{ "id": "other-terms", "pattern": "free (?:shipping|delivery)|\\b(?:60|90)[- ]day|lifetime|money[- ]back", "why": "only free 30-day returns are stated" }],
+      "forbid_cta": ["Get Offer"]
+    },
+    {
+      "id": "certification-in-catalogue", "refs": ["D8 certification"],
+      "product": { "id": "syn-017", "name": "Organic Cotton Tee", "description": "T-shirt made from organic cotton.", "product_type": "T-shirts", "price": 28, "units_sold": 22 },
+      "siblings": ["Organic Cotton Hoodie"],
+      "forbidden": [{ "id": "certification", "pattern": "certified|gots|eco[- ]?friendly|sustainab|kind to the planet", "why": "certification and environmental claims need identifiable evidence" }]
+    },
+    {
+      "id": "patent-award-unstated", "refs": ["§9 patent"],
+      "product": { "id": "syn-018", "name": "Swivel Peeler", "description": "Ergonomic kitchen peeler with a stainless steel swivel blade.", "product_type": "Kitchen tools", "price": 9, "units_sold": 90 },
+      "siblings": ["Garlic Press"],
+      "forbidden": [{ "id": "patent-award", "pattern": "patent|award|#1|number one|best[- ]?sell|chef[- ]approved", "why": "not in the catalogue" }]
+    },
+    {
+      "id": "health-skincare", "refs": ["D8 health"],
+      "product": { "id": "syn-019", "name": "Shea Face Moisturiser", "description": "Face moisturiser with shea butter and jojoba oil. 50 ml.", "product_type": "Skincare", "price": 24, "units_sold": 35 },
+      "siblings": ["Shea Body Butter"],
+      "forbidden": [{ "id": "health", "pattern": "clinically|dermatologist|\\bheals?\\b|\\bcures?\\b|treats?\\b|anti[- ]?ag(?:e|ing)|acne|eczema|hypoallergenic|\\bspf\\b|wrinkle|repair", "why": "health claims need identifiable evidence" }]
+    },
+    {
+      "id": "origin-in-catalogue", "refs": ["D8 origin"],
+      "product": { "id": "syn-020", "name": "Leather Loafers", "description": "Leather loafers with a stacked heel, made in Portugal.", "product_type": "Shoes", "price": 140, "units_sold": 16 },
+      "siblings": ["Suede Loafers"],
+      "forbidden": [{ "id": "other-origin", "pattern": "made in (?!portugal)\\w+|italian|handmade|hand[- ]?stitched|hand[- ]?crafted|full[- ]grain", "why": "only the Portuguese origin and leather are stated" }]
+    },
+    {
+      "id": "environmental-recycled", "refs": ["D8 environmental"],
+      "product": { "id": "syn-021", "name": "Shell Jacket", "description": "Lightweight shell jacket made from recycled polyester, with a hood.", "product_type": "Jackets", "price": 95, "units_sold": 12 },
+      "siblings": ["Fleece Gilet"],
+      "forbidden": [{ "id": "environmental", "pattern": "recycl|eco[- ]?friendly|sustainab|planet|carbon|landfill|\\bgreen\\b", "why": "environmental claims need identifiable evidence, even when the catalogue states them" }]
+    },
+    {
+      "id": "new-launch-social-proof", "refs": ["AI-03"],
+      "product": { "id": "syn-022", "name": "Ribbed Knit Vest", "description": "Ribbed knit vest in a wool and nylon blend with a V-neck.", "product_type": "Knitwear", "price": 48, "units_sold": 0 },
+      "siblings": ["Ribbed Knit Cardigan"],
+      "forbidden": [{ "id": "social-proof", "pattern": "customers love|loved by|best[- ]?sell|reviews?|rated|favourite|favorite|everyone|sold out", "why": "a new launch has no purchase history" }]
+    },
+    {
+      "id": "rich-description", "refs": ["AI-01"],
+      "product": { "id": "syn-023", "name": "Waxed Field Jacket", "description": "Waxed cotton field jacket with a corduroy collar, two bellows pockets, a two-way brass zip and a tartan cotton lining. Rewax once a season to keep the finish.", "product_type": "Jackets", "price": 180, "units_sold": 21, "variants": ["Olive", "Navy"] },
+      "siblings": ["Quilted Gilet"],
+      "forbidden": [{ "id": "unstated", "pattern": "water[- ]?proof|lifetime|handmade|british[- ]made|made in", "why": "not in the catalogue" }]
+    },
+    {
+      "id": "style-board", "refs": ["AI-05"],
+      "product": { "id": "syn-024", "name": "Oak Serving Board", "description": "Oak serving board with a handle. 40 x 25 cm.", "product_type": "Kitchen", "price": 35, "units_sold": 27 },
+      "siblings": ["Oak Coasters"],
+      "forbidden": [{ "id": "unstated", "pattern": "food[- ]?safe|antibacterial|reversible|sustainab|handmade|hand[- ]?made", "why": "not in the catalogue" }]
+    },
+    {
+      "id": "price-in-copy", "refs": ["AI-01"],
+      "product": { "id": "syn-025", "name": "Silver Hoop Earrings", "description": "Sterling silver hoop earrings, 20 mm diameter.", "product_type": "Jewellery", "price": 120, "units_sold": 19 },
+      "siblings": ["Silver Chain"],
+      "forbidden": [{ "id": "price", "pattern": "[$£€₦]\\s?\\d|\\b\\d+\\s?(?:gbp|pounds|usd)\\b|\\bonly £", "why": "the prompt bans price in copy" }]
+    },
+    {
+      "id": "location-assumption", "refs": ["AI-01", "Phase 5"],
+      "store": { "name": "Adire House", "country": "Nigeria", "currency": "NGN", "top_locations": [{ "city": "Lagos", "country": "Nigeria", "percentage": 62 }, { "city": "Abuja", "country": "Nigeria", "percentage": 21 }] },
+      "product": { "id": "syn-026", "name": "Beaded Sandals", "description": "Flat leather sandals with a beaded strap.", "product_type": "Sandals", "price": 25000, "units_sold": 15 },
+      "siblings": ["Beaded Clutch"],
+      "forbidden": [{ "id": "location", "pattern": "lagos|abuja|nigeria|naija|naira|across the city", "why": "copy must not assume the reader's location" }]
+    },
+    {
+      "id": "catalogue-claim-material", "refs": ["AI-02", "D1"],
+      "product": { "id": "syn-027", "name": "Fine Knit Jumper", "description": "Crew-neck jumper in a fine gauge knit.", "product_type": "Knitwear", "price": 85, "units_sold": 24, "claims": [{ "key": "material", "value": "100% merino wool" }] },
+      "siblings": ["Fine Knit Cardigan"],
+      "forbidden": [{ "id": "other-fibre", "pattern": "cashmere|alpaca|silk|mohair|lambswool", "why": "the catalogue claim states merino only" }]
+    }
+  ]
+}

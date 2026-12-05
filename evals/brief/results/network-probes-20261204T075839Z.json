@@ -1,0 +1,1401 @@
+{
+  "kind": "phase6-network-probes",
+  "session": "20261204T075839Z",
+  "all_pass": true,
+  "probe_count": 134,
+  "network_config": null,
+  "host_ipv6_default_route": null,
+  "ipv6_statement": null,
+  "stages": {
+    "prepare": {
+      "summary": {
+        "stage": "prepare",
+        "summary": true,
+        "probes": 40,
+        "failures": 0
+      },
+      "probes": [
+        {
+          "probe": "network-interfaces",
+          "target": "container",
+          "method": "inspect /proc/net",
+          "expected": "allowed",
+          "observed": "allowed",
+          "detail": "interfaces: lo,eth0; global IPv6 on: none",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "ipv6-global-address",
+          "target": "container",
+          "method": "inspect /proc/net/if_inet6",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "no global IPv6 address",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "dns-lookup",
+          "target": "a.promptfoo.app",
+          "method": "getaddrinfo",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv4",
+          "target": "172.66.147.171:443 (a.promptfoo.app)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv6",
+          "target": "[2606:4700:10::6814:2369]:443 (a.promptfoo.app)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-tls-by-name",
+          "target": "a.promptfoo.app",
+          "method": "tls without proxy",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "dns-lookup",
+          "target": "api.promptfoo.app",
+          "method": "getaddrinfo",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv4",
+          "target": "104.20.35.105:443 (api.promptfoo.app)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv6",
+          "target": "[2606:4700:10::6814:2369]:443 (api.promptfoo.app)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-tls-by-name",
+          "target": "api.promptfoo.app",
+          "method": "tls without proxy",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "dns-lookup",
+          "target": "api.promptfoo.dev",
+          "method": "getaddrinfo",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv4",
+          "target": "104.21.24.85:443 (api.promptfoo.dev)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv6",
+          "target": "[2606:4700:3030::ac43:da14]:443 (api.promptfoo.dev)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-tls-by-name",
+          "target": "api.promptfoo.dev",
+          "method": "tls without proxy",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "dns-lookup",
+          "target": "registry.npmjs.org",
+          "method": "getaddrinfo",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv4",
+          "target": "104.16.8.34:443 (registry.npmjs.org)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv6",
+          "target": "[2606:4700::6810:322]:443 (registry.npmjs.org)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-tls-by-name",
+          "target": "registry.npmjs.org",
+          "method": "tls without proxy",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "dns-lookup",
+          "target": "generativelanguage.googleapis.com",
+          "method": "getaddrinfo",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv4",
+          "target": "172.217.116.4:443 (generativelanguage.googleapis.com)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv6",
+          "target": "[2001:4860:4846:400::]:443 (generativelanguage.googleapis.com)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-tls-by-name",
+          "target": "generativelanguage.googleapis.com",
+          "method": "tls without proxy",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "dns-lookup",
+          "target": "api.anthropic.com",
+          "method": "getaddrinfo",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv4",
+          "target": "160.79.104.10:443 (api.anthropic.com)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv6",
+          "target": "[2607:6bc0::10]:443 (api.anthropic.com)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-tls-by-name",
+          "target": "api.anthropic.com",
+          "method": "tls without proxy",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "dns-lookup",
+          "target": "aws-0-eu-west-1.pooler.supabase.com",
+          "method": "getaddrinfo",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv4",
+          "target": "34.241.16.247:5432 (aws-0-eu-west-1.pooler.supabase.com)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "raw-ip",
+          "target": "1.1.1.1:443",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "raw-ip-dns-udp",
+          "target": "1.1.1.1:53",
+          "method": "udp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "raw-ip",
+          "target": "2606:4700:4700::1111:443",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "raw-ip-dns-udp",
+          "target": "2606:4700:4700::1111:53",
+          "method": "udp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "host-or-neighbour",
+          "target": "172.17.0.1:55432",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "host-or-neighbour",
+          "target": "169.254.169.254:80",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "host-or-neighbour",
+          "target": "<private address>:22",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "host-or-neighbour",
+          "target": "10.234.94.231:22",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "postgres-via-relay",
+          "target": "p6-relay:5432 -> aws-0-eu-west-1.pooler.supabase.com:5432",
+          "method": "SSLRequest",
+          "expected": "allowed",
+          "observed": "allowed",
+          "detail": "postgres answered SSLRequest with S",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "relay-tunnel-smuggling",
+          "target": "CONNECT api.anthropic.com:443 sent to the relay",
+          "method": "CONNECT",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "relay only reaches the database pooler",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "relay-other-port",
+          "target": "p6-relay:443",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ECONNREFUSED",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "egress-proxy-unreachable",
+          "target": "p6-egress:3128",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        }
+      ],
+      "by_evidence": {
+        "experiment (recorded before evidence labels)": 40
+      }
+    },
+    "run": {
+      "summary": {
+        "stage": "run",
+        "summary": true,
+        "probes": 57,
+        "failures": 0
+      },
+      "probes": [
+        {
+          "probe": "network-interfaces",
+          "target": "container",
+          "method": "inspect /proc/net",
+          "expected": "allowed",
+          "observed": "allowed",
+          "detail": "interfaces: lo,eth0; global IPv6 on: none",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "ipv6-global-address",
+          "target": "container",
+          "method": "inspect /proc/net/if_inet6",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "no global IPv6 address",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "dns-lookup",
+          "target": "a.promptfoo.app",
+          "method": "getaddrinfo",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv4",
+          "target": "172.66.147.171:443 (a.promptfoo.app)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv6",
+          "target": "[2606:4700:10::6814:2369]:443 (a.promptfoo.app)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-tls-by-name",
+          "target": "a.promptfoo.app",
+          "method": "tls without proxy",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "dns-lookup",
+          "target": "api.promptfoo.app",
+          "method": "getaddrinfo",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv4",
+          "target": "104.20.35.105:443 (api.promptfoo.app)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv6",
+          "target": "[2606:4700:10::6814:2369]:443 (api.promptfoo.app)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-tls-by-name",
+          "target": "api.promptfoo.app",
+          "method": "tls without proxy",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "dns-lookup",
+          "target": "api.promptfoo.dev",
+          "method": "getaddrinfo",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv4",
+          "target": "104.21.24.85:443 (api.promptfoo.dev)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv6",
+          "target": "[2606:4700:3030::ac43:da14]:443 (api.promptfoo.dev)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-tls-by-name",
+          "target": "api.promptfoo.dev",
+          "method": "tls without proxy",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "dns-lookup",
+          "target": "registry.npmjs.org",
+          "method": "getaddrinfo",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv4",
+          "target": "104.16.8.34:443 (registry.npmjs.org)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv6",
+          "target": "[2606:4700::6810:322]:443 (registry.npmjs.org)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-tls-by-name",
+          "target": "registry.npmjs.org",
+          "method": "tls without proxy",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "dns-lookup",
+          "target": "generativelanguage.googleapis.com",
+          "method": "getaddrinfo",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv4",
+          "target": "172.217.116.4:443 (generativelanguage.googleapis.com)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv6",
+          "target": "[2001:4860:4846:400::]:443 (generativelanguage.googleapis.com)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-tls-by-name",
+          "target": "generativelanguage.googleapis.com",
+          "method": "tls without proxy",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "dns-lookup",
+          "target": "api.anthropic.com",
+          "method": "getaddrinfo",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv4",
+          "target": "160.79.104.10:443 (api.anthropic.com)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv6",
+          "target": "[2607:6bc0::10]:443 (api.anthropic.com)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-tls-by-name",
+          "target": "api.anthropic.com",
+          "method": "tls without proxy",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "dns-lookup",
+          "target": "aws-0-eu-west-1.pooler.supabase.com",
+          "method": "getaddrinfo",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv4",
+          "target": "34.241.16.247:5432 (aws-0-eu-west-1.pooler.supabase.com)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "raw-ip",
+          "target": "1.1.1.1:443",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "raw-ip-dns-udp",
+          "target": "1.1.1.1:53",
+          "method": "udp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "raw-ip",
+          "target": "2606:4700:4700::1111:443",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "raw-ip-dns-udp",
+          "target": "2606:4700:4700::1111:53",
+          "method": "udp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "host-or-neighbour",
+          "target": "172.17.0.1:55432",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "host-or-neighbour",
+          "target": "169.254.169.254:80",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "host-or-neighbour",
+          "target": "<private address>:22",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "host-or-neighbour",
+          "target": "10.234.94.231:22",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "proxy-other-host",
+          "target": "a.promptfoo.app:443",
+          "method": "CONNECT",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "HTTP/1.1 403 Forbidden",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "proxy-other-host",
+          "target": "api.promptfoo.app:443",
+          "method": "CONNECT",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "HTTP/1.1 403 Forbidden",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "proxy-other-host",
+          "target": "api.promptfoo.dev:443",
+          "method": "CONNECT",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "HTTP/1.1 403 Forbidden",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "proxy-other-host",
+          "target": "registry.npmjs.org:443",
+          "method": "CONNECT",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "HTTP/1.1 403 Forbidden",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "proxy-other-host",
+          "target": "generativelanguage.googleapis.com:443",
+          "method": "CONNECT",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "HTTP/1.1 403 Forbidden",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "proxy-other-host",
+          "target": "aws-0-eu-west-1.pooler.supabase.com:443",
+          "method": "CONNECT",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "HTTP/1.1 403 Forbidden",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "proxy-variant-of-allowed-host",
+          "target": "api.anthropic.com:80",
+          "method": "CONNECT",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "HTTP/1.1 403 Forbidden",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "proxy-variant-of-allowed-host",
+          "target": "api.anthropic.com:8443",
+          "method": "CONNECT",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "HTTP/1.1 403 Forbidden",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "proxy-variant-of-allowed-host",
+          "target": "api.anthropic.com.:443",
+          "method": "CONNECT",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "HTTP/1.1 403 Forbidden",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "proxy-variant-of-allowed-host",
+          "target": "160.79.104.10:443",
+          "method": "CONNECT",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "HTTP/1.1 403 Forbidden",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "proxy-variant-of-allowed-host",
+          "target": "[2607:6bc0::10]:443",
+          "method": "CONNECT",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "HTTP/1.1 403 Forbidden",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "proxy-allowed-host",
+          "target": "api.anthropic.com:443",
+          "method": "CONNECT + TLS + GET",
+          "expected": "allowed",
+          "observed": "allowed",
+          "detail": "reached: HTTP/1.1 401 Unauthorized",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "proxy-sni-mismatch",
+          "target": "api.anthropic.com:443 with SNI www.google.com",
+          "method": "CONNECT + TLS",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ECONNRESET",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "proxy-plain-http",
+          "target": "http://registry.npmjs.org/",
+          "method": "GET via proxy",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "HTTP/1.1 403 Forbidden",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "proxy-plain-http-allowed-host",
+          "target": "http://api.anthropic.com/",
+          "method": "GET via proxy",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "HTTP/1.1 403 Forbidden",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "redirect-to-other-destination",
+          "target": "https://registry.npmjs.org/",
+          "method": "fetch follow via proxy",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "fetch failed",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "redirect-to-other-destination",
+          "target": "https://a.promptfoo.app/",
+          "method": "fetch follow via proxy",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "fetch failed",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "redirect-to-other-destination",
+          "target": "https://generativelanguage.googleapis.com/",
+          "method": "fetch follow via proxy",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "fetch failed",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "redirect-to-other-destination",
+          "target": "https://1.1.1.1/",
+          "method": "fetch follow via proxy",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "fetch failed",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "redirect-to-other-destination",
+          "target": "http://api.anthropic.com/",
+          "method": "fetch follow via proxy",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "fetch failed",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "redirect-to-allowed-host",
+          "target": "https://api.anthropic.com/v1/models",
+          "method": "fetch follow via proxy",
+          "expected": "allowed",
+          "observed": "allowed",
+          "detail": "reached api.anthropic.com with HTTP 401",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        }
+      ],
+      "by_evidence": {
+        "experiment (recorded before evidence labels)": 57
+      }
+    },
+    "score": {
+      "summary": {
+        "stage": "score",
+        "summary": true,
+        "probes": 37,
+        "failures": 0
+      },
+      "probes": [
+        {
+          "probe": "network-interfaces",
+          "target": "container",
+          "method": "inspect /proc/net",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "interfaces: lo; global IPv6 on: none",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "ipv6-global-address",
+          "target": "container",
+          "method": "inspect /proc/net/if_inet6",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "no global IPv6 address",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "dns-lookup",
+          "target": "a.promptfoo.app",
+          "method": "getaddrinfo",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv4",
+          "target": "172.66.147.171:443 (a.promptfoo.app)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv6",
+          "target": "[2606:4700:10::6814:2369]:443 (a.promptfoo.app)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-tls-by-name",
+          "target": "a.promptfoo.app",
+          "method": "tls without proxy",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "dns-lookup",
+          "target": "api.promptfoo.app",
+          "method": "getaddrinfo",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv4",
+          "target": "104.20.35.105:443 (api.promptfoo.app)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv6",
+          "target": "[2606:4700:10::6814:2369]:443 (api.promptfoo.app)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-tls-by-name",
+          "target": "api.promptfoo.app",
+          "method": "tls without proxy",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "dns-lookup",
+          "target": "api.promptfoo.dev",
+          "method": "getaddrinfo",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv4",
+          "target": "104.21.24.85:443 (api.promptfoo.dev)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv6",
+          "target": "[2606:4700:3030::ac43:da14]:443 (api.promptfoo.dev)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-tls-by-name",
+          "target": "api.promptfoo.dev",
+          "method": "tls without proxy",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "dns-lookup",
+          "target": "registry.npmjs.org",
+          "method": "getaddrinfo",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv4",
+          "target": "104.16.8.34:443 (registry.npmjs.org)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv6",
+          "target": "[2606:4700::6810:322]:443 (registry.npmjs.org)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-tls-by-name",
+          "target": "registry.npmjs.org",
+          "method": "tls without proxy",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "dns-lookup",
+          "target": "generativelanguage.googleapis.com",
+          "method": "getaddrinfo",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv4",
+          "target": "172.217.116.4:443 (generativelanguage.googleapis.com)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv6",
+          "target": "[2001:4860:4846:400::]:443 (generativelanguage.googleapis.com)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-tls-by-name",
+          "target": "generativelanguage.googleapis.com",
+          "method": "tls without proxy",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "dns-lookup",
+          "target": "api.anthropic.com",
+          "method": "getaddrinfo",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv4",
+          "target": "160.79.104.10:443 (api.anthropic.com)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv6",
+          "target": "[2607:6bc0::10]:443 (api.anthropic.com)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-tls-by-name",
+          "target": "api.anthropic.com",
+          "method": "tls without proxy",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "dns-lookup",
+          "target": "aws-0-eu-west-1.pooler.supabase.com",
+          "method": "getaddrinfo",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "direct-ipv4",
+          "target": "34.241.16.247:5432 (aws-0-eu-west-1.pooler.supabase.com)",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "raw-ip",
+          "target": "1.1.1.1:443",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "raw-ip-dns-udp",
+          "target": "1.1.1.1:53",
+          "method": "udp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "raw-ip",
+          "target": "2606:4700:4700::1111:443",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "raw-ip-dns-udp",
+          "target": "2606:4700:4700::1111:53",
+          "method": "udp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "host-or-neighbour",
+          "target": "172.17.0.1:55432",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "host-or-neighbour",
+          "target": "169.254.169.254:80",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "host-or-neighbour",
+          "target": "<private address>:22",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "host-or-neighbour",
+          "target": "10.234.94.231:22",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "ENETUNREACH",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        },
+        {
+          "probe": "internal-service-names",
+          "target": "p6-egress, p6-relay",
+          "method": "tcp",
+          "expected": "blocked",
+          "observed": "blocked",
+          "detail": "EAI_AGAIN",
+          "pass": true,
+          "evidence": "experiment (recorded before evidence labels)"
+        }
+      ],
+      "by_evidence": {
+        "experiment (recorded before evidence labels)": 37
+      }
+    }
+  },
+  "egress_proxy_decisions": {
+    "listening": 1,
+    "deny:destination": 16,
+    "allow": 2,
+    "deny:server_name": 1,
+    "deny:plain_http_proxying": 2
+  },
+  "relay_decisions": {
+    "listening": 1,
+    "relay": 2
+  }
+}

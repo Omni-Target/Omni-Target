@@ -43,6 +43,10 @@ jobs:
         run: pnpm lint
       - name: Test
         run: pnpm test
+      # Phase 6: the evaluation scorer on committed synthetic fixtures, in a container with no network at all
+      # (probes first). Code assertions only; no model, no API key, no Promptfoo telemetry or cache.
+      - name: Evaluation scoring (no network)
+        run: bash evals/brief/bin/eval.sh ci
       - name: Build
         run: pnpm build
 

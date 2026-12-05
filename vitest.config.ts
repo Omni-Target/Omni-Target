@@ -6,7 +6,8 @@ export default defineConfig({
     // jsdom so the `typeof window !== "undefined"` branch in buildBriefPdfPayload
     // (the budget-reasoning rewrite) is actually exercised, matching the browser.
     environment: "jsdom",
-    include: ["src/**/*.{test,spec}.{ts,tsx}"],
+    // Phase 6 Task 2: the evaluation harness's own tests (spend guard, scoring checks, network rules) run in Verify too.
+    include: ["src/**/*.{test,spec}.{ts,tsx}", "evals/**/*.test.{mjs,ts}"],
     // Real Postgres tests run in the Database job (vitest.db.config.mjs); live
     // staging and Shopify checks only by hand (vitest.live.config.mjs).
     exclude: ["**/node_modules/**", "src/**/*.db.test.{ts,tsx}", "src/**/*.live.test.ts"],

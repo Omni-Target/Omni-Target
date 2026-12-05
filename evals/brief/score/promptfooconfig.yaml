@@ -1,0 +1,23 @@
+# Phase 6 brief evaluation: score recorded outputs with code assertions only (I6). No model is called here: the only
+# provider replays outputs the run stage recorded, and every assertion is local JavaScript. Run it only through
+# evals/brief/bin/eval.sh (score or ci), inside a container with no network, with telemetry, sharing, updates,
+# remote generation and caching switched off.
+description: Phase 6 brief evaluation (replay of recorded outputs; deterministic assertions)
+prompts:
+  - "{{record_key}}"
+providers:
+  - id: file://replay-provider.mjs
+    label: replay
+tests: file://tests.mjs
+defaultTest:
+  assert:
+    - type: javascript
+      value: file://assertions.mjs:accepted
+      metric: accepted
+    - type: javascript
+      value: file://assertions.mjs:structure
+      metric: structure
+    - type: javascript
+      value: file://assertions.mjs:claims
+      metric: claims
+sharing: false
