@@ -395,3 +395,29 @@ test("patches: git apply and patch are checked against the files the patch chang
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("credential files are not read, through the Read tool or shell commands, in either mode", () => {
+  const credentials = [
+    "/home/u/.ssh/id_ed25519", "/home/u/.ssh/id_rsa", "/home/u/.ssh/config", "/home/u/.ssh/authorized_keys", "/tmp/id_ecdsa",
+    "/home/u/.gnupg/private-keys-v1.d/x.key", "/home/u/.aws/credentials", "/home/u/.aws/config", "/home/u/.config/gcloud/credentials.db",
+    "/home/u/.azure/msal_token_cache.json", "/home/u/.kube/config", "/home/u/.config/gh/hosts.yml",
+    "/home/u/.config/gh-omnitarget/hosts.yml", "/home/u/.git-credentials", "/home/u/.config/git/credentials", "/home/u/.pgpass",
+    "/home/u/.netrc", "/home/u/.npmrc", "/repo/.npmrc", "/home/u/.pypirc", "/home/u/.docker/config.json",
+    "/home/u/.supabase/access-token", "/home/u/.local/share/com.vercel.cli/auth.json", "/home/u/.config/stripe/config.toml",
+    "/home/u/.config/omnitarget/keys/staging.agekey",
+  ];
+  for (const path of credentials) {
+    for (const mode of ["readonly", "guarded"]) {
+      assert.notEqual(check(mode, file("Read", path)), null, `${mode} Read ${path}`);
+      assert.notEqual(check(mode, bash(`cat ${path}`)), null, `${mode} cat ${path}`);
+    }
+  }
+  for (const command of ["cat ~/.ssh/id_ed25519", "grep -r token ~/.aws", "head ~/.config/gh/hosts.yml", "tail -n1 $HOME/.netrc", "ls ~/.ssh"]) {
+    assert.notEqual(check("readonly", bash(command)), null, command);
+  }
+  for (const path of ["/repo/src/lib/db.ts", "/repo/docs/ssh-setup.md", "/repo/README.md", "/repo/src/lib/keys.test.ts", "/home/u/.ssh-notes.md", "/home/u/.config/gh/config.yml"]) {
+    assert.equal(check("readonly", file("Read", path)), null, path);
+    assert.equal(check("guarded", bash(`cat ${path}`)), null, path);
+  }
+  assert.equal(check("readonly", bash("grep -rn 'id_token' src")), null);
+});

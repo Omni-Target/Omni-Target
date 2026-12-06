@@ -132,7 +132,14 @@ const PROTECTED_PATHS = [
 const CONFIG_REASON = "Claude configuration (.claude/, CLAUDE.md, AGENTS.md, .mcp.json), CI workflows and git's configuration and hooks (.git/, ~/.gitconfig) are changed only by the main agent";
 
 const ENV_REASON = "environment files hold credentials; subagents never read or write them";
-const CREDENTIAL_FILE = /\.agekey$|(^|\/)omnitarget\/keys\/|(^|\/)vercel-omnitarget(\/|$)|(^|\/)gh-omnitarget\/hosts\.yml$/;
+/**
+ * Credential files and directories: SSH and GPG keys, cloud and cluster credentials, GitHub and git credentials,
+ * database, package-registry and Docker logins, CLI tokens, and Omnitarget's backup keys and deployment identity.
+ */
+const CREDENTIAL_PATHS = String.raw`(\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.config\/gcloud|gh(-[\w-]+)?\/hosts\.yml|\.git-credentials|\.config\/git\/credentials|\.pgpass|\.netrc|\.npmrc|\.pypirc|\.docker\/config\.json|\.supabase\/access-token|com\.vercel\.cli|\.config\/stripe|vercel-omnitarget|omnitarget\/keys)`;
+const SSH_KEY = String.raw`id_(rsa|dsa|ecdsa|ed25519)(_sk)?`;
+const CREDENTIAL_FILE = new RegExp(`(^|/)${CREDENTIAL_PATHS}(/|$)|(^|/)${SSH_KEY}$|\\.agekey$`);
+const CREDENTIAL_REASON = "credential files (SSH and GPG keys, cloud, GitHub, git, database, registry and Docker logins, CLI tokens, backup keys) are off-limits to subagents";
 const TEXT_RULES = [
   [/supabase\.(co|com)\b/i, "remote Supabase hosts (the staging and production databases) are off-limits to subagents"],
   [/\b(api\.stripe\.com|graph\.facebook\.com|graph\.instagram\.com|business\.facebook\.com)\b/i, "payment and advertising APIs are off-limits to subagents"],
@@ -141,7 +148,7 @@ const TEXT_RULES = [
   [/\.live\.test\.|vitest\.live\.config/, "live integration tests need explicit approval"],
   [/\/environ\b/, "process environments may hold credentials"],
   [/\br2\.cloudflarestorage\.com\b/i, "the R2 backup bucket is off-limits to subagents"],
-  [/\.agekey\b|omnitarget\/keys\b|vercel-omnitarget|gh-omnitarget\/hosts\.yml/, "backup keys and deployment credentials are off-limits to subagents"],
+  [new RegExp(`${B}${CREDENTIAL_PATHS}(/|${END})|${B}${SSH_KEY}${END}|\\.agekey\\b`), CREDENTIAL_REASON],
 ];
 
 /**
@@ -877,7 +884,7 @@ function fileReason(mode, tool, filePath) {
   const path = String(filePath ?? "");
   const name = basename(path);
   if (/^\.env(\..+)?$/.test(name) && name !== ".env.example") return ENV_REASON;
-  if (CREDENTIAL_FILE.test(path)) return "backup keys and deployment credentials are off-limits to subagents";
+  if (CREDENTIAL_FILE.test(path)) return CREDENTIAL_REASON;
   if (tool === "Read") return null;
   if (mode === "readonly") return "this agent is read-only";
   if (PROTECTED_DIR.test(path) || PROTECTED_FILE.test(name)) return CONFIG_REASON;
