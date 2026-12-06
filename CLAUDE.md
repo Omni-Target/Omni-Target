@@ -69,3 +69,82 @@ For every task, report:
 - any remaining verification that genuinely requires a later task or explicit approval.
 
 Do not claim that the full suite passed when only targeted tests were run.
+
+# Principal agent and delegation
+
+## Principal agent
+
+The main Claude Code session is the principal agent. It runs on Opus at extra-high (`xhigh`) effort, set in the user's Claude Code settings; `/status` and `/effort` show it. It owns:
+
+- engineering planning and task decomposition;
+- system and architectural design;
+- technical and product-impact decisions;
+- delegation and coordination;
+- independent verification of every subagent's work;
+- final acceptance of the task.
+
+No subagent substitutes for this responsibility. User approval remains mandatory for every action that needs it.
+
+## Specialist subagents (`.claude/agents/`)
+
+| Agent | Model | Effort | Use for | Edits files |
+|---|---|---|---|---|
+| `Explore` | Haiku | medium | broad repository discovery: files, symbols, imports, the tests that cover a change, existing patterns | no |
+| `Plan` | Opus | xhigh | planning and design support for non-trivial tasks; the principal agent approves the plan | no |
+| `omnitarget-implementer` | Sonnet | xhigh | implementing an approved plan, with focused tests | yes |
+| `omnitarget-debugger` | Sonnet | xhigh | diagnosing and fixing defects, root cause first | yes |
+
+- Each definition sets its own model and effort. Delegate without `model` or `effort` overrides. Never set `CLAUDE_CODE_EFFORT_LEVEL` or `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`: either overrides the definitions.
+- A guard hook (`.claude/hooks/subagent-guard.mjs`) keeps `Explore` and `Plan` read-only. It also stops every subagent from pushing, committing, merging, deploying, or reaching remote databases, production, or payment, advertising or model APIs. It blocks dependency changes, changes to agent or CI configuration, and reading credential files.
+- Delegate only when it materially improves quality, context management or efficiency. Do small or tightly coupled work directly.
+- Do not ask several agents to repeat the same exploration. Run agents in parallel only for independent research.
+- One agent at a time owns modifications to a working tree, and never two agents on the same files.
+- Subagents are workers. They never:
+  - declare the overall task approved;
+  - override accepted decisions (`architecture/decisions/`, `architecture/phase-*.md`);
+  - approve a production action;
+  - merge a pull request;
+  - apply a staging migration;
+  - deploy or access production.
+
+## Auditing delegated work
+
+The principal agent audits every completed subagent assignment before accepting it:
+
+1. Compare the result with the original task and its acceptance criteria.
+2. Inspect the actual files, diffs, test results and artefacts. Never rely only on the subagent's summary.
+3. Independently verify material claims and conclusions.
+4. Check for regressions and for violations of accepted decisions.
+5. Judge the actual impact, not the subagent's confidence.
+6. Reject incomplete, incorrect or unsupported work, and delegate the correction where needed.
+7. Accept explicitly, and only once these checks pass.
+
+Audit depth follows the risk:
+
+- **Discovery:** check the reported paths, symbols and references.
+- **Normal code changes:** check the diff, the affected behaviour and the targeted tests.
+- **Shared infrastructure and integrations:** also check the affected dependencies and integration boundaries.
+- **Security, tenant isolation, financial logic, database functions, migrations and evidence integrity:** a deeper independent review.
+
+Classify genuine findings as P0, P1, P2 or accepted trade-offs. Do not turn harmless imperfections into blockers.
+
+Every subagent returns an evidence report:
+
+- what it was asked;
+- what it completed;
+- the files and functions it changed or inspected;
+- the commands and tests it ran, with their results;
+- failures, assumptions and open questions;
+- what it could not verify.
+
+The principal agent keeps delegated claims apart from facts it has verified itself.
+
+## Completion
+
+Before reporting a task complete, the principal agent states:
+
+- which subagents it used, and for what;
+- what it inspected itself;
+- which relevant checks passed;
+- what remains unverified;
+- whether any work was returned for correction.
