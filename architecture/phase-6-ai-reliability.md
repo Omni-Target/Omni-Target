@@ -1391,7 +1391,7 @@ An independent audit of PR #96 found four issues. This records what was changed 
 | # | Finding | Outcome |
 |---|---|---|
 | P1 | The product's price: `lowestPrice()` counted variants not for sale, and targeting fell back to the mirrored price, then the average order value, then 50 | **Fixed** (below) |
-| — | Product-specific evidence drift in package-backed variations | **Investigated; product-owner decision open** (below). Behaviour unchanged |
+| — | Product-specific evidence drift in package-backed variations | **Investigated. Product-owner decision made 2026-12-06** (below): current metrics with snapshot provenance. Not yet implemented |
 | P2 | The targeting prompt's "Verified Catalog Claims from Shopify Metafields/Metaobjects" | **Recorded for Task 6** (below). Unchanged |
 | P2 | Rolling 0066 back loses the stored packages | **Documented** in the deviations above and the release checklist |
 
@@ -1416,7 +1416,7 @@ An independent audit of PR #96 found four issues. This records what was changed 
 
   `route.test.ts`, 2 new tests: no saleable variant gives a null `product_price`, no `productPrice` and `Price: Not recorded`; a saleable variant's price is stated and saved.
 
-**Product-specific evidence drift (investigation; decision open).** A package-backed brief, and every later variation of it, reads the following:
+**Product-specific evidence drift (investigation, then the product owner's decision).** A package-backed brief, and every later variation of it, reads the following:
 
 | Source | Fields |
 |---|---|
@@ -1431,8 +1431,33 @@ An independent audit of PR #96 found four issues. This records what was changed 
   - A product missing from the snapshot gets an assumed 60% first-time-buyer ratio (`insights-engine.ts:399`).
 - **Freshness is not recorded.** No snapshot time is saved with the brief or the variation: `boundBriefEvidence` carries none. The package's calculated values carry `as_of`, but targeting does not read them.
 - **Store-wide context** can stay current. It is market context, never a product claim. It too should carry the snapshot time.
-- **Recommendation:** variations should use **current metrics, recorded with their time** (the snapshot's `generated_at`, saved with each version). The role and the price less unit cost should come from one source in each generation. Reusing historical metrics would keep a variation reproducible, but it would target spend on figures that may no longer hold. Claimable facts stay frozen either way.
-- **This is a product-owner decision.** It changes what a variation is and what a brief record must reproduce. Until it is decided, the behaviour is unchanged.
+- **The snapshot cannot be referenced later.** `shop_insights` holds one row per shop (primary key `shop_key`). Each recompute overwrites `data` and `computed_at` (`0043_shop_insights.sql`, `on conflict (shop_key) do update`). Recording `shop_key` and `computed_at` therefore identifies the snapshot a generation used, but cannot reproduce its values after the next recompute.
+
+**Decision (product owner, 2026-12-06; accepted, not to be reopened): package-backed variations use current product-performance metrics, and every generated version records the snapshot they came from and its time.**
+- **Immutable, from the original evidence package**, never refreshed or replaced by a variation:
+  - title and Shopify description;
+  - the captured advertised price (the lowest saleable variant price);
+  - tags and product type;
+  - catalogue claims;
+  - the discounts active at capture.
+- **Refreshed, from the latest available snapshot** at each generation:
+  - first-time-buyer ratio and repeat purchase rate;
+  - acquisition channel;
+  - unit cost and the other current performance metrics;
+  - units, revenue and order velocity;
+  - the product's role and test readiness;
+  - stock.
+
+  Store-wide metrics, including the average order value, are refreshed too.
+- **Consistency requirements:**
+  1. Within one generation, the copy prompt and the targeting prompt use the same product role, taken from the current snapshot. Today the copy prompt takes it from `pkg.calculated.gateway`.
+  2. The margin uses the package's captured price with the latest unit cost, not the snapshot's first-variant price (`price_less_unit_cost`).
+  3. Every generated version persists the identity and the actual timestamp of its source snapshot.
+  4. Every version also records its generation time, kept separate from the time its metrics were captured.
+  5. Prefer a reference to an immutable or versioned snapshot. Because `shop_insights` is overwritten, a reference alone cannot reproduce the values. The implementation chooses the smallest persistence change that does, with evidence: for example, the product and store metrics actually consumed, recorded with each version.
+  6. The original evidence package stays immutable. Refreshed figures are never written into it.
+- **The aim:** for any version, it is possible to say exactly which performance figures informed it, and when they were captured.
+- **Status:** accepted, **not yet implemented**. Implementation is Task 4 work on this branch; see `docs/handoffs/phase-6-task-4-continuation.md`. Until it lands, the behaviour described above is unchanged.
 
 **P2, wording (for Task 6).**
 - The targeting prompt labels merchant-supplied catalogue data as verified: `- Verified Catalog Claims from Shopify Metafields/Metaobjects:` at `src/lib/insights-engine.ts:453`.
@@ -1449,7 +1474,8 @@ An independent audit of PR #96 found four issues. This records what was changed 
   - **The time-based deletion of documents** also needs the existing retention approval.
 - **2026-12-05:** PR #94 (Task 2) merged at `bdbe130`. Task 3 authorised: implementation, migration and one PR into `staging`. Merging Task 3 needs separate approval, and Task 4 is not authorised.
 - **2026-12-05:** Task 3 closure authorised: apply 0065 to staging, then merge PR #95 (done: `2e57463`). Task 4 authorised: implementation and one PR into `staging`. Merging Task 4 and applying 0066 to the staging database each need separate approval. Task 5 and later are not authorised.
-- **2026-12-06:** Task 4 audit remediation authorised on the Task 4 branch: the price fix, the evidence-drift investigation and the two P2 records. Merging PR #96 and applying 0066 still each need separate approval. Tasks 5 and 6 are not authorised. The drift policy waits for the product owner.
+- **2026-12-06:** Task 4 audit remediation authorised on the Task 4 branch: the price fix, the evidence-drift investigation and the two P2 records. Merging PR #96 and applying 0066 still each need separate approval. Tasks 5 and 6 are not authorised.
+- **2026-12-06:** the product owner decided the evidence-drift policy: current product-performance metrics, with source-snapshot provenance on every version. The original package's facts stay immutable (see "Audit remediation"). Its implementation is Task 4 work on the Task 4 branch. Merging PR #96 and applying 0066 still each need separate approval.
 - **This approval covers Task 1, the audit and plan, only.** Implementation tasks 2–12 each need their own authorisation. The staging-only and production restrictions remain binding.
 
 ## Possible future extension: other model providers (not Phase 6)

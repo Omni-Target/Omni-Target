@@ -1,6 +1,6 @@
 # Phase 6 Task 4 continuation handoff
 
-Written 2026-12-06, at the end of the Task 4 audit-remediation session. This is a pointer document. The facts live in `architecture/phase-6-ai-reliability.md`: the Task 4 design ("Evidence package (Task 4)") and its results ("Task 4: product identity and the immutable evidence package", including "Audit remediation (2026-12-06)"). If this file and that one disagree, that one wins.
+Written 2026-12-06, at the end of the Task 4 audit-remediation session. Updated the same day with the product owner's evidence-drift decision (section 6). This is a pointer document. The facts live in `architecture/phase-6-ai-reliability.md`: the Task 4 design ("Evidence package (Task 4)") and its results ("Task 4: product identity and the immutable evidence package", including "Audit remediation (2026-12-06)"). If this file and that one disagree, that one wins.
 
 ## 1. Context
 
@@ -17,11 +17,12 @@ Written 2026-12-06, at the end of the Task 4 audit-remediation session. This is 
 | `57f0924` | The Task 4 implementation, as first audited |
 | `b651ea1` | Merges `staging` at `cbf0f19` into the branch: PRs #97 and #98, the testing policy, the subagents and the subagent guard. Without it the guard hook is missing from the branch and every subagent tool call fails closed |
 | `6ba1f16` | The audit remediation: the P1 price fix and its tests, and the Phase 6 document updates |
-| the commit that adds this file | This handoff (documentation only) |
+| `f70a714` | This handoff (documentation only) |
+| the commit after `f70a714` | Records the product owner's evidence-drift decision in this file and the Phase 6 document (documentation only) |
 
 - **Base:** `staging` at `cbf0f19`.
-- **Working tree:** clean after the handoff commit.
-- **CI on `6ba1f16`:** run 47699677752 passed, Verify and Database. CI runs the full unit and DB suites.
+- **Working tree:** clean after each commit.
+- **CI:** passed on `6ba1f16` (run 47699677752) and on `f70a714` (run 47700186552), Verify and Database each time. CI runs the full unit and DB suites.
 - **PR state:** open, not merged, with no review comments.
 
 ## 3. Already built and accepted (do not redo; do not regress)
@@ -42,7 +43,7 @@ Written 2026-12-06, at the end of the Task 4 audit-remediation session. This is 
 | Finding | Status |
 |---|---|
 | P1: the product's price came from unavailable variants and fell back to the mirrored price, then the AOV, then 50 | **Fixed in `6ba1f16`** |
-| Product-specific evidence drift in package-backed variations | **Investigated. Product-owner decision open. Behaviour unchanged** |
+| Product-specific evidence drift in package-backed variations | **Investigated. Product owner decided 2026-12-06** (section 6). **Not yet implemented: the next session's work** |
 | P2: "Verified Catalog Claims from Shopify Metafields/Metaobjects" (`src/lib/insights-engine.ts:453`, `src/app/api/generate-brief/route.ts:220`) | **Recorded for Task 6** (F12 wording). Unchanged |
 | P2: the 0066 down migration deletes stored packages | **Documented:** the schema is reversible, the data is not. A verified backup and restore path are needed before rolling back a database that holds packages |
 
@@ -83,10 +84,32 @@ The figures in the Task 4 results section from before this session (1,517 unit t
 
 ## 6. Open items
 
-1. **Product-owner decision: historical or refreshed product metrics for variations.**
-   - **Today:** variations reuse the package's facts. But the first-time-buyer ratio, repeat rate, acquisition channel, unit cost and price less unit cost, units, revenue, role and test readiness, and stock all come from the live snapshot at each generation, with no time recorded.
-   - **Recommendation:** use current metrics, record the snapshot's `generated_at` with each version, and take the role from one source per generation. The copy prompt uses the package's role and targeting uses the snapshot's.
-   - **Status:** not implemented. It waits for the decision. The full analysis is in the Phase 6 document ("Product-specific evidence drift").
+1. **Accepted policy, to implement next: current product metrics with snapshot provenance.** The product owner decided on 2026-12-06. It is not an open question.
+   - **Immutable, from the original package:**
+     - title and description;
+     - the captured advertised price;
+     - tags and product type;
+     - catalogue claims;
+     - the discounts active at capture.
+   - **Refreshed from the latest snapshot:**
+     - first-time-buyer ratio and repeat rate;
+     - acquisition channel;
+     - unit cost and the other performance metrics;
+     - units, revenue and order velocity;
+     - role and test readiness;
+     - stock;
+     - the store-wide metrics, including the AOV.
+   - **Required:**
+     1. The copy prompt and the targeting prompt use the same role, from the current snapshot. Today the copy prompt uses `pkg.calculated.gateway`, in `prompt.ts`.
+     2. The margin is the package's captured price less the latest unit cost. Today `price_less_unit_cost` comes from the snapshot's first-variant price.
+     3. Every version persists the source snapshot's identity and its actual timestamp.
+     4. Every version also records its generation time, separately.
+     5. Prefer an immutable snapshot reference. If one cannot reproduce the consumed values, use the smallest persistence change that does.
+     6. The package is never modified.
+   - **Verified constraint for item 5:** `shop_insights` is one row per shop, overwritten on each recompute (`supabase/migrations/0043_shop_insights.sql`). `shop_key` plus `computed_at` identifies a snapshot but cannot reproduce it later.
+     - The brief's saved context already holds bounded store evidence (`boundBriefEvidence`, `src/modules/briefs/evidence.ts`). Check whether recording the consumed metrics there is enough before adding schema.
+     - Any schema change would amend the unapplied 0066 or add a new migration. Choose with evidence.
+   - **The full record** is in the Phase 6 document: "Product-specific evidence drift" and "Decision".
 2. **Follow-ups recorded, not Task 4 work:**
    - the "verified" wording (Task 6, F12);
    - the legacy (non-package) routes still fall back to the mirrored price and the AOV;
@@ -103,6 +126,12 @@ The figures in the Task 4 results section from before this session (1,517 unit t
 
 ## 8. Next action
 
-1. **Ask the product owner** for the drift decision (section 6, item 1). If it changes behaviour, it is a scoped change on this branch with its own approval.
-2. **Ask for approval** to apply 0066 to staging and merge PR #96, in that order (the code needs the migration).
-3. **Do not repeat:** the price fix, the drift trace and the documentation are done. Start from this file and the Phase 6 document, not from the audit.
+1. **Implement the accepted policy** (section 6, item 1) on this branch, as Task 4 work:
+   - one role per generation, from the current snapshot;
+   - the margin from the package's price and the current unit cost;
+   - version-level snapshot provenance and generation time;
+   - the package left untouched.
+
+   Add focused tests, then update this file and the Phase 6 document.
+2. **Then report** what needs separate approval: applying 0066 to staging, and merging PR #96. Do neither without it.
+3. **Do not repeat** the price fix, the drift trace, the old audit or the documentation history. Start from this file and the Phase 6 document.
