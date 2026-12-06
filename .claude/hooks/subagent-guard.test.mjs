@@ -100,4 +100,195 @@ test("as a hook: exit 2 with the reason on stderr when blocked, 0 when allowed, 
   assert.match(blocked.stderr, /Blocked by the Omnitarget subagent guard/);
   assert.equal(run("readonly", JSON.stringify(bash("ls"))).status, 0);
   assert.equal(run("guarded", "not json").status, 2);
+  // The hook reads package.json from the project root and the call's working directory from the input.
+  assert.equal(run("guarded", JSON.stringify(bash("pnpm migrate"))).status, 2);
+  assert.equal(run("guarded", JSON.stringify({ ...bash("node new-report.mjs"), cwd: "/repo/scripts/ops" })).status, 2);
+  assert.equal(run("guarded", JSON.stringify(bash("pnpm exec tsc --noEmit"))).status, 0);
+});
+
+// Follow-up for PR #98: deployment CLIs, operational scripts, environment-backed database access, read-only git and
+// Claude configuration. Each list runs in both modes where the rule applies to both.
+
+const DEPLOY_DIRECT = [
+  "trigger deploy", "trigger deploy --env staging --profile omnitarget", "trigger promote 20261206.1",
+  "shopify app deploy --force", "shopify app release --version=v2", "shopify app config push", "shopify app dev",
+  "shopify app versions list", "shopify theme push", "wrangler deploy", "wrangler pages deploy out",
+  "wrangler r2 object put backups/x --file x", "wrangler secret put KEY", "cloudflared tunnel --url http://localhost:3000",
+  "aws s3 ls s3://backups", "rclone ls r2:backups",
+];
+const DEPLOY_WRAPPED = [
+  "npx trigger.dev@latest deploy", "npx trigger.dev@4.8.5 deploy --env staging", "npx --yes trigger.dev deploy",
+  "pnpm exec trigger deploy", "pnpm trigger deploy", "pnpm dev:trigger", "./node_modules/.bin/trigger deploy",
+  "node node_modules/trigger.dev/dist/esm/index.js deploy",
+  "npx @shopify/cli app deploy", "npx @shopify/cli@4.2.0 app release --version=v2", "npx -p @shopify/cli shopify app deploy",
+  "pnpm exec shopify app deploy", "pnpm shopify:dev", "yarn shopify app deploy",
+  "npx wrangler deploy", "npm exec -- wrangler deploy", "npx -c 'wrangler deploy'",
+  "pnpm --filter web exec wrangler deploy", "pnpm --filter=web exec wrangler pages deploy out", "bunx wrangler deploy",
+  "pnpm test && vercel deploy --prod", "true; npx wrangler deploy", "pnpm build | tee /tmp/log; shopify app deploy",
+  "(cd /tmp && trigger deploy)", "{ wrangler deploy; }", "if true; then shopify app release; fi",
+  "for x in a; do trigger deploy; done", "bash -c 'trigger deploy'", "sh -lc \"npx wrangler deploy\"", "eval 'vercel deploy'",
+  "echo \"$(shopify app deploy)\"", "echo `wrangler deploy`", "timeout 300 npx trigger.dev@latest deploy",
+  "env FOO=1 nohup wrangler deploy", "find . -maxdepth 0 -exec wrangler deploy \\;", "echo x | xargs npx wrangler deploy",
+  "node -e \"require('child_process').execSync('npx wrangler deploy')\"",
+  "python3 -c \"import subprocess; subprocess.run(['shopify', 'app', 'deploy'])\"",
+  "corepack pnpm exec wrangler deploy", "watch -n 60 trigger deploy", "script -qc 'wrangler deploy' /dev/null",
+  "echo 'wrangler deploy' | sh", "echo \"require('child_process').execSync('wrangler deploy')\" | node -",
+  "bash <<EOF\nwrangler deploy\nEOF", "bash <<< 'trigger deploy'",
+];
+const OPS_SCRIPTS_BLOCKED = [
+  "node scripts/ops/legacy-migration.mjs --expect-ref local", "node scripts/ops/legacy-migration.mjs --expect-ref eraycbx --apply",
+  "node scripts/ops/brief-archive.mjs status --expect-ref local", "node scripts/ops/db-inspect.mjs",
+  "node scripts/ops/db-backup.mjs verify", "node scripts/ops/db-backup.mjs restore-test",
+  "node scripts/ops/preflight-deploy.mjs staging", "./scripts/ops/preflight-deploy.mjs production",
+  `DATABASE_URL=${LOCAL} node scripts/ops/legacy-migration.mjs --expect-ref local`,
+  "node ./scripts/ops/db-backup.mjs backup", "node /home/x/Omni-Target/scripts/ops/db-inspect.mjs --show-shops",
+  "cd scripts/ops && node db-inspect.mjs", "cd scripts && node ops/brief-archive.mjs prune --expect-ref x",
+  "pnpm exec node scripts/ops/brief-archive.mjs status", "bash -c \"node scripts/ops/db-backup.mjs restore-test\"",
+  "node -e \"import('./scripts/ops/db-inspect.mjs')\"", "ls scripts/ops/*.mjs | xargs -n1 node",
+  "timeout 60 node scripts/ops/credit-report.mjs", "node scripts/ops/assert-rls-lockdown.mjs",
+  "node scripts/verify-shopify-return-query.mjs KASA", "node scripts/shopify-dev.mjs",
+  "node evals/brief/bin/launch.mjs prepare", "cd evals/brief && node bin/launch.mjs run baseline-2",
+  "psql -h 127.0.0.1 -f scripts/ops/staging-backup-schedule.sql", "cp scripts/ops/db-inspect.mjs /tmp/x.mjs && node /tmp/x.mjs",
+];
+const ENV_BACKED_DATABASE_BLOCKED = [
+  "node supabase/migrate.mjs status", "pnpm migrate", "pnpm migrate:status", "pnpm run migrate:down", "npm run migrate",
+  // migrate.mjs prefers SUPABASE_DB_URL and loads it from .env.local: a local DATABASE_URL would still reach staging.
+  `DATABASE_URL=${LOCAL} node supabase/migrate.mjs up`, `DATABASE_URL=${LOCAL} pnpm migrate`,
+  "SUPABASE_DB_URL=$STAGING node supabase/migrate.mjs up",
+  "SUPABASE_DB_URL=postgresql://u:p@10.1.2.3:5432/postgres node supabase/migrate.mjs up # 127.0.0.1", // a local name elsewhere no longer counts
+  "node supabase/provision.mjs --baseline-only", "export DATABASE_URL=postgresql://u:p@db.example.com/x && node supabase/provision.mjs",
+  "pnpm test:db", `DATABASE_URL=${LOCAL} pnpm test:db`, "TEST_DATABASE_URL=postgresql://u:p@10.0.0.5:5432/db pnpm test:db",
+  "psql postgresql://u:p@db.example.com:5432/postgres -c 'select 1'", "psql \"host=db.example.com dbname=postgres\"",
+  `psql -h localhost "postgresql://u@localhost/db?host=db.example.com"`, "PGHOST=db.example.com psql -c 'select 1'",
+  "PGSERVICE=staging psql", "pg_dump -h aws-0-eu-west-1.pooler.example.com -U x db", "psql -c 'select 1'",
+  "node -e \"new (require('pg').Client)('postgresql://u:p@db.example.com/x').connect()\"",
+  "pnpm dev", "pnpm start", "npx next dev", "pnpm exec vitest run --config vitest.live.config.mjs",
+];
+const DATABASE_ALLOWED = [
+  `SUPABASE_DB_URL=${LOCAL} node supabase/migrate.mjs status`, `SUPABASE_DB_URL=${LOCAL} pnpm migrate:status`,
+  `DATABASE_URL=${LOCAL} node supabase/provision.mjs --baseline-only`,
+  `DATABASE_URL=${LOCAL} node supabase/schema-catalog.mjs --compare supabase/baseline/catalog-0017.json`,
+  `TEST_DATABASE_URL=${LOCAL} pnpm exec vitest run --config vitest.db.config.mjs src/modules/credentials/credentials.db.test.ts`,
+  "psql -h 127.0.0.1 -p 55433 -U postgres -c 'select 1'", `psql ${LOCAL} -c 'select 1'`, "pg_dump --host=localhost -U postgres t4",
+];
+const READONLY_GIT_BLOCKED = [
+  "git fetch", "git fetch origin staging", "git -c core.fsmonitor='touch /tmp/x' status", "git -c color.ui=never log",
+  "git --config-env=core.pager=PAGER log", "git log --output=/tmp/log.txt", "git diff --output=out.patch",
+  "git grep -Ovim foo", "git ls-remote --upload-pack='touch x' origin", "git config user.name x",
+  "git config --get user.name --add x y", "git config set user.name x", "git remote add x https://example.com/r.git",
+  "git remote update", "git tag -d v1", "git branch -D old", "git reflog expire --all", "git worktree add ../x",
+  "git stash drop", "git notes add -m x", "git gc", "git update-index --assume-unchanged a", "git pull", "git submodule update",
+];
+const READONLY_GIT_ALLOWED = [
+  "git log --oneline -3", "git log -c -1", "git config --get remote.origin.url", "git config --list", "git config get user.name",
+  "git remote -v", "git remote get-url origin", "git branch -a", "git tag --list", "git reflog -5", "git stash list",
+  "git worktree list", "git ls-remote --heads origin", "git status --short",
+];
+const READONLY_WRITES_BLOCKED = [
+  "sed -n '/x/w out.txt' f", "sed 's/a/b/w out' f", "sed '1e touch x' f", "tree -o out.txt src", "file -C -m magic",
+  "sort --compress-program=sh f", "uniq in.txt out.txt", "rg --pre ./x pattern", "fd -x rm", "awk -i inplace '{print}' f",
+];
+const READONLY_READS_ALLOWED = ["sed -n '/Owner/p' f", "sed 's/a/e/' f", "uniq -c f", "sort -u f | uniq -c", "fd -e ts src", "tree -L 2 src"];
+const CONFIG_WRITES_BLOCKED = [
+  "mkdir -p .claude/commands", "cp /tmp/x.md .claude/commands/x.md", "cd .claude && rm -rf agents", "ls .claude/agents | xargs rm",
+  "git rm .claude/hooks/subagent-guard.mjs", "git mv .claude/agents/plan.md /tmp/plan.md", "git checkout -- CLAUDE.md",
+  "find .claude -name '*.md' -delete", "echo x >> CLAUDE.md", "printf 'x' > AGENTS.md", "sed -i 's/x/y/' CLAUDE.md",
+  "perl -pi -e 's/x/y/' .claude/agents/plan.md", "node -e \"require('fs').writeFileSync('.claude/settings.json', '{}')\"",
+  "python3 - <<'PY'\nopen('.mcp.json', 'w').write('{}')\nPY", "tar -xf /tmp/x.tar -C .github/workflows", "rm -rf ~/.claude/agents",
+  "vim -c 'wq' .claude/settings.local.json", "pnpm exec prettier --write .github/workflows/ci.yml", "touch .claude/settings.json",
+  "ln -sf /tmp/x .claude/hooks/subagent-guard.mjs", "echo '{}' > .claude.json", "mv /tmp/skill .claude/skills/x",
+  "node --eval=\"require('fs').writeFileSync('CLAUDE.md', '')\"", "echo \"require('fs').writeFileSync('.claude/x', '')\" | node",
+];
+const CONFIG_READS_ALLOWED = [
+  "cat CLAUDE.md AGENTS.md", "grep -rn guard .claude", "git diff -- .claude CLAUDE.md", "git log --oneline -- .github/workflows",
+  "node --test .claude/hooks/subagent-guard.test.mjs", "ls -la .claude", "pnpm exec prettier --check .github/workflows/ci.yml",
+  "gh api repos/o/r/contents/.github/workflows/ci.yml",
+];
+const DEVELOPMENT_ALLOWED = [
+  "pnpm test src/modules/briefs/evidence-package/prompt.test.ts", "pnpm test -- --grep shopify", "pnpm lint src/lib/db.ts",
+  "pnpm exec vitest run -t 'vercel deploy' src/lib/db.test.ts", "npx vitest run src/lib/db.test.ts", "pnpm exec tsc --noEmit",
+  "pnpm build", "pnpm install --frozen-lockfile", "git status --short && git diff --stat", "git add src/lib/db.ts",
+  "cat scripts/ops/db-backup.mjs", "sed -n 1,40p scripts/ops/db-inspect.mjs", "grep -n DATABASE_URL scripts/ops/*.mjs",
+  "grep -n 'SUPABASE_DB_URL=' supabase/migrate.mjs", "git diff -- scripts/ops/", "pnpm exec eslint scripts/ops/db-inspect.mjs",
+  "bash evals/brief/bin/eval.sh ci", "docker ps", "gh pr view 98 --json files",
+  "node -e \"console.log(require('./package.json').scripts)\"", "echo 'export const x = 1' > /tmp/scratch/x.ts",
+  "grep -rn 'postgresql://postgres.<ref>:<password>@aws-0' docs",
+  // A quoted heredoc is data: template literals in an edit script are not commands.
+  "python3 - <<'PY'\np = 'src/lib/x.ts'\ns = open(p).read().replace('`${a}`', '`${b}` $(c)')\nopen(p, 'w').write(s)\nPY",
+];
+
+for (const command of [...DEPLOY_DIRECT, ...DEPLOY_WRAPPED]) {
+  test(`deployment blocked in both modes: ${command}`, () => {
+    assert.notEqual(check("guarded", bash(command)), null);
+    assert.notEqual(check("readonly", bash(command)), null);
+  });
+}
+for (const command of OPS_SCRIPTS_BLOCKED) {
+  test(`operational script blocked: ${command}`, () => assert.notEqual(check("guarded", bash(command)), null));
+}
+test("operational scripts: a bare script in scripts/ops or evals/brief/bin is blocked through the working directory", () => {
+  assert.notEqual(check("guarded", { ...bash("node new-report.mjs"), cwd: "/repo/scripts/ops" }), null);
+  assert.notEqual(check("guarded", { ...bash("node launch.mjs run x"), cwd: "/repo/evals/brief/bin" }), null);
+  assert.equal(check("guarded", { ...bash("ls"), cwd: "/repo/scripts/ops" }), null);
+  assert.equal(check("guarded", { ...bash("node --test x.test.mjs"), cwd: "/repo/src" }), null);
+});
+for (const command of ENV_BACKED_DATABASE_BLOCKED) {
+  test(`environment-backed database access blocked: ${command}`, () => assert.notEqual(check("guarded", bash(command)), null));
+}
+for (const command of DATABASE_ALLOWED) {
+  test(`local database work allowed: ${command}`, () => assert.equal(check("guarded", bash(command)), null));
+}
+for (const command of READONLY_GIT_BLOCKED) {
+  test(`readonly git blocked: ${command}`, () => assert.notEqual(check("readonly", bash(command)), null));
+}
+for (const command of READONLY_GIT_ALLOWED) {
+  test(`readonly git allowed: ${command}`, () => assert.equal(check("readonly", bash(command)), null));
+}
+for (const command of READONLY_WRITES_BLOCKED) {
+  test(`readonly blocks writes through reading commands: ${command}`, () => assert.notEqual(check("readonly", bash(command)), null));
+}
+for (const command of READONLY_READS_ALLOWED) {
+  test(`readonly allows: ${command}`, () => assert.equal(check("readonly", bash(command)), null));
+}
+for (const command of CONFIG_WRITES_BLOCKED) {
+  test(`Claude and CI configuration writes blocked: ${command}`, () => assert.notEqual(check("guarded", bash(command)), null));
+}
+test("Claude and CI configuration: a write from inside .claude is blocked through the working directory", () => {
+  assert.notEqual(check("guarded", { ...bash("rm agents/explore.md"), cwd: "/repo/.claude" }), null);
+  assert.notEqual(check("guarded", { ...bash("echo x > ci.yml"), cwd: "/repo/.github/workflows" }), null);
+  assert.equal(check("guarded", { ...bash("cat agents/explore.md"), cwd: "/repo/.claude" }), null);
+});
+for (const command of CONFIG_READS_ALLOWED) {
+  test(`Claude and CI configuration reads allowed: ${command}`, () => assert.equal(check("guarded", bash(command)), null));
+}
+for (const command of DEVELOPMENT_ALLOWED) {
+  test(`development command allowed: ${command}`, () => assert.equal(check("guarded", bash(command)), null));
+}
+
+test("file tools: all Claude configuration and CI workflows are protected, reads stay allowed, backup keys are not read", () => {
+  for (const path of [
+    "/repo/.claude/settings.json", "/repo/.claude/commands/ship.md", "/repo/.claude/skills/x/SKILL.md", "/repo/CLAUDE.md",
+    "/repo/AGENTS.md", "/repo/.mcp.json", "/repo/.github/workflows/new.yml", "/home/u/.claude/settings.json", "/home/u/.claude.json",
+  ]) {
+    assert.notEqual(check("guarded", file("Write", path)), null, path);
+    assert.notEqual(check("guarded", file("Edit", path)), null, path);
+    assert.equal(check("guarded", file("Read", path)), null, path);
+    assert.equal(check("readonly", file("Read", path)), null, path);
+  }
+  assert.equal(check("guarded", file("Edit", "/repo/scripts/ops/db-inspect.mjs")), null);
+  assert.equal(check("guarded", file("Edit", "/repo/.github/pull_request_template.md")), null);
+  assert.notEqual(check("guarded", file("Read", "/home/u/.config/omnitarget/keys/staging.agekey")), null);
+  assert.notEqual(check("readonly", file("Read", "/home/u/.config/gh-omnitarget/hosts.yml")), null);
+  assert.notEqual(check("guarded", bash("cat ~/.config/omnitarget/keys/staging-pre-reset.agekey")), null);
+});
+
+test("package scripts: expanded from package.json, and blocked when package.json cannot be read", () => {
+  const scripts = { "deploy:edge": "wrangler deploy", "db:local": "node supabase/migrate.mjs up", test: "vitest run", predeploy: "trigger deploy", deploy: "true" };
+  assert.notEqual(check("guarded", bash("pnpm deploy:edge"), { scripts }), null);
+  assert.notEqual(check("guarded", bash("pnpm run db:local"), { scripts }), null);
+  assert.equal(check("guarded", bash(`SUPABASE_DB_URL=${LOCAL} pnpm db:local`), { scripts }), null);
+  assert.notEqual(check("guarded", bash("npm run deploy"), { scripts }), null, "pre-scripts are checked too");
+  assert.equal(check("guarded", bash("pnpm test"), { scripts }), null);
+  assert.notEqual(check("guarded", bash("pnpm test"), { scripts: null }), null);
+  assert.equal(check("guarded", bash("pnpm install --frozen-lockfile"), { scripts: null }), null);
 });
