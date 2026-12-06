@@ -7,15 +7,17 @@
 //   readonly  Explore, Plan: Read, and shell commands that only read (no redirects, no command substitution).
 //   guarded   omnitarget-implementer, omnitarget-debugger: may edit the working tree, but never push, commit, merge or
 //             rewrite history; never deploy; never run the operational scripts; never reach remote databases,
-//             production, backups, payment, advertising or model APIs; never change dependencies, Claude or CI
-//             configuration; never read credential files.
+//             production, backups, payment, advertising or model APIs; never change dependencies, Claude, CI or git
+//             configuration (aliases, hooks, programs git runs); never read credential files.
 //
 // Commands are checked through wrappers (npx, pnpm exec, package scripts, bash -c, eval, xargs, find -exec, $(...),
-// backticks) and across ; && || | and newlines.
+// backticks, inline interpreter code) and across ; && || | and newlines. Patches (git apply, patch) are read to see
+// which files they change.
 // The agents call it as `node … || exit 2`, so a crash or a missing file blocks the call (fails closed).
 // Tests: node --test .claude/hooks/subagent-guard.test.mjs
 import { readFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { homedir } from "node:os";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PROJECT_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -38,8 +40,20 @@ const GUARDED_GIT = new Set([
   "push", "commit", "merge", "rebase", "reset", "clean", "switch", "checkout", "restore", "cherry-pick", "revert", "am",
   "pull", "update-ref", "filter-branch", "filter-repo", "replace", "notes",
 ]);
-/** git configuration keys whose values are programs that git runs. */
-const GIT_EXEC_CONFIG = /^(core\.(fsmonitor|pager|sshcommand|editor|hookspath|askpass|gitproxy)|diff\.external|.*\.(textconv|command|driver|clean|smudge|process|program|helper)|alias\.|sequence\.editor|gpg\.|credential\.|include|uploadpack\.|protocol\.)/i;
+/**
+ * The git subcommands implementers and debuggers may run: the reads, staging, patches and fetch. Anything else is
+ * refused, including aliases and git-* extensions, which can run any program.
+ */
+const GUARDED_GIT_ALLOWED = new Set([
+  ...READ_GIT, "add", "rm", "mv", "apply", "fetch", "diff-files", "diff-index", "range-diff", "cherry", "show-branch",
+  "check-attr", "version",
+]);
+/** git subcommands with reading and writing forms: only the reading forms pass. */
+const GIT_READ_FORMS = new Set(["branch", "tag", "remote", "config", "reflog", "stash", "worktree"]);
+/** The only keys `git -c` may set: display options. Others (alias.*, core.fsmonitor, pager.*, *.command …) run programs. */
+const GIT_SAFE_CONFIG = /^(color|advice|log|grep|status|blame|column|i18n)\.[\w.-]+$|^core\.(quotepath|abbrev|autocrlf|safecrlf|filemode|ignorecase)$|^diff\.(noprefix|mnemonicprefix|renames|algorithm|context|relative|indentheuristic|colormoved|statgraphwidth)$|^user\.(name|email)$/i;
+/** Environment variables that make git run a program or read configuration from elsewhere. */
+const GIT_EXEC_VARIABLES = /^GIT_(CONFIG(_COUNT|_KEY_\d+|_VALUE_\d+|_PARAMETERS|_GLOBAL|_SYSTEM)?|EXTERNAL_DIFF|SSH|SSH_COMMAND|ASKPASS|EDITOR|SEQUENCE_EDITOR|EXEC_PATH|PROXY_COMMAND|TEMPLATE_DIR)$/;
 const GH_READ = {
   pr: ["view", "diff", "list", "checks", "status"], run: ["view", "list", "watch"], issue: ["view", "list"],
   repo: ["view"], auth: ["status"], release: ["view", "list"], workflow: ["view", "list"], search: null, api: null,
@@ -100,14 +114,22 @@ const OPS_REFERENCE = new RegExp(
 const OPS_CWD = /(^|\/)(scripts(\/ops)?|evals\/brief\/bin)\/?$/;
 const OPS_REASON = "operational scripts reach the staging or production database, backups, the live Shopify app or the deployment identity; only the main agent runs them";
 
-/** Claude and CI configuration: subagents read it, never change it. */
+/**
+ * Claude, CI and git configuration: subagents read it, never change it. git's own (.git/, ~/.gitconfig) is included
+ * because its aliases, hooks and program settings would run later, in the main agent's git commands.
+ */
 const PROTECTED_CONFIG = new RegExp(
-  `${B}\\.claude(/|${END})|${B}\\.github/workflows(/|${END})` +
-  `|${B}(CLAUDE(\\.local)?\\.md|AGENTS\\.md|\\.mcp\\.json|\\.claude\\.json)${END}`,
+  `${B}\\.(claude|git|config/git)(/|${END})|${B}\\.github/workflows(/|${END})` +
+  `|${B}(CLAUDE(\\.local)?\\.md|AGENTS\\.md|\\.mcp\\.json|\\.claude\\.json|\\.gitconfig)${END}`,
 );
-const PROTECTED_DIR = /(^|\/)(\.claude|\.github\/workflows)(\/|$)/;
-const PROTECTED_FILE = /^(CLAUDE(\.local)?\.md|AGENTS\.md|\.mcp\.json|\.claude\.json)$/;
-const CONFIG_REASON = "Claude configuration (.claude/, CLAUDE.md, AGENTS.md, .mcp.json) and CI workflows are changed only by the main agent";
+const PROTECTED_DIR = /(^|\/)(\.claude|\.git|\.config\/git|\.github\/workflows)(\/|$)/;
+const PROTECTED_FILE = /^(CLAUDE(\.local)?\.md|AGENTS\.md|\.mcp\.json|\.claude\.json|\.gitconfig)$/;
+/** The same paths as components, for globs (`.cl*`, `.github/work*`) and parents (`rm -rf .github`). */
+const PROTECTED_PATHS = [
+  ".claude", ".git", ".github/workflows", ".config/git", ".mcp.json", ".claude.json", ".gitconfig", "CLAUDE.md",
+  "CLAUDE.local.md", "AGENTS.md",
+].map((path) => path.split("/"));
+const CONFIG_REASON = "Claude configuration (.claude/, CLAUDE.md, AGENTS.md, .mcp.json), CI workflows and git's configuration and hooks (.git/, ~/.gitconfig) are changed only by the main agent";
 
 const ENV_REASON = "environment files hold credentials; subagents never read or write them";
 const CREDENTIAL_FILE = /\.agekey$|(^|\/)omnitarget\/keys\/|(^|\/)vercel-omnitarget(\/|$)|(^|\/)gh-omnitarget\/hosts\.yml$/;
@@ -122,11 +144,15 @@ const TEXT_RULES = [
   [/\.agekey\b|omnitarget\/keys\b|vercel-omnitarget|gh-omnitarget\/hosts\.yml/, "backup keys and deployment credentials are off-limits to subagents"],
 ];
 
-/** Database tools that may run against a local throwaway database, and the variable each one connects with. */
+/**
+ * Database tools that may run against a local throwaway database, and the variable each one connects with. The
+ * modules do their work when imported, so any mention in a command that runs something counts: a path, an import()
+ * or require() in inline code, NODE_OPTIONS preloads, and globs or braces that may expand to the file.
+ */
 const DB_TOOLS = [
-  [/(^|\/)migrate\.mjs$/, "SUPABASE_DB_URL", "supabase/migrate.mjs connects to SUPABASE_DB_URL and otherwise loads it from .env.local (the staging database)"],
-  [/(^|\/)(provision|schema-catalog)\.mjs$/, "DATABASE_URL", "supabase/provision.mjs and schema-catalog.mjs connect to DATABASE_URL"],
-  [/^test:db$|vitest\.db\.config/, "TEST_DATABASE_URL", "the database tests connect to TEST_DATABASE_URL"],
+  { mention: /(^|[^\w.-])migrate\.mjs\b/, names: ["migrate.mjs"], variable: "SUPABASE_DB_URL", why: "supabase/migrate.mjs connects to SUPABASE_DB_URL and otherwise loads it from .env.local (the staging database)" },
+  { mention: /(^|[^\w.-])(provision|schema-catalog)\.mjs\b/, names: ["provision.mjs", "schema-catalog.mjs"], variable: "DATABASE_URL", why: "supabase/provision.mjs and schema-catalog.mjs connect to DATABASE_URL" },
+  { mention: /(^|[^\w:.-])test:db\b|vitest\.db\.config/, names: ["vitest.db.config.mjs"], variable: "TEST_DATABASE_URL", why: "the database tests connect to TEST_DATABASE_URL" },
 ];
 const PG_TOOLS = new Set([
   "psql", "pg_dump", "pg_dumpall", "pg_restore", "createdb", "dropdb", "pg_isready", "vacuumdb", "reindexdb", "clusterdb",
@@ -286,6 +312,76 @@ export function parseShell(command) {
   return { segments, flags };
 }
 
+/**
+ * A simple command's words without its redirections (`>/dev/null vercel deploy` runs vercel), and the files it reads
+ * stdin from (`git apply < x.patch`).
+ */
+function stripRedirects(words) {
+  const plain = [];
+  const inputs = [];
+  for (let k = 0; k < words.length; k++) {
+    const m = /^(\d+|&)?(<>|<&|>&|>>|<|>)(.*)$/s.exec(words[k]);
+    if (!m) { plain.push(words[k]); continue; }
+    const target = m[3] === "" ? words[++k] : m[3];
+    if ((m[2] === "<" || m[2] === "<>") && target !== undefined) inputs.push(target);
+  }
+  return { words: plain, inputs };
+}
+
+/** Brace expansion as the shell does it: `supabase/{migrate,x}.mjs` is supabase/migrate.mjs and supabase/x.mjs. */
+function expandBraces(word, out = []) {
+  const m = /\{([^{}]*,[^{}]*)\}/.exec(word);
+  if (!m) { out.push(word); return out; }
+  for (const part of m[1].split(",")) {
+    if (out.length >= 64) break;
+    expandBraces(word.slice(0, m.index) + part + word.slice(m.index + m[0].length), out);
+  }
+  return out;
+}
+
+const GLOB = /[*?[]/;
+/** Whether a glob pattern for one path component matches a name; * and ? never match a leading dot. */
+function globMatch(pattern, name) {
+  if (name.startsWith(".") && !pattern.startsWith(".")) return false;
+  let source = "";
+  for (let k = 0; k < pattern.length; k++) {
+    const c = pattern[k];
+    const end = c === "[" ? pattern.indexOf("]", k + 2) : -1;
+    if (c === "*") source += ".*";
+    else if (c === "?") source += ".";
+    else if (end > 0) { source += `[${pattern.slice(k + 1, end).replace(/^!/, "^").replace(/[\\\]]/g, "\\$&")}]`; k = end; }
+    else source += c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+  try { return new RegExp(`^${source}$`).test(name); } catch { return true; }
+}
+
+/** Whether a word with a glob may expand to one of `names`, in supabase/ or the current directory. */
+function globNames(word, names) {
+  const parts = word.replace(/^-[\w-]*=/, "").split("/");
+  const last = parts.at(-1);
+  const dir = parts.length > 1 ? parts.at(-2) : ".";
+  return GLOB.test(parts.slice(-2).join("/")) && names.some((name) => globMatch(last, name))
+    && (["", ".", ".."].includes(dir) || dir.includes("$") || globMatch(dir, "supabase"));
+}
+
+/**
+ * Whether a word names protected configuration or a directory holding it, globs included. A component that starts
+ * with a wildcard (`*`, `src/*`) is not taken to mean CLAUDE.md or AGENTS.md.
+ */
+function touchesProtected(word) {
+  const parts = word.split("/");
+  return parts.some((first, i) => !GLOB.test(first[0] ?? "") && PROTECTED_PATHS.some((path) =>
+    path.every((name, j) => (parts[i + j] === undefined ? j > 0 : globMatch(parts[i + j], name)))));
+}
+
+/** The file headers of a patch, with C-quoted names ("a/\056claude/x") decoded as git and patch decode them. */
+function patchHeaders(text) {
+  const escapes = { n: "\n", t: "\t", a: "\x07", b: "\b", f: "\f", v: "\v", r: "\r" };
+  return text.split("\n")
+    .filter((line) => /^(diff --git |--- |\+\+\+ |\*\*\* |Index: |(rename|copy) (from|to) )/.test(line))
+    .map((line) => line.replace(/"((?:\\.|[^"\\])*)"/g, (quoted, body) => body.replace(/\\([0-7]{1,3}|.)/g, (escape, c) => (/^[0-7]+$/.test(c) ? String.fromCharCode(parseInt(c, 8)) : escapes[c] ?? c))));
+}
+
 /** The program a word names: `./node_modules/.bin/vercel` is vercel, `trigger.dev@4.8.5` is trigger. */
 function programName(word) {
   let name = word;
@@ -419,6 +515,8 @@ function variableReason(name, value) {
   if (DB_VARIABLES.test(name) && !isLocalUrl(value)) return `${name} may only point at a local database: ${LOCAL_ONLY}`;
   if (/^(PGHOST|PGHOSTADDR)$/.test(name) && !value.split(",").every(isLocalHost)) return `${name} may only name a local host: ${LOCAL_ONLY}`;
   if (/^(PGSERVICE|PGSERVICEFILE)$/.test(name)) return `connection service files may point anywhere: ${LOCAL_ONLY}`;
+  if (GIT_EXEC_VARIABLES.test(name)) return `${name} makes git run a program or read other configuration; subagents never set it`;
+  if (/^(GIT_PAGER|PAGER)$/.test(name) && !/^(cat|less( -\w+)*|more|)$/.test(value)) return `${name} may only be cat, less or more: a pager is a program git runs`;
   return null;
 }
 
@@ -470,7 +568,9 @@ function gitReads(sub, rest) {
     case "config": {
       const writes = rest.some((a) => /^--(add|unset|unset-all|replace-all|rename-section|remove-section|edit)$/.test(a) || a === "-e")
         || ["set", "unset", "rename-section", "remove-section", "edit"].includes(positional[0]);
-      const reads = rest.some((a) => ["--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list", "-l"].includes(a)) || ["get", "list"].includes(positional[0]);
+      // `git config <key>` prints the value; a second word would set it.
+      const reads = rest.some((a) => ["--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list", "-l"].includes(a))
+        || ["get", "list"].includes(positional[0]) || positional.length === 1;
       return reads && !writes;
     }
     case "reflog": return positional.length === 0 || positional[0] === "show";
@@ -486,18 +586,24 @@ function gitReason(mode, args) {
   for (let k = 0; k < globals.length; k++) {
     const g = globals[k];
     if (g.startsWith("--config-env") || g.startsWith("--exec-path")) return "git options that run programs are off-limits to subagents";
-    if (g === "-c" && (mode === "readonly" || GIT_EXEC_CONFIG.test((globals[k + 1] ?? "").split("=")[0]))) {
-      return mode === "readonly" ? "this agent is read-only: git -c overrides may run programs" : "git configuration that runs programs is off-limits to subagents";
+    if (g === "-c" && (mode === "readonly" || !GIT_SAFE_CONFIG.test((globals[k + 1] ?? "").split("=")[0]))) {
+      return mode === "readonly" ? "this agent is read-only: git -c overrides may run programs" : "git -c may only set display options: other settings (aliases, hooks, pagers, fsmonitor) run programs";
     }
+  }
+  if (rest.some((a) => /^--(upload-pack|receive-pack|exec)(=|$)/.test(a)) || (sub === "ls-remote" && rest.includes("-u"))
+    || (sub === "grep" && rest.some((a) => /^(-[a-zA-Z]*O|--open-files-in-pager)/.test(a)))) {
+    return "git options that run programs are off-limits to subagents";
   }
   if (mode === "readonly") {
     if (!gitReads(sub, rest)) return `this agent is read-only: git ${sub ?? ""} is not a read`;
-    if (rest.some((a) => /^--(output|upload-pack|receive-pack|exec)(=|$)/.test(a))) return "this agent is read-only: that git option writes a file or runs a program";
-    if (sub === "grep" && rest.some((a) => /^(-O|--open-files-in-pager)/.test(a))) return "this agent is read-only: git grep -O runs a program";
-    if (sub === "ls-remote" && rest.includes("-u")) return "this agent is read-only: git ls-remote -u runs a program";
+    if (rest.some((a) => /^--output(=|$)/.test(a))) return "this agent is read-only: git --output writes a file";
+    return null;
   }
-  if (mode === "guarded" && (GUARDED_GIT.has(sub) || (["stash", "tag", "worktree", "branch"].includes(sub) && !gitReads(sub, rest)))) {
-    return `git ${sub} changes history or the working tree beyond your edits; the main agent owns it`;
+  if (GUARDED_GIT.has(sub) || (GIT_READ_FORMS.has(sub) && !gitReads(sub, rest))) {
+    return `git ${sub} changes history, the working tree or git's configuration beyond your edits; the main agent owns it`;
+  }
+  if (sub !== undefined && !GUARDED_GIT_ALLOWED.has(sub)) {
+    return `git ${sub} is not on the subagents' list of git commands: aliases and git-* extensions can run any program`;
   }
   return null;
 }
@@ -538,7 +644,7 @@ function writesFiles(entry, flags) {
   if (name === "awk" || name === "gawk") return args.some((a, k) => (a === "-i" && /inplace/.test(args[k + 1] ?? "")) || /^--include=inplace/.test(a) || /system\s*\(|>/.test(a));
   if (INTERPRETERS.has(name)) return Boolean(entry.stdin) || args.some((a) => /^(-e|--eval|-c|-p|--print|-i|-pi|-pie|-ne|-pe|-ie|-0777|-E)$/.test(a) || /^--(eval|print)=/.test(a));
   if (name === "find") return args.some((a) => /^-(delete|exec|execdir|ok|okdir|fprint0?|fprintf|fls)$/.test(a));
-  if (name === "git") { const { sub, rest } = gitSubcommand(args); return !gitReads(sub, rest); }
+  if (name === "git") { const { sub, rest } = gitSubcommand(args); return !gitReads(sub, rest) || rest.some((a) => /^--output(=|$)/.test(a)); }
   if (name === "prettier") return args.some((a) => a === "--write" || a === "-w");
   if (name === "eslint") return args.some((a) => a.startsWith("--fix"));
   if (RUNNERS.has(name)) return !entry.transparent;
@@ -613,12 +719,63 @@ function programReason(mode, entry, ctx, vars, depth, command, flags) {
   const code = inlineCode(entry, command, flags);
   const spawns = SPAWN.find(([language]) => language.test(name))?.[1];
   if (code && spawns?.test(code)) {
-    for (const [, , literal] of code.matchAll(/(['"`])((?:\\.|(?!\1)[^\\])*)\1/g)) {
+    const literals = [...code.matchAll(/(['"`])((?:\\.|(?!\1)[^\\])*)\1/g)].map((m) => m[2]);
+    // Each string as a command, and all of them as one, for argument lists such as ['git', 'apply', 'x.patch'].
+    for (const literal of [...literals, literals.join(" ")]) {
       const reason = shellReason(mode, literal, { ...ctx, vars }, depth + 1);
       if (reason) return reason;
     }
   }
   if (mode === "readonly") return readonlyReason(entry);
+  return null;
+}
+
+/**
+ * git apply and patch name the files they change inside the patch, so the patch is read and its file headers checked
+ * against the protected configuration. A patch the guard cannot read, or one that may change before it is applied,
+ * is refused.
+ */
+function patchReason(entry, ctx, vars, flags, entries) {
+  const isGit = entry.name === "git";
+  const call = isGit ? gitSubcommand(entry.args) : null;
+  if (isGit ? call.sub !== "apply" : entry.name !== "patch") return null;
+  const what = isGit ? "git apply" : "patch";
+  const rest = isGit ? call.rest : entry.args;
+  const takesValue = isGit
+    ? (a) => /^(-p|-C|--directory|--exclude|--include|--whitespace|--build-fake-ancestor)$/.test(a)
+    : (a) => /^-[pdorBDFVYzg]$/.test(a) || /^--(directory|output|reject-file|prefix|basename-prefix|suffix|fuzz|strip|version-control|backup-if-mismatch|reject-format|quoting-style|read-only|get|define)$/.test(a);
+  const files = [];
+  const positional = [];
+  let moved = entries.some((e) => ["cd", "pushd", "popd"].includes(e.name)) || (isGit && call.globals.some((g) => /^(-C|--git-dir|--work-tree)/.test(g)));
+  for (let k = 0; k < rest.length; k++) {
+    const a = rest[k];
+    if (a === "--unsafe-paths") return "git apply --unsafe-paths writes outside the working tree";
+    if (!isGit && (a === "-i" || a === "--input")) files.push(rest[++k] ?? "");
+    else if (!isGit && /^(-i.|--input=)/.test(a)) files.push(a.replace(/^(-i|--input=)/, ""));
+    else if (takesValue(a)) { if (!isGit && /^(-d|--directory)$/.test(a)) moved = true; k++; }
+    else if (!isGit && /^(-d.|--directory=)/.test(a)) moved = true;
+    else if (!a.startsWith("-") || a === "-") positional.push(a);
+  }
+  if (isGit) files.push(...positional.filter((a) => a !== "-"));
+  else if (positional[1] !== undefined && positional[1] !== "-") files.push(positional[1]);
+  const texts = [];
+  if (files.length === 0) {
+    const docs = flags.heredocs.filter((doc) => doc.segment === entry.segment);
+    if (docs.length) texts.push(...docs.map((doc) => doc.body));
+    else if (entry.inputs?.length) files.push(...entry.inputs);
+    else return `${what} must name its patch file, or take it from a heredoc, so the guard can check which files it changes`;
+  }
+  if (files.length) {
+    const others = entries.filter((e) => e !== entry && e.segment !== undefined && writesFiles(e, { ...flags, heredoc: false }));
+    if (flags.writeRedirect || others.length) return `run ${what} on its own: the same command writes files, so the patch the guard reads may not be the one applied`;
+  }
+  for (const raw of files) {
+    const path = resolveValue(raw, vars).replace(/^~(?=\/|$)/, homedir());
+    if (/[$`*?[{]/.test(path)) return `${what}: name the patch file exactly so the guard can read it`;
+    if (moved && !isAbsolute(path)) return `${what}: give the patch file as an absolute path when the command changes directory`;
+    try { texts.push(readFileSync(resolve(ctx.cwd ?? process.cwd(), path), "utf8")); } catch { return `${what}: the guard could not read the patch file ${raw}`; }
+  }
+  if (texts.some((text) => patchHeaders(text).some((line) => PROTECTED_CONFIG.test(line)))) return CONFIG_REASON;
   return null;
 }
 
@@ -641,7 +798,8 @@ function shellReason(mode, command, ctx, depth = 0) {
   }
   const scripts = packageScripts(ctx);
   const vars = new Map(ctx.vars ?? []);
-  for (const words of segments) {
+  const plain = segments.map(stripRedirects);
+  for (const { words } of plain) {
     for (const assignment of assignmentsOf(words)) {
       const eq = assignment.indexOf("=");
       const name = assignment.slice(0, eq);
@@ -657,7 +815,7 @@ function shellReason(mode, command, ctx, depth = 0) {
   const entries = [];
   const inline = [];
   const expansions = [];
-  for (const [index, words] of segments.entries()) {
+  for (const [index, { words, inputs }] of plain.entries()) {
     const first = words.findIndex((w) => !ASSIGNMENT.test(w));
     const rest = first < 0 ? [] : words.slice(first);
     const listsEnvironment = (rest.length === 1 && ["env", "printenv", "set", "export", "declare"].includes(rest[0]))
@@ -665,12 +823,13 @@ function shellReason(mode, command, ctx, depth = 0) {
     if (listsEnvironment) return "listing the environment may expose credentials";
     if (rest[0] === "printenv" && rest.slice(1).some((w) => /KEY|SECRET|TOKEN|PASSWORD|DATABASE_URL|DB_URL/i.test(w))) return "credentials are off-limits";
     const found = programs(words, scripts);
-    for (const entry of found.list) entry.segment = index;
+    for (const entry of found.list) Object.assign(entry, { segment: index, inputs });
     entries.push(...found.list);
     inline.push(...found.inline);
     expansions.push(...found.scripts);
   }
   for (const entry of entries) { const reason = programReason(mode, entry, inner, vars, depth, command, flags); if (reason) return reason; }
+  for (const entry of entries) { const reason = patchReason(entry, ctx, vars, flags, entries); if (reason) return reason; }
   for (const text of inline) { const reason = shellReason(mode, text, inner, depth + 1); if (reason) return reason; }
   // A shell reading stdin runs its heredoc or here-string as a script, or else whatever is piped into it.
   for (const entry of entries.filter((e) => e.stdin && SHELLS.has(e.name))) {
@@ -693,16 +852,23 @@ function shellReason(mode, command, ctx, depth = 0) {
   // Heredoc bodies are input, checked above through the program that reads them; a file edited by a script is not run.
   const outsideHeredocs = flags.heredocs.reduce((rest, doc) => (doc.body ? rest.replace(doc.body, "") : rest), command);
   const runs = entries.filter((entry) => !entry.transparent && !isViewer(entry));
+  // Words as the shell would expand them: variables set in the command, then braces (globs stay patterns).
+  const expanded = segments.flat().flatMap((w) => expandBraces(resolveValue(w, vars)));
   if (runs.length) {
     for (const url of `${command} ${text}`.match(DB_URL) ?? []) if (!isLocalUrl(url)) return `remote databases are off-limits to subagents: ${LOCAL_ONLY}`;
     const inOpsDir = ctx.cwd && OPS_CWD.test(ctx.cwd) && runs.some((entry) => /\.(m?js|cjs|ts|sh)$/.test(entry.name) || entry.args.some((a) => /\.(m?js|cjs|ts|sh)$/.test(a)));
     if (OPS_REFERENCE.test(outsideHeredocs) || OPS_REFERENCE.test(text) || inOpsDir) return OPS_REASON;
-    for (const [pattern, variable, why] of DB_TOOLS) {
-      if (!segments.some((words) => words.some((w) => pattern.test(w)))) continue;
-      if (!isLocalUrl(vars.get(variable) ?? "")) return `${why}; set ${variable} to a local database (127.0.0.1 or localhost) in the same command`;
+  }
+  if (runs.length || vars.has("NODE_OPTIONS")) {
+    // Code node reads from a heredoc or a pipe can import the modules too.
+    const code = entries.filter((entry) => entry.name === "node" && entry.stdin).map((entry) => inlineCode(entry, command, flags));
+    for (const { mention, names, variable, why } of DB_TOOLS) {
+      const named = [outsideHeredocs, text, ...code, ...expanded].some((t) => mention.test(t)) || expanded.some((w) => globNames(w, names));
+      if (named && !isLocalUrl(vars.get(variable) ?? "")) return `${why}; set ${variable} to a local database (127.0.0.1 or localhost) in the same command`;
     }
   }
-  const touchesConfig = PROTECTED_CONFIG.test(command) || PROTECTED_CONFIG.test(text) || (ctx.cwd && PROTECTED_DIR.test(ctx.cwd));
+  const touchesConfig = PROTECTED_CONFIG.test(command) || PROTECTED_CONFIG.test(text) || (ctx.cwd && PROTECTED_DIR.test(ctx.cwd))
+    || expanded.some((w) => PROTECTED_CONFIG.test(w) || touchesProtected(w));
   if (touchesConfig && (flags.writeRedirect || flags.heredoc || entries.some((entry) => writesFiles(entry, flags)))) return CONFIG_REASON;
   return null;
 }

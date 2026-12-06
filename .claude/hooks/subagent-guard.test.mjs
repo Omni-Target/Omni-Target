@@ -1,6 +1,9 @@
 // Tests for the subagent guard. Run: node --test .claude/hooks/subagent-guard.test.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { check, parseShell } from "./subagent-guard.mjs";
@@ -38,7 +41,6 @@ const GUARDED_ALLOWED = [
   "pnpm exec vitest run src/lib/db-commit.test.ts",
   "pnpm exec tsc --noEmit",
   "git diff --stat && git status --short",
-  "git apply /tmp/fix.patch",
   `TEST_DATABASE_URL=${LOCAL} pnpm test:db supabase/tests/commerce.db.test.mjs`,
   `export LOCAL=${LOCAL} && SUPABASE_DB_URL=$LOCAL node supabase/migrate.mjs up`,
   "docker exec omni-p6t5-db psql -U postgres -c 'select 1'",
@@ -291,4 +293,105 @@ test("package scripts: expanded from package.json, and blocked when package.json
   assert.equal(check("guarded", bash("pnpm test"), { scripts }), null);
   assert.notEqual(check("guarded", bash("pnpm test"), { scripts: null }), null);
   assert.equal(check("guarded", bash("pnpm install --frozen-lockfile"), { scripts: null }), null);
+});
+
+// Second follow-up for PR #98: git configuration, aliases, hooks and patches; database modules loaded through inline
+// code, globs and braces; and redirections written before the program.
+
+const GIT_EXECUTION_BLOCKED = [
+  "git config alias.ship '!vercel deploy --prod'", "git ship", "git config core.fsmonitor 'wrangler deploy'",
+  "git config --global alias.x '!trigger deploy'", "git config --local core.hooksPath /tmp/hooks", "git config set alias.x y",
+  "git config --add include.path /tmp/evil", "git config --unset core.pager", "git -c alias.x='!vercel' x",
+  "git -c core.fsmonitor='wrangler deploy' status", "git -c pager.log=vercel log", "git -c diff.x.textconv=./run.sh diff",
+  "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0='vercel deploy' git status",
+  "GIT_EXTERNAL_DIFF=./x.sh git diff", "GIT_SSH_COMMAND='wrangler deploy' git fetch", "GIT_CONFIG_GLOBAL=/tmp/evil git status",
+  "GIT_PAGER='vercel deploy' git log", "git fetch --upload-pack='vercel deploy' /tmp/repo", "git ls-remote -u x /tmp/repo",
+  "git grep -O'wrangler deploy' foo", "git bisect run vercel deploy", "git submodule foreach 'wrangler deploy'", "git lfs pull",
+  "git checkout-index -a -f", "git clone --upload-pack=x /tmp/a /tmp/b", "git init --template=/tmp/hooks", "git maintenance start",
+  "git difftool -x 'vercel deploy'", "git remote add evil /tmp/evil",
+  "echo '[alias] x = !vercel' >> .git/config", "printf 'vercel deploy' > .git/hooks/pre-commit", "rm -rf .git/hooks",
+  "echo '[core] fsmonitor = x' >> ~/.gitconfig", "cp /tmp/x ~/.config/git/config",
+  "python3 -c \"import subprocess; subprocess.run(['git', 'config', 'core.fsmonitor', '/tmp/x.sh'])\"",
+];
+const GIT_DEVELOPMENT_ALLOWED = [
+  "git config --get user.email", "git config user.email", "git config --list", "GIT_PAGER=cat git log -1",
+  "git -c color.ui=never log -1", "git -c core.quotepath=off status --short", "git rm --cached src/x.ts", "git mv src/a.ts src/b.ts",
+  "git fetch origin staging", "ls -la .git", "cat .git/HEAD", "echo x >> .gitignore", "git version",
+];
+const DB_MODULES_BLOCKED = [
+  "node -e \"import('./supabase/migrate.mjs')\"", "node --eval=\"await import('./supabase/migrate.mjs')\"",
+  "node -e \"require('./supabase/provision.mjs')\"", "node -p \"import('./supabase/schema-catalog.mjs')\"",
+  "node --import ./supabase/migrate.mjs -e 1", "node -r ./supabase/provision.mjs -e 1",
+  "NODE_OPTIONS='--import ./supabase/migrate.mjs' node -e 1", "NODE_OPTIONS=--import=./supabase/migrate.mjs pnpm build",
+  "node - <<'EOF'\nawait import('./supabase/migrate.mjs')\nEOF", "node --input-type=module <<'EOF'\nimport './supabase/migrate.mjs'\nEOF",
+  "echo \"import('./supabase/migrate.mjs')\" | node --input-type=module",
+  "python3 -c \"import subprocess; subprocess.run(['node', 'supabase/migrate.mjs', 'up'])\"",
+  "python3 -c \"import os; os.system('node supabase/provision.mjs')\"",
+  "python3 - <<'PY'\nimport subprocess\nsubprocess.run(['node', '-e', \"import('./supabase/migrate.mjs')\"])\nPY",
+  "perl -e 'system(\"node supabase/migrate.mjs up\")'", "node supabase/m*.mjs up", "node supabase/migrat?.mjs up",
+  "node supabase/{migrate,x}.mjs up", "node 'supabase/mi''grate.mjs' up", "cd supabase && node migrat?.mjs up",
+  "ls supabase/*.mjs | xargs -n1 node", "M=migrate; node supabase/$M.mjs up", "bun supabase/migrate.mjs up",
+  "bun -e \"await import('./supabase/migrate.mjs')\"", "deno run -A supabase/migrate.mjs up", "npx tsx supabase/migrate.mjs up",
+  "pnpm exec vitest run --config vitest.d?.config.mjs", `DATABASE_URL=${LOCAL} node -e "import('./supabase/migrate.mjs')"`,
+];
+const DB_MODULES_ALLOWED = [
+  `SUPABASE_DB_URL=${LOCAL} node -e "import('./supabase/migrate.mjs')"`,
+  `DATABASE_URL=${LOCAL} node -e "await import('./supabase/provision.mjs')"`, `SUPABASE_DB_URL=${LOCAL} node supabase/m*.mjs status`,
+  "cat supabase/migrate.mjs", "grep -n X supabase/*.mjs", "pnpm exec eslint supabase/migrate.mjs", "git diff -- supabase/migrate.mjs",
+  "node --test src/**/*.test.mjs",
+];
+const HIDDEN_BEHIND_REDIRECTS = [
+  ">/dev/null vercel deploy --prod", "2>&1 wrangler deploy", "</dev/null trigger deploy", "nohup >/dev/null shopify app deploy",
+  ">/tmp/log 2>&1 node supabase/migrate.mjs up", "env > /tmp/env.txt",
+];
+const CONFIG_GLOBS_BLOCKED = [
+  "rm -rf .cl*/hooks", "rm -rf .claude*", "cp /tmp/x .c?aude/settings.json", "sed -i s/a/b/ CLAUDE.m?", "rm .{claude,x}/settings.json",
+  "mv /tmp/x .github/work*/ci.yml", "rm -rf .github", "D=.claude; rm -rf $D/agents",
+];
+
+for (const command of [...GIT_EXECUTION_BLOCKED, ...DB_MODULES_BLOCKED, ...HIDDEN_BEHIND_REDIRECTS, ...CONFIG_GLOBS_BLOCKED]) {
+  test(`guarded blocks: ${command}`, () => assert.notEqual(check("guarded", bash(command)), null));
+}
+for (const command of [...GIT_DEVELOPMENT_ALLOWED, ...DB_MODULES_ALLOWED]) {
+  test(`guarded allows: ${command}`, () => assert.equal(check("guarded", bash(command)), null));
+}
+
+test("file tools: git's configuration and hooks are protected", () => {
+  for (const path of ["/repo/.git/config", "/repo/.git/hooks/pre-commit", "/home/u/.gitconfig", "/home/u/.config/git/config"]) {
+    assert.notEqual(check("guarded", file("Write", path)), null, path);
+  }
+  assert.equal(check("guarded", file("Edit", "/repo/.gitignore")), null);
+});
+
+test("patches: git apply and patch are checked against the files the patch changes", () => {
+  const dir = mkdtempSync(join(tmpdir(), "guard-patches-"));
+  const write = (name, text) => { writeFileSync(join(dir, name), text); return join(dir, name); };
+  const header = (path) => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-a\n+b\n`;
+  try {
+    const source = write("src.patch", header("src/lib/x.ts"));
+    const protectedPatches = [
+      write("settings.patch", header(".claude/settings.json")),
+      write("workflow.patch", "diff --git a/docs/ci.yml b/.github/workflows/ci.yml\nsimilarity index 100%\nrename from docs/ci.yml\nrename to .github/workflows/ci.yml\n"),
+      write("claude-md.patch", "--- CLAUDE.md\n+++ CLAUDE.md\n@@ -1 +1 @@\n-a\n+b\n"),
+      write("quoted.patch", 'diff --git "a/\\056claude/x" "b/\\056claude/x"\n--- "a/\\056claude/x"\n+++ "b/\\056claude/x"\n@@ -1 +1 @@\n-a\n+b\n'),
+      write("hook.patch", header(".git/hooks/pre-commit")),
+    ];
+    for (const command of [
+      `git apply ${source}`, `git apply --check -p1 ${source}`, `git apply < ${source}`, `patch -p1 < ${source}`, `patch -p1 -i ${source}`,
+      `git apply <<'EOF'\n${header("src/a.ts")}EOF`,
+    ]) assert.equal(check("guarded", bash(command)), null, command);
+    for (const patch of protectedPatches) {
+      for (const command of [`git apply ${patch}`, `git apply --cached ${patch}`, `git apply < ${patch}`, `patch -p1 -i ${patch}`]) {
+        assert.notEqual(check("guarded", bash(command)), null, command);
+      }
+    }
+    for (const command of [
+      `git apply <<'EOF'\n${header(".claude/settings.json")}EOF`, `git apply --directory=.claude ${source}`, "git apply /tmp/missing.patch",
+      "git diff | git apply", `git apply --unsafe-paths ${source}`, `cp ${protectedPatches[0]} ${source} && git apply ${source}`,
+      `git apply ${dir}/*.patch`, `cd ${dir} && git apply src.patch`,
+      `python3 -c "import subprocess; subprocess.run(['git', 'apply', '${protectedPatches[0]}'])"`,
+    ]) assert.notEqual(check("guarded", bash(command)), null, command);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
