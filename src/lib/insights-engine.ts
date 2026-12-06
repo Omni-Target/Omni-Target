@@ -1,5 +1,5 @@
 import { groundTargetingProfile } from "./recommendation-evidence";
-import { StoreData, StoreProduct } from "./store-data";
+import { StoreData, StoreProduct, TargetProduct } from "./store-data";
 import { randomUUID } from "node:crypto";
 import {
   callModel,
@@ -299,7 +299,7 @@ async function generateRawTargetingProfile(
   adSets: number,
   dailyBudget: number,
   userId?: string | null,
-  targetProductOverride?: StoreProduct,
+  targetProductOverride?: TargetProduct,
   excludedAngle?: string | null,
   run?: GenerationRun,
   /** The evidence package's code-only sibling titles (Phase 6, task 4); otherwise the snapshot's catalogue. Never sent to the model. */
@@ -343,7 +343,7 @@ async function generateRawTargetingProfile(
     product_type:
       targetProduct.product_type ||
       (targetProduct as { collection?: string }).collection,
-    price: targetProduct.price,
+    price: targetProduct.price ?? undefined,
     url: (targetProduct as { url?: string }).url,
   };
 
@@ -361,9 +361,11 @@ async function generateRawTargetingProfile(
     "General";
   const targetProductTags =
     (targetProduct.tags || []).join(", ") || "None";
+  // The target's own price only: when none is recorded the prompt says so (never the store's average order value).
   const targetProductPrice =
-    targetProduct.price ||
-    Math.round(storeData.orders.average_order_value || 0);
+    typeof targetProduct.price === "number" && Number.isFinite(targetProduct.price) && targetProduct.price > 0
+      ? `${targetProduct.price} ${storeCurrency}`
+      : "Not recorded";
   const targetProductUrl =
     (targetProduct as { url?: string }).url ||
     `https://${storeData.store.domain || "store.com"}`;
@@ -446,7 +448,7 @@ async function generateRawTargetingProfile(
 - Product Description: ${targetProductDescription}
 - Category: ${targetProductType}
 - Tags (internal merchant labels, never state them as product facts): ${targetProductTags}
-- Price: ${targetProductPrice} ${storeCurrency}
+- Price: ${targetProductPrice}
 - Product URL: ${targetProductUrl}
 - Verified Catalog Claims from Shopify Metafields/Metaobjects: ${catalogClaims}
 
@@ -595,7 +597,7 @@ Generate a high-converting Advantage+ campaign brief for "${targetProductTitle}"
         try {
           const recovered = await generateCreativeHooksOnly(
             storeData,
-            targetProduct as StoreProduct,
+            targetProduct as TargetProduct,
             excludedAngle,
             userId,
             activeRun,
@@ -677,7 +679,7 @@ export async function generateTargetingProfile(
 /** A small, credit-free recovery call when a saved brief is missing hooks. */
 export async function generateCreativeHooksOnly(
   storeData: StoreData,
-  product: StoreProduct,
+  product: TargetProduct,
   excludedAngle?: string | null,
   userId?: string | null,
   run?: GenerationRun,
@@ -693,7 +695,7 @@ export async function generateCreativeHooksOnly(
     ].filter(Boolean).join("\n"),
     tags: product.tags,
     product_type: product.product_type,
-    price: product.price,
+    price: product.price ?? undefined,
   };
   const catalog: CatalogItem[] = siblingCatalog(siblingTitles) ?? (storeData.products || []).map((item) => ({
     id: item.id || item.name,
@@ -879,7 +881,7 @@ export async function generateRecommendations(
   storeData: StoreData,
   dynamicExchangeRates?: Record<string, number>,
   userId?: string | null,
-  targetProductOverride?: StoreProduct,
+  targetProductOverride?: TargetProduct,
   excludedAngle?: string | null,
   run?: GenerationRun,
   /** The evidence package's sibling titles, for the code-side checks only (Phase 6, task 4). */

@@ -38,7 +38,7 @@ import { TargetingGenerationError, assertUsableRecommendations } from "@/lib/cam
 import { assessmentForBrief } from "@/modules/intelligence/assessment-service";
 import { reusableRecommendationsFromVersions } from "@/lib/campaigns/reuse-insights";
 import { canonicalRegenerationProduct } from "@/lib/campaigns/regeneration-product";
-import type { StoreData, StoreProduct } from "@/lib/store-data";
+import type { StoreData, StoreProduct, TargetProduct } from "@/lib/store-data";
 
 import { creditStatusFor } from "@/modules/credits/ledger";
 import {
@@ -631,7 +631,7 @@ export async function POST(request: Request) {
     // product, facts and siblings, and the discounts it confirms apply. A legacy variation: the saved product, matched
     // by name in the snapshot, checked as such briefs always were.
     const productName = plan.kind === "package" ? plan.draft.product.title : plan.productName;
-    let targetProductOverride: StoreProduct;
+    let targetProductOverride: TargetProduct;
     let targetingSnapshot: StoreData;
     let productShopifyId: string | null;
     let checkCopy: (copy: CopyFields) => { errors: string[]; mapping: ClaimMapping[] | null };
@@ -875,7 +875,7 @@ export async function POST(request: Request) {
       // api_usage_log). No copy or product text is in the summary.
       model: message.model,
       generation: generationSummary(run, MODEL_ROUTING_VERSION, PRICE_VERSION),
-      brandName, productName, productPrice: targetProductOverride.price, goal: campaignGoal,
+      brandName, productName, productPrice: targetProductOverride.price ?? undefined, goal: campaignGoal,
       generatedCopy: parsedResponse, selectedCta: parsedResponse.cta,
       aiInsights: recommendations,
       // Bounded evidence (task 9), never the whole store snapshot.

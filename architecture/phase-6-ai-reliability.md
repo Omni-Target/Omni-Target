@@ -1379,10 +1379,66 @@ The full aggregate is in `evals/brief/results/baseline-task2-20261204.json`.
 - **The description is still the 600-character mirror excerpt** (F10); the package records whether it was truncated.
 - **A variation of a package brief reuses the original package** (same facts and time, this generation's prompt and routing versions), so a variation never silently picks up changed catalogue data. If the package was erased, the variation answers `product_not_found`.
 - **Variations of legacy briefs drop the browser's variant list**: the server has no record of it.
-- **New briefs save the catalogue's description and lowest variant price** in the campaign, not the browser's.
+- **New briefs save the catalogue's description and lowest saleable variant price** in the campaign, not the browser's (null when no variant is for sale; see the audit remediation below).
 - **Discounts stored before this task carry no scope**, so they are `unknown` until the shop context is next refreshed (after an import, and daily).
-- **Rolling 0066 back drops the stored packages.** Versions survive, but after re-applying, a version made from a package would find none and answer `product_not_found` for a variation. Roll back only before packages exist, or accept that loss.
+- **Rolling 0066 back drops the stored packages: the schema is reversible, the data is not.** The down migration deletes every `brief_evidence_packages` row and clears each version's link. Versions survive, but after re-applying, a version made from a package would find none and answer `product_not_found` for a variation, and the evidence a brief was generated from is gone. Before rolling back a database that holds packages (staging included, once 0066 is applied there), take a backup, verify it restores, and keep the recovery path to hand. With no packages yet, rollback loses nothing. 0066 has not been applied to the staging database.
 - **The evaluation run stage** now sends the new request: the product ID, and the case's description as the merchant's notes. The cases' other browser overrides (a different title, variants, gateway figures) can no longer be sent and are recorded per case. `EVAL_CONFIG_VERSION` is `phase6-task4-v1`. The Task 2 baseline remains a measure of the old request. The run stage has not been re-run (no spending).
+
+#### Audit remediation (2026-12-06)
+
+An independent audit of PR #96 found four issues. This records what was changed and what is left open.
+
+| # | Finding | Outcome |
+|---|---|---|
+| P1 | The product's price: `lowestPrice()` counted variants not for sale, and targeting fell back to the mirrored price, then the average order value, then 50 | **Fixed** (below) |
+| — | Product-specific evidence drift in package-backed variations | **Investigated; product-owner decision open** (below). Behaviour unchanged |
+| P2 | The targeting prompt's "Verified Catalog Claims from Shopify Metafields/Metaobjects" | **Recorded for Task 6** (below). Unchanged |
+| P2 | Rolling 0066 back loses the stored packages | **Documented** in the deviations above and the release checklist |
+
+**P1, the product's price.**
+- **One resolution.** `saleablePrices(pkg)` in `build.ts` gives the prices of the package's variants that Shopify records as available for sale (`available_for_sale === true`; null or false is not saleable) and whose price is a positive canonical amount. `lowestPrice(pkg)` is the first of those, or null. The same resolution feeds:
+  - the targeting step (`targeting.ts`);
+  - the campaign's saved `product_price` (`route.ts`);
+  - the copy prompt's price range (`prompt.ts`). The range no longer shows an unavailable variant's price.
+- **Unknown stays unknown.** With no saleable price, the targeting product's price is null (new type `TargetProduct` in `store-data.ts`; `StoreProduct` is unchanged). The targeting prompt then reads `Price: Not recorded` (`insights-engine.ts`), and the brief's context has no `productPrice`. `product_price` is null, and the copy prompt says `Product Price: Unknown`. Nothing is replaced with the mirrored price, the average order value, 50 or 0.
+- **The mirrored price is not used.** `snapshot.products[].price` is the first variant's price, whatever its availability, or 0 when there are none (`src/lib/connectors/shopify.ts:764`). It is also the live snapshot's value, not the package's. It stays only in the snapshot's store-wide product list.
+- **Not changed:**
+  - The legacy (non-package) routes still fall back to the mirrored price and the average order value (`route.ts` and `targeting/route.ts`, `parsedPrice`). These serve pre-Task-4 briefs only.
+  - The store-level metrics that use the average order value are unchanged.
+  - `PROMPT_RENDERER_VERSION` stays 1: no package has been stored with it yet (0066 is not applied anywhere but local databases).
+- **Tests:** `package.test.ts`, 9 new tests and 1 updated assertion:
+  - an unavailable cheapest variant;
+  - availability null;
+  - no saleable variant;
+  - missing, malformed, zero, negative and non-canonical prices;
+  - the mirrored price is never used, even when it is lower;
+  - the copy prompt's range.
+
+  `route.test.ts`, 2 new tests: no saleable variant gives a null `product_price`, no `productPrice` and `Price: Not recorded`; a saleable variant's price is stated and saved.
+
+**Product-specific evidence drift (investigation; decision open).** A package-backed brief, and every later variation of it, reads the following:
+
+| Source | Fields |
+|---|---|
+| **Frozen in the package** | title, Shopify description, saleable price, tags, product type, catalogue claims, discounts active at capture |
+| **Read from the current snapshot's mirrored product, at each generation** (`targeting.ts` spreads it; the route loads the snapshot at request time, `route.ts:402-403`) | first-time-buyer ratio and count, repeat purchase rate, top acquisition channel, unit cost and price less unit cost, units sold, revenue, order velocity, `product_decision` (role and test readiness), stock and variant counts, collection, image (when the request sends none) |
+| **Store-wide, also current** | average order value, channel mix, top locations, store conversion rate |
+
+- **It can change a variation materially.** A variation weeks later reuses the original package's facts but can be targeted from a different role, channel, buyer mix, margin or stock position.
+- **Two values for the same thing.** In one generation:
+  - The copy prompt's role comes from the package (`pkg.calculated.gateway`), but the targeting prompt's role comes from the live snapshot's `product_decision` (`insights-engine.ts:393`), so the two can disagree.
+  - "Price less recorded unit cost" is computed from the snapshot's first-variant price, so it can disagree with the package's price.
+  - A product missing from the snapshot gets an assumed 60% first-time-buyer ratio (`insights-engine.ts:399`).
+- **Freshness is not recorded.** No snapshot time is saved with the brief or the variation: `boundBriefEvidence` carries none. The package's calculated values carry `as_of`, but targeting does not read them.
+- **Store-wide context** can stay current. It is market context, never a product claim. It too should carry the snapshot time.
+- **Recommendation:** variations should use **current metrics, recorded with their time** (the snapshot's `generated_at`, saved with each version). The role and the price less unit cost should come from one source in each generation. Reusing historical metrics would keep a variation reproducible, but it would target spend on figures that may no longer hold. Claimable facts stay frozen either way.
+- **This is a product-owner decision.** It changes what a variation is and what a brief record must reproduce. Until it is decided, the behaviour is unchanged.
+
+**P2, wording (for Task 6).**
+- The targeting prompt labels merchant-supplied catalogue data as verified: `- Verified Catalog Claims from Shopify Metafields/Metaobjects:` at `src/lib/insights-engine.ts:453`.
+- The same line is in the older `src/app/api/generate-brief/route.ts:220`.
+- Metafields and metaobjects are the merchant's own data, and their presence verifies nothing (D10, F12).
+- Task 6's wording work (F12) removes "verified" from these lines along with the others. Not changed in Task 4.
 
 ## Approval record
 
@@ -1393,6 +1449,7 @@ The full aggregate is in `evals/brief/results/baseline-task2-20261204.json`.
   - **The time-based deletion of documents** also needs the existing retention approval.
 - **2026-12-05:** PR #94 (Task 2) merged at `bdbe130`. Task 3 authorised: implementation, migration and one PR into `staging`. Merging Task 3 needs separate approval, and Task 4 is not authorised.
 - **2026-12-05:** Task 3 closure authorised: apply 0065 to staging, then merge PR #95 (done: `2e57463`). Task 4 authorised: implementation and one PR into `staging`. Merging Task 4 and applying 0066 to the staging database each need separate approval. Task 5 and later are not authorised.
+- **2026-12-06:** Task 4 audit remediation authorised on the Task 4 branch: the price fix, the evidence-drift investigation and the two P2 records. Merging PR #96 and applying 0066 still each need separate approval. Tasks 5 and 6 are not authorised. The drift policy waits for the product owner.
 - **This approval covers Task 1, the audit and plan, only.** Implementation tasks 2–12 each need their own authorisation. The staging-only and production restrictions remain binding.
 
 ## Possible future extension: other model providers (not Phase 6)
@@ -1409,7 +1466,7 @@ The configuration module and the harness make such an evaluation possible withou
 
 - Five Phase 6 migrations are applied at release: generation records, evidence packages, attestations and invitations, supporting documents, brand voice.
   - `0065_generation_records` (Task 3): additive. Apply it before or with the code, which otherwise logs a failed record write per attempt without failing the generation.
-  - `0066_brief_evidence_packages` (Task 4): additive (one table, one nullable column). Apply it before or with the code: the brief route calls `brief_evidence_source` and the 10-argument `commit_brief_generation`, so without it every new brief fails with the generic 500, before any model call or charge. Apply to staging only after review and approval.
+  - `0066_brief_evidence_packages` (Task 4): additive (one table, one nullable column). Apply it before or with the code: the brief route calls `brief_evidence_source` and the 10-argument `commit_brief_generation`, so without it every new brief fails with the generic 500, before any model call or charge. Apply to staging only after review and approval. Its down migration deletes the stored packages: once any exist, roll back only with a verified backup and restore path.
   - After 0066, refresh each shop's context (it runs after an import and daily) so discounts carry their scope; until then their applicability is `unknown`.
 - No new production environment variables. Documents use a private prefix in the existing private storage; Task 8 confirms which bucket.
 - The production worker image includes ClamAV, with a daily signature refresh, if Task 8 adopts it.

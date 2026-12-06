@@ -1,6 +1,7 @@
 import { getChannelBehavioralGuidance, getGeographicBuyingDynamics } from "@/lib/campaigns/qualitative-guidance";
 import { summarizeMarketingHistory } from "@/lib/marketing-evidence";
 import type { StoreData, StoreMarketingEvidence } from "@/lib/store-data";
+import { saleablePrices } from "./build";
 import type { EvidencePackage } from "./types";
 
 /**
@@ -64,7 +65,8 @@ export function copyPromptInputFromPackage(pkg: EvidencePackage, settings: Brief
   const facts = pkg.facts;
   const currency = pkg.context.currency.value || "USD";
   const variantFacts = facts.filter((f) => f.kind === "variant");
-  const prices = variantFacts.map((f) => f.data?.price).filter((p): p is string => typeof p === "string").sort((a, b) => Number(a) - Number(b));
+  // Saleable variants only: an unavailable variant's price is never stated as the product's.
+  const prices = saleablePrices(pkg);
   const price = prices.length ? (prices[0] === prices[prices.length - 1] ? prices[0] : `${prices[0]}–${prices[prices.length - 1]}`) : null;
   const named = variantFacts.filter((f) => f.text && f.text !== "Default Title");
   const variants = named.length

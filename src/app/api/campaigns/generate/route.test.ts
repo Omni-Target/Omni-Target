@@ -446,6 +446,29 @@ describe("the product is the server's, found by its Shopify ID (Phase 6, task 4;
     expect(args.p_campaign).toMatchObject({ product_name: PRODUCT, product_description: DESCRIPTION, product_price: "10000.00" });
   });
 
+  it("records no price when no variant is available for sale: not the snapshot's, the store's average order value or 0", async () => {
+    mirror.source.mockImplementation(() => ({ ...SOURCE, variants: SOURCE.variants.map((v) => ({ ...v, available_for_sale: false })) }));
+    const result = await generate([GOOD_COPY, TARGETING]);
+    expect(result.status).toBe(200);
+    const args = commit.mock.calls[0][0];
+    // The snapshot's mirrored product is priced 10000 and its average order value is 10000: neither is this product's price.
+    expect(args.p_campaign.product_price).toBeNull();
+    // Undefined is dropped when the context is written as JSON: the brief carries no price at all, never 0.
+    expect(JSON.parse(JSON.stringify(args.p_context))).not.toHaveProperty("productPrice");
+    const targetingPrompt = promptOf(model.calls[1]);
+    expect(targetingPrompt).toContain("Price: Not recorded");
+    expect(targetingPrompt).not.toContain("Price: 10000");
+  });
+
+  it("states the package's lowest saleable price to the targeting step and keeps it in the brief's context", async () => {
+    const result = await generate([GOOD_COPY, TARGETING]);
+    expect(result.status).toBe(200);
+    expect(promptOf(model.calls[1])).toContain("Price: 10000 NGN");
+    const args = commit.mock.calls[0][0];
+    expect(args.p_context.productPrice).toBe(10000);
+    expect(args.p_campaign.product_price).toBe("10000.00");
+  });
+
   it("a shop rebound during the generation is product_not_found (the commit refuses the package's scope)", async () => {
     commit.mockReset().mockRejectedValue(new Error("evidence_package_scope"));
     const result = await generate([GOOD_COPY, TARGETING]);

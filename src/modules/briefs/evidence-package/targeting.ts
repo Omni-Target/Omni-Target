@@ -1,24 +1,27 @@
-import type { StoreCatalogClaim, StoreData, StoreDiscountEvidence, StoreProduct } from "@/lib/store-data";
+import type { StoreCatalogClaim, StoreData, StoreDiscountEvidence, StoreProduct, TargetProduct } from "@/lib/store-data";
 import { lowestPrice } from "./build";
 import type { DiscountFactData, EvidencePackage, Fact } from "./types";
 
 /**
  * The targeting step's inputs for a package-backed brief (Phase 6, task 4). The product the step writes for is the
- * package's: its title, Shopify description, tags, type, lowest variant price and catalogue claims. The snapshot's
- * order and customer aggregates stay as they are (they are the store's, not the product's). The store's discounts are
- * narrowed to those the package confirms apply to this product and that were active when it was captured: a discount
- * whose applicability is unknown is never presented as available.
+ * package's: its title, Shopify description, tags, type, lowest saleable variant price (null when the package records
+ * none, never the live snapshot's price, the store's average order value or a default) and catalogue claims. The
+ * snapshot's order and customer aggregates stay as they are (they are the store's, not the product's). The store's
+ * discounts are narrowed to those the package confirms apply to this product and that were active when it was
+ * captured: a discount whose applicability is unknown is never presented as available.
  */
-export function targetingInputsFromPackage(pkg: EvidencePackage, snapshot: StoreData, imageUrl: string | null): { product: StoreProduct; snapshot: StoreData } {
+export function targetingInputsFromPackage(pkg: EvidencePackage, snapshot: StoreData, imageUrl: string | null): { product: TargetProduct; snapshot: StoreData } {
   const id = String(pkg.product.shopify_id);
   const mirrored = (snapshot.products ?? []).find((p) => String(p.id) === id);
   const productType = pkg.context.product_type.value ?? "";
-  const product: StoreProduct = {
+  const known = lowestPrice(pkg);
+  const price = known === null ? null : Number(known);
+  const product: TargetProduct = {
     ...(mirrored ?? {}),
     id,
     name: pkg.product.title,
     description: pkg.facts.find((f) => f.kind === "description")?.text ?? "",
-    price: Number(lowestPrice(pkg)) || mirrored?.price || Math.round(snapshot.orders?.average_order_value || 50),
+    price,
     units_sold: mirrored?.units_sold || 0,
     revenue: mirrored?.revenue || 0,
     in_stock: mirrored?.in_stock ?? true,
@@ -32,9 +35,11 @@ export function targetingInputsFromPackage(pkg: EvidencePackage, snapshot: Store
     total_variant_count: mirrored?.total_variant_count || 1,
     catalog_claims: pkg.facts.filter((f) => f.kind === "catalogue_claim").map(catalogClaim),
   };
-  const products = mirrored
-    ? (snapshot.products ?? []).map((p) => (p === mirrored ? product : p))
-    : [...(snapshot.products ?? []), product];
+  // The snapshot's list stays StoreProduct[] (store-wide only; the targeting step reads the target's price from `product`).
+  // With no package price the entry keeps the mirrored product's own snapshot price, and no mirrored entry means none is added.
+  const catalogue = snapshot.products ?? [];
+  const listed: StoreProduct | null = price !== null ? { ...product, price } : mirrored ? { ...product, price: mirrored.price } : null;
+  const products = !listed ? catalogue : mirrored ? catalogue.map((p) => (p === mirrored ? listed : p)) : [...catalogue, listed];
   return {
     product,
     snapshot: {

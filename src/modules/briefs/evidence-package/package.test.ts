@@ -6,6 +6,7 @@ import { validateCopy } from "@/lib/campaigns/validate-copy";
 import type { StoreData, StoreDiscountEvidence } from "@/lib/store-data";
 import {
   buildEvidencePackage,
+  lowestPrice,
   merchantDescriptionFor,
   money,
   parseStoredPackage,
@@ -19,7 +20,7 @@ import { copyPromptInputFromPackage, renderCopyPrompt } from "./prompt";
 import { parseGenerateRequest, REMOVED_REQUEST_FIELDS } from "./request";
 import { revalidate } from "./revalidate";
 import { applicableDiscounts, targetingInputsFromPackage } from "./targeting";
-import type { DiscountFactData } from "./types";
+import type { DiscountFactData, EvidencePackage } from "./types";
 
 /**
  * The evidence package (Phase 6, task 4): built from the mirror only, every fact with its provenance, source, times,
@@ -438,7 +439,9 @@ describe("the copy prompt from the package (task 4, G)", () => {
     expect(prompt).toContain("Product: Ego Pants (Noir)");
     expect(prompt).toContain("Shopify product description: Wide-leg pants with hand-beaded cowrie details.");
     expect(prompt).toContain("Shopify catalogue claims (the merchant's own Shopify product data): custom.material: 100% linen; custom.colour: Noir; activity.label: Lounging");
-    expect(prompt).toContain("Product Price: 450.00–499.50 NGN");
+    // M (499.50) is not available for sale, so its price is not the product's.
+    expect(prompt).toContain("Product Price: 450.00 NGN");
+    expect(prompt).not.toContain("499.50");
     expect(prompt).toContain("Store Primary Country: Nigeria");
     expect(prompt).toContain("Variants in the Shopify catalogue: S, M (not available for sale)");
     expect(prompt).toContain("Merchant's notes for this brief (context only: state nothing from them as a product fact unless the Shopify description or catalogue claims above also state it): Cut for the heat.");
@@ -461,6 +464,93 @@ describe("the copy prompt from the package (task 4, G)", () => {
       { key: "activity.label", value: "Lounging", source: "referenced_metaobject" },
     ]);
     expect(forTargeting.prespend?.active_discounts.map((d) => d.title)).toEqual(["Store-wide 20%", "Offer 2", "Offer 3"]);
-    expect(forTargeting.products.find((p) => p.id === "1001")).toBe(product);
+    expect(forTargeting.products.find((p) => p.id === "1001")).toEqual(product);
+  });
+});
+
+describe("the product's price for targeting (task 4 remediation)", () => {
+  type Variant = EvidenceSource["variants"][number];
+  const variant = (id: number, price: unknown, available_for_sale: boolean | null): Variant =>
+    ({ shopify_id: id, title: `V${id}`, position: id, selected_options: [], price, compare_at_price: null, available_for_sale,
+      country_of_origin: null, province_of_origin: null, shopify_updated_at: UPDATED, synced_at: SYNCED }) as Variant;
+  const withVariants = (variants: Variant[]) => build({ source: { ...source(), variants } });
+  // A mirrored product priced 33 and a store whose average order value is 77: neither is this product's price.
+  const mirroredAt = (price: number) => ({
+    ...snapshot,
+    orders: { ...snapshot.orders, average_order_value: 77 },
+    products: snapshot.products.map((p) => ({ ...p, price })),
+  }) as StoreData;
+
+  it("is the lowest price among variants available for sale, never an unavailable one's", () => {
+    expect(lowestPrice(withVariants([variant(1, "10", false), variant(2, "25.50", true), variant(3, "30", true)]))).toBe("25.50");
+    expect(lowestPrice(build())).toBe("450.00");
+  });
+
+  it("does not treat an availability that is null as saleable", () => {
+    expect(lowestPrice(withVariants([variant(1, "10", null), variant(2, "25", true)]))).toBe("25.00");
+    expect(lowestPrice(withVariants([variant(1, "10", null)]))).toBeNull();
+  });
+
+  it("is null when no variant is available for sale or the product has none", () => {
+    expect(lowestPrice(withVariants([variant(1, "10", false), variant(2, "20", null)]))).toBeNull();
+    expect(lowestPrice(withVariants([]))).toBeNull();
+  });
+
+  it("ignores prices that are missing, malformed, zero or negative", () => {
+    expect(lowestPrice(withVariants([
+      variant(1, null, true), variant(2, "n/a", true), variant(3, "0", true), variant(4, "-5", true), variant(5, "", true), variant(6, "40", true),
+    ]))).toBe("40.00");
+    expect(lowestPrice(withVariants([
+      variant(1, null, true), variant(2, "n/a", true), variant(3, "0", true), variant(4, "-5", true), variant(5, "", true),
+    ]))).toBeNull();
+  });
+
+  it("ignores stored price text that is not canonical money text or not a positive amount", () => {
+    // A built package only ever holds money() text, so the guard is exercised on package text read back as stored.
+    const pkg = build();
+    const withRawPrices = (prices: unknown[]) => {
+      let next = 0;
+      const facts = pkg.facts.filter((f) => f.kind !== "variant");
+      for (const price of prices) facts.push({ ...pkg.facts.find((f) => f.kind === "variant")!, id: `variant:${next++}`, data: { price, available_for_sale: true } });
+      return { ...pkg, facts };
+    };
+    expect(lowestPrice(withRawPrices(["n/a", "", " 12.50", "12.5", "1e3", "NaN", "Infinity", "0.00", "-5.00", 12.5, null]))).toBeNull();
+    expect(lowestPrice(withRawPrices(["n/a", "12.50", "20.00"]))).toBe("12.50");
+  });
+
+  it("is null for the targeting step when no price is saleable: never the mirrored product's, the average order value, 50 or 0", () => {
+    const pkg = withVariants([variant(1, "10", false), variant(2, null, true)]);
+    const { product, snapshot: forTargeting } = targetingInputsFromPackage(pkg, mirroredAt(33), null);
+    expect(product.price).toBeNull();
+    // The store-wide list keeps the mirrored product's own snapshot price; the target's price is read from `product`.
+    expect(forTargeting.products.find((p) => p.id === "1001")?.price).toBe(33);
+  });
+
+  it("adds nothing to the store-wide list when no price is saleable and the product is not mirrored", () => {
+    const pkg = withVariants([variant(1, "10", false)]);
+    const unmirrored = { ...mirroredAt(33), products: [] } as unknown as StoreData;
+    const { product, snapshot: forTargeting } = targetingInputsFromPackage(pkg, unmirrored, null);
+    expect(product.price).toBeNull();
+    expect(forTargeting.products).toEqual([]);
+  });
+
+  it("does not take the mirrored product's price even when it is lower than the package's saleable price", () => {
+    const { product, snapshot: forTargeting } = targetingInputsFromPackage(withVariants([variant(1, "90", true)]), mirroredAt(33), null);
+    expect(product.price).toBe(90);
+    expect(forTargeting.products.find((p) => p.id === "1001")?.price).toBe(90);
+  });
+
+  it("is the package's lowest saleable price as a number when there is one", () => {
+    const { product } = targetingInputsFromPackage(withVariants([variant(1, "12", false), variant(2, "25.50", true)]), mirroredAt(33), null);
+    expect(product.price).toBe(25.5);
+  });
+
+  it("is the copy prompt's price range too: saleable variants only, Unknown when none", () => {
+    const settings = { brandName: "KASA", audience: "Broad", goal: "Drive Website Sales", tone: "Let AI decide", media: "none" as const };
+    const copyPrompt = (pkg: EvidencePackage) => renderCopyPrompt(copyPromptInputFromPackage(pkg, settings, null));
+    const mixed = copyPrompt(withVariants([variant(1, "10", false), variant(2, "25.50", true), variant(3, "30", true), variant(4, "99", false)]));
+    expect(mixed).toContain("Product Price: 25.50–30.00 NGN");
+    expect(mixed).not.toMatch(/10\.00|99\.00/);
+    expect(copyPrompt(withVariants([variant(1, "10", false)]))).toContain("Product Price: Unknown");
   });
 });

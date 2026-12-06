@@ -373,8 +373,23 @@ export function parseStoredPackage(canonical: string): EvidencePackage {
   return deepFreeze(value) as EvidencePackage;
 }
 
-/** The lowest catalogue price of the product's variants, as text; null when none is recorded. */
+/**
+ * The prices, as text and lowest first, of the package's variants that Shopify records as available for sale
+ * (`available_for_sale === true`; null, false or missing is not saleable) and whose price is a positive amount in the
+ * canonical money text. Every price the brief states or saves comes from here.
+ */
+export function saleablePrices(pkg: EvidencePackage): string[] {
+  return pkg.facts
+    .filter((f) => f.kind === "variant" && f.data?.available_for_sale === true)
+    .map((f) => f.data?.price)
+    .filter((v): v is string => typeof v === "string" && money(v) === v && Number.isFinite(Number(v)) && Number(v) > 0)
+    .sort((a, b) => Number(a) - Number(b));
+}
+
+/**
+ * The lowest saleable price (see `saleablePrices`); null when no variant qualifies. It never falls back to unavailable
+ * variants, the live snapshot, the store's average order value or a default.
+ */
 export function lowestPrice(pkg: EvidencePackage): string | null {
-  const prices = pkg.facts.filter((f) => f.kind === "variant").map((f) => f.data?.price).filter((v): v is string => typeof v === "string");
-  return prices.length ? prices.reduce((low, price) => (Number(price) < Number(low) ? price : low)) : null;
+  return saleablePrices(pkg)[0] ?? null;
 }

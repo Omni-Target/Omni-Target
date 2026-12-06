@@ -56,6 +56,9 @@ export interface StoreProduct {
   return_evidence?: StoreProductReturnEvidence;
 }
 
+/** The product a targeting step writes for. Its price is null when no trustworthy price is known; never a substitute. */
+export type TargetProduct = Omit<StoreProduct, "price"> & { price: number | null };
+
 export interface StoreHighValueEntryEvidence {
   eligible_first_buyers: number;
   high_value_buyers: number;
