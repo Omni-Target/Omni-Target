@@ -25,7 +25,6 @@ import {
   validateBrief,
   finalizeCreativeHooks,
   buildVerifiedFallbackHooks,
-  getForbiddenSiblingProducts,
   type TargetProductContext,
   type CatalogItem,
   type GeneratedBriefResponse,
@@ -285,6 +284,11 @@ export const ADVANTAGE_PLUS_TOOL: ModelTool = {
   },
 };
 
+/** The package's sibling titles as a catalogue for the sibling checks; undefined when the snapshot's catalogue is used. */
+function siblingCatalog(titles: readonly string[] | undefined): CatalogItem[] | undefined {
+  return titles ? titles.map((title, index) => ({ id: `sibling-${index}`, title })) : undefined;
+}
+
 /**
  * ─── 1. Consolidate AI Calls (Single-Pass Intelligence) ───
  * Makes a single call to Anthropic's Message API using structured tool use
@@ -298,6 +302,8 @@ async function generateRawTargetingProfile(
   targetProductOverride?: StoreProduct,
   excludedAngle?: string | null,
   run?: GenerationRun,
+  /** The evidence package's code-only sibling titles (Phase 6, task 4); otherwise the snapshot's catalogue. Never sent to the model. */
+  siblingTitles?: readonly string[],
 ): Promise<TargetingProfile> {
   const activeRun = runFor(run, userId);
   const storeCurrency = storeData.store?.currency || "USD";
@@ -341,7 +347,7 @@ async function generateRawTargetingProfile(
     url: (targetProduct as { url?: string }).url,
   };
 
-  const catalog: CatalogItem[] = (storeData.products || []).map((p) => ({
+  const catalog: CatalogItem[] = siblingCatalog(siblingTitles) ?? (storeData.products || []).map((p) => ({
     id: (p as { id?: string }).id || p.name,
     title: p.name,
   }));
@@ -374,10 +380,7 @@ async function generateRawTargetingProfile(
       ? storeData.orders.peak_days.join(", ")
       : "None recorded yet";
 
-  // Keep the prompt's deny-list aligned with code-side validation.
-  const siblingDenyList = getForbiddenSiblingProducts(targetProductCtx, catalog)
-    .map((c) => `  - "${c.title}"`)
-    .join("\n");
+  // Sibling titles stay in code (Phase 6, task 4): the validators below reject any that appears; the prompt carries none.
 
   // Matched product & attribution signals
   const matchedProduct = storeData.products?.find(
@@ -446,7 +449,6 @@ async function generateRawTargetingProfile(
 - Price: ${targetProductPrice} ${storeCurrency}
 - Product URL: ${targetProductUrl}
 - Verified Catalog Claims from Shopify Metafields/Metaobjects: ${catalogClaims}
-${siblingDenyList ? `\nForbidden Sibling Products (MUST NEVER appear by name or be referenced in any hook):\n${siblingDenyList}` : ""}
 
 Product Performance & Customer Entry Signals:
 - Role in Store: ${productRole}
@@ -597,6 +599,7 @@ Generate a high-converting Advantage+ campaign brief for "${targetProductTitle}"
             excludedAngle,
             userId,
             activeRun,
+            siblingTitles,
           );
           if (recovered && recovered.length === 3) {
             verifiedHooks = recovered;
@@ -678,6 +681,7 @@ export async function generateCreativeHooksOnly(
   excludedAngle?: string | null,
   userId?: string | null,
   run?: GenerationRun,
+  siblingTitles?: readonly string[],
 ): Promise<CreativeHook[]> {
   const activeRun = runFor(run, userId);
   const target: TargetProductContext = {
@@ -691,7 +695,7 @@ export async function generateCreativeHooksOnly(
     product_type: product.product_type,
     price: product.price,
   };
-  const catalog: CatalogItem[] = (storeData.products || []).map((item) => ({
+  const catalog: CatalogItem[] = siblingCatalog(siblingTitles) ?? (storeData.products || []).map((item) => ({
     id: item.id || item.name,
     title: item.name,
   }));
@@ -878,6 +882,8 @@ export async function generateRecommendations(
   targetProductOverride?: StoreProduct,
   excludedAngle?: string | null,
   run?: GenerationRun,
+  /** The evidence package's sibling titles, for the code-side checks only (Phase 6, task 4). */
+  siblingTitles?: readonly string[],
 ): Promise<MetaRecommendations> {
   const storeCurrency = storeData.store.currency || "USD";
   const fx = dynamicExchangeRates
@@ -1022,6 +1028,7 @@ export async function generateRecommendations(
     targetProductOverride,
     excludedAngle,
     run,
+    siblingTitles,
   );
 
   // --- Advantage+ Guidance & Creative Hooks ---

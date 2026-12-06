@@ -9,6 +9,12 @@ import type {
 import type { BuyerOutcomes } from "./buyer-outcomes";
 import { variantSellable } from "./inventory";
 
+/**
+ * The gateway-role rule's version (Phase 6, task 4): the `logic_version` each product decision carries. Naming it does
+ * not change the rule; a change to how the role is decided must raise it.
+ */
+export const GATEWAY_RULE_VERSION = 2 as const;
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SIXTY_DAYS_MS = 60 * DAY_MS;
 const HALF_LIFE_DAYS = 90;
@@ -537,7 +543,7 @@ export function buildProductDecisions(
     });
 
     result.set(product.id, {
-      logic_version: 2,
+      logic_version: GATEWAY_RULE_VERSION,
       source: "shopify_accessible_paid_orders_and_catalog",
       as_of: options.asOf,
       role,

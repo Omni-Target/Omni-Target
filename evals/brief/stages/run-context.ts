@@ -23,6 +23,8 @@ export interface AttemptRecord {
 export interface CaseContext {
   caseKey: string;
   snapshot: unknown;
+  /** What brief_evidence_source returns for the case's product (Phase 6, task 4). */
+  evidenceSource?: unknown;
   attemptCounter: number;
   attempts: AttemptRecord[];
   rawOutputs: Array<{ attempt_id: string; content: unknown }>;

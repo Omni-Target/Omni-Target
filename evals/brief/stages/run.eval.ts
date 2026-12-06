@@ -1,7 +1,7 @@
 // @vitest-environment node
 // Phase 6 Task 2, run stage: drive the brief route exactly as it is on staging (POST /api/campaigns/generate, unmodified)
-// over the common dataset. Only its I/O is substituted: auth, credits, the stored snapshot, economics, the assessment,
-// the commit and the generation records (Phase 6, task 3) are captured locally; exchange rates use the app's own
+// over the common dataset. Only its I/O is substituted: auth, credits, the stored snapshot, the product's mirror rows
+// (Phase 6, task 4), economics, the assessment, the commit and the generation records (Phase 6, task 3) are captured locally; exchange rates use the app's own
 // fallback table; and the SDK client is the guarded subclass, so every model attempt is counted, reserved and settled. Runs only inside the
 // contained run container (bin/eval.sh run), whose only reachable destination is api.anthropic.com:443.
 import { randomUUID } from "node:crypto";
@@ -9,7 +9,7 @@ import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { CALL_TIMEOUT_MS, DATASET_VERSION, EVAL_CONFIG_VERSION, RUN_CONCURRENCY } from "../config.mjs";
-import { loadCases, requestBodyFor, snapshotFor } from "../dataset/build.mjs";
+import { evidenceSourceFor, loadCases, requestBodyFor, snapshotFor } from "../dataset/build.mjs";
 import { PRICE_TABLE } from "../lib/prices.mjs";
 import { createSpendGuard } from "../lib/spend-guard.mjs";
 import { configureGuardRuntime } from "./guarded-anthropic";
@@ -29,7 +29,23 @@ vi.mock("@/modules/economics/brief-run", () => ({ economicsForBrief: async () =>
 vi.mock("@/modules/intelligence/assessment-service", () => ({ assessmentForBrief: async () => null }));
 vi.mock("@/modules/insights/read", async () => {
   const { currentCase: active } = await import("./run-context");
-  return { loadStoreSnapshot: async () => active().snapshot };
+  return {
+    loadStoreSnapshot: async () => active().snapshot,
+    loadStoreInsights: async () => ({
+      connected: true, shopDomain: "eval.invalid", shopKey: 1, data: active().snapshot, computedAt: null, grantedScopes: [],
+    }),
+  };
+});
+// The product's mirror rows, as brief_evidence_source returns them for the workspace's own product (task 4).
+vi.mock("@/modules/briefs/evidence-package/repository", async () => {
+  const { currentCase: active } = await import("./run-context");
+  return {
+    loadEvidenceSource: async (workspaceId: string, _userId: string, productId: number) => {
+      const source = active().evidenceSource as { workspace_id: string; product: { shopify_id: number } } | undefined;
+      return source && source.workspace_id === workspaceId && source.product.shopify_id === productId ? source : null;
+    },
+    loadStoredEvidencePackage: async () => null,
+  };
 });
 // The app's own generation records, one per attempt, kept beside the guard's attempts instead of in the database.
 vi.mock("@/platform/ai/records", async () => {
@@ -71,6 +87,8 @@ const required = (name: string) => {
 
 function failureCategory(status: number, error: string | null, context: CaseContext, code: string | null = null) {
   if (status === 200) return "accepted";
+  if (status === 400 && error === "invalid_request") return "request_refused";
+  if (code === "product_not_found") return "product_not_found";
   const attempts = context.attempts;
   if (attempts.some((attempt) => attempt.outcome === "refused")) return "spend_guard_refused";
   if (attempts.some((attempt) => attempt.stop_reason === "refusal")) return "model_refusal";
@@ -104,7 +122,6 @@ it("runs the brief-generation baseline over the common dataset", async () => {
   configureGuardRuntime({ guard, runId, timeoutMs: CALL_TIMEOUT_MS, context: currentCase });
 
   const { POST } = await import("@/app/api/campaigns/generate/route");
-  const { buildGenerationContext } = await import("@/lib/campaigns/insights");
 
   const filter = env.EVAL_CASE_FILTER ? new RegExp(env.EVAL_CASE_FILTER) : null;
   const cases = loadCases({ stagingPath: env.EVAL_STAGING_FIXTURES }).filter((evalCase) => !filter || filter.test(evalCase.id));
@@ -121,9 +138,9 @@ it("runs the brief-generation baseline over the common dataset", async () => {
       return;
     }
     const snapshot = snapshotFor(evalCase);
-    const generation = buildGenerationContext(snapshot as never, evalCase.product.name);
-    const body = requestBodyFor(evalCase, snapshot, generation, randomUUID());
-    const context: CaseContext = { caseKey, snapshot, attemptCounter: 0, attempts: [], rawOutputs: [], appUsage: [], commit: null };
+    const evidenceSource = evidenceSourceFor(evalCase, { workspaceId: "eval-workspace", shopKey: 1 });
+    const { body, dropped } = requestBodyFor(evalCase, randomUUID());
+    const context: CaseContext = { caseKey, snapshot, evidenceSource, attemptCounter: 0, attempts: [], rawOutputs: [], appUsage: [], commit: null };
     const started = Date.now();
     let status = -1;
     let reply: Record<string, unknown> = {};
@@ -140,7 +157,7 @@ it("runs the brief-generation baseline over the common dataset", async () => {
     });
     if (context.attempts.some((attempt) => /run_not_open|task_allocation|run_limit|phase_limit|journal_/.test(attempt.error ?? ""))) stopped = true;
 
-    const commit = context.commit as { p_copy?: Record<string, string | null>; p_response?: Record<string, unknown> } | null;
+    const commit = context.commit as { p_copy?: Record<string, string | null>; p_response?: Record<string, unknown>; p_evidence?: { sha256?: string } | null } | null;
     const copy = commit?.p_copy ? {
       headline: commit.p_copy.headline, primaryText: commit.p_copy.primary_text, description: commit.p_copy.description,
       cta: commit.p_copy.cta, copywriterNote: commit.p_copy.copywriter_note, angleUsed: commit.p_response?.angleUsed ?? null,
@@ -148,7 +165,8 @@ it("runs the brief-generation baseline over the common dataset", async () => {
     const steps = context.attempts.reduce<Record<string, number>>((counts, attempt) => ({ ...counts, [attempt.step]: (counts[attempt.step] ?? 0) + 1 }), {});
     const error = typeof reply.error === "string" ? reply.error : null;
     const record = {
-      case_id: evalCase.id, rep, kind: evalCase.kind, refs: evalCase.refs, status, error,
+      case_id: evalCase.id, rep, kind: evalCase.kind, refs: evalCase.refs, status, error, browser_fields_not_sent: dropped,
+      evidence_package_sha256: commit?.p_evidence?.sha256 ?? null,
       failure_category: failureCategory(status, error, context, typeof reply.code === "string" ? reply.code : null), latency_ms: Date.now() - started,
       copy, hooks: commit?.p_response?.creative_hooks ?? null,
       steps, copy_first_pass: status === 200 && !steps.copy_retry, hooks_recovered: Boolean(steps.hooks_recovery),

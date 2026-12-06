@@ -1,6 +1,6 @@
 import type { ShopifyShop } from "@/lib/connectors/shopify";
 import { getMissingShopifyScopes } from "@/lib/shopify-config";
-import type { StoreCapability, StorePrespendIntelligence } from "@/lib/store-data";
+import type { StoreCapability, StoreDiscountEvidence, StorePrespendIntelligence } from "@/lib/store-data";
 
 /**
  * Shop context (Phase 3, task 5): shop details and the pre-spend datasets
@@ -10,7 +10,15 @@ import type { StoreCapability, StorePrespendIntelligence } from "@/lib/store-dat
  * from the database alone. Pure: rows to store, and the stored rows back in the
  * snapshot's shapes. Every list and text is bounded to fit the table's limits.
  */
-export const SHOP_CONTEXT_VERSION = 1;
+/**
+ * shop_context's field set. 2 (Phase 6, task 4): each discount also carries its type, window, value, who may use it, its
+ * minimum and what it applies to (StoreDiscountEvidence); a version-1 row records none of these.
+ */
+export const SHOP_CONTEXT_VERSION = 2;
+/** shop_settings' field set: unchanged since 0048. */
+export const SHOP_SETTINGS_VERSION = 1;
+/** Discounts must fit shop_context's 16 KB bound (0048); this leaves room for jsonb's overhead over JSON text. */
+export const DISCOUNTS_JSON_BUDGET = 12_000;
 export const POLICY_TEXT_CHARS = 2_000;
 /** A context older than this is reported with its age. */
 export const CONTEXT_STALE_MS = 48 * 3_600_000;
@@ -37,7 +45,7 @@ const MIRROR_DATASETS = new Set(["product_evidence", "return_evidence", "locatio
 
 export function toContextRows(details: ShopDetails, prespend: StorePrespendIntelligence, warnings: string[], logoUrl: string | null) {
   const settings = {
-    fields_version: SHOP_CONTEXT_VERSION,
+    fields_version: SHOP_SETTINGS_VERSION,
     name: text(details.name, 255),
     primary_domain: optional(details.primaryDomain, 255),
     currency: /^[A-Z]{3}$/.test(details.currency) ? details.currency : null,
@@ -65,12 +73,42 @@ export function toContextRows(details: ShopDetails, prespend: StorePrespendIntel
     fields_version: SHOP_CONTEXT_VERSION,
     capabilities,
     analytics: prespend.analytics ? { ...prespend.analytics, top_countries: prespend.analytics.top_countries.slice(0, 20) } : null,
-    discounts: prespend.active_discounts.slice(0, 100).map((d) => ({ id: text(d.id, 80), title: text(d.title, 255), summary: text(d.summary, 500), status: text(d.status, 32) })),
+    discounts: boundDiscounts(prespend.active_discounts),
     marketing: prespend.marketing_history.slice(0, 100).map((m) => ({ ...m, title: m.title === undefined ? undefined : text(m.title, 255) })),
     locales: prespend.locales.slice(0, 100).map((l) => ({ locale: text(l.locale, 16), primary: Boolean(l.primary), published: Boolean(l.published) })),
     warnings: warnings.slice(0, 20).map((w) => text(w, 300)),
   };
   return { settings, context };
+}
+
+/**
+ * The discounts as stored: each bounded field by field, then, if the list would not fit its column, the product and
+ * variant ID lists dropped (longest first; that discount's applicability becomes unknown, "storage_bound"), and only then
+ * discounts from the end. Nothing is ever widened: a dropped list is never read as "applies".
+ */
+export function boundDiscounts(discounts: StoreDiscountEvidence[]): StoreDiscountEvidence[] {
+  const bounded: StoreDiscountEvidence[] = discounts.slice(0, 100).map((d) => ({
+    id: text(d.id, 80), title: text(d.title, 255), summary: text(d.summary, 500), status: text(d.status, 32),
+    ...(d.type !== undefined ? {
+      type: text(d.type, 64),
+      starts_at: optional(d.starts_at, 40),
+      ends_at: optional(d.ends_at, 40),
+      value: d.value?.kind === "amount" ? { ...d.value, amount: text(d.value.amount, 40), currency: text(d.value.currency, 3) } : d.value ?? { kind: "unknown" },
+      items: d.items?.kind === "products"
+        ? { ...d.items, product_ids: d.items.product_ids.slice(0, 100), variant_ids: d.items.variant_ids.slice(0, 100),
+            complete: d.items.complete && d.items.product_ids.length <= 100 && d.items.variant_ids.length <= 100 }
+        : d.items?.kind === "unknown" ? { kind: "unknown", reason: text(d.items.reason, 64) } : d.items ?? { kind: "unknown", reason: "items_not_read" },
+      buyers: d.buyers ?? "unknown",
+      minimum: d.minimum ?? "unknown",
+    } : {}),
+  }));
+  const listed = (d: StoreDiscountEvidence) => (d.items?.kind === "products" ? d.items.product_ids.length + d.items.variant_ids.length : -1);
+  while (JSON.stringify(bounded).length > DISCOUNTS_JSON_BUDGET) {
+    const longest = bounded.reduce((best, d, i) => (listed(d) > (best < 0 ? -1 : listed(bounded[best])) ? i : best), -1);
+    if (longest >= 0) bounded[longest] = { ...bounded[longest], items: { kind: "unknown", reason: "storage_bound" } };
+    else bounded.pop();
+  }
+  return bounded;
 }
 
 /** insight_shop_context's answer (0048). */

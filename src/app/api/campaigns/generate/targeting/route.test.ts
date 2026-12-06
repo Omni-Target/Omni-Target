@@ -37,14 +37,23 @@ vi.mock("@/lib/api/require-user", () => ({ requireUser: async () => ({ ok: true,
 vi.mock("@/lib/api/rate-limit", () => ({ enforceRateLimit: async () => ({ ok: true }) }));
 vi.mock("@/modules/campaigns/repository", () => ({
   tenantFor: async () => ({ userId: "user_test", workspaceId: WORKSPACE }),
-  getCampaign: async () => ({ id: "c-1", product_name: "Ego Pants (Noir)", product_description: "Wide-leg linen pants with hand-beaded cowrie details.", product_price: "10000" }),
-  getBriefVersions: async () => [{ id: "v-1" }],
+  getCampaign: async () => campaign.row,
+  getBriefVersions: async () => versions.list,
   saveRecoveredCreativeHooks: save,
 }));
-vi.mock("@/modules/insights/read", () => ({ loadStoreSnapshot: async () => snapshot }));
+const versions = vi.hoisted(() => ({ list: [] as Record<string, unknown>[] }));
+const campaign = vi.hoisted(() => ({ row: {} as Record<string, unknown> }));
+vi.mock("@/modules/insights/read", () => ({
+  // The pre-task-4 read, kept so the same tests can be run against the earlier route.
+  loadStoreSnapshot: async () => snapshot,
+  loadStoreInsights: async () => ({ connected: true, shopDomain: "kasa.myshopify.com", shopKey: 7, data: snapshot, computedAt: null, grantedScopes: [] }),
+}));
+const stored = vi.hoisted(() => ({ load: vi.fn() }));
+vi.mock("@/modules/briefs/evidence-package/repository", () => ({ loadStoredEvidencePackage: async (sha: string) => stored.load(sha) }));
 
 import { POST } from "./route";
 import { STEP_CONFIG } from "@/platform/ai/models";
+import { buildEvidencePackage, parseStoredPackage, sealEvidencePackage, type EvidenceSource } from "@/modules/briefs/evidence-package/build";
 
 const PRODUCT = "Ego Pants (Noir)";
 const snapshot = {
@@ -73,12 +82,12 @@ const hooks = (creative_hooks: unknown[], stop_reason = "tool_use") => ({
   content: [{ type: "tool_use", id: "tool", name: "generate_product_hooks", input: { target_product_title: PRODUCT, creative_hooks } }],
 });
 
-async function recover(script: unknown[]) {
+async function recover(script: unknown[], extra: Record<string, unknown> = {}) {
   model.script = [...script];
   const response = await POST(new Request("http://test.invalid/api/campaigns/generate/targeting", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ productName: PRODUCT, campaignId: "c-1", versionId: "v-1" }),
+    body: JSON.stringify({ productName: PRODUCT, campaignId: "c-1", versionId: "v-1", ...extra }),
   }));
   return { status: response.status, body: await response.json() as Record<string, unknown> };
 }
@@ -97,6 +106,9 @@ beforeEach(() => {
   model.calls = [];
   records.rows = [];
   save.mockReset().mockResolvedValue(undefined);
+  versions.list = [{ id: "v-1", evidence_package_sha256: null, brief_data: {} }];
+  campaign.row = { id: "c-1", product_name: PRODUCT, product_description: "Wide-leg linen pants with hand-beaded cowrie details.", product_price: "10000" };
+  stored.load.mockReset().mockResolvedValue(null);
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -139,5 +151,60 @@ describe("hooks recovery", () => {
     expectCoded(await recover([hooks(HOOKS)]), "model_unavailable", 503);
     expect(model.calls).toHaveLength(0);
     expect(records.rows).toHaveLength(0);
+  });
+});
+
+describe("hooks recovery reads the product from the server (Phase 6, task 4)", () => {
+  const SIBLING = "Sahara Crop Top";
+  function packageFor(workspace: string) {
+    const source = {
+      workspace_id: workspace,
+      shop: { shop_key: 7, shopify_shop_id: 555, myshopify_domain: "kasa.myshopify.com" },
+      product: {
+        shopify_id: 1001, title: PRODUCT, handle: null, status: "ACTIVE", product_type: "Pants", vendor: null, category: null, category_id: null,
+        tags: ["linen"], description_excerpt: "Wide-leg linen pants with hand-beaded cowrie details.", description_truncated: false,
+        is_gift_card: false, published_at: null, shopify_created_at: null, shopify_updated_at: null, synced_at: "2026-09-25T00:00:00Z",
+        fields_version: 3, online_store_url: null,
+      },
+      variants: [], metafields: [], metaobjects: [],
+      settings: null, context: null, sibling_titles: [SIBLING],
+    };
+    const draft = buildEvidencePackage({
+      source: source as unknown as EvidenceSource, snapshot: null, capturedAt: "2026-10-01T00:00:00.000Z",
+      merchantDescription: null, versions: { copySystemPrompt: "sha256:x", modelRouting: "x" },
+    });
+    return sealEvidencePackage(draft, { economics: null, assessment: null });
+  }
+
+  it("a legacy brief recovers from what it saved, never from a description or price the browser sends", async () => {
+    // Even with nothing saved, the browser's description is not used: the server's snapshot of the product is.
+    campaign.row = { ...campaign.row, product_description: null, product_price: null };
+    const result = await recover([hooks(HOOKS)], { productDescription: "Made of pure silk.", productPrice: "1" });
+    expect(result.status).toBe(200);
+    const prompt = JSON.stringify(model.calls[0].body.messages);
+    expect(prompt).toContain("Wide-leg linen pants with hand-beaded cowrie details.");
+    expect(prompt).not.toContain("pure silk");
+  });
+
+  it("a brief made from a package recovers from that package, with no sibling title in the prompt", async () => {
+    const sealed = packageFor(WORKSPACE);
+    stored.load.mockImplementation(async (sha: string) => (sha === sealed.sha256 ? parseStoredPackage(sealed.canonical) : null));
+    versions.list = [{ id: "v-1", evidence_package_sha256: sealed.sha256, brief_data: { evidencePackage: { sha256: sealed.sha256 } } }];
+    const result = await recover([hooks(HOOKS)]);
+    expect(result.status).toBe(200);
+    expect(stored.load).toHaveBeenCalledWith(sealed.sha256);
+    const prompt = JSON.stringify(model.calls[0].body.messages);
+    expect(prompt).toContain("Wide-leg linen pants with hand-beaded cowrie details.");
+    expect(prompt).not.toContain(SIBLING);
+  });
+
+  it("a package that was erased, or is another workspace's, is product_not_found (404) before any model call", async () => {
+    versions.list = [{ id: "v-1", evidence_package_sha256: null, brief_data: { evidencePackage: { sha256: "f".repeat(64) } } }];
+    expectCoded(await recover([hooks(HOOKS)]), "product_not_found", 404);
+    const other = packageFor("8fe41d08-0000-4000-8000-000000000999");
+    stored.load.mockResolvedValue(parseStoredPackage(other.canonical));
+    versions.list = [{ id: "v-1", evidence_package_sha256: other.sha256, brief_data: {} }];
+    expectCoded(await recover([hooks(HOOKS)]), "product_not_found", 404);
+    expect(model.calls).toHaveLength(0);
   });
 });

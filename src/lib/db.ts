@@ -555,6 +555,8 @@ export async function commitBriefGeneration(params: {
   p_workspace: string; p_user_id: string; p_request_id: string; p_request_hash: string; p_campaign_id: string | null;
   p_campaign: Record<string, unknown>; p_copy: Record<string, unknown>;
   p_context: Record<string, unknown>; p_response: Record<string, unknown>;
+  /** The sealed evidence package (Phase 6, task 4; migration 0066); null for a legacy brief's regeneration. */
+  p_evidence: { sha256: string; canonical: string } | null;
 }) {
   const { data, error } = await supabaseAdmin.rpc("commit_brief_generation", params);
   if (!error && data && typeof data === "object" && "campaignId" in data && "versionId" in data) {
@@ -574,6 +576,8 @@ export async function commitBriefGeneration(params: {
     "idempotency_conflict",
     "workspace_inactive",
     "workspace_access_denied",
+    // 0066: the package is not this workspace's bound shop's (the binding changed during the generation).
+    "evidence_package_scope",
   ];
   if (knownBusinessErrors.includes(error.message)) {
     throw new Error(error.message);

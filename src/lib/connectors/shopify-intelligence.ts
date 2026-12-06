@@ -332,43 +332,136 @@ async function fetchLocations(
   }));
 }
 
+/** Discount pages read per sync: at most 100 active discounts, as before. */
+const DISCOUNT_PAGE = 10;
+const DISCOUNT_PAGES = 10;
+/** Product and variant IDs read per discount. More than this leaves the list incomplete, so applicability is unknown. */
+const DISCOUNT_ITEM_IDS = 25;
+
+type GraphqlConnection = { nodes?: Array<{ id?: string }>; pageInfo?: { hasNextPage?: boolean } } | null;
+interface DiscountNode {
+  id: string;
+  discount: {
+    __typename?: string; title?: string; summary?: string; status?: string; startsAt?: string | null; endsAt?: string | null;
+    context?: { __typename?: string } | null;
+    minimumRequirement?: { __typename?: string } | null;
+    customerGets?: {
+      value?: { __typename?: string; percentage?: number; amount?: { amount?: string; currencyCode?: string }; appliesOnEachItem?: boolean } | null;
+      items?: { __typename?: string; allItems?: boolean; products?: GraphqlConnection; productVariants?: GraphqlConnection } | null;
+    } | null;
+  } | null;
+}
+
+const BUYERS: Record<string, NonNullable<StoreDiscountEvidence["buyers"]>> = {
+  DiscountBuyerSelectionAll: "all", DiscountCustomerSegments: "segments", DiscountCustomers: "customers", DiscountMarkets: "markets",
+};
+const gidNumber = (gid: unknown, type: string): number | null => {
+  const match = typeof gid === "string" ? new RegExp(`^gid://shopify/${type}/(\\d{1,18})$`).exec(gid) : null;
+  const id = match ? Number(match[1]) : NaN;
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+};
+const ids = (connection: GraphqlConnection, type: string) =>
+  [...new Set((connection?.nodes ?? []).map((node) => gidNumber(node.id, type)).filter((id): id is number => id !== null))].sort((a, b) => a - b);
+
+/**
+ * One discount as stored in shop context version 2 (Phase 6, task 4): its type, window, value, who may use it, its
+ * minimum, and what it applies to, exactly as Shopify states them. Nothing is inferred from the title or summary:
+ * a scope that was not read is `unknown`, with the reason.
+ */
+export function mapDiscountNode(node: DiscountNode): StoreDiscountEvidence {
+  const d = node.discount ?? {};
+  const type = typeof d.__typename === "string" ? d.__typename : "unknown";
+  const value = d.customerGets?.value;
+  const items = d.customerGets?.items;
+  const shipping = /FreeShipping$/.test(type);
+  const app = /App$/.test(type);
+  return {
+    id: node.id,
+    title: d.title || "Untitled discount",
+    summary: d.summary || "",
+    status: d.status || "UNKNOWN",
+    type,
+    starts_at: typeof d.startsAt === "string" ? d.startsAt : null,
+    ends_at: typeof d.endsAt === "string" ? d.endsAt : null,
+    value: value?.__typename === "DiscountPercentage" && typeof value.percentage === "number" && Number.isFinite(value.percentage)
+      ? { kind: "percentage", percentage: value.percentage }
+      : value?.__typename === "DiscountAmount" && typeof value.amount?.amount === "string" && typeof value.amount.currencyCode === "string"
+        ? { kind: "amount", amount: value.amount.amount, currency: value.amount.currencyCode, applies_on_each_item: typeof value.appliesOnEachItem === "boolean" ? value.appliesOnEachItem : null }
+        : value?.__typename === "DiscountOnQuantity" ? { kind: "quantity" } : { kind: "unknown" },
+    items: app ? { kind: "unknown", reason: "app_discount" }
+      : shipping ? { kind: "none" }
+      : /Bxgy$/.test(type) ? { kind: "unknown", reason: "buy_x_get_y" }
+      : items?.__typename === "AllDiscountItems" ? (items.allItems === true ? { kind: "all" } : { kind: "unknown", reason: "all_items_not_confirmed" })
+      : items?.__typename === "DiscountProducts" ? {
+          kind: "products",
+          product_ids: ids(items.products ?? null, "Product"),
+          variant_ids: ids(items.productVariants ?? null, "ProductVariant"),
+          complete: items.products?.pageInfo?.hasNextPage === false && items.productVariants?.pageInfo?.hasNextPage === false,
+        }
+      : items?.__typename === "DiscountCollections" ? { kind: "collections" }
+      : { kind: "unknown", reason: "items_not_read" },
+    buyers: app ? "unknown" : BUYERS[d.context?.__typename ?? ""] ?? "unknown",
+    minimum: app || /Bxgy$/.test(type) ? "unknown"
+      : d.minimumRequirement === null ? "none"
+      : d.minimumRequirement?.__typename === "DiscountMinimumQuantity" ? "quantity"
+      : d.minimumRequirement?.__typename === "DiscountMinimumSubtotal" ? "subtotal" : "unknown",
+  };
+}
+
+const DISCOUNT_VALUE = `value {
+                __typename
+                ... on DiscountPercentage { percentage }
+                ... on DiscountAmount { amount { amount currencyCode } appliesOnEachItem }
+              }`;
+const DISCOUNT_ITEMS = `items {
+                __typename
+                ... on AllDiscountItems { allItems }
+                ... on DiscountProducts {
+                  products(first: ${DISCOUNT_ITEM_IDS}) { nodes { id } pageInfo { hasNextPage } }
+                  productVariants(first: ${DISCOUNT_ITEM_IDS}) { nodes { id } pageInfo { hasNextPage } }
+                }
+              }`;
+const BASIC = `title summary status startsAt endsAt context { __typename } minimumRequirement { __typename } customerGets { ${DISCOUNT_VALUE} ${DISCOUNT_ITEMS} }`;
+const BXGY = `title summary status startsAt endsAt context { __typename } customerGets { ${DISCOUNT_VALUE} }`;
+const FREE_SHIPPING = `title summary status startsAt endsAt context { __typename } minimumRequirement { __typename }`;
+
 async function fetchDiscounts(
   shopDomain: string,
   accessToken: string
 ): Promise<StoreDiscountEvidence[]> {
-  const data = await graphql<{
-    discountNodes: {
-      nodes: Array<{
-        id: string;
-        discount: { title?: string; summary?: string; status?: string };
-      }>;
-    };
-  }>(
-    shopDomain,
-    accessToken,
-    `query ActiveDiscounts {
-      discountNodes(first: 100, query: "status:active") {
-        nodes {
-          id
-          discount {
-            ... on DiscountCodeBasic { title summary status }
-            ... on DiscountAutomaticBasic { title summary status }
-            ... on DiscountCodeBxgy { title summary status }
-            ... on DiscountAutomaticBxgy { title summary status }
-            ... on DiscountCodeFreeShipping { title summary status }
-            ... on DiscountAutomaticApp { title status }
-            ... on DiscountCodeApp { title status }
+  const discounts: StoreDiscountEvidence[] = [];
+  let after: string | null = null;
+  for (let page = 0; page < DISCOUNT_PAGES; page++) {
+    const data: {
+      discountNodes: { nodes: DiscountNode[]; pageInfo: { hasNextPage: boolean; endCursor?: string | null } };
+    } = await graphql(
+      shopDomain,
+      accessToken,
+      `query ActiveDiscounts($after: String) {
+        discountNodes(first: ${DISCOUNT_PAGE}, after: $after, query: "status:active") {
+          nodes {
+            id
+            discount {
+              __typename
+              ... on DiscountCodeBasic { ${BASIC} }
+              ... on DiscountAutomaticBasic { ${BASIC} }
+              ... on DiscountCodeBxgy { ${BXGY} }
+              ... on DiscountAutomaticBxgy { ${BXGY} }
+              ... on DiscountCodeFreeShipping { ${FREE_SHIPPING} }
+              ... on DiscountAutomaticApp { title status }
+              ... on DiscountCodeApp { title status }
+            }
           }
+          pageInfo { hasNextPage endCursor }
         }
-      }
-    }`
-  );
-  return data.discountNodes.nodes.map((node) => ({
-    id: node.id,
-    title: node.discount.title || "Untitled discount",
-    summary: node.discount.summary || "",
-    status: node.discount.status || "UNKNOWN",
-  }));
+      }`,
+      { after }
+    );
+    discounts.push(...data.discountNodes.nodes.map(mapDiscountNode));
+    after = data.discountNodes.pageInfo.hasNextPage ? data.discountNodes.pageInfo.endCursor || null : null;
+    if (!after) break;
+  }
+  return discounts;
 }
 
 async function fetchMarketingHistory(

@@ -8,6 +8,17 @@ export interface GenerationContext {
 }
 
 /**
+ * The Shopify ID of the store product with exactly this name (trimmed, case folded), when exactly one has it; null
+ * otherwise. A new brief names its product by ID (Phase 6, task 4); a typed name is resolved only when unambiguous.
+ */
+export function productIdForName(storeInsights: StoreInsights | null, productName: string): string | null {
+  const name = productName.trim().toLowerCase();
+  if (!name) return null;
+  const matches = (storeInsights?.products ?? []).filter((p) => (p.name ?? "").trim().toLowerCase() === name);
+  return matches.length === 1 && /^[1-9][0-9]{0,15}$/.test(String(matches[0].id)) ? String(matches[0].id) : null;
+}
+
+/**
  * Derives the store-driven inputs for a campaign generation request: the
  * gateway/bestseller insight, the coarse order-volume tier, and the list of
  * positive store prices.
@@ -19,6 +30,8 @@ export interface GenerationContext {
 export function buildGenerationContext(
   storeInsights: StoreInsights | null,
   productName: string,
+  /** When given (a brief built from an evidence package, Phase 6 task 4), the product is found by Shopify ID, not name. */
+  productId?: number | null,
 ): GenerationContext {
   let gatewayInsight: BriefPDFParams["gatewayInsight"] | null = null;
   let storeDataForApi: { orderVolumeTier: string } | null = null;
@@ -43,8 +56,8 @@ export function buildGenerationContext(
     const normalizeStr = (s: string) =>
       s.toLowerCase().replace(/[^a-z0-9]/g, "");
     const normalizedInput = normalizeStr(productName);
-    const currentProduct = products.find(
-      (p) => normalizeStr(p.name ?? "") === normalizedInput,
+    const currentProduct = products.find((p) =>
+      productId != null ? String(p.id) === String(productId) : normalizeStr(p.name ?? "") === normalizedInput,
     );
 
     gatewayInsight = {

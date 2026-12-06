@@ -1,0 +1,466 @@
+import { describe, expect, it } from "vitest";
+import type { BriefAssessment } from "@/lib/brief-assessment";
+import type { BriefEconomics } from "@/lib/brief-economics";
+import { buildCopyValidationEvidence } from "@/lib/campaigns/copy-evidence";
+import { validateCopy } from "@/lib/campaigns/validate-copy";
+import type { StoreData, StoreDiscountEvidence } from "@/lib/store-data";
+import {
+  buildEvidencePackage,
+  merchantDescriptionFor,
+  money,
+  parseStoredPackage,
+  redraftEvidencePackage,
+  sealEvidencePackage,
+  type EvidenceSource,
+} from "./build";
+import { canonicalJson, canonicalString, deepFreeze, sha256Hex } from "./canonical";
+import { discountFacts } from "./discounts";
+import { copyPromptInputFromPackage, renderCopyPrompt } from "./prompt";
+import { parseGenerateRequest, REMOVED_REQUEST_FIELDS } from "./request";
+import { revalidate } from "./revalidate";
+import { applicableDiscounts, targetingInputsFromPackage } from "./targeting";
+import type { DiscountFactData } from "./types";
+
+/**
+ * The evidence package (Phase 6, task 4): built from the mirror only, every fact with its provenance, source, times,
+ * validity and status; calculated values with their inputs, rule version and time; discounts applicable only when
+ * Shopify's own scope says so; canonical, hashed, frozen and reproducible; validated and rendered from the package.
+ */
+const CAPTURED = "2026-10-01T12:00:00.000Z";
+const WORKSPACE = "8fe41d08-0000-4000-8000-000000000001";
+const VERSIONS = { copySystemPrompt: "sha256:0123456789abcdef", modelRouting: "routing-test" };
+const SYNCED = "2026-09-30T00:00:00.000Z";
+const UPDATED = "2026-09-01T00:00:00.000Z";
+
+function discount(id: string, extra: Partial<StoreDiscountEvidence>): StoreDiscountEvidence {
+  return {
+    id: `gid://shopify/DiscountCodeNode/${id}`, title: `Offer ${id}`, summary: "20% off", status: "ACTIVE",
+    type: "DiscountCodeBasic", starts_at: "2026-09-01T00:00:00Z", ends_at: null,
+    value: { kind: "percentage", percentage: 0.2 }, buyers: "all", minimum: "none",
+    items: { kind: "all" },
+    ...extra,
+  };
+}
+
+const DISCOUNTS: StoreDiscountEvidence[] = [
+  discount("1", { title: "Store-wide 20%", items: { kind: "all" } }),
+  discount("2", { items: { kind: "products", product_ids: [1001], variant_ids: [], complete: true } }),
+  discount("3", { items: { kind: "products", product_ids: [], variant_ids: [11, 99], complete: true } }),
+  discount("4", { items: { kind: "products", product_ids: [2002], variant_ids: [], complete: true } }),
+  discount("5", { items: { kind: "products", product_ids: [2002], variant_ids: [], complete: false } }),
+  discount("6", { items: { kind: "collections" } }),
+  discount("7", { type: "DiscountAutomaticFreeShipping", items: { kind: "none" } }),
+  discount("8", { title: "All products 30% off", items: { kind: "unknown", reason: "app_discount" } }),
+  discount("9", { ends_at: "2026-09-30T00:00:00Z" }),
+  discount("10", { starts_at: "2026-12-01T00:00:00Z" }),
+];
+
+function source(): EvidenceSource {
+  return {
+    workspace_id: WORKSPACE,
+    shop: { shop_key: 7, shopify_shop_id: "555", myshopify_domain: "kasa.myshopify.com" },
+    product: {
+      shopify_id: 1001, title: "Ego Pants (Noir)", handle: "ego-pants-noir", status: "ACTIVE", product_type: "Pants", vendor: "KASA",
+      category: "Apparel & Accessories > Clothing > Pants", category_id: "aa-1-12", tags: ["summer", "Linen", "summer"],
+      description_excerpt: "Wide-leg pants with hand-beaded cowrie details.", description_truncated: false, is_gift_card: false,
+      published_at: "2026-01-01T00:00:00Z", shopify_created_at: "2026-01-01T00:00:00Z", shopify_updated_at: UPDATED, synced_at: SYNCED,
+      fields_version: 3, online_store_url: "https://kasa.example/products/ego-pants-noir",
+    },
+    variants: [
+      { shopify_id: 12, title: "M", position: 2, selected_options: [{ name: "Size", value: "M" }], price: "499.5000", compare_at_price: null,
+        available_for_sale: false, country_of_origin: null, province_of_origin: null, shopify_updated_at: UPDATED, synced_at: SYNCED },
+      { shopify_id: 11, title: "S", position: 1, selected_options: [{ name: "Size", value: "S" }], price: "450", compare_at_price: "500.0",
+        available_for_sale: true, country_of_origin: "NG", province_of_origin: null, shopify_updated_at: UPDATED, synced_at: SYNCED },
+    ],
+    metafields: [
+      { owner_type: "product", owner_shopify_id: 1001, namespace: "custom", key: "material", type: "single_line_text_field", value: "100% linen",
+        value_truncated: false, shopify_updated_at: UPDATED, synced_at: SYNCED },
+      { owner_type: "product", owner_shopify_id: 1001, namespace: "shopify", key: "activity", type: "list.metaobject_reference",
+        value: JSON.stringify(["gid://shopify/Metaobject/501"]), value_truncated: false, shopify_updated_at: UPDATED, synced_at: SYNCED },
+      { owner_type: "variant", owner_shopify_id: 12, namespace: "custom", key: "colour", type: "single_line_text_field", value: "Noir",
+        value_truncated: false, shopify_updated_at: UPDATED, synced_at: SYNCED },
+      { owner_type: "variant", owner_shopify_id: 11, namespace: "custom", key: "colour", type: "single_line_text_field", value: "Noir",
+        value_truncated: false, shopify_updated_at: UPDATED, synced_at: SYNCED },
+    ],
+    metaobjects: [
+      { shopify_id: 501, type: "activity", display_name: "Lounging", fields: { label: "Lounging", icon: "gid://shopify/MediaImage/9" },
+        shopify_updated_at: UPDATED, synced_at: SYNCED },
+    ],
+    settings: {
+      country_code: "NG", currency: "NGN", shopify_updated_at: UPDATED, synced_at: SYNCED,
+      policies: { items: [{ type: "REFUND_POLICY", title: "Refunds", url: "https://kasa.example/policies/refund", body: "Returns within 30 days." }] },
+    },
+    context: { fields_version: 2, discounts: DISCOUNTS, marketing: [], synced_at: SYNCED },
+    sibling_titles: ["Sahara Crop Top", "Adire Shirt", "Sahara Crop Top"],
+  };
+}
+
+const snapshot = {
+  store: { name: "KASA", domain: "kasa.example", currency: "NGN", country: "Nigeria", platform: "shopify" },
+  orders: {
+    average_order_value: 400, order_count: 10, top_locations: [{ city: "Lagos", country: "Nigeria", percentage: 80 }],
+    acquisition_channels: [{ channel: "Instagram", percentage: 60 }], peak_days: [], peak_hours: [],
+  },
+  products: [{
+    id: "1001", name: "Ego Pants (Noir)", units_sold: 2, price: 450, order_velocity: 3, repeat_purchase_rate: 0.2,
+    gateway_evidence: { velocity_vs_median: { median: 1 } },
+    product_decision: {
+      role: "Gateway", logic_version: 2, as_of: "2026-09-29T00:00:00Z", source: "orders", role_confidence: "strong",
+      first_order_count: 5, identified_first_orders: 6, first_order_reach: 0.4, later_order_count: 1, identified_later_orders: 2, later_order_reach: 0.1,
+    },
+  }],
+  prespend: { active_discounts: DISCOUNTS, marketing_history: [], policies: [] },
+  generated_at: "2026-09-29T00:00:00Z",
+  data_quality: { schema_version: 3 },
+} as unknown as StoreData;
+
+const build = (overrides: Partial<Parameters<typeof buildEvidencePackage>[0]> = {}) =>
+  buildEvidencePackage({ source: source(), snapshot, capturedAt: CAPTURED, merchantDescription: null, versions: VERSIONS, ...overrides });
+const RUNS = {
+  economics: { status: "available", run_id: "econ-run-1", computed_at: "2026-10-01T12:00:05Z", version: 3, calc_version: "calc-7", policy_version: "pol-2", budget: { daily_minor_units: 9876543 } } as unknown as BriefEconomics,
+  assessment: { status: "available", assessment_id: "assess-1", economics_run_id: "econ-run-1", assessed_at: "2026-10-01T12:00:06Z", version: 2 } as unknown as BriefAssessment,
+};
+
+describe("canonical JSON", () => {
+  it("sorts keys, writes NFC strings, omits undefined members and writes -0 as 0", () => {
+    expect(canonicalJson({ b: 1, a: { d: "é", c: -0, u: undefined }, list: [3, "x"] })).toBe('{"a":{"c":0,"d":"é"},"b":1,"list":[3,"x"]}');
+    expect(canonicalString("a\u0000b\uD800c")).toBe("ab�c");
+  });
+
+  it("refuses what JSON would change silently", () => {
+    for (const value of [{ n: Number.NaN }, { n: Infinity }, { d: new Date(0) }, { m: new Map() }, [undefined], { "é": 1, "é": 2 }]) {
+      expect(() => canonicalJson(value)).toThrow(TypeError);
+    }
+  });
+
+  it("freezes deeply", () => {
+    const value = deepFreeze({ a: { b: [1, { c: 2 }] } });
+    expect(Object.isFrozen(value.a.b[1])).toBe(true);
+  });
+});
+
+describe("the package (I1)", () => {
+  it("records the identity, catalogue metadata and every version", () => {
+    const pkg = build();
+    expect(pkg).toMatchObject({
+      schema_version: 1,
+      captured_at: CAPTURED,
+      workspace: { id: WORKSPACE },
+      shop: { shop_key: 7, shopify_shop_id: 555, myshopify_domain: "kasa.myshopify.com" },
+      product: {
+        shopify_id: 1001, title: "Ego Pants (Noir)", handle: "ego-pants-noir", status: "ACTIVE", vendor: "KASA", is_gift_card: false,
+        published_at: "2026-01-01T00:00:00.000Z", shopify_updated_at: UPDATED, synced_at: SYNCED, catalogue_fields_version: 3,
+      },
+      versions: {
+        package_schema: 1, evidence_rules: 1, attestation_policy: null, text_counting: null, cta_mapping: null,
+        prompt: { copy_system: VERSIONS.copySystemPrompt, renderer: 1 }, model_routing: VERSIONS.modelRouting,
+        calculations: { gateway_rule: 2, new_launch_rule: 1, discount_applicability: 1, shop_context_fields: 2, snapshot_schema: 3 },
+      },
+    });
+  });
+
+  it("gives every fact its provenance, source, times, validity and status, and labels nothing verified", () => {
+    const pkg = build();
+    expect(pkg.facts.length).toBeGreaterThan(10);
+    for (const fact of pkg.facts) {
+      expect(fact.provenance, fact.id).toBe("catalogue");
+      expect(typeof fact.source.type, fact.id).toBe("string");
+      expect(fact.captured_at, fact.id).toBe(CAPTURED);
+      for (const key of ["shopify_updated_at", "synced_at", "valid_from", "valid_until"]) expect(fact, `${fact.id}.${key}`).toHaveProperty(key);
+      expect(["active", "expired", "suspended"], fact.id).toContain(fact.status);
+    }
+    expect(JSON.stringify(pkg)).not.toMatch(/verified|externally_confirmed|merchant_attested/i);
+  });
+
+  it("keeps catalogue claims from metafields, referenced metaobjects and variant metafields, as the snapshot does", () => {
+    const claims = build().facts.filter((f) => f.kind === "catalogue_claim");
+    expect(claims.map((f) => [f.id, f.key, f.text, f.supports_claims])).toEqual([
+      ["metafield:product:custom.material", "custom.material", "100% linen", true],
+      ["metafield:variant:custom.colour:0", "custom.colour", "Noir", true],
+      ["metaobject:501:label:via:shopify.activity", "activity.label", "Lounging", true],
+    ]);
+    expect(claims[1].source).toMatchObject({ type: "variant_metafield", variant_ids: [11, 12] });
+  });
+
+  it("records variants, prices and policies as facts that support no claim", () => {
+    const pkg = build();
+    const variants = pkg.facts.filter((f) => f.kind === "variant");
+    expect(variants.map((f) => [f.id, f.data?.price, f.data?.compare_at_price, f.data?.available_for_sale])).toEqual([
+      ["variant:11", "450.00", "500.00", true],
+      ["variant:12", "499.50", null, false],
+    ]);
+    const policy = pkg.facts.find((f) => f.kind === "policy");
+    expect(policy).toMatchObject({ id: "policy:REFUND_POLICY", supports_claims: false, data: { body_sha256: sha256Hex("Returns within 30 days.") } });
+    expect(money("12")).toBe("12.00");
+    expect(money("12.3400")).toBe("12.34");
+    expect(money("n/a")).toBeNull();
+  });
+
+  it("keeps tags, type, category, store country, aggregates and the merchant's description as non-claimable context", () => {
+    const pkg = build({ merchantDescription: "Our summer staple." });
+    for (const [key, item] of Object.entries(pkg.context)) {
+      if (item) expect(item.claimable, key).toBe(false);
+    }
+    expect(pkg.context.tags.value).toEqual(["Linen", "summer"]);
+    expect(pkg.context.product_type.value).toBe("Pants");
+    expect(pkg.context.category.value).toBe("Apparel & Accessories > Clothing > Pants");
+    expect(pkg.context.merchant_description).toEqual({ provenance: "merchant_stated", sha256: sha256Hex("Our summer staple."), characters: 18, claimable: false });
+    expect(canonicalJson(pkg)).not.toContain("Our summer staple.");
+    expect(pkg.facts.some((f) => f.text === "Pants" || f.text === "Linen")).toBe(false);
+  });
+
+  it("keeps the merchant's description only when it says something the catalogue does not", () => {
+    const s = source();
+    expect(merchantDescriptionFor("  Wide-leg pants with   hand-beaded cowrie details. ", s)).toBeNull();
+    expect(merchantDescriptionFor("ego pants (noir)", s)).toBeNull();
+    expect(merchantDescriptionFor("   ", s)).toBeNull();
+    expect(merchantDescriptionFor(undefined, s)).toBeNull();
+    expect(merchantDescriptionFor("Cut for the heat.", s)).toBe("Cut for the heat.");
+  });
+
+  it("records calculated values with their inputs, rule version and time", () => {
+    const pkg = build();
+    expect(pkg.calculated.gateway).toEqual({
+      provenance: "omnitarget_calculated", rule: "gateway_role", rule_version: 2, computed_at: "2026-09-29T00:00:00.000Z",
+      status: "available", reason: null, value: "Gateway",
+      inputs: {
+        source: "orders", as_of: "2026-09-29T00:00:00.000Z", confidence: "strong", first_order_count: 5, identified_first_orders: 6,
+        first_order_reach: 0.4, later_order_count: 1, identified_later_orders: 2, later_order_reach: 0.1,
+        order_velocity: 3, median_velocity: 1, repeat_purchase_rate: 0.2,
+      },
+    });
+    expect(pkg.calculated.new_launch).toEqual({
+      provenance: "omnitarget_calculated", rule: "new_launch", rule_version: 1, computed_at: CAPTURED, status: "available", reason: null,
+      value: true, inputs: { units_sold: 2, threshold: 3, units_as_of: "2026-09-29T00:00:00.000Z" },
+    });
+    // Economics and assessment are added by sealing, after the last model call.
+    expect(pkg.calculated.economics).toBeNull();
+    expect(pkg.calculated.assessment).toBeNull();
+  });
+
+  it("says why a calculated value is unavailable rather than guessing it", () => {
+    expect(build({ snapshot: null }).calculated.gateway).toMatchObject({ status: "unavailable", reason: "snapshot_unavailable", value: null, inputs: null });
+    expect(build({ snapshot: null }).calculated.new_launch).toMatchObject({ status: "unavailable", reason: "snapshot_unavailable", value: null });
+    const other = { ...snapshot, products: [] } as unknown as StoreData;
+    expect(build({ snapshot: other }).calculated.gateway).toMatchObject({ status: "unavailable", reason: "product_not_in_snapshot" });
+  });
+
+  it("keeps the other products' titles for code only, sorted and unique", () => {
+    expect(build().code_only).toEqual({ sibling_titles: ["Adire Shirt", "Sahara Crop Top"], sibling_titles_truncated: false });
+  });
+
+  it("is frozen in memory", () => {
+    const pkg = build();
+    expect(Object.isFrozen(pkg)).toBe(true);
+    expect(Object.isFrozen(pkg.facts[0])).toBe(true);
+    expect(() => { (pkg.product as { title: string }).title = "Other"; }).toThrow(TypeError);
+  });
+});
+
+describe("discount applicability (task 4, D)", () => {
+  const facts = () => discountFacts({ discounts: DISCOUNTS, contextFieldsVersion: 2, syncedAt: SYNCED, productId: 1001, variantIds: [11, 12], capturedAt: CAPTURED });
+  const applies = (list = facts()) => Object.fromEntries(list.map((f) => {
+    const data = f.data as unknown as DiscountFactData;
+    return [f.id.replace("discount:gid://shopify/DiscountCodeNode/", ""), [data.applicability.applies, data.applicability.reason]];
+  }));
+
+  it("is confirmed only by Shopify's own scope; anything else is unknown, never eligibility, and never read from the title", () => {
+    expect(applies()).toEqual({
+      "1": ["all_products", "shopify_all_items"],
+      "2": ["product", "product_listed"],
+      "3": ["variants", "variants_listed"],
+      "4": ["not_applicable", "not_listed"],
+      "5": ["unknown", "list_incomplete"],
+      "6": ["unknown", "collections_not_mirrored"],
+      "7": ["unknown", "shipping_discount"],
+      "8": ["unknown", "app_discount"],
+      "9": ["all_products", "shopify_all_items"],
+      "10": ["all_products", "shopify_all_items"],
+    });
+    const variants = facts().find((f) => f.id.endsWith("/3"))!.data as unknown as DiscountFactData;
+    expect(variants.applicability.variant_ids).toEqual([11]);
+  });
+
+  it("is unknown for every discount of a shop context read before applicability was recorded", () => {
+    const old = discountFacts({ discounts: DISCOUNTS, contextFieldsVersion: 1, syncedAt: SYNCED, productId: 1001, variantIds: [11], capturedAt: CAPTURED });
+    expect(new Set(Object.values(applies(old)).map(([a, r]) => `${a}:${r}`))).toEqual(new Set(["unknown:recorded_without_applicability"]));
+  });
+
+  it("records the discount's ID, type, value, window and status at capture, and supports no claim", () => {
+    const list = facts();
+    const first = list.find((f) => f.id.endsWith("/1"))!;
+    expect(first).toMatchObject({
+      kind: "discount", provenance: "catalogue", source: { type: "discount", discount_id: "gid://shopify/DiscountCodeNode/1" },
+      text: "Store-wide 20%", supports_claims: false, valid_from: "2026-09-01T00:00:00.000Z", valid_until: null, status: "active",
+      data: { discount_type: "DiscountCodeBasic", method: "code", value: { kind: "percentage", percentage: 0.2 }, buyers: "all", minimum: "none" },
+    });
+    expect(list.find((f) => f.id.endsWith("/9"))!.status).toBe("expired");
+    expect(list.find((f) => f.id.endsWith("/10"))!.status).toBe("suspended");
+    expect(list.every((f) => !f.supports_claims)).toBe(true);
+  });
+
+  it("gives the targeting step only the discounts confirmed to apply and active at capture", () => {
+    const listed = applicableDiscounts(build()).map((d) => d.id.replace("gid://shopify/DiscountCodeNode/", ""));
+    expect(listed).toEqual(["1", "2", "3"]);
+    expect(applicableDiscounts(build()).find((d) => d.id.endsWith("/3"))!.summary).toMatch(/some of this product's variants only/);
+  });
+});
+
+describe("storage and reproducibility (task 4, E and F)", () => {
+  function shuffled(): EvidenceSource {
+    const s = source();
+    return {
+      ...s,
+      product: { ...s.product, tags: [...(s.product.tags ?? [])].reverse() },
+      variants: [...s.variants].reverse(),
+      metafields: [...s.metafields].reverse(),
+      metaobjects: [...s.metaobjects].reverse(),
+      context: { ...s.context!, discounts: [...DISCOUNTS].reverse() },
+      sibling_titles: [...s.sibling_titles].reverse(),
+    };
+  }
+
+  it("seals to canonical text keyed by its SHA-256, recording the runs by ID and never their amounts", () => {
+    const sealed = sealEvidencePackage(build(), RUNS);
+    expect(sealed.sha256).toBe(sha256Hex(sealed.canonical));
+    expect(sealed.canonical).toBe(canonicalJson(JSON.parse(sealed.canonical)));
+    expect(sealed.pkg.calculated.economics).toEqual({
+      provenance: "omnitarget_calculated", status: "available", reason: null, run_id: "econ-run-1", based_on_run_id: null,
+      computed_at: "2026-10-01T12:00:05.000Z", versions: { brief_economics: 3, calc_version: "calc-7", policy_version: "pol-2" },
+    });
+    expect(sealed.pkg.calculated.assessment).toMatchObject({ run_id: "assess-1", based_on_run_id: "econ-run-1" });
+    expect(sealed.canonical).not.toMatch(/9876543|daily_minor_units|budget/);
+    expect(Object.isFrozen(sealed)).toBe(true);
+    const unrecorded = sealEvidencePackage(build(), { economics: null, assessment: null });
+    expect(unrecorded.pkg.calculated.economics).toMatchObject({ status: "unavailable", reason: "not_recorded", run_id: null });
+  });
+
+  it("rebuilds to the same hash from the same state, versions and capture time, whatever order the rows arrive in", () => {
+    const a = sealEvidencePackage(build(), RUNS);
+    const b = sealEvidencePackage(build({ source: shuffled() }), RUNS);
+    expect(b.canonical).toBe(a.canonical);
+    expect(b.sha256).toBe(a.sha256);
+    expect(sealEvidencePackage(build({ capturedAt: "2026-10-01T12:00:01.000Z" }), RUNS).sha256).not.toBe(a.sha256);
+    expect(sealEvidencePackage(build({ versions: { ...VERSIONS, modelRouting: "other" } }), RUNS).sha256).not.toBe(a.sha256);
+  });
+
+  it("reads a stored package back exactly, and refuses text that is not canonical or not of this schema", () => {
+    const sealed = sealEvidencePackage(build(), RUNS);
+    const read = parseStoredPackage(sealed.canonical);
+    expect(canonicalJson(read)).toBe(sealed.canonical);
+    expect(Object.isFrozen(read)).toBe(true);
+    expect(() => parseStoredPackage(JSON.stringify(JSON.parse(sealed.canonical), null, 2))).toThrow(/not canonical/);
+    expect(() => parseStoredPackage(canonicalJson({ ...JSON.parse(sealed.canonical), schema_version: 2 }))).toThrow(/unsupported schema/);
+  });
+
+  it("varies from a stored package as captured: same facts and time, this generation's prompt and routing, runs recorded again", () => {
+    const stored = parseStoredPackage(sealEvidencePackage(build(), RUNS).canonical);
+    const redraft = redraftEvidencePackage(stored, { copySystemPrompt: "sha256:newer", modelRouting: "routing-new" });
+    expect(redraft.captured_at).toBe(CAPTURED);
+    expect(redraft.facts).toEqual(stored.facts);
+    expect(redraft.calculated.gateway).toEqual(stored.calculated.gateway);
+    expect(redraft.calculated.economics).toBeNull();
+    expect(redraft.versions.prompt.copy_system).toBe("sha256:newer");
+    expect(redraft.versions.model_routing).toBe("routing-new");
+    expect(Object.isFrozen(redraft)).toBe(true);
+  });
+});
+
+describe("validation against the package (task 4, F and I1)", () => {
+  const copy = (primaryText: string) => ({ headline: "Wide-leg, made to move", primaryText, description: "Wide-leg pants", cta: "Shop Now" });
+
+  it("maps each recognised claim to the facts that support it", () => {
+    const result = revalidate(build(), copy("Ego Pants (Noir) in 100% linen, with hand-beaded cowrie details."));
+    expect(result.errors).toEqual([]);
+    expect(result.rules_version).toBe(1);
+    expect(result.mapping).toEqual(expect.arrayContaining([
+      { kind: "factual_claim", claim: "100% linen", fact_ids: ["metafield:product:custom.material"] },
+      { kind: "factual_claim", claim: "hand-beaded", fact_ids: ["product.description"] },
+    ]));
+  });
+
+  it("refuses a claim no fact supports, and any other product's title", () => {
+    expect(revalidate(build(), copy("Ego Pants (Noir) in pure silk.")).errors.join(" ")).toMatch(/silk/i);
+    expect(revalidate(build(), copy("Pair the Ego Pants (Noir) with the Sahara Crop Top.")).errors.join(" ")).toMatch(/Sahara Crop Top/);
+  });
+
+  it("re-validating the stored package reproduces the result and the mapping", () => {
+    const draft = build();
+    const stored = parseStoredPackage(sealEvidencePackage(draft, RUNS).canonical);
+    for (const text of ["Ego Pants (Noir) in 100% linen, with hand-beaded cowrie details.", "Ego Pants (Noir) in pure silk."]) {
+      expect(revalidate(stored, copy(text))).toEqual(revalidate(draft, copy(text)));
+    }
+  });
+
+  it("does not take the product type as evidence, as the legacy rules did", () => {
+    const s = source();
+    const plain: EvidenceSource = { ...s, product: { ...s.product, product_type: "Pure Linen Pants" }, metafields: [] };
+    const pkg = build({ source: plain });
+    const text = copy("Ego Pants (Noir): wide-leg pants in pure linen.");
+    expect(revalidate(pkg, text).errors.join(" ")).toMatch(/pure linen/i);
+    const legacy = buildCopyValidationEvidence(
+      { id: "1001", name: "Ego Pants (Noir)", description: s.product.description_excerpt!, tags: [], product_type: "Pure Linen Pants" },
+      [], "",
+    );
+    expect(validateCopy(text, legacy.groundedProductEvidence, legacy.forbiddenProductNames, legacy.factualEvidence)).toEqual([]);
+  });
+});
+
+describe("the request contract (task 4, A)", () => {
+  const valid = { requestId: "2f6a1c3e-6b8f-4c1d-9a7e-0d1f2a3b4c5d", brandName: " KASA ", productId: "1001" };
+
+  it("accepts the product's Shopify ID and the merchant's own choices", () => {
+    const parsed = parseGenerateRequest({ ...valid, merchantDescription: "Notes", campaignGoal: "Drive Website Sales", imageUrl: null });
+    expect(parsed).toEqual({ ok: true, request: { ...valid, brandName: "KASA", productId: 1001, merchantDescription: "Notes", campaignGoal: "Drive Website Sales", imageUrl: null } });
+  });
+
+  it.each(REMOVED_REQUEST_FIELDS)("refuses %s, by name, uncharged", (field) => {
+    const parsed = parseGenerateRequest({ ...valid, [field]: "x" });
+    expect(parsed).toMatchObject({ ok: false, body: { error: "invalid_request", fields: [field], charged: false, requestId: valid.requestId } });
+    if (!parsed.ok) expect(parsed.body.message).toContain(field);
+  });
+
+  it("refuses unknown fields, a missing product, a variation without its campaign, and a body that is not an object", () => {
+    expect(parseGenerateRequest({ ...valid, workspaceId: WORKSPACE })).toMatchObject({ ok: false, body: { fields: ["workspaceId"] } });
+    expect(parseGenerateRequest({ brandName: "KASA" })).toMatchObject({ ok: false, body: { fields: ["productId"], requestId: null } });
+    expect(parseGenerateRequest({ brandName: "KASA", isRegeneration: true })).toMatchObject({ ok: false, body: { fields: ["campaignId"] } });
+    expect(parseGenerateRequest({ ...valid, productId: "1e3" })).toMatchObject({ ok: false, body: { fields: ["productId"] } });
+    expect(parseGenerateRequest(null)).toMatchObject({ ok: false, body: { error: "invalid_request", charged: false } });
+  });
+});
+
+describe("the copy prompt from the package (task 4, G)", () => {
+  const settings = { brandName: "KASA", audience: "Broad", goal: "Drive Website Sales", tone: "Let AI decide", media: "none" as const };
+
+  it("states the package's facts, the merchant's notes apart, and nothing as verified", () => {
+    const pkg = build({ merchantDescription: "Cut for the heat." });
+    const prompt = renderCopyPrompt(copyPromptInputFromPackage(pkg, settings, "Cut for the heat."));
+    expect(prompt).toContain("Product: Ego Pants (Noir)");
+    expect(prompt).toContain("Shopify product description: Wide-leg pants with hand-beaded cowrie details.");
+    expect(prompt).toContain("Shopify catalogue claims (the merchant's own Shopify product data): custom.material: 100% linen; custom.colour: Noir; activity.label: Lounging");
+    expect(prompt).toContain("Product Price: 450.00–499.50 NGN");
+    expect(prompt).toContain("Store Primary Country: Nigeria");
+    expect(prompt).toContain("Variants in the Shopify catalogue: S, M (not available for sale)");
+    expect(prompt).toContain("Merchant's notes for this brief (context only: state nothing from them as a product fact unless the Shopify description or catalogue claims above also state it): Cut for the heat.");
+    expect(prompt).toContain("Omnitarget's calculation from this store's paid orders classifies this product as a GATEWAY PRODUCT");
+    expect(prompt).toContain("NEW LAUNCH BRIEF");
+    expect(prompt).not.toMatch(/\bverified\b|\bproven\b/i);
+    for (const sibling of pkg.code_only.sibling_titles) expect(prompt).not.toContain(sibling);
+  });
+
+  it("has no notes line when the merchant wrote none", () => {
+    expect(renderCopyPrompt(copyPromptInputFromPackage(build(), settings, null))).not.toContain("Merchant's notes");
+  });
+
+  it("gives the targeting step the package's product and only the discounts that apply", () => {
+    const { product, snapshot: forTargeting } = targetingInputsFromPackage(build(), snapshot, null);
+    expect(product).toMatchObject({ id: "1001", name: "Ego Pants (Noir)", description: "Wide-leg pants with hand-beaded cowrie details.", price: 450, tags: ["Linen", "summer"] });
+    expect(product.catalog_claims).toEqual([
+      { key: "custom.material", value: "100% linen", source: "product_metafield" },
+      { key: "custom.colour", value: "Noir", source: "variant_metafield" },
+      { key: "activity.label", value: "Lounging", source: "referenced_metaobject" },
+    ]);
+    expect(forTargeting.prespend?.active_discounts.map((d) => d.title)).toEqual(["Store-wide 20%", "Offer 2", "Offer 3"]);
+    expect(forTargeting.products.find((p) => p.id === "1001")).toBe(product);
+  });
+});

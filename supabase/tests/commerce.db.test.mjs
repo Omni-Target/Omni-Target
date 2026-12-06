@@ -74,6 +74,8 @@ const SUMMARIES = [
   "product_interest_research", "product_interests",
   // Recorded product assessments (0064), written only by record_product_assessment.
   "product_assessments",
+  // Brief evidence packages (0066), written only by commit_brief_generation and deleted only by compliance deletion.
+  "brief_evidence_packages",
 ];
 /** Every table that mirrors or is derived from one shop's Shopify data. */
 const SYNCED = [
@@ -142,6 +144,12 @@ async function seed({ id, shop }) {
   // product_assessments is written only by record_product_assessment (0064); the owner stands in.
   await q("insert into public.product_assessments (shop_key, product_shopify_id, economics_run_id, interest_research_id, version, rules, assessed_at, verdict, readiness, holds_budget, guidance_given, inputs, output) values ($1, 10, $2, $3, 1, '{}', now(), 'PILOT', 'READY', false, true, '{}', '{}')", [id, run, research]);
   await q("insert into public.history_arrivals (shop_key, subject, digest, month) values ($1, 'order', decode(repeat('ab', 32), 'hex'), date_trunc('month', now()))", [id]);
+  // brief_evidence_packages is written only by commit_brief_generation (0066); the owner stands in, for a workspace of its own.
+  const { id: workspace } = await one("insert into public.workspaces (owner_clerk_user_id) values ($1) returning id", [`user_commerce_${tag()}`]);
+  await q(`insert into public.brief_evidence_packages (sha256, workspace_id, shop_key, product_shopify_id, schema_version, captured_at, canonical)
+           select encode(sha256(convert_to(c, 'UTF8')), 'hex'), $1::uuid, $2::integer, 10, 1, now(), c
+             from (select jsonb_build_object('schema_version', 1, 'workspace', jsonb_build_object('id', $1::text),
+                     'shop', jsonb_build_object('shop_key', $2::integer), 'product', jsonb_build_object('shopify_id', 10))::text as c) p`, [workspace, id]);
 }
 const syncedRows = async (shop) => Number((await one("select public.shop_synced_row_count($1) as n", [shop])).n);
 
