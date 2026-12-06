@@ -1386,7 +1386,7 @@ The full aggregate is in `evals/brief/results/baseline-task2-20261204.json`.
 
 #### Audit remediation (2026-12-06)
 
-An independent audit of PR #96 found four issues. This records what was changed and what is left open.
+An independent audit of PR #96 found four issues. This records what was changed and what is left open. Session state and the next action: `docs/handoffs/phase-6-task-4-continuation.md`.
 
 | # | Finding | Outcome |
 |---|---|---|
