@@ -49,7 +49,18 @@ import {
   sealEvidencePackage,
 } from "@/modules/briefs/evidence-package/build";
 import { canonicalString, sha256Hex } from "@/modules/briefs/evidence-package/canonical";
-import { copyPromptInputFromLegacyBrief, copyPromptInputFromPackage, renderCopyPrompt } from "@/modules/briefs/evidence-package/prompt";
+import {
+  legacyPerformanceMetrics,
+  packagePerformanceMetrics,
+  type PackagePerformanceMetrics,
+  type PerformanceMetrics,
+} from "@/modules/briefs/evidence-package/performance-metrics";
+import {
+  copyPromptInputFromLegacyBrief,
+  copyPromptInputFromPackage,
+  renderCopyPrompt,
+  type CopyPromptInput,
+} from "@/modules/briefs/evidence-package/prompt";
 import { parseGenerateRequest } from "@/modules/briefs/evidence-package/request";
 import { loadEvidenceSource, loadStoredEvidencePackage } from "@/modules/briefs/evidence-package/repository";
 import { revalidate, type ClaimMapping } from "@/modules/briefs/evidence-package/revalidate";
@@ -346,7 +357,8 @@ export async function POST(request: Request) {
       };
       campaignGoal = canonicalProduct.campaignGoal || "Drive Website Sales";
 
-      // A brief made from a package is varied from the same package: the product as it was captured, never re-read.
+      // A brief made from a package is varied from the same package: the catalogue facts as they were captured, never
+      // re-read. The performance figures are not catalogue facts: they are the current snapshot's (decided 2026-12-06).
       const original = versions[0];
       const originalBrief = isObject(original.brief_data) ? original.brief_data : {};
       const marker = isObject(originalBrief.evidencePackage) ? originalBrief.evidencePackage : null;
@@ -400,8 +412,9 @@ export async function POST(request: Request) {
 
     // The snapshot is used only when it is of the package's shop: calculated values never mix two shops.
     const packageShop = source ? Number(source.shop.shop_key) : regenerationPlan?.kind === "package" ? regenerationPlan.draft.shop.shop_key : insights.shopKey;
-    const snapshot: StoreData | null = insights.shopKey !== null && insights.shopKey === packageShop ? insights.data : null;
-    if (!snapshot) {
+    const snapshotShopKey = insights.shopKey !== null && insights.shopKey === packageShop ? insights.shopKey : null;
+    const snapshot: StoreData | null = snapshotShopKey !== null ? insights.data : null;
+    if (snapshotShopKey === null || !snapshot) {
       return NextResponse.json({ error: "Sync your Shopify store before generating a brief.", charged: false, requestId }, { status: 409 });
     }
 
@@ -433,8 +446,8 @@ export async function POST(request: Request) {
       hasUploadPath: imageUrl?.includes("/upload/")
     });
 
-    // Task 4 (G): every product and store fact in the prompt is the package's (a legacy variation's: the saved brief's
-    // and the server snapshot's). The merchant's own notes are shown apart, as context. Sibling products stay in code.
+    // Task 4 (G): the catalogue facts in the prompt are the package's, as captured (a legacy variation's: the saved
+    // brief's and the server snapshot's). The merchant's own notes are shown apart, as context. Sibling products stay in code.
     const settings = {
       brandName,
       audience: targetAudience,
@@ -442,9 +455,22 @@ export async function POST(request: Request) {
       tone: tonePreference,
       media: isVideo ? "video" as const : imageUrl ? "image" as const : "none" as const,
     };
-    const textContent = renderCopyPrompt(plan.kind === "package"
-      ? copyPromptInputFromPackage(plan.draft, settings, plan.merchantDescription)
-      : copyPromptInputFromLegacyBrief({ snapshot, saved: plan, settings }));
+    // Task 4, the 2026-12-06 decision: catalogue facts stay as the package captured them, while the product's and the
+    // store's performance figures (role, new-launch status, order value, top locations and channel, unit cost) are this
+    // snapshot's. They are recorded with the version, with the snapshot's identity and time, because shop_insights is
+    // overwritten on each recompute. They are never written into the package or its hash.
+    const reference = { shopKey: snapshotShopKey, computedAt: insights.computedAt };
+    const targeting = reusableRecommendations ? "reused" : "generated";
+    let packageMetrics: PackagePerformanceMetrics | null = null;
+    let copyInput: CopyPromptInput;
+    if (plan.kind === "package") {
+      packageMetrics = packagePerformanceMetrics({ pkg: plan.draft, snapshot, reference, targeting });
+      copyInput = copyPromptInputFromPackage(plan.draft, settings, plan.merchantDescription, packageMetrics);
+    } else {
+      copyInput = copyPromptInputFromLegacyBrief({ snapshot, saved: plan, settings });
+    }
+    const performanceMetrics: PerformanceMetrics = packageMetrics ?? legacyPerformanceMetrics({ snapshot, reference, targeting });
+    const textContent = renderCopyPrompt(copyInput);
 
     const messageContent: ModelContentBlockParam[] = [];
 
@@ -869,6 +895,7 @@ export async function POST(request: Request) {
     const generatedAt = new Date().toISOString();
     const context = {
       schemaVersion: 2,
+      // When this version was generated. The snapshot's own times are in performanceMetrics.snapshot, never here.
       generatedAt,
       ruleVersion: "prespend-v1",
       // The model that served the copy, and a summary of every step's attempts (task 3; per-attempt rows are in
@@ -878,10 +905,14 @@ export async function POST(request: Request) {
       brandName, productName, productPrice: targetProductOverride.price ?? undefined, goal: campaignGoal,
       generatedCopy: parsedResponse, selectedCta: parsedResponse.cta,
       aiInsights: recommendations,
-      // Bounded evidence (task 9), never the whole store snapshot.
-      storeInsights: boundBriefEvidence(snapshot, productName, packageProductId),
+      // Bounded evidence (task 9), never the whole store snapshot. A package brief's product is the package's (its
+      // captured price, and the margin from it); a legacy brief's targeting snapshot is the snapshot itself.
+      storeInsights: boundBriefEvidence(targetingSnapshot, productName, packageProductId),
       gatewayInsight: buildGenerationContext(snapshot, productName, packageProductId).gatewayInsight,
-      isNewLaunch: plan.kind === "package" ? plan.draft.calculated.new_launch.value === true : plan.isNewLaunch,
+      // New-launch status is the current snapshot's for a package brief; a legacy variation keeps what the brief recorded.
+      isNewLaunch: plan.kind === "package" ? packageMetrics?.new_launch.value === true : plan.isNewLaunch,
+      // Task 4: the current performance figures this version was written with, and the snapshot they came from.
+      performanceMetrics,
       selectedDuration: 14, selectedIntlDuration: 14, selectedStrategyIndex: 1, selectedIntlStrategyIndex: 1,
       productShopifyId,
       economics,

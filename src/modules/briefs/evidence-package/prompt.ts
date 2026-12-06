@@ -2,14 +2,18 @@ import { getChannelBehavioralGuidance, getGeographicBuyingDynamics } from "@/lib
 import { summarizeMarketingHistory } from "@/lib/marketing-evidence";
 import type { StoreData, StoreMarketingEvidence } from "@/lib/store-data";
 import { saleablePrices } from "./build";
+import type { PackagePerformanceMetrics } from "./performance-metrics";
 import type { EvidencePackage } from "./types";
 
 /**
- * The copy step's user message (Phase 6, task 4). Every product and store fact in it comes from the evidence package for
- * a package-backed brief (from the saved brief and the server's snapshot for a legacy regeneration), never from the
- * browser. The merchant's own notes are shown apart, as context that supports no claim. Sibling products never appear:
- * they stay in code. Nothing is described as verified: catalogue data is the merchant's Shopify data, and the gateway
- * class and new-launch status are Omnitarget's calculations.
+ * The copy step's user message (Phase 6, task 4). For a package-backed brief the catalogue facts in it (title,
+ * description, price, tags, claims, variants, the store's country and currency, marketing history) come from the evidence
+ * package, as captured; the performance figures (the product's role and new-launch status, the store's average order
+ * value, top locations and top channel) come from the store's current snapshot, as recorded with the brief version
+ * (performance-metrics.ts). For a legacy regeneration everything comes from the saved brief and the server's snapshot.
+ * Nothing comes from the browser. The merchant's own notes are shown apart, as context that supports no claim. Sibling
+ * products never appear: they stay in code. Nothing is described as verified: catalogue data is the merchant's Shopify
+ * data, and the gateway class and new-launch status are Omnitarget's calculations.
  */
 export interface CopyPromptInput {
   brandName: string;
@@ -60,8 +64,17 @@ function countryName(code: string | null): string | null {
   }
 }
 
-/** The prompt input for a package-backed brief: the package's facts and context, and the merchant's notes apart. */
-export function copyPromptInputFromPackage(pkg: EvidencePackage, settings: BriefSettings, merchantDescription: string | null): CopyPromptInput {
+/**
+ * The prompt input for a package-backed brief: the package's catalogue facts as captured, the current performance figures
+ * from `metrics`, and the merchant's notes apart. The package's own calculated values are not read: they describe the
+ * store when the package was captured, and a variation made later must not be told the product's old role.
+ */
+export function copyPromptInputFromPackage(
+  pkg: EvidencePackage,
+  settings: BriefSettings,
+  merchantDescription: string | null,
+  metrics: PackagePerformanceMetrics,
+): CopyPromptInput {
   const facts = pkg.facts;
   const currency = pkg.context.currency.value || "USD";
   const variantFacts = facts.filter((f) => f.kind === "variant");
@@ -72,9 +85,8 @@ export function copyPromptInputFromPackage(pkg: EvidencePackage, settings: Brief
   const variants = named.length
     ? named.map((f) => `${f.text}${f.data?.available_for_sale === false ? " (not available for sale)" : ""}`).join(", ")
     : null;
-  const topLocations = pkg.context.top_locations.value;
-  const channel = pkg.context.top_channel.value;
-  const gateway = pkg.calculated.gateway;
+  const topLocations = metrics.store.top_locations;
+  const channel = metrics.store.top_channel;
   return {
     brandName: settings.brandName,
     productTitle: pkg.product.title,
@@ -85,7 +97,7 @@ export function copyPromptInputFromPackage(pkg: EvidencePackage, settings: Brief
     storeCountry: countryName(pkg.context.store_country.value),
     topLocations,
     price: price ? `${price} ${currency}` : null,
-    aov: pkg.context.average_order_value.value,
+    aov: metrics.store.average_order_value,
     currency,
     marketing: summarizeMarketingHistory(pkg.context.marketing.value as StoreMarketingEvidence[]),
     audience: settings.audience,
@@ -96,11 +108,11 @@ export function copyPromptInputFromPackage(pkg: EvidencePackage, settings: Brief
     geographicGuidance: getGeographicBuyingDynamics(pkg.context.store_country.value, currency, topLocations),
     media: settings.media,
     gateway: {
-      value: gateway.status === "available" ? gateway.value : null,
-      velocityAboveMedian: (gateway.inputs?.order_velocity ?? 0) > (gateway.inputs?.median_velocity ?? 0),
-      repeatRateAboveTenPercent: (gateway.inputs?.repeat_purchase_rate ?? 0) > 0.1,
+      value: metrics.role.value,
+      velocityAboveMedian: (metrics.product?.order_velocity ?? 0) > (metrics.product?.median_velocity ?? 0),
+      repeatRateAboveTenPercent: (metrics.product?.repeat_purchase_rate ?? 0) > 0.1,
     },
-    newLaunch: pkg.calculated.new_launch.value === true,
+    newLaunch: metrics.new_launch.value === true,
   };
 }
 

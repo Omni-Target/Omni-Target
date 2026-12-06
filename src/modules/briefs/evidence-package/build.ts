@@ -59,8 +59,23 @@ const KIND_ORDER: Record<Fact["kind"], number> = { title: 0, description: 1, cat
 const byId = <T extends { id: string }>(a: T, b: T) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const appOwned = (namespace: string) => namespace.startsWith("app--");
-const num = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null);
+export const num = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null);
 const str = (value: unknown): string | null => (typeof value === "string" && value.trim() ? value : null);
+
+/**
+ * The store's top customer locations as a snapshot states them: at most five, each reduced to city, country and share.
+ * One reading, shared by the package's context and by the current figures a generation records (performance-metrics.ts).
+ */
+export function snapshotTopLocations(snapshot: StoreData | null): Array<{ city: string; country: string; percentage: number }> {
+  return (snapshot?.orders?.top_locations ?? []).slice(0, TOP_LOCATIONS)
+    .map((l) => ({ city: String(l.city ?? ""), country: String(l.country ?? ""), percentage: num(l.percentage) ?? 0 }));
+}
+
+/** The store's leading acquisition channel as a snapshot states it; null when the snapshot names none. */
+export function snapshotTopChannel(snapshot: StoreData | null): { channel: string; percentage: number } | null {
+  const top = snapshot?.orders?.acquisition_channels?.[0];
+  return top?.channel ? { channel: top.channel, percentage: num(top.percentage) ?? 0 } : null;
+}
 
 /** A Postgres numeric as text, written one way: at least two decimals, no trailing zeros beyond them. */
 export function money(value: unknown): string | null {
@@ -207,7 +222,6 @@ export function buildEvidencePackage(params: {
   const settingsSynced = iso(source.settings?.synced_at);
   const tags = [...new Set((p.tags ?? []).filter((t): t is string => typeof t === "string").map(canonicalString))].sort(byText);
   const siblings = [...new Set(source.sibling_titles.map(canonicalString))].sort(byText);
-  const topChannel = snapshot?.orders?.acquisition_channels?.[0];
 
   const pkg: EvidencePackage = {
     schema_version: EVIDENCE_PACKAGE_SCHEMA_VERSION,
@@ -233,13 +247,12 @@ export function buildEvidencePackage(params: {
       currency: { provenance: "catalogue", source: "shop_settings.currency", value: source.settings?.currency ?? null, as_of: settingsSynced, claimable: false },
       top_locations: {
         provenance: "omnitarget_calculated", source: "shop_insights.orders.top_locations", as_of: snapshotAsOf, claimable: false,
-        value: (snapshot?.orders?.top_locations ?? []).slice(0, TOP_LOCATIONS)
-          .map((l) => ({ city: String(l.city ?? ""), country: String(l.country ?? ""), percentage: num(l.percentage) ?? 0 })),
+        value: snapshotTopLocations(snapshot),
       },
       average_order_value: { provenance: "omnitarget_calculated", source: "shop_insights.orders.average_order_value", value: num(snapshot?.orders?.average_order_value), as_of: snapshotAsOf, claimable: false },
       top_channel: {
         provenance: "omnitarget_calculated", source: "shop_insights.orders.acquisition_channels", as_of: snapshotAsOf, claimable: false,
-        value: topChannel?.channel ? { channel: topChannel.channel, percentage: num(topChannel.percentage) ?? 0 } : null,
+        value: snapshotTopChannel(snapshot),
       },
       marketing: { provenance: "catalogue", source: "shop_context.marketing", value: Array.isArray(source.context?.marketing) ? source.context.marketing : [], as_of: iso(source.context?.synced_at), claimable: false },
       merchant_description: merchantDescription

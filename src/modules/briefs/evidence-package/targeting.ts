@@ -1,14 +1,18 @@
 import type { StoreCatalogClaim, StoreData, StoreDiscountEvidence, StoreProduct, TargetProduct } from "@/lib/store-data";
 import { lowestPrice } from "./build";
+import { priceLessUnitCost } from "./performance-metrics";
 import type { DiscountFactData, EvidencePackage, Fact } from "./types";
 
 /**
  * The targeting step's inputs for a package-backed brief (Phase 6, task 4). The product the step writes for is the
  * package's: its title, Shopify description, tags, type, lowest saleable variant price (null when the package records
- * none, never the live snapshot's price, the store's average order value or a default) and catalogue claims. The
- * snapshot's order and customer aggregates stay as they are (they are the store's, not the product's). The store's
- * discounts are narrowed to those the package confirms apply to this product and that were active when it was
- * captured: a discount whose applicability is unknown is never presented as available.
+ * none, never the live snapshot's price, the store's average order value or a default) and catalogue claims. Its
+ * margin is that captured price less the snapshot's latest unit cost, not the snapshot's own price less unit cost
+ * (which the connector takes from the first variant). The snapshot's order and customer aggregates, and the product's
+ * performance figures (role, first-time-buyer share, repeat rate, unit cost), stay the current snapshot's: catalogue
+ * facts as captured, performance as it is now (the 2026-12-06 decision). The store's discounts are narrowed to those the
+ * package confirms apply to this product and that were active when it was captured: a discount whose applicability is
+ * unknown is never presented as available.
  */
 export function targetingInputsFromPackage(pkg: EvidencePackage, snapshot: StoreData, imageUrl: string | null): { product: TargetProduct; snapshot: StoreData } {
   const id = String(pkg.product.shopify_id);
@@ -18,6 +22,7 @@ export function targetingInputsFromPackage(pkg: EvidencePackage, snapshot: Store
   const price = known === null ? null : Number(known);
   const product: TargetProduct = {
     ...(mirrored ?? {}),
+    price_less_unit_cost: priceLessUnitCost(pkg, mirrored).value,
     id,
     name: pkg.product.title,
     description: pkg.facts.find((f) => f.kind === "description")?.text ?? "",

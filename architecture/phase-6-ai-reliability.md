@@ -1333,7 +1333,7 @@ The full aggregate is in `evals/brief/results/baseline-task2-20261204.json`.
 - **Reproducible.**
   - Rebuilding from the same rows, in any order, with the same `captured_at` gives the same hash.
   - Re-validating the saved copy against the stored package gives the same results and the same claim-to-evidence mapping. The mapping is saved with the brief (`evidence.mapping`, for headline, primary text and description).
-- **The prompt** is rendered from the package. The merchant's notes are shown apart, as context that supports no claim. Sibling titles never appear. The store country is shown by name ("Nigeria"); the package keeps Shopify's code ("NG").
+- **The prompt** is rendered from the package's catalogue facts, with the product's and the store's current performance figures (see "Implementation of the decision" under the audit remediation). The merchant's notes are shown apart, as context that supports no claim. Sibling titles never appear. The store country is shown by name ("Nigeria"); the package keeps Shopify's code ("NG").
 - **Ordering.** The package is sealed after the economics and the assessment, which still follow the last model call (Phase 4/5). The boundary tests enforce this.
 - **Legacy briefs** (no package) stay readable. Their variations regenerate by name from what the brief saved, with the server's snapshot for store context. A variation of a package brief reuses the original package. The commit refuses a variation that changes the product or its kind (`regeneration_product_changed`, now a 409 with `charged: false`).
 
@@ -1377,7 +1377,7 @@ The full aggregate is in `evals/brief/results/baseline-task2-20261204.json`.
 - **The saved mapping covers headline, primary text and description.** Hooks, visual directions and the writer's note follow with Task 6, as do rule IDs in `failed_rule_ids`.
 - **The system and hooks prompts still use the word "verified"** (F12): prompt wording is Task 5/6 work. The rendered user message does not.
 - **The description is still the 600-character mirror excerpt** (F10); the package records whether it was truncated.
-- **A variation of a package brief reuses the original package** (same facts and time, this generation's prompt and routing versions), so a variation never silently picks up changed catalogue data. If the package was erased, the variation answers `product_not_found`.
+- **A variation of a package brief reuses the original package** (same facts and time, this generation's prompt and routing versions), so a variation never silently picks up changed catalogue data. If the package was erased, the variation answers `product_not_found`. Its performance figures are the current snapshot's, recorded with the version (the decision of 2026-12-06, under the audit remediation).
 - **Variations of legacy briefs drop the browser's variant list**: the server has no record of it.
 - **New briefs save the catalogue's description and lowest saleable variant price** in the campaign, not the browser's (null when no variant is for sale; see the audit remediation below).
 - **Discounts stored before this task carry no scope**, so they are `unknown` until the shop context is next refreshed (after an import, and daily).
@@ -1391,7 +1391,7 @@ An independent audit of PR #96 found four issues. This records what was changed 
 | # | Finding | Outcome |
 |---|---|---|
 | P1 | The product's price: `lowestPrice()` counted variants not for sale, and targeting fell back to the mirrored price, then the average order value, then 50 | **Fixed** (below) |
-| — | Product-specific evidence drift in package-backed variations | **Investigated. Product-owner decision made 2026-12-06** (below): current metrics with snapshot provenance. Not yet implemented |
+| — | Product-specific evidence drift in package-backed variations | **Investigated. Product-owner decision made 2026-12-06** (below): current metrics with snapshot provenance. **Implemented** (below) |
 | P2 | The targeting prompt's "Verified Catalog Claims from Shopify Metafields/Metaobjects" | **Recorded for Task 6** (below). Unchanged |
 | P2 | Rolling 0066 back loses the stored packages | **Documented** in the deviations above and the release checklist |
 
@@ -1457,7 +1457,66 @@ An independent audit of PR #96 found four issues. This records what was changed 
   5. Prefer a reference to an immutable or versioned snapshot. Because `shop_insights` is overwritten, a reference alone cannot reproduce the values. The implementation chooses the smallest persistence change that does, with evidence: for example, the product and store metrics actually consumed, recorded with each version.
   6. The original evidence package stays immutable. Refreshed figures are never written into it.
 - **The aim:** for any version, it is possible to say exactly which performance figures informed it, and when they were captured.
-- **Status:** accepted, **not yet implemented**. Implementation is Task 4 work on this branch; see `docs/handoffs/phase-6-task-4-continuation.md`. Until it lands, the behaviour described above is unchanged.
+- **Status:** accepted and **implemented** on this branch (below). The investigation above describes the behaviour before it. Session state: `docs/handoffs/phase-6-task-4-continuation.md`.
+
+**Implementation of the decision (2026-12-06).**
+- **One record per version.** `src/modules/briefs/evidence-package/performance-metrics.ts` (new) reads the current snapshot once per generation. The route saves the result with every new version as `brief_data.performanceMetrics` (version 1):
+  - `snapshot`: `source` (`shop_insights`), `shop_key`, `computed_at` (when the row was stored; with the shop it identifies the snapshot), `as_of` (the time its figures describe, `StoreData.generated_at`) and `schema_version`.
+  - `product`: the snapshot's figures for the package's product, found by Shopify ID. That is units, revenue, orders, velocity and the store's median velocity, first-time-buyer ratio and count, unique customers, repeat rate, top channel, unit cost with its currency and coverage, and stock (in stock, partial stock, in-stock and total variant counts). It also holds the gateway classification and the whole product decision: role, reason, test readiness, 60-day follow-up, bridge, basket economics, high-value entry and return evidence. Null when the snapshot does not hold the product.
+  - `store`: average order value, order count, orders in the last 30 days, repeat customer rate, oldest order date, peak days, the top five locations, the top channel and the three leading channels, and the storefront funnel.
+  - `role`, `new_launch` and `price_less_unit_cost`: the values the prompts were given, with their inputs.
+  - `targeting`: `generated`, or `reused` when a voice variation reused an earlier version's targeting and hooks without a targeting call. Reused targeting was informed by that earlier version's figures, which that version's own record holds.
+  - The generation time stays in `brief_data.generatedAt`, separate from both snapshot times. The package's `captured_at` is a third, separate time.
+- **Why no schema change.** `shop_insights` is overwritten, so a reference to it cannot be read again. What reproduces a version's figures is the figures it consumed. They are a few kilobytes and fit the version's existing `brief_data` (JSONB, no size check). Migration 0066 is unchanged.
+  - Before this change, the saved context held some of these figures (the bounded `storeInsights`, `gatewayInsight`). It did not hold the snapshot's identity or time, the channel mix, the stock counts, the median velocity, or a margin from the package's price.
+- **One role.** `productRole()` takes the product decision's role, else the gateway classification: the precedence the targeting prompt already used. The copy prompt now uses it too, from the same snapshot, instead of the package's `calculated.gateway`.
+  - Before, a product with a classification but no decision was stated as a gateway to the targeting step and not to the copy step. Both now agree.
+- **The copy prompt.**
+  - **Unchanged, from the package:** title, description, price, tags, claims, variants, store country, currency and marketing history.
+  - **From the record:** the role, the velocity and repeat-rate notes, new-launch status, average order value, top locations and top channel.
+  - For a first brief, the package is built from the same snapshot in the same request, so these values are the same as before. Only variations see a difference.
+- **New-launch status** applies the package's rule (fewer than 3 units, rule 1) to the current units. The saved `isNewLaunch` follows it.
+- **The margin** is the package's lowest saleable price less the snapshot's current unit cost (`priceLessUnitCost()`). The connector's own `price_less_unit_cost`, built from the first variant's price, is never read for a package brief.
+  - **It is unknown** (null, with a reason) when no variant is saleable, the snapshot lacks the product, the product has no unit cost, or the cost's currency differs from the store's.
+  - **The targeting prompt states it:** `targetingInputsFromPackage` sets it on the target product.
+  - **The brief page and PDF show it:** the brief's bounded evidence (`storeInsights`) is now taken from the same targeting inputs, so they show the package's price and this margin. The margin is the "break-even ceiling" when the economics engine has no result.
+  - **One known wording gap:** with no saleable price the margin is null, and the page shows its no-unit-cost message, which is inexact for that case (a follow-up below).
+- **The package is untouched.** Nothing refreshed is written into the package, its draft, its redraft or its seal. A variation's package still carries what the original captured (`calculated.gateway`, `new_launch`, the store context): that is the record of the capture, not what the generation used.
+- **Legacy variations** (briefs saved before packages) keep reading the snapshot by name, as before, and record only the snapshot reference (`kind: "legacy"`).
+- **Not changed:**
+  - the prompts' wording and the renderer (`PROMPT_RENDERER_VERSION` stays 1: no package has been stored outside local databases);
+  - the package schema and hashing: the shared location and channel readings were moved out of `buildEvidencePackage` unchanged, and the hash tests pass unchanged;
+  - the hooks recovery route: its prompt uses no performance figure;
+  - the request contract;
+  - model calls and spending;
+  - the ordering of the economics and the assessment.
+- **Tests:**
+  - **`package.test.ts`, 11 new:**
+    - the record, with every figure read;
+    - role precedence and the new-launch threshold;
+    - the margin: the package price, the currency check, a missing cost, no saleable price, a missing product, and the targeting inputs;
+    - the copy prompt from a changed snapshot keeps the package's catalogue facts;
+    - no role without the product;
+    - the package and its hash unchanged.
+  - **`route.test.ts`, 4 new and 1 extended:**
+    - a first brief records the snapshot (both times) and the figures, with its generation time kept separate;
+    - one role in both prompts when the snapshot has only a classification;
+    - a variation after drift (role, new-launch status, average order value, margin) uses today's figures in both prompts and saves them, and commits a package with the captured facts, context and calculated values;
+    - reused targeting records `reused`;
+    - a legacy variation records the snapshot reference only.
+  - **`boundaries.test.ts`, 1 new:** the copy prompt never reads the package's calculated values, and the route never reads its captured role or new-launch status.
+  - **Old-code check, reported by the implementing subagent and not re-run:** 9 of the new or changed tests fail with the previous `route.ts`, `prompt.ts` and `targeting.ts`.
+- **Verification** (local, on the final tree):
+  - The four affected test files: 140 passed.
+  - `tsc --noEmit`: clean.
+  - ESLint on the eight changed files: no errors or warnings.
+  - **Not run locally:** the full unit and DB suites (no SQL, shared infrastructure or test configuration changed; CI runs both), the build, evaluations and model calls.
+- **Follow-ups (not Task 4):**
+  - the legacy routes' price and margin;
+  - the 60% first-time-buyer assumption (`insights-engine.ts`);
+  - the "verified" wording (Task 6);
+  - the brief page's no-unit-cost wording when only the price is unknown;
+  - a reader for `performanceMetrics` in the brief view: frontend work comes after the logic phases (decided 2026-12-05).
 
 **P2, wording (for Task 6).**
 - The targeting prompt labels merchant-supplied catalogue data as verified: `- Verified Catalog Claims from Shopify Metafields/Metaobjects:` at `src/lib/insights-engine.ts:453`.

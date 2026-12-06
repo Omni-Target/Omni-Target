@@ -16,6 +16,7 @@ import {
 } from "./build";
 import { canonicalJson, canonicalString, deepFreeze, sha256Hex } from "./canonical";
 import { discountFacts } from "./discounts";
+import { packagePerformanceMetrics, priceLessUnitCost, productRole } from "./performance-metrics";
 import { copyPromptInputFromPackage, renderCopyPrompt } from "./prompt";
 import { parseGenerateRequest, REMOVED_REQUEST_FIELDS } from "./request";
 import { revalidate } from "./revalidate";
@@ -117,6 +118,10 @@ const snapshot = {
 
 const build = (overrides: Partial<Parameters<typeof buildEvidencePackage>[0]> = {}) =>
   buildEvidencePackage({ source: source(), snapshot, capturedAt: CAPTURED, merchantDescription: null, versions: VERSIONS, ...overrides });
+/** The current performance figures for a package, read from `current` (the fixture snapshot unless a test says otherwise). */
+const REFERENCE = { shopKey: 7, computedAt: "2026-09-29T00:05:00Z" };
+const metricsFor = (pkg: EvidencePackage, current: StoreData = snapshot, targeting: "generated" | "reused" = "generated") =>
+  packagePerformanceMetrics({ pkg, snapshot: current, reference: REFERENCE, targeting });
 const RUNS = {
   economics: { status: "available", run_id: "econ-run-1", computed_at: "2026-10-01T12:00:05Z", version: 3, calc_version: "calc-7", policy_version: "pol-2", budget: { daily_minor_units: 9876543 } } as unknown as BriefEconomics,
   assessment: { status: "available", assessment_id: "assess-1", economics_run_id: "econ-run-1", assessed_at: "2026-10-01T12:00:06Z", version: 2 } as unknown as BriefAssessment,
@@ -435,7 +440,7 @@ describe("the copy prompt from the package (task 4, G)", () => {
 
   it("states the package's facts, the merchant's notes apart, and nothing as verified", () => {
     const pkg = build({ merchantDescription: "Cut for the heat." });
-    const prompt = renderCopyPrompt(copyPromptInputFromPackage(pkg, settings, "Cut for the heat."));
+    const prompt = renderCopyPrompt(copyPromptInputFromPackage(pkg, settings, "Cut for the heat.", metricsFor(pkg)));
     expect(prompt).toContain("Product: Ego Pants (Noir)");
     expect(prompt).toContain("Shopify product description: Wide-leg pants with hand-beaded cowrie details.");
     expect(prompt).toContain("Shopify catalogue claims (the merchant's own Shopify product data): custom.material: 100% linen; custom.colour: Noir; activity.label: Lounging");
@@ -452,7 +457,8 @@ describe("the copy prompt from the package (task 4, G)", () => {
   });
 
   it("has no notes line when the merchant wrote none", () => {
-    expect(renderCopyPrompt(copyPromptInputFromPackage(build(), settings, null))).not.toContain("Merchant's notes");
+    const pkg = build();
+    expect(renderCopyPrompt(copyPromptInputFromPackage(pkg, settings, null, metricsFor(pkg)))).not.toContain("Merchant's notes");
   });
 
   it("gives the targeting step the package's product and only the discounts that apply", () => {
@@ -547,10 +553,187 @@ describe("the product's price for targeting (task 4 remediation)", () => {
 
   it("is the copy prompt's price range too: saleable variants only, Unknown when none", () => {
     const settings = { brandName: "KASA", audience: "Broad", goal: "Drive Website Sales", tone: "Let AI decide", media: "none" as const };
-    const copyPrompt = (pkg: EvidencePackage) => renderCopyPrompt(copyPromptInputFromPackage(pkg, settings, null));
+    const copyPrompt = (pkg: EvidencePackage) => renderCopyPrompt(copyPromptInputFromPackage(pkg, settings, null, metricsFor(pkg)));
     const mixed = copyPrompt(withVariants([variant(1, "10", false), variant(2, "25.50", true), variant(3, "30", true), variant(4, "99", false)]));
     expect(mixed).toContain("Product Price: 25.50–30.00 NGN");
     expect(mixed).not.toMatch(/10\.00|99\.00/);
     expect(copyPrompt(withVariants([variant(1, "10", false)]))).toContain("Product Price: Unknown");
+  });
+});
+
+describe("current performance metrics (task 4 decision, 2026-12-06)", () => {
+  const settings = { brandName: "KASA", audience: "Broad", goal: "Drive Website Sales", tone: "Let AI decide", media: "none" as const };
+  const decision = snapshot.products[0].product_decision!;
+  /** The fixture snapshot with its one product patched (null: the product is not in it) and its order aggregates patched. */
+  const snapshotWith = (patch: Record<string, unknown> | null, orders: Record<string, unknown> = {}) => ({
+    ...snapshot,
+    orders: { ...snapshot.orders, ...orders },
+    products: patch === null ? [] : [{ ...snapshot.products[0], ...patch }],
+  }) as unknown as StoreData;
+
+  it("records the snapshot it was read from, and the product's and the store's figures", () => {
+    const pkg = build();
+    const metrics = metricsFor(pkg);
+    expect(metrics).toEqual({
+      version: 1,
+      kind: "package",
+      targeting: "generated",
+      // The time the snapshot was stored (the given reference) and the time its figures describe; never the generation time.
+      snapshot: { source: "shop_insights", shop_key: 7, computed_at: "2026-09-29T00:05:00.000Z", as_of: "2026-09-29T00:00:00.000Z", schema_version: 3 },
+      product: {
+        units_sold: 2, revenue: null, order_count: null, order_velocity: 3, median_velocity: 1, first_time_buyer_ratio: null,
+        first_time_buyer_count: null, unique_customer_count: null, repeat_purchase_rate: 0.2, top_acquisition_channel: null,
+        unit_cost: null, unit_cost_currency: null, unit_cost_coverage: null, in_stock: null, has_partial_stock: null,
+        in_stock_variant_count: null, total_variant_count: null, gateway_classification: null, product_decision: decision,
+      },
+      store: {
+        average_order_value: 400, order_count: 10, orders_last_30_days: null, repeat_customer_rate: null, oldest_order_date: null, peak_days: [],
+        top_locations: [{ city: "Lagos", country: "Nigeria", percentage: 80 }], top_channel: { channel: "Instagram", percentage: 60 },
+        acquisition_channels: [{ channel: "Instagram", percentage: 60 }], analytics: null,
+      },
+      role: { value: "Gateway", source: "product_decision" },
+      new_launch: { value: true, units_sold: 2, threshold: 3, rule_version: 1 },
+      price_less_unit_cost: { value: null, price: "450.00", unit_cost: null, reason: "no_unit_cost" },
+    });
+    // From the same snapshot, the store figures are the ones the package captured.
+    expect(metrics.store.top_locations).toEqual(pkg.context.top_locations.value);
+    expect(metrics.store.top_channel).toEqual(pkg.context.top_channel.value);
+    expect(metrics.store.average_order_value).toBe(pkg.context.average_order_value.value);
+    expect(metricsFor(pkg, snapshot, "reused").targeting).toBe("reused");
+    expect(packagePerformanceMetrics({ pkg, snapshot, reference: { shopKey: 7, computedAt: null }, targeting: "generated" }).snapshot.computed_at).toBeNull();
+  });
+
+  it("reads every figure the snapshot holds, the leading three channels and the funnel keys it states; an invalid figure is null", () => {
+    const current = snapshotWith({
+      revenue: 900, order_count: 4, first_time_buyer_ratio: 0.5, first_time_buyer_count: 3, unique_customer_count: 6, top_acquisition_channel: "Instagram",
+      unit_cost: 120, unit_cost_currency: "NGN", unit_cost_coverage: "complete", in_stock: true, has_partial_stock: false, in_stock_variant_count: 2,
+      total_variant_count: 3, gateway_classification: "Hybrid", order_velocity: "fast", units_sold: 7,
+    }, {
+      orders_last_30_days: 4, repeat_customer_rate: 0.25, oldest_order_date: "2026-01-01", peak_days: ["Friday", "Saturday"],
+      acquisition_channels: ["Instagram", "TikTok", "Email", "Direct"].map((channel, i) => ({ channel, order_count: 4 - i, percentage: 40 - i * 10 })),
+    });
+    (current as { prespend?: unknown }).prespend = {
+      analytics: { window_days: 30, sessions: 900, visitors: 500, sessions_with_cart_additions: 90, sessions_that_reached_checkout: 40, sessions_that_completed_checkout: 20,
+        conversion_rate: 0.022, gross_sales: 5000, recent_funnel: { source: "shopifyql_sessions", window_days: 30, sessions: 300 } },
+    };
+    const metrics = metricsFor(build(), current);
+    expect(metrics.product).toMatchObject({
+      units_sold: 7, revenue: 900, order_count: 4, order_velocity: null, first_time_buyer_ratio: 0.5, first_time_buyer_count: 3, unique_customer_count: 6,
+      top_acquisition_channel: "Instagram", unit_cost: 120, unit_cost_currency: "NGN", unit_cost_coverage: "complete", in_stock: true,
+      has_partial_stock: false, in_stock_variant_count: 2, total_variant_count: 3, gateway_classification: "Hybrid",
+    });
+    expect(metrics.store).toMatchObject({ orders_last_30_days: 4, repeat_customer_rate: 0.25, oldest_order_date: "2026-01-01", peak_days: ["Friday", "Saturday"] });
+    expect(metrics.store.acquisition_channels).toEqual([
+      { channel: "Instagram", percentage: 40 }, { channel: "TikTok", percentage: 30 }, { channel: "Email", percentage: 20 },
+    ]);
+    // Only the funnel fields the record keeps, as the snapshot stores them.
+    expect(metrics.store.analytics).toEqual({
+      window_days: 30, sessions: 900, sessions_with_cart_additions: 90, sessions_that_reached_checkout: 40, sessions_that_completed_checkout: 20,
+      conversion_rate: 0.022, recent_funnel: { source: "shopifyql_sessions", window_days: 30, sessions: 300 },
+    });
+  });
+
+  it("takes the role from the product decision, else the gateway classification, else none; a product missing from the snapshot has none", () => {
+    const role = (patch: Record<string, unknown> | null) => metricsFor(build(), snapshotWith(patch));
+    expect(role({}).role).toEqual({ value: "Gateway", source: "product_decision" });
+    // A decision wins over a classification that disagrees.
+    expect(role({ gateway_classification: "Hybrid" }).role).toEqual({ value: "Gateway", source: "product_decision" });
+    expect(role({ product_decision: undefined, gateway_classification: "Consideration" }).role).toEqual({ value: "Consideration", source: "gateway_classification" });
+    expect(role({ product_decision: undefined }).role).toEqual({ value: null, source: null });
+    expect(productRole(undefined)).toEqual({ value: null, source: null });
+    const missing = role(null);
+    expect(missing.product).toBeNull();
+    expect(missing.role).toEqual({ value: null, source: null });
+    expect(missing.new_launch).toEqual({ value: null, units_sold: null, threshold: 3, rule_version: 1 });
+    expect(missing.price_less_unit_cost).toEqual({ value: null, price: "450.00", unit_cost: null, reason: "product_not_in_snapshot" });
+  });
+
+  it("is new-launch only on the current units: three or more is not", () => {
+    expect(metricsFor(build(), snapshotWith({ units_sold: 2 })).new_launch.value).toBe(true);
+    expect(metricsFor(build(), snapshotWith({ units_sold: 3 })).new_launch).toMatchObject({ value: false, units_sold: 3 });
+  });
+
+  describe("the margin", () => {
+    // The fixture package's lowest saleable price is variant 11 at "450" (stored as "450.00"); variant 12, at 499.50, is not saleable.
+    const costed = (extra: Record<string, unknown> = {}) => snapshotWith({ unit_cost: 120, price: 9999, price_less_unit_cost: 999, ...extra });
+
+    it("is the package's captured price less the snapshot's unit cost, never the snapshot's own price or margin", () => {
+      expect(priceLessUnitCost(build(), costed().products[0])).toEqual({ value: 330, price: "450.00", unit_cost: 120, reason: null });
+      expect(priceLessUnitCost(build(), costed({ unit_cost_currency: "NGN" }).products[0])).toEqual({ value: 330, price: "450.00", unit_cost: 120, reason: null });
+      expect(metricsFor(build(), costed()).price_less_unit_cost.value).toBe(330);
+    });
+
+    it("is not known across currencies, without a unit cost, without a saleable price or without the product", () => {
+      expect(priceLessUnitCost(build(), costed({ unit_cost_currency: "USD" }).products[0]))
+        .toEqual({ value: null, price: "450.00", unit_cost: 120, reason: "currency_mismatch" });
+      expect(priceLessUnitCost(build(), costed({ unit_cost: null }).products[0])).toMatchObject({ value: null, unit_cost: null, reason: "no_unit_cost" });
+      const unsaleable = build({ source: { ...source(), variants: source().variants.map((v) => ({ ...v, available_for_sale: false })) } });
+      expect(priceLessUnitCost(unsaleable, costed().products[0])).toEqual({ value: null, price: null, unit_cost: 120, reason: "no_saleable_price" });
+      expect(priceLessUnitCost(build(), undefined)).toEqual({ value: null, price: "450.00", unit_cost: null, reason: "product_not_in_snapshot" });
+    });
+
+    it("is what the targeting step is given, in place of the mirrored product's margin, for the product and its entry in the list", () => {
+      const { product, snapshot: forTargeting } = targetingInputsFromPackage(build(), costed(), null);
+      expect(product.price_less_unit_cost).toBe(330);
+      expect(product.price).toBe(450);
+      expect(forTargeting.products.find((p) => p.id === "1001")).toMatchObject({ price: 450, price_less_unit_cost: 330, unit_cost: 120 });
+    });
+
+    it("is null for the targeting step when no price is saleable, not the mirrored product's margin", () => {
+      const unsaleable = build({ source: { ...source(), variants: source().variants.map((v) => ({ ...v, available_for_sale: false })) } });
+      const { product, snapshot: forTargeting } = targetingInputsFromPackage(unsaleable, costed(), null);
+      expect(product.price_less_unit_cost).toBeNull();
+      expect(forTargeting.products.find((p) => p.id === "1001")?.price_less_unit_cost).toBeNull();
+    });
+  });
+
+  it("writes the copy prompt with the current role, new-launch status and store figures, and the package's catalogue facts as captured", () => {
+    const pkg = build();
+    // The package captured a gateway, new-launch product in an Instagram-led Lagos store with an average order value of 400.
+    expect(pkg.calculated.gateway.value).toBe("Gateway");
+    expect(pkg.calculated.new_launch.value).toBe(true);
+    const current = snapshotWith({
+      name: "Ego Pants Renamed", price: 9123, description: "A different description.", tags: ["other-tag"],
+      catalog_claims: [{ key: "custom.material", value: "100% silk", source: "product_metafield" }],
+      units_sold: 40, product_decision: { ...decision, role: "Consideration" },
+    }, {
+      average_order_value: 999, top_locations: [{ city: "Abuja", country: "Nigeria", percentage: 70 }],
+      acquisition_channels: [{ channel: "TikTok", order_count: 5, percentage: 55 }],
+    });
+    const prompt = renderCopyPrompt(copyPromptInputFromPackage(pkg, settings, null, metricsFor(pkg, current)));
+    expect(prompt).toContain("CONSIDERATION PRODUCT");
+    expect(prompt).not.toContain("GATEWAY PRODUCT");
+    expect(prompt).not.toContain("NEW LAUNCH BRIEF");
+    expect(prompt).toContain("Store AOV: 999");
+    expect(prompt).toContain("Top Customer Locations: Abuja (Nigeria)");
+    expect(prompt).toContain("Primary Entry Channel: TikTok (55% of historical store orders)");
+    expect(prompt).not.toContain("Instagram");
+    expect(prompt).not.toContain("Store AOV: 400");
+    // The catalogue facts are the package's, though the current snapshot's mirrored product differs in each.
+    expect(prompt).toContain("Product: Ego Pants (Noir)");
+    expect(prompt).toContain("Shopify product description: Wide-leg pants with hand-beaded cowrie details.");
+    expect(prompt).toContain("Product Price: 450.00 NGN");
+    expect(prompt).toContain("never state them as product facts): Linen, summer");
+    expect(prompt).toContain("custom.material: 100% linen");
+    for (const fromCurrentSnapshot of ["Ego Pants Renamed", "9123", "A different description.", "other-tag", "silk"]) expect(prompt).not.toContain(fromCurrentSnapshot);
+  });
+
+  it("states no role, and no new launch, when the snapshot has no such product", () => {
+    const pkg = build();
+    const prompt = renderCopyPrompt(copyPromptInputFromPackage(pkg, settings, null, metricsFor(pkg, snapshotWith(null))));
+    expect(prompt).not.toMatch(/GATEWAY PRODUCT|CONSIDERATION PRODUCT|NEW LAUNCH BRIEF/);
+  });
+
+  it("leaves the package, and so its hash, untouched", () => {
+    const pkg = build();
+    const before = canonicalJson(pkg);
+    const sealedBefore = sealEvidencePackage(pkg, RUNS);
+    const current = snapshotWith({ unit_cost: 120, units_sold: 40, product_decision: { ...decision, role: "Consideration" } }, { average_order_value: 999 });
+    metricsFor(pkg, current);
+    copyPromptInputFromPackage(pkg, settings, null, metricsFor(pkg, current));
+    targetingInputsFromPackage(pkg, current, null);
+    expect(canonicalJson(pkg)).toBe(before);
+    expect(sealEvidencePackage(pkg, RUNS).sha256).toBe(sealedBefore.sha256);
+    expect(canonicalJson(pkg)).not.toContain("Consideration");
   });
 });

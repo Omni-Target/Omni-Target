@@ -224,6 +224,12 @@ describe("the brief's product comes from the server, and its package is sealed a
     expect(seal).toBeGreaterThan(lastModelCall);
   });
 
+  it("takes the product's role and new-launch status from the current snapshot, never from the package's captured values", () => {
+    // The package keeps what it captured; the copy prompt and the saved new-launch flag use the current figures (2026-12-06).
+    expect(text("modules/briefs/evidence-package/prompt.ts")).not.toMatch(/calculated\./);
+    expect(route).not.toMatch(/calculated\.(gateway|new_launch)/);
+  });
+
   it("keeps the evidence package module away from models, economics and the assessment engine", () => {
     const packageFiles = files.filter((file) => file.path.startsWith("modules/briefs/evidence-package/"));
     expect(packageFiles.length).toBeGreaterThan(5);
