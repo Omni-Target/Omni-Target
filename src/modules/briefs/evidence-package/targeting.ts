@@ -41,9 +41,12 @@ export function targetingInputsFromPackage(pkg: EvidencePackage, snapshot: Store
     catalog_claims: pkg.facts.filter((f) => f.kind === "catalogue_claim").map(catalogClaim),
   };
   // The snapshot's list stays StoreProduct[] (store-wide only; the targeting step reads the target's price from `product`).
-  // With no package price the entry keeps the mirrored product's own snapshot price, and no mirrored entry means none is added.
+  // The target's entry carries the package's own price: the number when known, null when no variant is saleable. The
+  // snapshot's price is never substituted, because this list is also what the brief's bounded evidence saves. A product
+  // the mirror lacks, with no package price, is not appended.
   const catalogue = snapshot.products ?? [];
-  const listed: StoreProduct | null = price !== null ? { ...product, price } : mirrored ? { ...product, price: mirrored.price } : null;
+  // StoreProduct.price is typed number; a null price is the honest record here, so the entry is cast rather than the type widened.
+  const listed = price !== null || mirrored ? ({ ...product } as StoreProduct) : null;
   const products = !listed ? catalogue : mirrored ? catalogue.map((p) => (p === mirrored ? listed : p)) : [...catalogue, listed];
   return {
     product,

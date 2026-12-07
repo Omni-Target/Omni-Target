@@ -528,8 +528,11 @@ describe("the product's price for targeting (task 4 remediation)", () => {
     const pkg = withVariants([variant(1, "10", false), variant(2, null, true)]);
     const { product, snapshot: forTargeting } = targetingInputsFromPackage(pkg, mirroredAt(33), null);
     expect(product.price).toBeNull();
-    // The store-wide list keeps the mirrored product's own snapshot price; the target's price is read from `product`.
-    expect(forTargeting.products.find((p) => p.id === "1001")?.price).toBe(33);
+    // The store-wide list's entry for the target carries the package's own (unknown) price, never the mirrored product's 33:
+    // this list is also what the brief's bounded evidence saves.
+    const listed = forTargeting.products.find((p) => p.id === "1001");
+    expect(listed).toBeDefined();
+    expect(listed?.price).toBeNull();
   });
 
   it("adds nothing to the store-wide list when no price is saleable and the product is not mirrored", () => {

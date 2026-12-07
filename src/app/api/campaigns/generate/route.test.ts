@@ -461,6 +461,9 @@ describe("the product is the server's, found by its Shopify ID (Phase 6, task 4;
     expect(args.p_campaign.product_price).toBeNull();
     // Undefined is dropped when the context is written as JSON: the brief carries no price at all, never 0.
     expect(JSON.parse(JSON.stringify(args.p_context))).not.toHaveProperty("productPrice");
+    // The bounded evidence the brief saves records no price either: not the mirrored 10000.
+    expect(args.p_context.storeInsights.products[0].price).toBeNull();
+    expect(args.p_context.storeInsights.products[0].price).not.toBe(10000);
     const targetingPrompt = promptOf(model.calls[1]);
     expect(targetingPrompt).toContain("Price: Not recorded");
     expect(targetingPrompt).not.toContain("Price: 10000");
@@ -472,6 +475,7 @@ describe("the product is the server's, found by its Shopify ID (Phase 6, task 4;
     expect(promptOf(model.calls[1])).toContain("Price: 10000 NGN");
     const args = commit.mock.calls[0][0];
     expect(args.p_context.productPrice).toBe(10000);
+    expect(args.p_context.storeInsights.products[0].price).toBe(10000);
     expect(args.p_campaign.product_price).toBe("10000.00");
   });
 
