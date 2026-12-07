@@ -15,12 +15,23 @@ const params = {
   p_copy: {},
   p_context: {},
   p_response: {},
+  p_evidence: null,
 };
 
 describe("commitBriefGeneration", () => {
   beforeEach(() => {
     rpc.mockReset();
     from.mockReset();
+  });
+
+  it("sends the sealed evidence package with the commit, and rethrows a package from another shop as its own code (task 4)", async () => {
+    rpc.mockResolvedValue({ data: { campaignId: "campaign-1", versionId: "version-1" }, error: null });
+    const evidence = { sha256: "a".repeat(64), canonical: "{}" };
+    await commitBriefGeneration({ ...params, p_evidence: evidence });
+    expect(rpc).toHaveBeenCalledWith("commit_brief_generation", expect.objectContaining({ p_evidence: evidence }));
+
+    rpc.mockResolvedValue({ data: null, error: { message: "evidence_package_scope", code: "P0001" } });
+    await expect(commitBriefGeneration({ ...params, p_evidence: evidence })).rejects.toThrow(/^evidence_package_scope$/);
   });
 
   it("returns the atomic RPC result", async () => {

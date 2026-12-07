@@ -56,6 +56,9 @@ export interface StoreProduct {
   return_evidence?: StoreProductReturnEvidence;
 }
 
+/** The product a targeting step writes for. Its price is null when no trustworthy price is known; never a substitute. */
+export type TargetProduct = Omit<StoreProduct, "price"> & { price: number | null };
+
 export interface StoreHighValueEntryEvidence {
   eligible_first_buyers: number;
   high_value_buyers: number;
@@ -275,7 +278,38 @@ export interface StoreDiscountEvidence {
   title: string;
   summary: string;
   status: string;
+  /**
+   * Shop context version 2 (Phase 6, task 4): what the discount is and what it applies to, as Shopify states it.
+   * Absent in contexts read before, which therefore say nothing about applicability.
+   */
+  type?: string;
+  starts_at?: string | null;
+  ends_at?: string | null;
+  value?: StoreDiscountValue;
+  items?: StoreDiscountItems;
+  /** Who may use it (Shopify's discount context): everyone, or only some buyers. */
+  buyers?: "all" | "segments" | "customers" | "markets" | "unknown";
+  minimum?: "none" | "quantity" | "subtotal" | "unknown";
 }
+
+/** The discount's value as Shopify gives it; a percentage is kept exactly as Shopify returns it. */
+export type StoreDiscountValue =
+  | { kind: "percentage"; percentage: number }
+  | { kind: "amount"; amount: string; currency: string; applies_on_each_item: boolean | null }
+  | { kind: "quantity" }
+  | { kind: "unknown" };
+
+/**
+ * What the discount applies to. `products` lists the product and variant IDs Shopify named, and `complete` is false
+ * when there were more than were read. `none`: a shipping discount, which applies to no item. `unknown`: not read, with
+ * the reason.
+ */
+export type StoreDiscountItems =
+  | { kind: "all" }
+  | { kind: "products"; product_ids: number[]; variant_ids: number[]; complete: boolean }
+  | { kind: "collections" }
+  | { kind: "none" }
+  | { kind: "unknown"; reason: string };
 
 export interface StoreMarketingEvidence {
   id: string;

@@ -43,20 +43,53 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/api/require-user", () => ({ requireUser: async () => ({ ok: true, userId: "user_test" }) }));
 vi.mock("@/lib/api/rate-limit", () => ({ enforceRateLimit: async () => ({ ok: true }) }));
 vi.mock("@/modules/credits/ledger", () => ({ creditStatusFor: async () => ({ workspaceId: "8fe41d08-0000-4000-8000-000000000001", isUnlimited: false, balance: 3 }) }));
-vi.mock("@/modules/campaigns/repository", () => ({ getGenerationReceipt: async () => null, getCampaign: async () => null, getBriefVersions: async () => [] }));
-vi.mock("@/modules/economics/brief-run", () => ({ economicsForBrief: async () => null }));
-vi.mock("@/modules/intelligence/assessment-service", () => ({ assessmentForBrief: async () => null }));
-vi.mock("@/modules/insights/read", () => ({ loadStoreSnapshot: async () => snapshot }));
+const campaigns = vi.hoisted(() => ({ campaign: null as Record<string, unknown> | null, versions: [] as Record<string, unknown>[] }));
+vi.mock("@/modules/campaigns/repository", () => ({
+  getGenerationReceipt: async () => null,
+  getCampaign: async () => campaigns.campaign,
+  getBriefVersions: async () => campaigns.versions,
+}));
+// Each records how many model calls had been made when it ran (Phase 4/5: after the last one).
+const runs = vi.hoisted(() => ({ economicsAt: -1, assessmentAt: -1, productIds: [] as unknown[] }));
+vi.mock("@/modules/economics/brief-run", () => ({
+  economicsForBrief: async (params: { productId: unknown }) => { runs.economicsAt = model.calls.length; runs.productIds.push(params.productId); return null; },
+}));
+vi.mock("@/modules/intelligence/assessment-service", () => ({
+  assessmentForBrief: async () => { runs.assessmentAt = model.calls.length; return null; },
+}));
+const shop = vi.hoisted(() => ({ key: 7 as number | null }));
+// The stored snapshot and when it was stored (shop_insights.computed_at): replaced per test, reset to the defaults below.
+const current = vi.hoisted(() => ({ snapshot: null as unknown, computedAt: null as string | null }));
+vi.mock("@/modules/insights/read", () => ({
+  // The pre-task-4 read, kept so the same tests can be run against the earlier route.
+  loadStoreSnapshot: async () => current.snapshot,
+  loadStoreInsights: async () => ({ connected: true, shopDomain: "kasa.myshopify.com", shopKey: shop.key, data: current.snapshot, computedAt: current.computedAt, grantedScopes: [] }),
+}));
+// The mirror as brief_evidence_source returns it (migration 0066): one product, by Shopify ID, in the actor's workspace.
+const mirror = vi.hoisted(() => ({
+  lookups: [] as unknown[][],
+  source: vi.fn(),
+  stored: vi.fn(),
+}));
+vi.mock("@/modules/briefs/evidence-package/repository", () => ({
+  loadEvidenceSource: async (...args: unknown[]) => { mirror.lookups.push(args); return mirror.source(...args); },
+  loadStoredEvidencePackage: async (sha256: string) => mirror.stored(sha256),
+}));
 vi.mock("@/lib/exchange-rates", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/exchange-rates")>();
   return { ...actual, fetchExchangeRateSnapshot: async () => ({ rates: actual.FALLBACK_RATES, source: "fallback", fetched_at: null }) };
 });
 
+import { createHash } from "node:crypto";
 import { POST } from "./route";
 import { isDefinitiveGenerationResponse } from "@/lib/campaigns/pending-generation";
 import { STEP_CONFIG } from "@/platform/ai/models";
+import { buildEvidencePackage, parseStoredPackage, sealEvidencePackage, type EvidenceSource } from "@/modules/briefs/evidence-package/build";
+import { canonicalJson } from "@/modules/briefs/evidence-package/canonical";
+import { REMOVED_REQUEST_FIELDS } from "@/modules/briefs/evidence-package/request";
 
 const PRODUCT = "Ego Pants (Noir)";
+const SIBLING = "Sahara Crop Top";
 const DESCRIPTION = "Wide-leg linen pants with hand-beaded cowrie details.";
 const snapshot = {
   store: { name: "KASA", domain: "example.com", currency: "NGN", country: "Nigeria", platform: "shopify" },
@@ -66,12 +99,40 @@ const snapshot = {
     peak_days: ["Friday"], peak_hours: [], repeat_customer_rate: 0, revenue_last_30_days: 30000, orders_last_30_days: 3,
   },
   products: [{
-    id: "pants-1", name: PRODUCT, revenue: 30000, units_sold: 3, in_stock: true, price: 10000, collection: "Pants", image_url: "",
+    id: "1001", name: PRODUCT, revenue: 30000, units_sold: 3, in_stock: true, price: 10000, collection: "Pants", image_url: "",
     should_advertise: true, description: DESCRIPTION, tags: ["linen"], product_type: "Pants", has_partial_stock: false,
+    in_stock_variant_count: 1, total_variant_count: 1,
+  }, {
+    id: "1002", name: SIBLING, revenue: 5000, units_sold: 1, in_stock: true, price: 5000, collection: "Tops", image_url: "",
+    should_advertise: true, description: "A cropped top.", tags: [], product_type: "Tops", has_partial_stock: false,
     in_stock_variant_count: 1, total_variant_count: 1,
   }],
   customers: { total_count: 3, new_count: 3, returning_count: 0 },
   generated_at: "2026-09-26T00:00:00.000Z",
+};
+/** When the default snapshot was stored: after the time its figures describe (its generated_at), before any generation. */
+const COMPUTED_AT = "2026-09-26T00:05:00.000Z";
+const WORKSPACE = "8fe41d08-0000-4000-8000-000000000001";
+const PRODUCT_ID = 1001;
+/** The product as the mirror holds it, in the actor's workspace and its bound shop (shop_key 7). */
+const SOURCE = {
+  workspace_id: WORKSPACE,
+  shop: { shop_key: 7, shopify_shop_id: 555, myshopify_domain: "kasa.myshopify.com" },
+  product: {
+    shopify_id: PRODUCT_ID, title: PRODUCT, handle: "ego-pants-noir", status: "ACTIVE", product_type: "Pants", vendor: "KASA",
+    category: "Apparel & Accessories > Clothing > Pants", category_id: "aa-1-12", tags: ["linen"], description_excerpt: DESCRIPTION,
+    description_truncated: false, is_gift_card: false, published_at: "2026-01-01T00:00:00Z", shopify_created_at: "2026-01-01T00:00:00Z",
+    shopify_updated_at: "2026-09-01T00:00:00Z", synced_at: "2026-09-25T00:00:00Z", fields_version: 3, online_store_url: null,
+  },
+  variants: [{
+    shopify_id: 2001, title: "Default Title", position: 1, selected_options: [], price: "10000.00", compare_at_price: null,
+    available_for_sale: true, country_of_origin: null, province_of_origin: null, shopify_updated_at: "2026-09-01T00:00:00Z", synced_at: "2026-09-25T00:00:00Z",
+  }],
+  metafields: [],
+  metaobjects: [],
+  settings: { country_code: "NG", currency: "NGN", policies: null, shopify_updated_at: null, synced_at: "2026-09-25T00:00:00Z" },
+  context: { fields_version: 2, discounts: [], marketing: [], synced_at: "2026-09-25T00:00:00Z" },
+  sibling_titles: [SIBLING],
 };
 const HOOKS = [
   { angle: "Problem / Friction", visual_cue: "Open on the wide-leg cut in motion.", on_screen_text: "Room in every step.", primary_text_hook: `See how the wide-leg cut moves on ${PRODUCT}.` },
@@ -107,21 +168,34 @@ const TARGETING = tool("generate_advantage_plus_profile", {
 const status = (code: number, message = "error") => APIError.generate(code, { type: "error", error: { type: "x", message } }, message, new Headers());
 
 const REQUEST_ID = "2f6a1c3e-6b8f-4c1d-9a7e-0d1f2a3b4c5d";
-async function generate(script: Scripted[]) {
+async function generate(script: Scripted[], body: Record<string, unknown> = { requestId: REQUEST_ID, brandName: "KASA", productId: PRODUCT_ID }) {
   model.script = [...script];
   const response = await POST(new Request("http://test.invalid/api/campaigns/generate", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ requestId: REQUEST_ID, brandName: "KASA", productName: PRODUCT, productDescription: DESCRIPTION, productPrice: "10000" }),
+    body: JSON.stringify(body),
   }));
   return { status: response.status, body: await response.json() as Record<string, unknown> };
 }
 const trail = () => records.rows.map((row) => [row.step, row.attempt, row.outcome]);
+/** The text of a model call's user message (the copy prompt), or of its first message. */
+const promptOf = (call: { body: Record<string, unknown> }) => JSON.stringify(call.body.messages);
 
 beforeEach(() => {
   vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
   model.calls = [];
   records.rows = [];
+  campaigns.campaign = null;
+  campaigns.versions = [];
+  runs.economicsAt = -1;
+  runs.assessmentAt = -1;
+  runs.productIds = [];
+  shop.key = 7;
+  current.snapshot = snapshot;
+  current.computedAt = COMPUTED_AT;
+  mirror.lookups = [];
+  mirror.source.mockReset().mockImplementation((_workspace: string, _user: string, productId: number) => (productId === PRODUCT_ID ? SOURCE : null));
+  mirror.stored.mockReset().mockResolvedValue(null);
   commit.mockReset().mockResolvedValue({ campaignId: "c-1", versionId: "v-1" });
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -256,5 +330,360 @@ describe("without model access", () => {
     expectCoded(await generate([GOOD_COPY]), "model_unavailable", 503);
     expect(model.calls).toHaveLength(0);
     expect(records.rows).toHaveLength(0);
+  });
+});
+
+describe("the product is the server's, found by its Shopify ID (Phase 6, task 4; I1)", () => {
+  /** A refusal before any lookup: 400, uncharged, the refused fields named, nothing looked up, called or saved. */
+  function expectRefused(result: { status: number; body: Record<string, unknown> }, fields: string[]) {
+    expect(result.status).toBe(400);
+    expect(result.body).toMatchObject({ error: "invalid_request", charged: false, requestId: REQUEST_ID, fields });
+    expect(isDefinitiveGenerationResponse(result.status, result.body)).toBe(true);
+    expect(mirror.lookups).toHaveLength(0);
+    expect(model.calls).toHaveLength(0);
+    expect(records.rows).toHaveLength(0);
+    expect(commit).not.toHaveBeenCalled();
+  }
+
+  it.each(REMOVED_REQUEST_FIELDS)("refuses %s from the browser, naming it", async (field) => {
+    const result = await generate([GOOD_COPY, TARGETING], { requestId: REQUEST_ID, brandName: "KASA", productId: PRODUCT_ID, [field]: "x" });
+    expectRefused(result, [field]);
+    expect(result.body.message).toContain(field);
+  });
+
+  it("refuses a workspace, a shop or any other field the browser invents", async () => {
+    for (const field of ["workspaceId", "shopDomain", "storePrices", "storeDataForApi"]) {
+      expectRefused(await generate([GOOD_COPY], { requestId: REQUEST_ID, brandName: "KASA", productId: PRODUCT_ID, [field]: "x" }), [field]);
+    }
+  });
+
+  it("refuses a new brief without a product ID, and an ID that is not a Shopify product ID", async () => {
+    expectRefused(await generate([GOOD_COPY], { requestId: REQUEST_ID, brandName: "KASA" }), ["productId"]);
+    expectRefused(await generate([GOOD_COPY], { requestId: REQUEST_ID, brandName: "KASA", productId: "gid://shopify/Product/1001" }), ["productId"]);
+    expectRefused(await generate([GOOD_COPY], { requestId: REQUEST_ID, brandName: "KASA", productId: -4 }), ["productId"]);
+  });
+
+  it("an unknown product is product_not_found (404): no model call, no record, no save", async () => {
+    expectCoded(await generate([GOOD_COPY, TARGETING], { requestId: REQUEST_ID, brandName: "KASA", productId: 999999 }), "product_not_found", 404);
+    expect(model.calls).toHaveLength(0);
+    expect(records.rows).toHaveLength(0);
+  });
+
+  it("looks the product up only in the signed-in user's own workspace, so another workspace's product is not found", async () => {
+    // brief_evidence_source answers null for another workspace's product (supabase/tests/evidence-packages.db.test.mjs).
+    mirror.source.mockReset().mockResolvedValue(null);
+    expectCoded(await generate([GOOD_COPY, TARGETING]), "product_not_found", 404);
+    expect(mirror.lookups).toEqual([[WORKSPACE, "user_test", PRODUCT_ID]]);
+    expect(model.calls).toHaveLength(0);
+  });
+
+  it("never uses a snapshot of another shop for the package: nothing is called", async () => {
+    shop.key = 8;
+    const result = await generate([GOOD_COPY, TARGETING]);
+    expect(result.status).toBe(409);
+    expect(result.body.charged).toBe(false);
+    expect(model.calls).toHaveLength(0);
+    expect(commit).not.toHaveBeenCalled();
+  });
+
+  it("writes the prompt from the package: the mirror's facts, the merchant's notes apart, and no sibling product", async () => {
+    const notes = "Restocked for the dry season, in time for Lagos weddings.";
+    const result = await generate([GOOD_COPY, TARGETING], { requestId: REQUEST_ID, brandName: "KASA", productId: PRODUCT_ID, merchantDescription: notes });
+    expect(result.status).toBe(200);
+    const copyPrompt = promptOf(model.calls[0]);
+    expect(copyPrompt).toContain(`Product: ${PRODUCT}`);
+    expect(copyPrompt).toContain(`Shopify product description: ${DESCRIPTION}`);
+    expect(copyPrompt).toContain("Product Price: 10000.00 NGN");
+    expect(copyPrompt).toContain(`Merchant's notes for this brief (context only`);
+    expect(copyPrompt).toContain(notes);
+    expect(copyPrompt).not.toMatch(/\bverified\b/i);
+    for (const call of model.calls) expect(promptOf(call)).not.toContain(SIBLING);
+    // The notes are kept with the brief; the package records only their fingerprint.
+    const args = commit.mock.calls[0][0];
+    expect(args.p_context.merchantDescription).toBe(notes);
+    expect(args.p_evidence.canonical).not.toContain(notes);
+    expect(JSON.parse(args.p_evidence.canonical).context.merchant_description).toMatchObject({ provenance: "merchant_stated", claimable: false });
+  });
+
+  it("never takes the merchant's notes as evidence: a claim only they make is refused", async () => {
+    const silk = text(JSON.stringify({
+      headline: "Pure silk, made to move",
+      primaryText: `${PRODUCT}: wide-leg pants in pure silk.`,
+      description: "Silk wide-leg pants",
+      cta: "Shop Now",
+      angleUsed: "Silk",
+    }));
+    const result = await generate([silk, silk], { requestId: REQUEST_ID, brandName: "KASA", productId: PRODUCT_ID, merchantDescription: "Made of pure silk." });
+    expectCoded(result, "claims_unsupported", 422);
+  });
+
+  it("commits the package sealed after the last model call: canonical, hashed, of this workspace and shop, and linked", async () => {
+    const result = await generate([GOOD_COPY, TARGETING]);
+    expect(result.status).toBe(200);
+    const args = commit.mock.calls[0][0];
+    const { sha256, canonical } = args.p_evidence;
+    expect(sha256).toBe(createHash("sha256").update(canonical).digest("hex"));
+    const pkg = JSON.parse(canonical);
+    expect(canonicalJson(pkg)).toBe(canonical);
+    expect(pkg).toMatchObject({
+      schema_version: 1,
+      workspace: { id: WORKSPACE },
+      shop: { shop_key: 7, myshopify_domain: "kasa.myshopify.com" },
+      product: { shopify_id: PRODUCT_ID, title: PRODUCT },
+      code_only: { sibling_titles: [SIBLING] },
+    });
+    // The economics and assessment runs are recorded in the package; they ran after both model calls.
+    expect(runs).toMatchObject({ economicsAt: 2, assessmentAt: 2, productIds: ["1001"] });
+    expect(pkg.calculated.economics).toMatchObject({ status: "unavailable", reason: "not_recorded", run_id: null });
+    // The prompt version the package records is the one the gateway recorded for the copy step.
+    expect(pkg.versions.prompt.copy_system).toBe(records.rows[0].prompt_version);
+    // The brief names its package, and maps each recognised claim to the facts that support it.
+    expect(args.p_context.evidencePackage).toEqual({ sha256, schemaVersion: 1, capturedAt: pkg.captured_at });
+    expect(args.p_context.evidence).toEqual({
+      rulesVersion: 1,
+      mapping: [
+        { kind: "factual_claim", claim: "hand-beaded", fact_ids: ["product.description"] },
+        { kind: "product_term", claim: "beaded", fact_ids: ["product.description"] },
+        { kind: "product_term", claim: "cowrie", fact_ids: ["product.description"] },
+      ],
+    });
+    expect(args.p_context.productShopifyId).toBe("1001");
+    // The campaign's product fields are the catalogue's, never the browser's.
+    expect(args.p_campaign).toMatchObject({ product_name: PRODUCT, product_description: DESCRIPTION, product_price: "10000.00" });
+  });
+
+  it("records no price when no variant is available for sale: not the snapshot's, the store's average order value or 0", async () => {
+    mirror.source.mockImplementation(() => ({ ...SOURCE, variants: SOURCE.variants.map((v) => ({ ...v, available_for_sale: false })) }));
+    const result = await generate([GOOD_COPY, TARGETING]);
+    expect(result.status).toBe(200);
+    const args = commit.mock.calls[0][0];
+    // The snapshot's mirrored product is priced 10000 and its average order value is 10000: neither is this product's price.
+    expect(args.p_campaign.product_price).toBeNull();
+    // Undefined is dropped when the context is written as JSON: the brief carries no price at all, never 0.
+    expect(JSON.parse(JSON.stringify(args.p_context))).not.toHaveProperty("productPrice");
+    // The bounded evidence the brief saves records no price either: not the mirrored 10000.
+    expect(args.p_context.storeInsights.products[0].price).toBeNull();
+    expect(args.p_context.storeInsights.products[0].price).not.toBe(10000);
+    const targetingPrompt = promptOf(model.calls[1]);
+    expect(targetingPrompt).toContain("Price: Not recorded");
+    expect(targetingPrompt).not.toContain("Price: 10000");
+  });
+
+  it("states the package's lowest saleable price to the targeting step and keeps it in the brief's context", async () => {
+    const result = await generate([GOOD_COPY, TARGETING]);
+    expect(result.status).toBe(200);
+    expect(promptOf(model.calls[1])).toContain("Price: 10000 NGN");
+    const args = commit.mock.calls[0][0];
+    expect(args.p_context.productPrice).toBe(10000);
+    expect(args.p_context.storeInsights.products[0].price).toBe(10000);
+    expect(args.p_campaign.product_price).toBe("10000.00");
+  });
+
+  it("a shop rebound during the generation is product_not_found (the commit refuses the package's scope)", async () => {
+    commit.mockReset().mockRejectedValue(new Error("evidence_package_scope"));
+    const result = await generate([GOOD_COPY, TARGETING]);
+    expect(result.status).toBe(404);
+    expect(result.body).toMatchObject({ code: "product_not_found", charged: false, requestId: REQUEST_ID });
+  });
+});
+
+const CAMPAIGN_ID = "3b9d7c1e-2f4a-4c6b-8d0e-1a2b3c4d5e6f";
+const variation = (extra: Record<string, unknown> = {}) => ({
+  requestId: REQUEST_ID, brandName: "KASA", isRegeneration: true, campaignId: CAMPAIGN_ID, tonePreference: "Playful", ...extra,
+});
+/** The sealed package of a first brief, captured from `captured` (the default snapshot unless a test says otherwise). */
+function storedPackage(captured: unknown = snapshot) {
+  const draft = buildEvidencePackage({
+    source: SOURCE as unknown as EvidenceSource, snapshot: captured as never, capturedAt: "2026-10-01T00:00:00.000Z",
+    merchantDescription: null, versions: { copySystemPrompt: "sha256:older", modelRouting: "older" },
+  });
+  return sealEvidencePackage(draft, { economics: null, assessment: null });
+}
+
+describe("variations keep the kind of brief they vary (task 4)", () => {
+  it("a legacy brief is varied by name, from the saved brief and the server's snapshot, without a package", async () => {
+    campaigns.campaign = { id: CAMPAIGN_ID, product_name: PRODUCT, product_description: DESCRIPTION, product_price: "10000", campaign_goal: "Drive Website Sales" };
+    campaigns.versions = [{ attempt_number: 1, evidence_package_sha256: null, brief_data: { productName: PRODUCT, isNewLaunch: true } }];
+    const result = await generate([GOOD_COPY, TARGETING], variation());
+    expect(result.status).toBe(200);
+    expect(mirror.lookups).toHaveLength(0);
+    const args = commit.mock.calls[0][0];
+    expect(args.p_evidence).toBeNull();
+    expect(args.p_campaign_id).toBe(CAMPAIGN_ID);
+    expect(args.p_campaign).toMatchObject({ product_name: PRODUCT, product_description: DESCRIPTION, product_price: "10000", campaign_goal: "Drive Website Sales" });
+    expect(args.p_context.isNewLaunch).toBe(true);
+    expect(args.p_context.evidencePackage).toBeUndefined();
+    expect(promptOf(model.calls[0])).toContain("NEW LAUNCH BRIEF");
+    expect(promptOf(model.calls[0])).toContain(`Shopify product description: ${DESCRIPTION}`);
+    // It keeps reading the snapshot by name, so it records which snapshot that was and no figures of its own.
+    expect(args.p_context.performanceMetrics).toEqual({
+      version: 1, kind: "legacy", targeting: "generated",
+      snapshot: { source: "shop_insights", shop_key: 7, computed_at: COMPUTED_AT, as_of: "2026-09-26T00:00:00.000Z", schema_version: null },
+    });
+  });
+
+  it("a package brief is varied from its stored package, not re-read from the mirror, and re-sealed for the same product", async () => {
+    const stored = storedPackage();
+    mirror.stored.mockImplementation(async (sha: string) => (sha === stored.sha256 ? parseStoredPackage(stored.canonical) : null));
+    campaigns.campaign = { id: CAMPAIGN_ID, product_name: PRODUCT, product_description: DESCRIPTION, product_price: "10000.00", campaign_goal: "Drive Website Sales" };
+    campaigns.versions = [{ attempt_number: 1, evidence_package_sha256: stored.sha256, brief_data: { productName: PRODUCT, evidencePackage: { sha256: stored.sha256 }, merchantDescription: null } }];
+    const result = await generate([GOOD_COPY, TARGETING], variation());
+    expect(result.status).toBe(200);
+    expect(mirror.lookups).toHaveLength(0);
+    const args = commit.mock.calls[0][0];
+    const pkg = JSON.parse(args.p_evidence.canonical);
+    expect(pkg.captured_at).toBe("2026-10-01T00:00:00.000Z");
+    expect(pkg.product.shopify_id).toBe(PRODUCT_ID);
+    expect(pkg.facts).toEqual(JSON.parse(stored.canonical).facts);
+    expect(pkg.versions.prompt.copy_system).toBe(records.rows[0].prompt_version);
+    expect(args.p_campaign).toMatchObject({ product_name: PRODUCT, product_price: "10000.00" });
+  });
+
+  it("a package brief whose package was erased is product_not_found (404), never varied by name", async () => {
+    campaigns.campaign = { id: CAMPAIGN_ID, product_name: PRODUCT, product_description: DESCRIPTION, product_price: "10000.00", campaign_goal: "Drive Website Sales" };
+    campaigns.versions = [{ attempt_number: 1, evidence_package_sha256: null, brief_data: { productName: PRODUCT, evidencePackage: { sha256: "f".repeat(64) } } }];
+    expectCoded(await generate([GOOD_COPY, TARGETING], variation()), "product_not_found", 404);
+    expect(model.calls).toHaveLength(0);
+  });
+
+  it("a variation that names another product is refused before any model call", async () => {
+    const stored = storedPackage();
+    mirror.stored.mockResolvedValue(parseStoredPackage(stored.canonical));
+    campaigns.campaign = { id: CAMPAIGN_ID, product_name: PRODUCT, product_description: DESCRIPTION, product_price: "10000.00", campaign_goal: "Drive Website Sales" };
+    campaigns.versions = [{ attempt_number: 1, evidence_package_sha256: stored.sha256, brief_data: { productName: PRODUCT, evidencePackage: { sha256: stored.sha256 } } }];
+    const result = await generate([GOOD_COPY, TARGETING], variation({ productId: 1002 }));
+    expect(result.status).toBe(409);
+    expect(isDefinitiveGenerationResponse(result.status, result.body)).toBe(true);
+    expect(model.calls).toHaveLength(0);
+    expect(commit).not.toHaveBeenCalled();
+  });
+});
+
+describe("current performance metrics with snapshot provenance (task 4 decision, 2026-12-06)", () => {
+  /** A complete product decision, as the targeting prompt reads it (role reason, readiness, 60-day follow-up). */
+  const decisionFor = (role: "Gateway" | "Consideration") => ({
+    role, logic_version: 2, source: "shopify_accessible_paid_orders_and_catalog", as_of: "2026-09-25T00:00:00.000Z", role_confidence: "strong",
+    first_order_count: 5, identified_first_orders: 6, first_order_reach: 0.4, later_order_count: 1, identified_later_orders: 2, later_order_reach: 0.1,
+    role_reason: role === "Gateway" ? "It often starts a customer's first order." : "It sells mostly to returning buyers.",
+    follow_up_60d: { eligible_first_order_buyers: 4, buyers_with_another_order: 1, repeat_rate: 0.25 },
+    test_readiness: "planning_candidate", readiness_reasons: ["Enough paid orders to plan a test."], limitations: [],
+  });
+  /** The default snapshot with the product 1001 patched and its order aggregates patched. */
+  const snapshotWith = (patch: Record<string, unknown>, orders: Record<string, unknown> = {}, rest: Record<string, unknown> = {}) => ({
+    ...snapshot,
+    ...rest,
+    orders: { ...snapshot.orders, ...orders },
+    products: snapshot.products.map((p) => (p.id === "1001" ? { ...p, ...patch } : p)),
+  });
+
+  it("a first brief records the snapshot it was written from, and the product's and the store's figures", async () => {
+    const result = await generate([GOOD_COPY, TARGETING]);
+    expect(result.status).toBe(200);
+    const context = commit.mock.calls[0][0].p_context;
+    expect(context.performanceMetrics).toMatchObject({
+      version: 1,
+      kind: "package",
+      targeting: "generated",
+      snapshot: { source: "shop_insights", shop_key: 7, computed_at: COMPUTED_AT, as_of: "2026-09-26T00:00:00.000Z", schema_version: null },
+      product: { units_sold: 3, revenue: 30000, in_stock: true, has_partial_stock: false, in_stock_variant_count: 1, total_variant_count: 1, unit_cost: null },
+      store: {
+        average_order_value: 10000, order_count: 3, orders_last_30_days: 3, repeat_customer_rate: 0, peak_days: ["Friday"],
+        top_locations: [{ city: "Lagos", country: "Nigeria", percentage: 100 }], top_channel: null, analytics: null,
+      },
+      role: { value: null, source: null },
+      new_launch: { value: false, units_sold: 3, threshold: 3, rule_version: 1 },
+      price_less_unit_cost: { value: null, price: "10000.00", unit_cost: null, reason: "no_unit_cost" },
+    });
+    // generatedAt is when this version was generated: a valid time, later than both of the snapshot's, and neither of them.
+    const generatedAt: string = context.generatedAt;
+    expect(new Date(generatedAt).toISOString()).toBe(generatedAt);
+    expect(Date.parse(generatedAt)).toBeGreaterThan(Date.parse(COMPUTED_AT));
+    expect(Date.parse(generatedAt)).toBeGreaterThan(Date.parse("2026-09-26T00:00:00.000Z"));
+    expect([COMPUTED_AT, context.performanceMetrics.snapshot.as_of]).not.toContain(generatedAt);
+  });
+
+  it("states one role to the copy step, the targeting step and the record: the classification, when the snapshot has no decision", async () => {
+    current.snapshot = snapshotWith({ gateway_classification: "Gateway" });
+    const result = await generate([GOOD_COPY, TARGETING]);
+    expect(result.status).toBe(200);
+    expect(promptOf(model.calls[0])).toContain("GATEWAY PRODUCT");
+    expect(promptOf(model.calls[1])).toContain("Role in Store: Gateway Product");
+    expect(commit.mock.calls[0][0].p_context.performanceMetrics.role).toEqual({ value: "Gateway", source: "gateway_classification" });
+  });
+
+  it("a variation after the store has moved on is written with today's figures, from the package's captured catalogue facts", async () => {
+    // The package was captured when the product was a new-launch Gateway in a store whose average order value was 10000.
+    const captured = storedPackage(snapshotWith({ units_sold: 1, product_decision: decisionFor("Gateway") }));
+    const capturedPackage = JSON.parse(captured.canonical);
+    expect(capturedPackage.calculated.gateway.value).toBe("Gateway");
+    expect(capturedPackage.calculated.new_launch.value).toBe(true);
+    expect(capturedPackage.context.average_order_value.value).toBe(10000);
+    mirror.stored.mockImplementation(async (sha: string) => (sha === captured.sha256 ? parseStoredPackage(captured.canonical) : null));
+    campaigns.campaign = { id: CAMPAIGN_ID, product_name: PRODUCT, product_description: DESCRIPTION, product_price: "10000.00", campaign_goal: "Drive Website Sales" };
+    campaigns.versions = [{ attempt_number: 1, evidence_package_sha256: captured.sha256, brief_data: { productName: PRODUCT, evidencePackage: { sha256: captured.sha256 }, merchantDescription: null } }];
+    // Now: a Consideration product with 40 units sold and a unit cost of 4000; the mirrored product's own price and margin differ.
+    current.snapshot = snapshotWith(
+      { units_sold: 40, product_decision: decisionFor("Consideration"), unit_cost: 4000, unit_cost_currency: "NGN", price: 9000, price_less_unit_cost: 5000 },
+      { average_order_value: 12000 },
+      { generated_at: "2026-11-20T00:00:00.000Z" },
+    );
+    current.computedAt = "2026-11-20T00:05:00.000Z";
+
+    const result = await generate([GOOD_COPY, TARGETING], variation());
+    expect(result.status).toBe(200);
+    expect(mirror.lookups).toHaveLength(0);
+    const copyPrompt = promptOf(model.calls[0]);
+    expect(copyPrompt).toContain("CONSIDERATION PRODUCT");
+    expect(copyPrompt).not.toContain("GATEWAY PRODUCT");
+    expect(copyPrompt).not.toContain("NEW LAUNCH BRIEF");
+    expect(copyPrompt).toContain("Store AOV: 12000");
+    // The advertised price is the package's, not the mirrored product's 9000.
+    expect(copyPrompt).toContain("Product Price: 10000.00 NGN");
+    const targetingPrompt = promptOf(model.calls[1]);
+    expect(targetingPrompt).toContain("Role in Store: Repeat Favorite");
+    expect(targetingPrompt).toContain("Price less recorded unit cost: 6000");
+    expect(targetingPrompt).not.toContain("Price less recorded unit cost: 5000");
+
+    const args = commit.mock.calls[0][0];
+    expect(args.p_context.performanceMetrics).toMatchObject({
+      version: 1,
+      kind: "package",
+      targeting: "generated",
+      snapshot: { source: "shop_insights", shop_key: 7, computed_at: "2026-11-20T00:05:00.000Z", as_of: "2026-11-20T00:00:00.000Z" },
+      role: { value: "Consideration", source: "product_decision" },
+      new_launch: { value: false, units_sold: 40 },
+      price_less_unit_cost: { value: 6000, price: "10000.00", unit_cost: 4000, reason: null },
+      store: { average_order_value: 12000 },
+    });
+    expect(args.p_context.isNewLaunch).toBe(false);
+    // The brief keeps the package's product, with its captured price and the margin from it.
+    expect(args.p_context.storeInsights.products[0]).toMatchObject({ id: "1001", price: 10000, price_less_unit_cost: 6000, unit_cost: 4000 });
+    // Nothing refreshed was written into the package: what it captured about the product and the store is as it was.
+    const committed = JSON.parse(args.p_evidence.canonical);
+    expect(committed.calculated.gateway).toEqual(capturedPackage.calculated.gateway);
+    expect(committed.calculated.new_launch).toEqual(capturedPackage.calculated.new_launch);
+    expect(committed.context).toEqual(capturedPackage.context);
+    expect(committed.facts).toEqual(capturedPackage.facts);
+    expect(args.p_evidence.canonical).not.toMatch(/Consideration|performanceMetrics/);
+  });
+
+  it("a variation that reuses its saved targeting makes only the copy call, and says so", async () => {
+    const captured = storedPackage();
+    mirror.stored.mockImplementation(async (sha: string) => (sha === captured.sha256 ? parseStoredPackage(captured.canonical) : null));
+    campaigns.campaign = { id: CAMPAIGN_ID, product_name: PRODUCT, product_description: DESCRIPTION, product_price: "10000.00", campaign_goal: "Drive Website Sales" };
+    const aiInsights = {
+      creative_hooks: HOOKS,
+      targeting: { locations: [], age_min: 25, age_max: 44, age_reasoning: "Core buyers.", gender: "All", interests: [] },
+      budget: { recommended_duration_days: 14, reasoning: "Test budget.", currency: "NGN" },
+      advantage_plus_guidance: {},
+    };
+    campaigns.versions = [{
+      attempt_number: 1, evidence_package_sha256: captured.sha256,
+      brief_data: { productName: PRODUCT, goal: "Drive Website Sales", evidencePackage: { sha256: captured.sha256 }, merchantDescription: null, aiInsights },
+    }];
+    const result = await generate([GOOD_COPY], variation());
+    expect(result.status).toBe(200);
+    expect(model.calls).toHaveLength(1);
+    expect(commit.mock.calls[0][0].p_context.performanceMetrics).toMatchObject({ kind: "package", targeting: "reused" });
   });
 });

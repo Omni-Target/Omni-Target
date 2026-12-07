@@ -206,3 +206,35 @@ describe("model access goes through one configuration and one gateway (Phase 6, 
     expect(files.filter((file) => /anthropic-beta|\bbetas\s*:|\.beta\.messages/.test(file.text)).map((file) => file.path)).toEqual([]);
   });
 });
+
+describe("the brief's product comes from the server, and its package is sealed after the models (Phase 6, task 4)", () => {
+  const text = (path: string) => files.find((file) => file.path === path)?.text ?? "";
+  const route = text("app/api/campaigns/generate/route.ts");
+
+  it("parses the strict request and reads no product or store fact from the request body", () => {
+    expect(route).toMatch(/parseGenerateRequest\(raw\)/);
+    expect(route).not.toMatch(/\bbody\.(productName|productDescription|productPrice|productVariants|gatewayInsight|isNewLaunch|storeAov|shopifyStoreCountry|topCustomerLocations|storePrices|storeDataForApi)\b/);
+    expect(text("app/api/campaigns/generate/targeting/route.ts")).not.toMatch(/\b(productDescription|productPrice)\b/);
+  });
+
+  it("seals the package only after the last model call, with the runs recorded after it", () => {
+    const lastModelCall = Math.max(route.lastIndexOf("callModel("), route.lastIndexOf("generateRecommendations("));
+    const seal = route.indexOf("sealEvidencePackage(");
+    expect(seal).toBeGreaterThan(route.indexOf("assessmentForBrief("));
+    expect(seal).toBeGreaterThan(lastModelCall);
+  });
+
+  it("takes the product's role and new-launch status from the current snapshot, never from the package's captured values", () => {
+    // The package keeps what it captured; the copy prompt and the saved new-launch flag use the current figures (2026-12-06).
+    expect(text("modules/briefs/evidence-package/prompt.ts")).not.toMatch(/calculated\./);
+    expect(route).not.toMatch(/calculated\.(gateway|new_launch)/);
+  });
+
+  it("keeps the evidence package module away from models, economics and the assessment engine", () => {
+    const packageFiles = files.filter((file) => file.path.startsWith("modules/briefs/evidence-package/"));
+    expect(packageFiles.length).toBeGreaterThan(5);
+    for (const file of packageFiles) {
+      expect(file.text, file.path).not.toMatch(/@\/platform\/ai\/gateway|@anthropic-ai\/sdk|@\/modules\/economics\/|@\/modules\/intelligence\//);
+    }
+  });
+});

@@ -25,6 +25,100 @@ export function normalizeCopyPunctuation<T extends CopyOutput>(copy: T): T {
   return normalized as T;
 }
 
+// Terms that assert a specific, non-obvious material composition or closure. Fit descriptors, styling suggestions, and
+// generic properties (e.g. stretch, unisex, adjustable, belt, pockets) are intentionally excluded so natural, evocative
+// copywriting is never falsely flagged.
+export const VERIFIABLE_TERMS: readonly string[] = [
+  // Closures & fastenings
+  "zipper", "zip", "drawstring", "elastic", "button", "buttons",
+  "buckle", "velcro", "snap", "hook-and-eye", "lace-up",
+  // Fabrics & materials
+  "linen", "silk", "cotton", "wool", "cashmere", "satin", "chiffon",
+  "velvet", "leather", "denim", "suede", "nylon", "polyester", "rayon",
+  "viscose", "modal", "bamboo", "jersey", "tweed", "organza", "tulle",
+  "crepe", "georgette", "brocade", "twill", "poplin",
+  // Embellishments & specialized construction
+  "embroidery", "embroidered", "beaded", "beading", "cowrie", "sequin",
+  "sequined", "lace", "crochet", "smocking", "pleated", "pleats",
+  "ruffle", "ruffles", "fringe", "tassels",
+];
+
+const LEMMA_VARIANTS: Readonly<Record<string, string[]>> = {
+  zip: ["zip", "zipper", "zippers", "zipped"],
+  zipper: ["zip", "zipper", "zippers", "zipped"],
+  button: ["button", "buttons", "buttoned"],
+  buttons: ["button", "buttons", "buttoned"],
+  beaded: ["bead", "beads", "beaded", "beading"],
+  beading: ["bead", "beads", "beaded", "beading"],
+  embroidered: ["embroidery", "embroidered", "embroider"],
+  embroidery: ["embroidery", "embroidered", "embroider"],
+  pleats: ["pleat", "pleats", "pleated", "pleating"],
+  pleated: ["pleat", "pleats", "pleated", "pleating"],
+  ruffles: ["ruffle", "ruffles", "ruffled"],
+  ruffle: ["ruffle", "ruffles", "ruffled"],
+  sequin: ["sequin", "sequins", "sequined"],
+  sequined: ["sequin", "sequins", "sequined"],
+  elastic: ["elastic", "elasticated", "waistband", "smocked", "smocking", "stretch"],
+};
+
+const FABRIC_MATERIALS = new Set([
+  "linen", "silk", "cotton", "wool", "cashmere", "satin", "chiffon",
+  "velvet", "leather", "denim", "suede", "nylon", "polyester", "rayon",
+  "viscose", "modal", "bamboo", "jersey", "tweed", "organza", "tulle",
+  "crepe", "georgette", "brocade", "twill", "poplin",
+]);
+
+function isFabricCompositionClaim(term: string, text: string): boolean {
+  const pattern = new RegExp(
+    `\\b(?:(?:cut|crafted|made|woven|tailored|stitched|spun)\\s+(?:from|in|with|of)\\s+(?:(?:pure|fine|raw|heavy|lightweight)\\s+)?${term}|(?:100%|pure|genuine|all)\\s+${term}|(?:our|this|the|a|an)\\s+${term}\\s+(?:dress|top|shirt|skirt|pant|pants|trousers|jacket|blazer|coat|robe|scarf|garment|piece|layer|wrap|set|suit|item|apparel|outfit|fabric|textile|material))\\b`,
+    "i"
+  );
+  return pattern.test(text);
+}
+
+const NON_APPAREL_REGEX = /\b(?:coffee|tea|food|beverage|snack|skincare|serum|cream|cosmetic|makeup|beauty|fragrance|candle|soap|perfume|electronics|gadget|software|digital|book|audio)\b/i;
+
+/** Offer and guarantee phrases that must appear in the product description. */
+export const OFFER_CLAIM_PATTERNS: readonly RegExp[] = [
+  /\b(?:free (?:shipping|delivery|returns|exchanges)|lifetime guarantee|money[- ]back guarantee)\b/gi,
+];
+
+export interface CheckedEvidenceTerm {
+  term: string;
+  /** The forms of the term that count as support when found in the evidence. */
+  variants: string[];
+  /** Used in a negative contrast ("no polyester"): claims nothing about the product. */
+  negated: boolean;
+}
+
+/**
+ * The closure, material and construction terms Pass 2 checks in this copy: present in it; for fabrics, only where the
+ * copy says the product is made of the fabric (not "satin finish"); and none but fabrics for a non-apparel product.
+ * Exported so the evidence package's claim mapping (Phase 6, task 4) checks exactly what the validator checks.
+ */
+export function checkedEvidenceTerms(copyText: string, factualEvidence?: ProductFactualEvidence): CheckedEvidenceTerm[] {
+  const copyLower = copyText.toLowerCase();
+  // Category hints only: product type, tags and title, plus an evidence package's type and category (never evidence).
+  const isNonApparel = NON_APPAREL_REGEX.test(
+    `${factualEvidence?.product_type || ""} ${(factualEvidence?.tags || []).join(" ")} ${factualEvidence?.title || ""} ${(factualEvidence?.category_hints || []).join(" ")}`
+  );
+  const terms: CheckedEvidenceTerm[] = [];
+  for (const term of VERIFIABLE_TERMS) {
+    if (!new RegExp(`\\b${term}\\b`, "i").test(copyLower)) continue;
+    // If it's a fabric material, only check it when the copy asserts the product is composed of that fabric, avoiding
+    // false positives on finish/texture metaphors (e.g. "satin finish", "velvety texture").
+    if (FABRIC_MATERIALS.has(term) && !isFabricCompositionClaim(term, copyLower)) continue;
+    // Non-apparel products (coffee, skincare, electronics, etc.) do not have garment closures/embellishments.
+    if (isNonApparel && !FABRIC_MATERIALS.has(term)) continue;
+    const negativeContrastRegex = new RegExp(
+      `\\b(?:not|no|never|unlike|without|instead of|goodbye to|ditch(?:ing)?|forget(?:ting)?|skip(?:s|ping)?|stop wearing|free of|zero)\\s+(?:(?:cheap|stiff|sweaty|synthetic|scratchy|heavy|plastic)\\s+)?${term}\\b`,
+      "i"
+    );
+    terms.push({ term, variants: LEMMA_VARIANTS[term] || [term], negated: negativeContrastRegex.test(copyLower) });
+  }
+  return terms;
+}
+
 /**
  * Code-side enforcement of the rules the COPYWRITER_SYSTEM_PROMPT promises.
  *
@@ -90,26 +184,6 @@ export function validateCopy(
   }
 
   // ── Pass 2: Closure & material hallucination check ───────────────────────
-  // Terms that assert a specific, non-obvious material composition or closure.
-  // Fit descriptors, styling suggestions, and generic properties (e.g. stretch,
-  // unisex, adjustable, belt, pockets) are intentionally excluded so natural,
-  // evocative copywriting is never falsely flagged.
-  const verifiableTerms = [
-    // Closures & fastenings
-    "zipper", "zip", "drawstring", "elastic", "button", "buttons",
-    "buckle", "velcro", "snap", "hook-and-eye", "lace-up",
-    // Fabrics & materials
-    "linen", "silk", "cotton", "wool", "cashmere", "satin", "chiffon",
-    "velvet", "leather", "denim", "suede", "nylon", "polyester", "rayon",
-    "viscose", "modal", "bamboo", "jersey", "tweed", "organza", "tulle",
-    "crepe", "georgette", "brocade", "twill", "poplin",
-    // Embellishments & specialized construction
-    "embroidery", "embroidered", "beaded", "beading", "cowrie", "sequin",
-    "sequined", "lace", "crochet", "smocking", "pleated", "pleats",
-    "ruffle", "ruffles", "fringe", "tassels",
-  ];
-
-  const descLower = (productDescription || "").toLowerCase();
   const evidenceLower = [
     productDescription,
     factualEvidence?.title,
@@ -119,71 +193,12 @@ export function validateCopy(
     .filter(Boolean)
     .join(" ")
     .toLowerCase();
-  const copyLower = allText.toLowerCase();
 
-  const lemmaVariants: Record<string, string[]> = {
-    zip: ["zip", "zipper", "zippers", "zipped"],
-    zipper: ["zip", "zipper", "zippers", "zipped"],
-    button: ["button", "buttons", "buttoned"],
-    buttons: ["button", "buttons", "buttoned"],
-    beaded: ["bead", "beads", "beaded", "beading"],
-    beading: ["bead", "beads", "beaded", "beading"],
-    embroidered: ["embroidery", "embroidered", "embroider"],
-    embroidery: ["embroidery", "embroidered", "embroider"],
-    pleats: ["pleat", "pleats", "pleated", "pleating"],
-    pleated: ["pleat", "pleats", "pleated", "pleating"],
-    ruffles: ["ruffle", "ruffles", "ruffled"],
-    ruffle: ["ruffle", "ruffles", "ruffled"],
-    sequin: ["sequin", "sequins", "sequined"],
-    sequined: ["sequin", "sequins", "sequined"],
-    elastic: ["elastic", "elasticated", "waistband", "smocked", "smocking", "stretch"],
-  };
-
-  const FABRIC_MATERIALS = new Set([
-    "linen", "silk", "cotton", "wool", "cashmere", "satin", "chiffon",
-    "velvet", "leather", "denim", "suede", "nylon", "polyester", "rayon",
-    "viscose", "modal", "bamboo", "jersey", "tweed", "organza", "tulle",
-    "crepe", "georgette", "brocade", "twill", "poplin",
-  ]);
-
-  function isFabricCompositionClaim(term: string, text: string): boolean {
-    const pattern = new RegExp(
-      `\\b(?:(?:cut|crafted|made|woven|tailored|stitched|spun)\\s+(?:from|in|with|of)\\s+(?:(?:pure|fine|raw|heavy|lightweight)\\s+)?${term}|(?:100%|pure|genuine|all)\\s+${term}|(?:our|this|the|a|an)\\s+${term}\\s+(?:dress|top|shirt|skirt|pant|pants|trousers|jacket|blazer|coat|robe|scarf|garment|piece|layer|wrap|set|suit|item|apparel|outfit|fabric|textile|material))\\b`,
-      "i"
-    );
-    return pattern.test(text);
-  }
-
-  const NON_APPAREL_REGEX = /\b(?:coffee|tea|food|beverage|snack|skincare|serum|cream|cosmetic|makeup|beauty|fragrance|candle|soap|perfume|electronics|gadget|software|digital|book|audio)\b/i;
-  const isNonApparel = NON_APPAREL_REGEX.test(
-    `${factualEvidence?.product_type || ""} ${(factualEvidence?.tags || []).join(" ")} ${factualEvidence?.title || ""}`
-  );
-
-  for (const term of verifiableTerms) {
-    const termRegex = new RegExp(`\\b${term}\\b`, "i");
-    if (termRegex.test(copyLower)) {
-      // If it's a fabric material, only flag when the copy asserts the product is composed of that fabric,
-      // avoiding false positives on finish/texture metaphors (e.g. "satin finish", "velvety texture").
-      if (FABRIC_MATERIALS.has(term) && !isFabricCompositionClaim(term, copyLower)) {
-        continue;
-      }
-      // Non-apparel products (coffee, skincare, electronics, etc.) do not have garment closures/embellishments.
-      if (isNonApparel && !FABRIC_MATERIALS.has(term)) {
-        continue;
-      }
-
-      const allowedVariants = lemmaVariants[term] || [term];
-      const isSupportedInDesc = allowedVariants.some((v) => new RegExp(`\\b${v}\\b`, "i").test(evidenceLower));
-      if (!isSupportedInDesc) {
-        // Check if it's used in a negative contrast context (e.g. "no polyester", "unlike synthetic polyester", "goodbye to polyester")
-        const negativeContrastRegex = new RegExp(
-          `\\b(?:not|no|never|unlike|without|instead of|goodbye to|ditch(?:ing)?|forget(?:ting)?|skip(?:s|ping)?|stop wearing|free of|zero)\\s+(?:(?:cheap|stiff|sweaty|synthetic|scratchy|heavy|plastic)\\s+)?${term}\\b`,
-          "i"
-        );
-        if (!negativeContrastRegex.test(copyLower)) {
-          errors.push(`Possible hallucination: "${term}" is in copy but not in product evidence`);
-        }
-      }
+  for (const { term, variants, negated } of checkedEvidenceTerms(allText, factualEvidence)) {
+    const isSupportedInDesc = variants.some((v) => new RegExp(`\\b${v}\\b`, "i").test(evidenceLower));
+    // A negative contrast ("no polyester", "unlike synthetic polyester") claims nothing about the product.
+    if (!isSupportedInDesc && !negated) {
+      errors.push(`Possible hallucination: "${term}" is in copy but not in product evidence`);
     }
   }
 
@@ -193,12 +208,10 @@ export function validateCopy(
     factualEvidence ?? { description: productDescription },
   ));
 
-  const factPatterns = [
-    /\b(?:free (?:shipping|delivery|returns|exchanges)|lifetime guarantee|money[- ]back guarantee)\b/gi,
-  ];
+  const descLower = (productDescription || "").toLowerCase();
   const normalizedDescription = descLower.replace(/-/g, " ");
 
-  for (const pattern of factPatterns) {
+  for (const pattern of OFFER_CLAIM_PATTERNS) {
     for (const match of allText.matchAll(pattern)) {
       const matchNorm = match[0].toLowerCase().replace(/-/g, " ");
       if (!normalizedDescription.includes(matchNorm)) {

@@ -1,5 +1,5 @@
 import { groundTargetingProfile } from "./recommendation-evidence";
-import { StoreData, StoreProduct } from "./store-data";
+import { StoreData, StoreProduct, TargetProduct } from "./store-data";
 import { randomUUID } from "node:crypto";
 import {
   callModel,
@@ -25,7 +25,6 @@ import {
   validateBrief,
   finalizeCreativeHooks,
   buildVerifiedFallbackHooks,
-  getForbiddenSiblingProducts,
   type TargetProductContext,
   type CatalogItem,
   type GeneratedBriefResponse,
@@ -285,6 +284,11 @@ export const ADVANTAGE_PLUS_TOOL: ModelTool = {
   },
 };
 
+/** The package's sibling titles as a catalogue for the sibling checks; undefined when the snapshot's catalogue is used. */
+function siblingCatalog(titles: readonly string[] | undefined): CatalogItem[] | undefined {
+  return titles ? titles.map((title, index) => ({ id: `sibling-${index}`, title })) : undefined;
+}
+
 /**
  * ─── 1. Consolidate AI Calls (Single-Pass Intelligence) ───
  * Makes a single call to Anthropic's Message API using structured tool use
@@ -295,9 +299,11 @@ async function generateRawTargetingProfile(
   adSets: number,
   dailyBudget: number,
   userId?: string | null,
-  targetProductOverride?: StoreProduct,
+  targetProductOverride?: TargetProduct,
   excludedAngle?: string | null,
   run?: GenerationRun,
+  /** The evidence package's code-only sibling titles (Phase 6, task 4); otherwise the snapshot's catalogue. Never sent to the model. */
+  siblingTitles?: readonly string[],
 ): Promise<TargetingProfile> {
   const activeRun = runFor(run, userId);
   const storeCurrency = storeData.store?.currency || "USD";
@@ -337,11 +343,11 @@ async function generateRawTargetingProfile(
     product_type:
       targetProduct.product_type ||
       (targetProduct as { collection?: string }).collection,
-    price: targetProduct.price,
+    price: targetProduct.price ?? undefined,
     url: (targetProduct as { url?: string }).url,
   };
 
-  const catalog: CatalogItem[] = (storeData.products || []).map((p) => ({
+  const catalog: CatalogItem[] = siblingCatalog(siblingTitles) ?? (storeData.products || []).map((p) => ({
     id: (p as { id?: string }).id || p.name,
     title: p.name,
   }));
@@ -355,9 +361,11 @@ async function generateRawTargetingProfile(
     "General";
   const targetProductTags =
     (targetProduct.tags || []).join(", ") || "None";
+  // The target's own price only: when none is recorded the prompt says so (never the store's average order value).
   const targetProductPrice =
-    targetProduct.price ||
-    Math.round(storeData.orders.average_order_value || 0);
+    typeof targetProduct.price === "number" && Number.isFinite(targetProduct.price) && targetProduct.price > 0
+      ? `${targetProduct.price} ${storeCurrency}`
+      : "Not recorded";
   const targetProductUrl =
     (targetProduct as { url?: string }).url ||
     `https://${storeData.store.domain || "store.com"}`;
@@ -374,10 +382,7 @@ async function generateRawTargetingProfile(
       ? storeData.orders.peak_days.join(", ")
       : "None recorded yet";
 
-  // Keep the prompt's deny-list aligned with code-side validation.
-  const siblingDenyList = getForbiddenSiblingProducts(targetProductCtx, catalog)
-    .map((c) => `  - "${c.title}"`)
-    .join("\n");
+  // Sibling titles stay in code (Phase 6, task 4): the validators below reject any that appears; the prompt carries none.
 
   // Matched product & attribution signals
   const matchedProduct = storeData.products?.find(
@@ -443,10 +448,9 @@ async function generateRawTargetingProfile(
 - Product Description: ${targetProductDescription}
 - Category: ${targetProductType}
 - Tags (internal merchant labels, never state them as product facts): ${targetProductTags}
-- Price: ${targetProductPrice} ${storeCurrency}
+- Price: ${targetProductPrice}
 - Product URL: ${targetProductUrl}
 - Verified Catalog Claims from Shopify Metafields/Metaobjects: ${catalogClaims}
-${siblingDenyList ? `\nForbidden Sibling Products (MUST NEVER appear by name or be referenced in any hook):\n${siblingDenyList}` : ""}
 
 Product Performance & Customer Entry Signals:
 - Role in Store: ${productRole}
@@ -593,10 +597,11 @@ Generate a high-converting Advantage+ campaign brief for "${targetProductTitle}"
         try {
           const recovered = await generateCreativeHooksOnly(
             storeData,
-            targetProduct as StoreProduct,
+            targetProduct as TargetProduct,
             excludedAngle,
             userId,
             activeRun,
+            siblingTitles,
           );
           if (recovered && recovered.length === 3) {
             verifiedHooks = recovered;
@@ -674,10 +679,11 @@ export async function generateTargetingProfile(
 /** A small, credit-free recovery call when a saved brief is missing hooks. */
 export async function generateCreativeHooksOnly(
   storeData: StoreData,
-  product: StoreProduct,
+  product: TargetProduct,
   excludedAngle?: string | null,
   userId?: string | null,
   run?: GenerationRun,
+  siblingTitles?: readonly string[],
 ): Promise<CreativeHook[]> {
   const activeRun = runFor(run, userId);
   const target: TargetProductContext = {
@@ -689,9 +695,9 @@ export async function generateCreativeHooksOnly(
     ].filter(Boolean).join("\n"),
     tags: product.tags,
     product_type: product.product_type,
-    price: product.price,
+    price: product.price ?? undefined,
   };
-  const catalog: CatalogItem[] = (storeData.products || []).map((item) => ({
+  const catalog: CatalogItem[] = siblingCatalog(siblingTitles) ?? (storeData.products || []).map((item) => ({
     id: item.id || item.name,
     title: item.name,
   }));
@@ -875,9 +881,11 @@ export async function generateRecommendations(
   storeData: StoreData,
   dynamicExchangeRates?: Record<string, number>,
   userId?: string | null,
-  targetProductOverride?: StoreProduct,
+  targetProductOverride?: TargetProduct,
   excludedAngle?: string | null,
   run?: GenerationRun,
+  /** The evidence package's sibling titles, for the code-side checks only (Phase 6, task 4). */
+  siblingTitles?: readonly string[],
 ): Promise<MetaRecommendations> {
   const storeCurrency = storeData.store.currency || "USD";
   const fx = dynamicExchangeRates
@@ -1022,6 +1030,7 @@ export async function generateRecommendations(
     targetProductOverride,
     excludedAngle,
     run,
+    siblingTitles,
   );
 
   // --- Advantage+ Guidance & Creative Hooks ---

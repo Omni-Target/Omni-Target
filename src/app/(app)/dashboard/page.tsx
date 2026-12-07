@@ -220,6 +220,8 @@ function DashboardContent() {
       "campaign_draft",
       JSON.stringify({
         product_name: product.name,
+        // The product's Shopify ID: what the brief request names it by (Phase 6, task 4).
+        product_id: product.id ?? null,
         product_description: product.description || product.name,
         product_image: product.image_url || "",
         product_variants:
@@ -250,6 +252,8 @@ function DashboardContent() {
       "campaign_draft",
       JSON.stringify({
         product_name: product.name,
+        // The product's Shopify ID: what the brief request names it by (Phase 6, task 4).
+        product_id: product.id ?? null,
         product_description: product.description || product.name,
         product_image: product.image_url || "",
         product_variants:

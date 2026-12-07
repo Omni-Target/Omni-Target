@@ -36,7 +36,7 @@ import {
   useCampaignForm,
   type CampaignFormState,
 } from "@/components/campaigns/use-campaign-form";
-import { buildGenerationContext } from "@/lib/campaigns/insights";
+import { buildGenerationContext, productIdForName } from "@/lib/campaigns/insights";
 import { buildBriefPdfPayload, buildBriefText } from "@/lib/campaigns/brief";
 import { parseBriefEconomics, type BriefEconomics } from "@/lib/brief-economics";
 import { parseBriefAssessment, type BriefAssessment } from "@/lib/brief-assessment";
@@ -111,6 +111,7 @@ function CampaignsContent() {
   const {
     brandName,
     productName,
+    productId,
     description,
     productPrice,
     productVariants,
@@ -207,6 +208,7 @@ function CampaignsContent() {
 
   const [pendingExpressDraft, setPendingExpressDraft] = useState<{
     product_name: string;
+    product_id?: string | number | null;
     product_description?: string;
     product_price?: string;
     product_variants?: string;
@@ -245,6 +247,9 @@ function CampaignsContent() {
             productName: draft.product_name,
             autoFilledFromStore: true,
           };
+          if (draft.product_id !== undefined && draft.product_id !== null && draft.product_id !== "") {
+            formValues.productId = String(draft.product_id);
+          }
           formValues.description =
             draft.product_description || draft.product_name;
           if (draft.product_price) formValues.productPrice = draft.product_price;
@@ -368,13 +373,12 @@ function CampaignsContent() {
     handleGenerate(false, {
       brandName: storeInsights.store?.name || brandName,
       productName: draft.product_name,
+      productId: draft.product_id !== undefined && draft.product_id !== null ? String(draft.product_id) : undefined,
       description: draft.product_description || draft.product_name,
       goal: draft.campaign_goal || "Drive Website Sales",
       tone: draft.tone_preference || "Let AI decide",
       productPrice: draft.product_price,
-      productVariants: draft.product_variants,
       imageUrl: draft.product_image,
-      isNewLaunch: !!draft.is_new_launch,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingExpressDraft, loadingDraft, storeLoading, storeInsights]);
@@ -412,13 +416,12 @@ function CampaignsContent() {
     overrides?: {
       brandName?: string;
       productName?: string;
+      productId?: string;
       description?: string;
       goal?: string;
       tone?: string;
       productPrice?: string;
-      productVariants?: string;
       imageUrl?: string;
-      isNewLaunch?: boolean;
     },
   ) => {
     // Guard against double-submission, including same-tick double-clicks that a
@@ -432,16 +435,21 @@ function CampaignsContent() {
     const activeGoal = overrides?.goal ?? goal;
     const activeTone = overrides?.tone ?? tone;
     const activeProductPrice = overrides?.productPrice ?? productPrice;
-    const activeProductVariants = overrides?.productVariants ?? productVariants;
     const activeImageUrl =
       overrides?.imageUrl ?? mediaCloudUrl ?? mediaPreviewUrl ?? null;
-    const activeIsNewLaunch = overrides?.isNewLaunch ?? isNewLaunch;
+    // Phase 6, task 4: a new brief names its product by Shopify ID; the server reads every product fact from the
+    // catalogue. A typed name is resolved only when exactly one store product has it.
+    const activeProductId =
+      overrides?.productId || productId || productIdForName(storeInsights, activeProductName) || "";
 
     const errors = validateCampaignForm({
       brandName: activeBrandName,
       productName: activeProductName,
       description: activeDescription,
     });
+    if (errors.length === 0 && !isRegeneration && !activeProductId) {
+      errors.push("Choose a product from your Shopify catalogue");
+    }
     if (errors.length > 0) {
       setErrorMsg(errors.join(". "));
       if (isRegeneration || generatedCopy || variations.length > 0) {
@@ -467,16 +475,15 @@ function CampaignsContent() {
     let pendingRequest: PendingGeneration | null = null;
     let responseConfirmed = false;
     try {
-      const {
-        gatewayInsight: derivedGatewayInsight,
-        storeDataForApi,
-        storePrices,
-      } = buildGenerationContext(storeInsights, activeProductName);
+      // Shown while the brief is generated; the saved brief carries the server's own.
+      const { gatewayInsight: derivedGatewayInsight } =
+        buildGenerationContext(storeInsights, activeProductName, activeProductId ? Number(activeProductId) : null);
       if (derivedGatewayInsight) setGatewayInsight(derivedGatewayInsight);
 
       const requestKey = JSON.stringify([
         activeBrandName,
         activeProductName,
+        activeProductId,
         activeDescription,
         activeGoal,
         activeTone,
@@ -501,25 +508,18 @@ function CampaignsContent() {
       const res = await fetch("/api/campaigns/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        // Only the product's ID and the merchant's own choices: product details and store context are read on the
+        // server (Phase 6, task 4). A variation is of the saved brief's product, so it sends no ID.
         body: JSON.stringify({
           brandName: activeBrandName,
-          productName: activeProductName,
-          productDescription: activeDescription,
+          productId: isRegeneration ? undefined : activeProductId,
+          merchantDescription: activeDescription,
           campaignGoal: activeGoal,
           tonePreference: activeTone,
           mediaUrl: activeImageUrl,
           imageUrl: activeImageUrl,
-          productPrice: activeProductPrice || null,
-          storeAov: storeInsights?.orders?.average_order_value ?? null,
-          storePrices,
-          productVariants: activeProductVariants || null,
-          gatewayInsight: derivedGatewayInsight,
-          storeDataForApi,
-          isNewLaunch: activeIsNewLaunch,
           campaignId,
           isRegeneration,
-          shopifyStoreCountry: storeInsights?.store?.country || null,
-          topCustomerLocations: storeInsights?.orders?.top_locations || null,
           requestId: generationRequestRef.current.id,
         }),
       });
@@ -558,6 +558,8 @@ function CampaignsContent() {
       responseConfirmed = true;
       generationRequestRef.current = null;
       setGeneratedAt(data.briefData?.generatedAt);
+      // Whether the product is a new launch is the server's calculation from the store's orders (task 4).
+      if (typeof data.briefData?.isNewLaunch === "boolean") applyDraft({ isNewLaunch: data.briefData.isNewLaunch });
       setEconomics(parseBriefEconomics(data.briefData?.economics));
       setAssessment(parseBriefAssessment(data.briefData?.assessment));
       setProductAiInsights(data.aiInsights);

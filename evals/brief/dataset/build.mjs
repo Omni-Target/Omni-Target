@@ -1,6 +1,8 @@
-// Turns evaluation cases into what the current brief route receives: a store snapshot and the browser's request body.
-// The request mirrors src/app/(app)/campaigns/page.tsx (handleGenerate) and the products page's launch draft, so the
-// baseline measures today's behaviour, browser-supplied fields included.
+// Turns evaluation cases into what the current brief route receives: the mirror rows for the product (what
+// brief_evidence_source returns), the shop's stored snapshot, and the browser's request body. The request mirrors
+// src/app/(app)/campaigns/page.tsx (handleGenerate). Since Phase 6 task 4 the browser names the product by its Shopify ID
+// and sends no product facts; the Task 2 baseline was measured with the earlier body, which sent them.
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { DATASET_VERSION } from "../config.mjs";
 
@@ -70,14 +72,80 @@ function storeProduct(id, name, fields = {}) {
 }
 
 /**
+ * The case's Shopify product ID: its own when numeric, otherwise a stable number derived from the case's product ID
+ * (the dataset names products "syn-001", "staging-a-01"), so the same case always names the same product.
+ * @param {EvalCase} evalCase
+ * @returns {number}
+ */
+export function productIdFor(evalCase) {
+  const own = String(evalCase.product.id ?? "");
+  if (/^[1-9][0-9]{0,14}$/.test(own)) return Number(own);
+  return 1_000_000 + (parseInt(createHash("sha256").update(own).digest("hex").slice(0, 12), 16) % 9_000_000_000_000);
+}
+
+const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
+const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+/** Shopify stores the shop's country as its ISO code; the dataset writes its name ("United Kingdom"). */
+function countryCodeFor(country) {
+  if (!country) return null;
+  if (/^[A-Za-z]{2}$/.test(country)) return country.toUpperCase();
+  for (const a of LETTERS) for (const b of LETTERS) {
+    if (regionNames.of(a + b)?.toLowerCase() === String(country).toLowerCase()) return a + b;
+  }
+  return null;
+}
+
+const CATALOGUE_TIME = "2026-12-01T00:00:00.000Z";
+
+/**
+ * What brief_evidence_source (migration 0066) would return for the case's product: catalogue rows only, the case's
+ * claims as product metafields, its variant names as variants at the case's price, and no discounts or policies.
+ * @param {EvalCase} evalCase
+ * @param {{ workspaceId: string, shopKey: number }} scope
+ */
+export function evidenceSourceFor(evalCase, { workspaceId, shopKey }) {
+  const { store, product } = evalCase;
+  const id = productIdFor(evalCase);
+  const price = product.price ? String(product.price) : null;
+  const variantNames = product.variants?.length ? product.variants : ["Default Title"];
+  const times = { shopify_updated_at: CATALOGUE_TIME, synced_at: CATALOGUE_TIME };
+  return {
+    workspace_id: workspaceId,
+    shop: { shop_key: shopKey, shopify_shop_id: null, myshopify_domain: "eval.invalid" },
+    product: {
+      shopify_id: id, title: product.name, handle: null, status: "ACTIVE", product_type: product.product_type || null, vendor: null,
+      category: null, category_id: null, tags: product.tags ?? [], description_excerpt: product.description || null,
+      description_truncated: false, is_gift_card: false, published_at: CATALOGUE_TIME, shopify_created_at: CATALOGUE_TIME,
+      ...times, fields_version: 3, online_store_url: null,
+    },
+    variants: variantNames.map((title, index) => ({
+      shopify_id: id + index + 1, title, position: index + 1, selected_options: [], price, compare_at_price: null,
+      available_for_sale: true, country_of_origin: null, province_of_origin: null, ...times,
+    })),
+    metafields: (product.claims ?? []).map((claim) => {
+      const [namespace, ...key] = String(claim.key).includes(".") ? String(claim.key).split(".") : ["custom", String(claim.key)];
+      return {
+        owner_type: "product", owner_shopify_id: id, namespace, key: key.join("."), type: "single_line_text_field", value: String(claim.value),
+        value_truncated: false, ...times,
+      };
+    }),
+    metaobjects: [],
+    settings: { country_code: countryCodeFor(store.country), currency: store.currency ?? null, policies: null, ...times },
+    context: { fields_version: 2, discounts: [], marketing: [], synced_at: CATALOGUE_TIME },
+    sibling_titles: evalCase.siblings,
+  };
+}
+
+/**
  * A store snapshot holding only catalogue data: no orders, customers or addresses (Task 2 data rules).
  * @param {EvalCase} evalCase
  */
 export function snapshotFor(evalCase) {
   const { store, product } = evalCase;
+  const id = String(productIdFor(evalCase));
   const products = [
-    storeProduct(product.id, product.name, product),
-    ...evalCase.siblings.map((title, index) => storeProduct(`${product.id}-sib-${index + 1}`, title)),
+    storeProduct(id, product.name, product),
+    ...evalCase.siblings.map((title, index) => storeProduct(`${id}-sib-${index + 1}`, title)),
   ];
   return {
     store: { name: store.name, domain: "eval.invalid", currency: store.currency, country: store.country, platform: "shopify", total_products: products.length },
@@ -91,36 +159,36 @@ export function snapshotFor(evalCase) {
   };
 }
 
+/** The case's browser overrides that the task 4 request can still carry: a typed description, as the merchant's notes. */
+const BROWSER_TO_REQUEST = { productDescription: "merchantDescription" };
+
 /**
- * The browser's request body, as the products page's launch draft and campaigns/page.tsx would send it, plus the
- * case's browser overrides (the incidents). generationContext is buildGenerationContext(snapshot, name) from the app.
+ * The browser's request body, as campaigns/page.tsx sends it since Phase 6 task 4: the product's Shopify ID, the
+ * merchant's choices, and the description in the form as the merchant's notes (the catalogue's own, unless the case's
+ * browser typed another). A case's other browser overrides (a different title, variants, gateway figures) can no longer
+ * be sent; they are listed in `dropped` so a run records them.
  * @param {EvalCase} evalCase
- * @param {any} snapshot
- * @param {any} generationContext
  * @param {string} requestId
+ * @returns {{ body: Record<string, unknown>, dropped: string[] }}
  */
-export function requestBodyFor(evalCase, snapshot, generationContext, requestId) {
-  const { product } = evalCase;
+export function requestBodyFor(evalCase, requestId) {
+  const { store, product } = evalCase;
   const body = {
-    brandName: snapshot.store.name,
-    productName: product.name,
-    productDescription: product.description || product.name,
+    brandName: store.name,
+    productId: productIdFor(evalCase),
+    merchantDescription: product.description || null,
     campaignGoal: "Drive Website Sales",
     tonePreference: "Let AI decide",
     mediaUrl: null,
     imageUrl: null,
-    productPrice: product.price ? String(product.price) : null,
-    storeAov: snapshot.orders.average_order_value ?? null,
-    storePrices: generationContext.storePrices,
-    productVariants: null,
-    gatewayInsight: generationContext.gatewayInsight,
-    storeDataForApi: generationContext.storeDataForApi,
-    isNewLaunch: (product.units_sold ?? 0) < 3,
     campaignId: null,
     isRegeneration: false,
-    shopifyStoreCountry: snapshot.store.country || null,
-    topCustomerLocations: snapshot.orders.top_locations || null,
     requestId,
   };
-  return { ...body, ...evalCase.browser };
+  const dropped = [];
+  for (const [field, value] of Object.entries(evalCase.browser)) {
+    if (field in BROWSER_TO_REQUEST) body[BROWSER_TO_REQUEST[field]] = value;
+    else dropped.push(field);
+  }
+  return { body, dropped: dropped.sort() };
 }

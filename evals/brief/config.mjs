@@ -2,7 +2,8 @@
 // Nothing here is a secret. Credentials come only from the environment of the stage that needs them.
 
 export const DATASET_VERSION = "phase6-brief-v1";
-export const EVAL_CONFIG_VERSION = "phase6-task2-v1";
+// task4: the run stage sends the task 4 request (productId; the description as the merchant's notes), not product facts.
+export const EVAL_CONFIG_VERSION = "phase6-task4-v1";
 
 // D4 and D12: hard limits, in micro-US-dollars (1 USD = 1,000,000).
 export const MICROS_PER_USD = 1_000_000;

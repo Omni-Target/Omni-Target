@@ -35,7 +35,8 @@ export function useCampaignForm(): UseCampaignFormResult {
   );
   const setProductName = useCallback(
     (value: string) =>
-      dispatch({ type: "merge", values: { productName: value, gatewayClassification: "" } }),
+      // A typed name is a different product until it is resolved again (Phase 6, task 4).
+      dispatch({ type: "merge", values: { productName: value, productId: "", gatewayClassification: "" } }),
     [],
   );
   const setDescription = useCallback(

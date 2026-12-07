@@ -5,12 +5,18 @@ export interface ProductFactualEvidence {
   tags?: string[];
   product_type?: string;
   catalog_claims?: string;
+  /**
+   * Category hints for the non-apparel check only (validate-copy.ts), never evidence. A brief built from an evidence
+   * package (Phase 6, task 4) passes its product type and category here instead of `product_type`, so that they stop
+   * counting as support for a claim; legacy briefs keep `product_type` as before.
+   */
+  category_hints?: string[];
 }
 
 // These phrases assert a specific material, provenance, certification, or
 // commercial fact. Match the whole claim against product evidence: finding
 // "cotton" must never substantiate "100% linen", for example.
-const FACTUAL_CLAIM_PATTERNS: RegExp[] = [
+export const FACTUAL_CLAIM_PATTERNS: readonly RegExp[] = [
   /\b(?:100%|pure|genuine|real)\s+(?:leather|silk|cotton|linen|wool|cashmere|suede)\b/gi,
   /\bhand[- ]?(?:made|crafted|stitched|sewn|woven|painted|dyed|beaded|finished)\b/gi,
   /\b(?:organic|vegan|cruelty[- ]?free|eco[- ]?friendly|sustainable|fair[- ]?trade|recyclable|biodegradable)(?:\s+(?:leather|silk|cotton|linen|wool|cashmere|suede))?\b/gi,
@@ -19,7 +25,7 @@ const FACTUAL_CLAIM_PATTERNS: RegExp[] = [
   /\b(?:made|manufactured) in (?:the )?(?:united states|united kingdom|[a-z]+)\b/gi,
 ];
 
-function normalize(text: string): string {
+export function normalize(text: string): string {
   return text
     .toLowerCase()
     .replace(/[-–—]/g, " ")
@@ -29,7 +35,8 @@ function normalize(text: string): string {
     .trim();
 }
 
-function hasPositiveEvidence(corpus: string, claim: string): boolean {
+/** Whether the normalised `corpus` states `claim` positively: whole words, not negated, not followed by a denial. */
+export function hasPositiveEvidence(corpus: string, claim: string): boolean {
   const phrase = normalize(claim);
   if (!phrase) return false;
   let start = 0;

@@ -2,6 +2,8 @@
 export interface CampaignFormState {
   brandName: string;
   productName: string;
+  /** The product's Shopify ID (Phase 6, task 4): what a new brief names its product by. Empty when not yet known. */
+  productId: string;
   description: string;
   productPrice: string;
   productVariants: string;
@@ -15,6 +17,7 @@ export interface CampaignFormState {
 export const initialCampaignForm: CampaignFormState = {
   brandName: "",
   productName: "",
+  productId: "",
   description: "",
   productPrice: "",
   productVariants: "",

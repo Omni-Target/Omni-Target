@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/api/require-user";
 import { enforceRateLimit } from "@/lib/api/rate-limit";
-import { loadStoreSnapshot } from "@/modules/insights/read";
+import { loadStoreInsights } from "@/modules/insights/read";
 import { getBriefVersions, getCampaign, saveRecoveredCreativeHooks, tenantFor } from "@/modules/campaigns/repository";
 import { generateCreativeHooksOnly } from "@/lib/insights-engine";
 import type { StoreData, StoreProduct } from "@/lib/store-data";
+import { loadStoredEvidencePackage } from "@/modules/briefs/evidence-package/repository";
+import { targetingInputsFromPackage } from "@/modules/briefs/evidence-package/targeting";
+import type { EvidencePackage } from "@/modules/briefs/evidence-package/types";
 import { randomUUID } from "node:crypto";
 import {
   failureBody,
@@ -25,11 +28,12 @@ const HOOKS_RETRY_MESSAGE = "Creative hooks could not be generated. Your ad copy
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
+/**
+ * The product's description and price are never read from the browser (Phase 6, task 4): a brief made from an evidence
+ * package recovers its hooks from that package; a legacy brief from what it saved.
+ */
 interface GenerateTargetingRequestBody {
   productName: string;
-  productDescription?: string;
-  productPrice?: string | number | null;
-  productVariants?: string | null;
   angleUsed?: string | null;
   campaignId?: string | null;
   versionId?: string | null;
@@ -55,8 +59,6 @@ export async function POST(request: Request) {
     const body: GenerateTargetingRequestBody = await request.json().catch(() => ({}));
     const {
       productName,
-      productDescription,
-      productPrice,
       angleUsed,
     } = body;
 
@@ -75,11 +77,13 @@ export async function POST(request: Request) {
     let tenant: Awaited<ReturnType<typeof tenantFor>> = null;
     let savedProductDescription: string | null = null;
     let savedProductPrice: string | number | null = null;
+    let evidencePackage: EvidencePackage | null = null;
     if (body.campaignId && body.versionId) {
       tenant = await tenantFor(userId);
       const campaign = tenant ? await getCampaign(tenant, body.campaignId) : null;
       const versions = tenant && campaign ? await getBriefVersions(tenant, body.campaignId) : [];
-      if (!tenant || !campaign || !versions.some((version) => version.id === body.versionId)) {
+      const version = versions.find((v) => v.id === body.versionId);
+      if (!tenant || !campaign || !version) {
         return NextResponse.json({ error: "Brief version not found." }, { status: 404 });
       }
       if (campaign.product_name?.trim().toLowerCase() !== productName.trim().toLowerCase()) {
@@ -87,10 +91,19 @@ export async function POST(request: Request) {
       }
       savedProductDescription = campaign.product_description;
       savedProductPrice = campaign.product_price;
+      // A brief made from a package recovers from that package (task 4); one whose package was erased has no product.
+      const marker = version.brief_data?.evidencePackage;
+      const sha = typeof version.evidence_package_sha256 === "string" ? version.evidence_package_sha256
+        : typeof marker?.sha256 === "string" ? marker.sha256 : null;
+      if (sha) {
+        evidencePackage = await loadStoredEvidencePackage(sha);
+        if (!evidencePackage || evidencePackage.workspace.id !== tenant.workspaceId) return coded("product_not_found", requestId);
+      }
     }
 
-    // The store snapshot as the worker last built it from the mirror (Phase 2, task 11).
-    const storeSnapshot = ((await loadStoreSnapshot(userId!)) ?? undefined) as StoreData | undefined;
+    // The store snapshot as the worker last built it from the mirror (Phase 2, task 11); for a package, only its shop's.
+    const insights = await loadStoreInsights(userId!);
+    const storeSnapshot = (evidencePackage && insights.shopKey !== evidencePackage.shop.shop_key ? undefined : insights.data ?? undefined) as StoreData | undefined;
 
     if (!storeSnapshot) {
       return NextResponse.json(
@@ -108,17 +121,17 @@ export async function POST(request: Request) {
 
     const storeAov = storeSnapshot.orders?.average_order_value || 50;
     const parsedPrice =
-      typeof (savedProductPrice ?? productPrice) === "number"
-        ? Number(savedProductPrice ?? productPrice)
-        : parseFloat(String(savedProductPrice ?? productPrice ?? "0").replace(/[^0-9.]/g, "")) ||
+      typeof savedProductPrice === "number"
+        ? savedProductPrice
+        : parseFloat(String(savedProductPrice ?? "0").replace(/[^0-9.]/g, "")) ||
           matchedProduct?.price ||
           Math.round(storeAov);
 
-    const targetProductOverride: StoreProduct = {
+    const legacyProduct: StoreProduct = {
       ...(matchedProduct || {}),
       id: matchedProduct?.id || "selected-product",
       name: productName,
-      description: savedProductDescription || productDescription || matchedProduct?.description || "",
+      description: savedProductDescription || matchedProduct?.description || "",
       price: parsedPrice,
       units_sold: matchedProduct?.units_sold || 0,
       revenue: matchedProduct?.revenue || 0,
@@ -139,6 +152,7 @@ export async function POST(request: Request) {
       in_stock_variant_count: matchedProduct?.in_stock_variant_count || 1,
       total_variant_count: matchedProduct?.total_variant_count || 1,
     };
+    const packageInputs = evidencePackage ? targetingInputsFromPackage(evidencePackage, storeSnapshot, null) : null;
 
     const cleanAngleUsed =
       typeof angleUsed === "string" ? angleUsed.trim() || null : null;
@@ -151,7 +165,8 @@ export async function POST(request: Request) {
       requestId, workspaceId: tenant?.workspaceId ?? null, userId: userId ?? null, budgetMs: MODEL_BUDGET_MS.hooks, startedAt,
     });
     const creativeHooks = await generateCreativeHooksOnly(
-      storeSnapshot, targetProductOverride, cleanAngleUsed, userId, run
+      packageInputs?.snapshot ?? storeSnapshot, packageInputs?.product ?? legacyProduct, cleanAngleUsed, userId, run,
+      evidencePackage?.code_only.sibling_titles,
     );
     if (tenant && body.campaignId && body.versionId) {
       await saveRecoveredCreativeHooks(tenant, body.campaignId, body.versionId, creativeHooks);

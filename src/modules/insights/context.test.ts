@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { StorePrespendIntelligence } from "@/lib/store-data";
-import { CONTEXT_STALE_MS, fromStoredContext, POLICY_TEXT_CHARS, toContextRows, type ShopDetails, type StoredShopContext } from "./context";
+import type { StoreDiscountEvidence, StorePrespendIntelligence } from "@/lib/store-data";
+import { boundDiscounts, CONTEXT_STALE_MS, DISCOUNTS_JSON_BUDGET, fromStoredContext, POLICY_TEXT_CHARS, toContextRows, type ShopDetails, type StoredShopContext } from "./context";
 
 const details: ShopDetails = {
   name: "Omni Beta", primaryDomain: "shop.example", myshopifyDomain: "omni-beta.myshopify.com", currency: "NGN", moneyFormat: "₦{{amount}}",
@@ -65,5 +65,32 @@ describe("shop context (Phase 3, task 5)", () => {
     const old = fromStoredContext(stored(rows, "2026-11-20T00:00:00Z"), Date.parse("2026-11-20T00:00:00Z") + CONTEXT_STALE_MS + 3_600_000)!;
     expect(old.warnings).toEqual(["Shop settings and pre-spend data were last read from Shopify 49 hours ago."]);
     expect(fromStoredContext({ settings: null, context: null, myshopify_domain: "x", granted_scopes: [], locations: [] })).toBeNull();
+  });
+});
+
+describe("boundDiscounts (Phase 6, task 4)", () => {
+  const listed = (n: number, i: number): StoreDiscountEvidence => ({
+    id: `gid://shopify/DiscountCodeNode/${i}`, title: `Offer ${i}`, summary: "10% off", status: "ACTIVE", type: "DiscountCodeBasic",
+    starts_at: null, ends_at: null, value: { kind: "percentage", percentage: 0.1 }, buyers: "all", minimum: "none",
+    items: { kind: "products", product_ids: Array.from({ length: n }, (_, k) => 10_000_000_000 + k), variant_ids: [], complete: true },
+  });
+
+  it("keeps a discount read before applicability was recorded without inventing its scope", () => {
+    expect(boundDiscounts([{ id: "gid://shopify/DiscountCodeNode/1", title: "Old", summary: "", status: "ACTIVE" }]))
+      .toEqual([{ id: "gid://shopify/DiscountCodeNode/1", title: "Old", summary: "", status: "ACTIVE" }]);
+  });
+
+  it("cuts a list beyond 100 IDs and marks it incomplete, never complete", () => {
+    const [bounded] = boundDiscounts([listed(150, 1)]);
+    expect(bounded.items).toMatchObject({ kind: "products", complete: false });
+    expect(bounded.items?.kind === "products" && bounded.items.product_ids.length).toBe(100);
+  });
+
+  it("stays within its storage budget by dropping the longest lists to unknown first, then whole discounts", () => {
+    const many = Array.from({ length: 40 }, (_, i) => listed(i === 3 ? 100 : 5, i));
+    const bounded = boundDiscounts(many);
+    expect(JSON.stringify(bounded).length).toBeLessThanOrEqual(DISCOUNTS_JSON_BUDGET);
+    expect(bounded[3].items).toEqual({ kind: "unknown", reason: "storage_bound" });
+    for (const d of bounded) expect(d.items?.kind === "products" ? d.items.complete : true).toBe(true);
   });
 });

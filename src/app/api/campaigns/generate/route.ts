@@ -21,9 +21,11 @@ import {
   startGenerationRun,
   type FailureCode,
   type ModelContentBlockParam,
+  type ModelRequest,
 } from "@/platform/ai/gateway";
+import { promptVersion } from "@/platform/ai/attempts";
 import { economicsForBrief } from "@/modules/economics/brief-run";
-import { loadStoreSnapshot } from "@/modules/insights/read";
+import { loadStoreInsights } from "@/modules/insights/read";
 import { getBriefVersions, getCampaign, getGenerationReceipt } from "@/modules/campaigns/repository";
 import { boundBriefEvidence } from "@/modules/briefs/evidence";
 import sharp from "sharp";
@@ -36,65 +38,67 @@ import { TargetingGenerationError, assertUsableRecommendations } from "@/lib/cam
 import { assessmentForBrief } from "@/modules/intelligence/assessment-service";
 import { reusableRecommendationsFromVersions } from "@/lib/campaigns/reuse-insights";
 import { canonicalRegenerationProduct } from "@/lib/campaigns/regeneration-product";
-import type { StoreProduct } from "@/lib/store-data";
+import type { StoreData, StoreProduct, TargetProduct } from "@/lib/store-data";
 
 import { creditStatusFor } from "@/modules/credits/ledger";
-import { getChannelBehavioralGuidance, getGeographicBuyingDynamics } from "@/lib/campaigns/qualitative-guidance";
-import { summarizeMarketingHistory } from "@/lib/marketing-evidence";
+import {
+  buildEvidencePackage,
+  lowestPrice,
+  merchantDescriptionFor,
+  redraftEvidencePackage,
+  sealEvidencePackage,
+} from "@/modules/briefs/evidence-package/build";
+import { canonicalString, sha256Hex } from "@/modules/briefs/evidence-package/canonical";
+import {
+  legacyPerformanceMetrics,
+  packagePerformanceMetrics,
+  type PackagePerformanceMetrics,
+  type PerformanceMetrics,
+} from "@/modules/briefs/evidence-package/performance-metrics";
+import {
+  copyPromptInputFromLegacyBrief,
+  copyPromptInputFromPackage,
+  renderCopyPrompt,
+  type CopyPromptInput,
+} from "@/modules/briefs/evidence-package/prompt";
+import { parseGenerateRequest } from "@/modules/briefs/evidence-package/request";
+import { loadEvidenceSource, loadStoredEvidencePackage } from "@/modules/briefs/evidence-package/repository";
+import { revalidate, type ClaimMapping } from "@/modules/briefs/evidence-package/revalidate";
+import { targetingInputsFromPackage } from "@/modules/briefs/evidence-package/targeting";
+import { EVIDENCE_RULES_VERSION, type EvidencePackage } from "@/modules/briefs/evidence-package/types";
 
 // Credit-gating: check balance before generation
 
 export const runtime = "nodejs";
 export const maxDuration = 180;
 
-// Global client removed in favor of explicit initialization per request
-
 /**
- * Expected request body for the generation API
+ * What a brief is generated from (Phase 6, task 4). A new brief, and a variation of one, is built from its evidence
+ * package: the product the server found in the actor's own workspace by its Shopify ID, never what the browser says
+ * about it. A variation of a brief saved before packages keeps the name-based path it was made with, from the saved
+ * brief and the server's snapshot.
  */
-interface GenerateRequest {
-  brandName: string;
-  productName: string;
-  productDescription: string;
-  targetAudience?: string;
-  campaignGoal?: string;
-  tonePreference?: string;
-  mediaUrl?: string | null; // TODO: Pass to preview step
-  imageUrl?: string | null;
-  productPrice?: string | null;
-  platform?: string; // TODO: Adjust copy length and format based on platform selection
-  dailyBudget?: string;
-  duration?: string;
-  locations?: string[];
-  productVariants?: string | null;
-  gatewayInsight?: GatewayInsight | null;
-  storeDataForApi?: unknown;
-  storeAov?: number | null;
-  storePrices?: number[];
-  isNewLaunch?: boolean;
-  isRegeneration?: boolean;
-  shopifyStoreCountry?: string | null;
-  topCustomerLocations?: CustomerLocation[] | null;
-  skipTargeting?: boolean;
-  // Present on regenerations: attaches the new attempt to the existing brief
-  // session instead of creating a fresh campaign.
-  campaignId?: string | null;
-  requestId?: string;
+type GenerationPlan =
+  | { kind: "package"; draft: EvidencePackage; merchantDescription: string | null }
+  | { kind: "legacy"; productName: string; productDescription: string; productPrice: string | null; isNewLaunch: boolean };
+
+/** A variation's saved product fields, committed exactly as saved (the commit compares them with the campaign's). */
+interface SavedProduct {
+  product_name: string;
+  product_description: string | null;
+  product_price: string | null;
+  campaign_goal: string | null;
 }
 
-interface GatewayInsight {
-  storeAov?: number;
-  currentProductClassification?: string;
-  currentProductVelocity?: number;
-  storeMedianVelocity?: number;
-  currentProductRepeatRate?: number;
+interface CopyFields {
+  headline?: string;
+  primaryText?: string;
+  description?: string;
+  cta?: string;
 }
 
-interface CustomerLocation {
-  city?: string;
-  province?: string;
-  country?: string;
-}
+const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
+const SAME_PRODUCT_REQUIRED = "Voice variations require the same saved product details. Start a new brief if the product changed.";
 
 export const COPYWRITER_SYSTEM_PROMPT = `You are a world-class senior direct-response performance copywriter who writes exceptionally high-converting Meta ad copy for high-growth e-commerce brands.
 
@@ -241,16 +245,25 @@ Respond ONLY with a valid JSON object matching this exact structure:
   "angleUsed": "One sentence naming the primary psychological angle and lead claim this copy centres on (e.g. 'First-time buyer confidence: pull-on fit with no sizing anxiety' or 'Material truth: hand-beaded cowrie shell hem as the hero sensory detail'). The hooks engine reads this to ensure its 3 hooks cover genuinely different territory."
 }`;
 
-/**
- * POST handler for generating ad copy via Claude
- * @param request The incoming HTTP request containing campaign form data
- * @returns JSON response with AI-generated ad creatives or an error object
- */
+/** The copy step's system prompt as sent. One constant, so the prompt version the package records is the gateway's. */
+const COPY_SYSTEM: ModelRequest["system"] = [
+  {
+    type: "text",
+    text: COPYWRITER_SYSTEM_PROMPT,
+    cache_control: { type: "ephemeral" },
+  },
+];
+
 /** A coded failure before the commit: nothing was saved or charged, so the browser stops waiting (task 3). */
 function coded(code: FailureCode, requestId: string | null, message?: string) {
   return NextResponse.json(failureBody(code, requestId, message), { status: failureStatus(code) });
 }
 
+/**
+ * POST handler for generating ad copy via Claude
+ * @param request The incoming HTTP request: the product's Shopify ID and the merchant's own choices (task 4, I1)
+ * @returns JSON response with AI-generated ad creatives or an error object
+ */
 export async function POST(request: Request) {
   // Every model call shares one deadline, measured from the request's arrival (task 3, AI-04).
   const startedAt = Date.now();
@@ -268,8 +281,8 @@ export async function POST(request: Request) {
   });
   if (!limited.ok) return limited.response;
 
-  // The store snapshot as the worker last built it from the mirror (Phase 2, task 11).
-  const integration = { store_snapshot: await loadStoreSnapshot(userId!) };
+  // The store snapshot as the worker last built it from the mirror (Phase 2, task 11), and the shop it is of.
+  const insights = await loadStoreInsights(userId!);
 
   // Credit gate: the current workspace's balance and unlimited access, from the
   // ledger. The commit below re-checks both under the account lock.
@@ -287,22 +300,39 @@ export async function POST(request: Request) {
   const hasCredits = credits.balance > 0;
 
   try {
-    const body: Partial<GenerateRequest> = await request.json();
-
-    const requestId = body.requestId || randomUUID();
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
-      return NextResponse.json({ error: "Invalid request ID" }, { status: 400 });
+    // Task 4 (I1): a strict contract. Product details and store context from the browser are refused, by name.
+    let raw: unknown = null;
+    try {
+      raw = await request.json();
+    } catch {
+      raw = null;
     }
+    const parsed = parseGenerateRequest(raw);
+    if (!parsed.ok) return NextResponse.json(parsed.body, { status: 400 });
+    const body = parsed.request;
+
+    const requestId = body.requestId ?? randomUUID();
     failureRequestId = requestId;
-    const requestInput = { ...body };
+    const requestInput: Partial<typeof body> = { ...body };
     delete requestInput.requestId;
     const requestHash = createHash("sha256").update(JSON.stringify(requestInput)).digest("hex");
     const receipt = await getGenerationReceipt(tenant, requestId, requestHash);
     if (receipt) return NextResponse.json(receipt);
+
     const isRegeneration = body.isRegeneration === true;
+    const brandName = body.brandName;
+    const targetAudience = body.targetAudience ?? "Broad";
+    const tonePreference = body.tonePreference ?? "Let AI decide";
+    const platform = body.platform ?? null;
+    const imageUrl = body.imageUrl ?? null;
+    let campaignGoal = body.campaignGoal ?? "Drive Website Sales";
+    const versionInputs = { copySystemPrompt: promptVersion(COPY_SYSTEM, undefined), modelRouting: MODEL_ROUTING_VERSION };
+
+    let regenerationPlan: GenerationPlan | null = null;
+    let saved: SavedProduct | null = null;
     let reusableRecommendations: MetaRecommendations | null = null;
     if (isRegeneration) {
-      const campaign = body.campaignId ? await getCampaign(tenant, body.campaignId) : null;
+      const campaign = await getCampaign(tenant, body.campaignId!);
       const versions = campaign ? await getBriefVersions(tenant, campaign.id) : [];
       if (!campaign || !versions.length) {
         return NextResponse.json({ error: "Original brief session not found. Please create a brief first." }, { status: 404 });
@@ -310,23 +340,60 @@ export async function POST(request: Request) {
       if (versions.length >= 4) {
         return NextResponse.json({ error: "Free variations are limited to three alternatives per brief." }, { status: 409 });
       }
-
-      const canonicalProduct = canonicalRegenerationProduct(campaign, body);
+      const canonicalProduct = canonicalRegenerationProduct(campaign, { campaignGoal: body.campaignGoal });
       if (!canonicalProduct) {
-        return NextResponse.json({ error: "Voice variations require the same saved product details. Start a new brief if the product changed." }, { status: 409 });
+        return NextResponse.json({ error: SAME_PRODUCT_REQUIRED }, { status: 409 });
       }
-      Object.assign(body, canonicalProduct);
       if (!await isBriefRegenerationCommitReady()) {
         return NextResponse.json({
           error: "Voice variations are temporarily unavailable while the brief save is being updated. No AI call was made. Please try again later.",
         }, { status: 503 });
       }
-      reusableRecommendations = reusableRecommendationsFromVersions(
-        versions,
-        body.productName!,
-        body.campaignGoal || "Drive Website Sales",
-      );
+      saved = {
+        product_name: campaign.product_name,
+        product_description: campaign.product_description ?? null,
+        product_price: campaign.product_price ?? null,
+        campaign_goal: campaign.campaign_goal ?? null,
+      };
+      campaignGoal = canonicalProduct.campaignGoal || "Drive Website Sales";
+
+      // A brief made from a package is varied from the same package: the catalogue facts as they were captured, never
+      // re-read. The performance figures are not catalogue facts: they are the current snapshot's (decided 2026-12-06).
+      const original = versions[0];
+      const originalBrief = isObject(original.brief_data) ? original.brief_data : {};
+      const marker = isObject(originalBrief.evidencePackage) ? originalBrief.evidencePackage : null;
+      const packageSha = typeof original.evidence_package_sha256 === "string"
+        ? original.evidence_package_sha256
+        : typeof marker?.sha256 === "string" ? marker.sha256 : null;
+      if (packageSha) {
+        const stored = await loadStoredEvidencePackage(packageSha);
+        // Erased with the shop's data, or not this workspace's: the product is no longer here to vary.
+        if (!stored || stored.workspace.id !== workspaceId) return coded("product_not_found", requestId);
+        if (body.productId !== undefined && body.productId !== stored.product.shopify_id) {
+          return NextResponse.json({ error: SAME_PRODUCT_REQUIRED, charged: false }, { status: 409 });
+        }
+        const notes = typeof originalBrief.merchantDescription === "string" ? originalBrief.merchantDescription : null;
+        const recorded = stored.context.merchant_description;
+        if ((recorded?.sha256 ?? null) !== (notes === null ? null : sha256Hex(canonicalString(notes)))) {
+          return NextResponse.json({ error: SAME_PRODUCT_REQUIRED, charged: false }, { status: 409 });
+        }
+        regenerationPlan = { kind: "package", draft: redraftEvidencePackage(stored, versionInputs), merchantDescription: notes };
+      } else {
+        regenerationPlan = {
+          kind: "legacy",
+          productName: campaign.product_name,
+          productDescription: campaign.product_description ?? "",
+          productPrice: campaign.product_price ?? null,
+          isNewLaunch: originalBrief.isNewLaunch === true,
+        };
+      }
+      reusableRecommendations = reusableRecommendationsFromVersions(versions, campaign.product_name, campaignGoal);
     }
+
+    // Task 4 (I1): the product is the one with this Shopify ID in the actor's own workspace and its bound shop. An
+    // unknown product and another workspace's look the same; neither reaches a model, a save or a debit.
+    const source = regenerationPlan ? null : await loadEvidenceSource(workspaceId, userId!, body.productId!);
+    if (!regenerationPlan && !source) return coded("product_not_found", requestId);
 
     // Credit gate: block only if user has no credits AND it's not a free regeneration
     if (!hasUnlimited && !hasCredits && !isRegeneration) {
@@ -337,162 +404,73 @@ export async function POST(request: Request) {
       }, { status: 402 });
     }
 
-    const {
-      brandName,
-      productName,
-      productDescription,
-      targetAudience = "Broad",
-      campaignGoal = "Drive Website Sales",
-      tonePreference = "Let AI decide",
-      imageUrl,
-      productPrice,
-      platform,
-      productVariants,
-      gatewayInsight,
-      storeAov,
-      isNewLaunch,
-      shopifyStoreCountry,
-      topCustomerLocations,
-    } = body;
-
-    const currency = integration?.store_snapshot?.store?.currency || "USD";
-
     if (!modelAccessConfigured()) {
       console.error("[Model access] ANTHROPIC_API_KEY is not configured.");
       return coded("model_unavailable", requestId);
     }
     const run = startGenerationRun({ requestId, workspaceId, userId: userId ?? null, budgetMs: MODEL_BUDGET_MS.brief, startedAt });
 
-    // Validate required fields
-    if (![brandName, productName, productDescription].every((v) => typeof v === "string" && v.trim().length > 0 && v.length <= 20000)) {
-      return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+    // The snapshot is used only when it is of the package's shop: calculated values never mix two shops.
+    const packageShop = source ? Number(source.shop.shop_key) : regenerationPlan?.kind === "package" ? regenerationPlan.draft.shop.shop_key : insights.shopKey;
+    const snapshotShopKey = insights.shopKey !== null && insights.shopKey === packageShop ? insights.shopKey : null;
+    const snapshot: StoreData | null = snapshotShopKey !== null ? insights.data : null;
+    if (snapshotShopKey === null || !snapshot) {
+      return NextResponse.json({ error: "Sync your Shopify store before generating a brief.", charged: false, requestId }, { status: 409 });
     }
 
-    if (typeof brandName !== "string" || typeof productName !== "string" || typeof productDescription !== "string") {
-      return NextResponse.json({ error: "Invalid product fields" }, { status: 400 });
-    }
-    if (!integration?.store_snapshot) {
-      return NextResponse.json({ error: "Sync your Shopify store before generating a brief." }, { status: 409 });
+    let plan: GenerationPlan;
+    if (regenerationPlan) {
+      plan = regenerationPlan;
+    } else if (source) {
+      const merchantDescription = merchantDescriptionFor(body.merchantDescription, source);
+      plan = {
+        kind: "package",
+        draft: buildEvidencePackage({ source, snapshot, capturedAt: new Date().toISOString(), merchantDescription, versions: versionInputs }),
+        merchantDescription,
+      };
+    } else {
+      return coded("product_not_found", requestId);
     }
     console.log("Selected platform:", platform);
-
-
 
     // Detect if the media is a video:
     // 1. Check Cloudinary URL path for /video/upload/
     // 2. Fallback to file extension check
-    const isVideo = imageUrl 
+    const isVideo = imageUrl
       ? (imageUrl.includes("/video/upload/") || /\.(mp4|mov|webm)(\?|$)/i.test(imageUrl))
       : false;
-    
-    console.log("Media analysis:", { 
-      imageUrl: imageUrl?.slice(0, 80), 
-      isVideo, 
-      hasUploadPath: imageUrl?.includes("/upload/") 
+
+    console.log("Media analysis:", {
+      imageUrl: imageUrl?.slice(0, 80),
+      isVideo,
+      hasUploadPath: imageUrl?.includes("/upload/")
     });
 
-    const formattedLocations = Array.isArray(topCustomerLocations)
-      ? topCustomerLocations.map((l) => `${l.city || l.province || ""}${l.country ? ` (${l.country})` : ""}`).filter(Boolean).join(", ")
-      : "Unknown";
-
-    const storeSnapshot = integration?.store_snapshot;
-    const catalogEvidenceProduct = (storeSnapshot?.products || []).find(
-      (product: StoreProduct) =>
-        product.name.trim().toLowerCase() === productName.trim().toLowerCase() ||
-        (product.id && String(product.id) === String(productName)),
-    ) as StoreProduct | undefined;
-    const catalogClaimEvidence = (catalogEvidenceProduct?.catalog_claims || [])
-      .map((claim) => `${claim.key}: ${claim.value}`)
-      .join("; ");
-    const topChannel = storeSnapshot?.orders?.acquisition_channels?.[0];
-    const channelGuidance = getChannelBehavioralGuidance(
-      topChannel?.channel,
-      topChannel?.percentage
-    );
-    const geographicGuidance = getGeographicBuyingDynamics(
-      shopifyStoreCountry,
-      currency,
-      topCustomerLocations
-    );
-    const marketingEvidence = summarizeMarketingHistory(
-      storeSnapshot?.prespend?.marketing_history
-    );
-
-    const textContent = 
-`Generate Meta ad copy for:
-
-Brand: ${brandName}
-Product: ${productName}
-Description: ${productDescription}
-Shopify catalog tags (internal merchant labels, never state them as product facts): ${catalogEvidenceProduct?.tags?.join(", ") || "None recorded"}
-Verified Shopify catalog claims: ${catalogClaimEvidence || "None recorded"}
-
-Store Primary Country: ${shopifyStoreCountry || "Unknown"}
-Top Customer Locations: ${formattedLocations}
-Product Price: ${productPrice || "Unknown"}
-Store AOV: ${storeAov || "Unknown"}
-Store Currency: ${currency}
-Shopify Marketing History: ${marketingEvidence}
-
-Audience: ${targetAudience || "Not specified"}
-Goal: ${campaignGoal}
-Tone: ${tonePreference}
-${productVariants ? `Available Variants/Sizes: ${productVariants}` : ""}
-
-${channelGuidance ? `${channelGuidance}\n` : ""}${geographicGuidance ? `${geographicGuidance}\n` : ""}`.trim() + "\n\n" +
-`${isVideo ? 
-  `CRITICAL: The ad creative is a VIDEO. 
-  A 10-frame sequential storyboard of the video has been provided.
-  Ensure the copy works perfectly alongside motion-heavy content. 
-  Do not refer to "this picture" or static imagery.` 
-  : imageUrl ?
-  `A product image has been provided.
-
-  Before writing a single word of copy, silently assess two things:
-  1. What is this image primarily communicating? (e.g. product in use or on a person, craft detail or texture close-up, lifestyle or setting context, scale and form, flat lay or product-only shot)
-  2. What does this image NOT show — and therefore what must the copy carry?
-
-  Your copy and the image must never be doing the same job:
-  - If the image shows the product in use or on a model/person → copy sells the experience of using/owning it, the occasion or friction it unlocks, or the one physical detail that earns it a place in someone's daily life or routine. Never describe the shape the eye can already see.
-  - If the image shows craft detail, texture, or a close-up → copy sells the identity and transformation — who the customer becomes, what moment this product is made for.
-  - If the image shows a lifestyle, dynamic, or editorial context → copy anchors to product truth — what it is made of, what specific physical detail makes this product worth buying, what distinguishes it from anything else.
-  - If the image is a flat lay, product-only, or white-background shot → copy sells the transformation — what changes for the person who owns this, what problem it solves, what feeling, utility, or elevation it creates in real-world use.
-
-  In every case: never describe what the eye already sees. Never claim any material, closure, or feature not explicitly stated in the product title, description, or verified catalog claims.`
-  : ""}
-  
-${productVariants ? 
-  `CRITICAL: The available sizes/variants are limited to: ${productVariants}. 
-  You MUST weave this limitation into the copy naturally. Do not sound apologetic. 
-  Instead, use it to create scarcity or exclusivity (e.g. "Only available in ${productVariants}").`
-  : ""}
-
-${gatewayInsight?.currentProductClassification === "Gateway" ?
-  `CRITICAL: This product is verified as a GATEWAY PRODUCT.
-  It is proven by store cohort data to convert cold strangers into first-time customers.
-  Your hook and primary text MUST lower first-time buyer hesitation:
-  - Address quality confidence, tactile material finish, fit/utility, and ease of first-time purchase.
-  - Give a hesitant customer who has never ordered from this brand a clear reason to make their first purchase.
-  ${(gatewayInsight.currentProductVelocity ?? 0) > (gatewayInsight.storeMedianVelocity || 0) ? `Velocity signal: High customer demand, fast-moving restocks.` : ""}
-  ${(gatewayInsight.currentProductRepeatRate ?? 0) > 0.1 ? `Repeat buying power: Buyers who started with this product came back to order again.` : ""}`
-  : gatewayInsight?.currentProductClassification === "Consideration" ?
-  `CRITICAL: This product is classified as a CONSIDERATION PRODUCT. It converts warm or returning traffic.
-  Your hook MUST be derived from its premium attributes and the fact that it is a high-consideration purchase. Address the quality and investment value.`
-  : ""}
-
-${isNewLaunch ? `NEW LAUNCH BRIEF: This product has fewer than 3 orders — sell the sensory design and utility, not the track record.
-  CRITICAL for New Launches:
-  - Lead with the sensory truth of the form, materials, tactile finish, and daily utility.
-  - Ban generic announcement clichés like "Introducing...", "The [Product] is here", or "First look — see it before it's part of everyone's rotation".
-  - NEVER use social proof phrases like "loved by thousands", "our best-seller", or "customers say" — there is no purchase history to back this up.
-  - NEVER use scarcity tactics like "selling fast" or "only X left".
-  - Sell why this product solves a real customer friction or elevates a daily routine (e.g. effortless daily use, superior durability, refined finish, versatile application from morning to night).` : ""}
-
-${(productDescription || "").trim().split(/\s+/).filter(Boolean).length < 30 ?
-  `SPARSE DESCRIPTION ALERT: The product description provided is minimal (under 30 words).
-  CRITICAL — do NOT extrapolate, invent, or assume any material, closure, fabric blend, fit detail, or feature not explicitly stated.
-  Stay anchored exclusively to what is confirmed in the product title, description, verified catalog claims, or what is directly visible in the image.
-  Narrow and specific copy grounded in confirmed truth always outperforms broad plausible-sounding copy. Write less and mean more.` : ""}`;
+    // Task 4 (G): the catalogue facts in the prompt are the package's, as captured (a legacy variation's: the saved
+    // brief's and the server snapshot's). The merchant's own notes are shown apart, as context. Sibling products stay in code.
+    const settings = {
+      brandName,
+      audience: targetAudience,
+      goal: campaignGoal,
+      tone: tonePreference,
+      media: isVideo ? "video" as const : imageUrl ? "image" as const : "none" as const,
+    };
+    // Task 4, the 2026-12-06 decision: catalogue facts stay as the package captured them, while the product's and the
+    // store's performance figures (role, new-launch status, order value, top locations and channel, unit cost) are this
+    // snapshot's. They are recorded with the version, with the snapshot's identity and time, because shop_insights is
+    // overwritten on each recompute. They are never written into the package or its hash.
+    const reference = { shopKey: snapshotShopKey, computedAt: insights.computedAt };
+    const targeting = reusableRecommendations ? "reused" : "generated";
+    let packageMetrics: PackagePerformanceMetrics | null = null;
+    let copyInput: CopyPromptInput;
+    if (plan.kind === "package") {
+      packageMetrics = packagePerformanceMetrics({ pkg: plan.draft, snapshot, reference, targeting });
+      copyInput = copyPromptInputFromPackage(plan.draft, settings, plan.merchantDescription, packageMetrics);
+    } else {
+      copyInput = copyPromptInputFromLegacyBrief({ snapshot, saved: plan, settings });
+    }
+    const performanceMetrics: PerformanceMetrics = packageMetrics ?? legacyPerformanceMetrics({ snapshot, reference, targeting });
+    const textContent = renderCopyPrompt(copyInput);
 
     const messageContent: ModelContentBlockParam[] = [];
 
@@ -675,39 +653,74 @@ ${(productDescription || "").trim().split(/\s+/).filter(Boolean).length < 30 ?
       cache_control: { type: "ephemeral" },
     });
 
-    // Resolve matching StoreProduct or construct targetProductOverride for strict single-SKU isolation
-    const storeProducts = (integration?.store_snapshot?.products || []) as StoreProduct[];
-    const matchedProduct = catalogEvidenceProduct || storeProducts.find(
-      (p) =>
-        p.name.trim().toLowerCase() === productName.trim().toLowerCase() ||
-        (p.id && String(p.id) === String(productName))
-    );
-
-    const parsedPrice =
-      typeof productPrice === "number"
-        ? productPrice
-        : parseFloat(String(productPrice || "0").replace(/[^0-9.]/g, "")) ||
-          matchedProduct?.price ||
-          Math.round(storeAov || 50);
-
-    const targetProductOverride: StoreProduct = {
-      ...(matchedProduct || {}),
-      id: matchedProduct?.id || "selected-product",
-      name: productName,
-      description: productDescription || matchedProduct?.description || "",
-      price: parsedPrice,
-      units_sold: matchedProduct?.units_sold || 0,
-      revenue: matchedProduct?.revenue || 0,
-      in_stock: matchedProduct?.in_stock ?? true,
-      collection: matchedProduct?.collection || matchedProduct?.product_type || "",
-      image_url: imageUrl || matchedProduct?.image_url || "",
-      should_advertise: true,
-      tags: matchedProduct?.tags && matchedProduct.tags.length > 0 ? matchedProduct.tags : [],
-      product_type: matchedProduct?.product_type || matchedProduct?.collection || "",
-      has_partial_stock: matchedProduct?.has_partial_stock ?? false,
-      in_stock_variant_count: matchedProduct?.in_stock_variant_count || 1,
-      total_variant_count: matchedProduct?.total_variant_count || 1,
-    };
+    // The product the targeting step writes for, and how the copy is checked. A package-backed brief: the package's
+    // product, facts and siblings, and the discounts it confirms apply. A legacy variation: the saved product, matched
+    // by name in the snapshot, checked as such briefs always were.
+    const productName = plan.kind === "package" ? plan.draft.product.title : plan.productName;
+    let targetProductOverride: TargetProduct;
+    let targetingSnapshot: StoreData;
+    let productShopifyId: string | null;
+    let checkCopy: (copy: CopyFields) => { errors: string[]; mapping: ClaimMapping[] | null };
+    if (plan.kind === "package") {
+      const draft = plan.draft;
+      const inputs = targetingInputsFromPackage(draft, snapshot, imageUrl);
+      targetProductOverride = inputs.product;
+      targetingSnapshot = inputs.snapshot;
+      productShopifyId = String(draft.product.shopify_id);
+      checkCopy = (copy) => {
+        const result = revalidate(draft, copy);
+        return { errors: result.errors, mapping: result.mapping };
+      };
+    } else {
+      const storeProducts = (snapshot.products || []) as StoreProduct[];
+      const matchedProduct = storeProducts.find(
+        (p) =>
+          p.name.trim().toLowerCase() === productName.trim().toLowerCase() ||
+          (p.id && String(p.id) === String(productName))
+      );
+      const parsedPrice =
+        parseFloat(String(plan.productPrice || "0").replace(/[^0-9.]/g, "")) ||
+        matchedProduct?.price ||
+        Math.round(snapshot.orders?.average_order_value || 50);
+      targetProductOverride = {
+        ...(matchedProduct || {}),
+        id: matchedProduct?.id || "selected-product",
+        name: productName,
+        description: plan.productDescription || matchedProduct?.description || "",
+        price: parsedPrice,
+        units_sold: matchedProduct?.units_sold || 0,
+        revenue: matchedProduct?.revenue || 0,
+        in_stock: matchedProduct?.in_stock ?? true,
+        collection: matchedProduct?.collection || matchedProduct?.product_type || "",
+        image_url: imageUrl || matchedProduct?.image_url || "",
+        should_advertise: true,
+        tags: matchedProduct?.tags && matchedProduct.tags.length > 0 ? matchedProduct.tags : [],
+        product_type: matchedProduct?.product_type || matchedProduct?.collection || "",
+        has_partial_stock: matchedProduct?.has_partial_stock ?? false,
+        in_stock_variant_count: matchedProduct?.in_stock_variant_count || 1,
+        total_variant_count: matchedProduct?.total_variant_count || 1,
+      };
+      targetingSnapshot = snapshot;
+      productShopifyId = matchedProduct?.id ?? null;
+      const catalogClaimEvidence = (matchedProduct?.catalog_claims || [])
+        .map((claim) => `${claim.key}: ${claim.value}`)
+        .join("; ");
+      const { groundedProductEvidence, forbiddenProductNames, factualEvidence } = buildCopyValidationEvidence(
+        {
+          id: String(targetProductOverride.id),
+          name: productName,
+          description: plan.productDescription || matchedProduct?.description || "",
+          tags: matchedProduct?.tags || [],
+          product_type: matchedProduct?.product_type || "",
+        },
+        storeProducts.map((product) => ({ id: String(product.id), name: product.name })),
+        catalogClaimEvidence,
+      );
+      checkCopy = (copy) => ({
+        errors: validateCopy(copy, groundedProductEvidence, forbiddenProductNames, factualEvidence),
+        mapping: null,
+      });
+    }
 
     // ── Step 1: Generate ad copy first ──────────────────────────────────────
     // The copywriter runs alone. Its output includes `angleUsed` — a one-sentence
@@ -715,13 +728,7 @@ ${(productDescription || "").trim().split(/\s+/).filter(Boolean).length < 30 ?
     // is then passed to the hooks engine so the brief's 3 hooks cover genuinely
     // different territory rather than converging on the same gateway angle.
     const copyCall = await callModel("copy", {
-      system: [
-        {
-          type: "text",
-          text: COPYWRITER_SYSTEM_PROMPT,
-          cache_control: { type: "ephemeral" },
-        },
-      ],
+      system: COPY_SYSTEM,
       messages: [{ role: "user", content: messageContent }],
     }, run);
     const message = copyCall.message;
@@ -790,23 +797,9 @@ ${(productDescription || "").trim().split(/\s+/).filter(Boolean).length < 30 ?
     // Runs banned-string scan + hallucination check. On failure, fires one
     // targeted retry at temp 0.2 with a specific error message before the
     // credit is deducted — so a failed generation never costs the founder a credit.
-    const { groundedProductEvidence, forbiddenProductNames, factualEvidence } = buildCopyValidationEvidence(
-      {
-        id: String(targetProductOverride.id),
-        name: productName,
-        description: productDescription || matchedProduct?.description || "",
-        tags: matchedProduct?.tags || [],
-        product_type: matchedProduct?.product_type || "",
-      },
-      storeProducts.map((product) => ({ id: String(product.id), name: product.name })),
-      catalogClaimEvidence,
-    );
-    let copyValidationErrors = validateCopy(
-      parsedResponse,
-      groundedProductEvidence,
-      forbiddenProductNames,
-      factualEvidence,
-    );
+    // A package-backed brief is checked against its package (task 4), and each claim is mapped to its facts.
+    let copyCheck = checkCopy(parsedResponse);
+    let copyValidationErrors = copyCheck.errors;
 
     if (copyValidationErrors.length > 0) {
       console.warn("[Copy Validator] Initial copy failed validation:", copyValidationErrors);
@@ -815,13 +808,7 @@ ${(productDescription || "").trim().split(/\s+/).filter(Boolean).length < 30 ?
       // A model failure on the retry (timeout, unavailable, refusal, truncation) propagates and ends the request with
       // its own code, below (task 3).
       const retryCall = await callModel("copy_retry", {
-        system: [
-          {
-            type: "text",
-            text: COPYWRITER_SYSTEM_PROMPT,
-            cache_control: { type: "ephemeral" },
-          },
-        ],
+        system: COPY_SYSTEM,
         messages: [
           { role: "user", content: messageContent },
           {
@@ -863,12 +850,8 @@ ${(productDescription || "").trim().split(/\s+/).filter(Boolean).length < 30 ?
       retryParsed.copywriterNote = retryParsed.copywriterNote || copywriterNote;
       retryParsed = normalizeCopyPunctuation(retryParsed);
 
-      copyValidationErrors = validateCopy(
-        retryParsed,
-        groundedProductEvidence,
-        forbiddenProductNames,
-        factualEvidence,
-      );
+      copyCheck = checkCopy(retryParsed);
+      copyValidationErrors = copyCheck.errors;
       if (copyValidationErrors.length === 0) {
         parsedResponse = retryParsed;
         console.log("[Copy Validator] Retry passed validation.");
@@ -884,9 +867,6 @@ ${(productDescription || "").trim().split(/\s+/).filter(Boolean).length < 30 ?
     // angleUsed is extracted from the now-validated copy. The hooks engine
     // receives it as an explicit exclusion so its 3 hooks are forced to cover
     // psychological territory the copy has not already claimed.
-    // If skipTargeting is true (used for progressive rendering), we skip this step
-    // and return the validated copy immediately, allowing the client to fetch
-    // targeting asynchronously.
     const angleUsed: string | null =
       typeof parsedResponse?.angleUsed === "string"
         ? parsedResponse.angleUsed.trim() || null
@@ -894,8 +874,10 @@ ${(productDescription || "").trim().split(/\s+/).filter(Boolean).length < 30 ?
 
     // A voice change keeps the product and campaign settings. Reuse the saved
     // audience, budget and hooks instead of regenerating the full profile.
+    // A package-backed brief checks targeting and hooks against the package's sibling titles (task 4).
     const recommendations = reusableRecommendations ?? await generateRecommendations(
-      integration.store_snapshot, undefined, userId, targetProductOverride, angleUsed, run
+      targetingSnapshot, undefined, userId, targetProductOverride, angleUsed, run,
+      plan.kind === "package" ? plan.draft.code_only.sibling_titles : undefined,
     );
     // AI-03: never charge for a brief whose AI targeting or hooks fell back to
     // generic defaults. Throws before the commit (the only credit debit).
@@ -905,37 +887,58 @@ ${(productDescription || "").trim().split(/\s+/).filter(Boolean).length < 30 ?
     // (readiness; for GO and PILOT, where buyers are, which channels sell it and the Meta interests Meta confirmed), so
     // no model chooses a location, a channel or an interest. Neither blocks the brief: when they cannot be made, the
     // snapshot says why and carries no amounts or guidance.
-    const economics = await economicsForBrief({ userId: userId!, productId: matchedProduct?.id, testDays: 14 });
-    const assessment = await assessmentForBrief({ userId: userId!, productId: matchedProduct?.id, economics });
+    const economics = await economicsForBrief({ userId: userId!, productId: productShopifyId, testDays: 14 });
+    const assessment = await assessmentForBrief({ userId: userId!, productId: productShopifyId, economics });
+    // Task 4 (E): the package is sealed with the runs just recorded (by ID, never their amounts), after every model call.
+    const sealed = plan.kind === "package" ? sealEvidencePackage(plan.draft, { economics, assessment }) : null;
+    const packageProductId = plan.kind === "package" ? plan.draft.product.shopify_id : null;
     const generatedAt = new Date().toISOString();
     const context = {
       schemaVersion: 2,
+      // When this version was generated. The snapshot's own times are in performanceMetrics.snapshot, never here.
       generatedAt,
       ruleVersion: "prespend-v1",
       // The model that served the copy, and a summary of every step's attempts (task 3; per-attempt rows are in
       // api_usage_log). No copy or product text is in the summary.
       model: message.model,
       generation: generationSummary(run, MODEL_ROUTING_VERSION, PRICE_VERSION),
-      brandName, productName, productPrice: parsedPrice, goal: campaignGoal,
+      brandName, productName, productPrice: targetProductOverride.price ?? undefined, goal: campaignGoal,
       generatedCopy: parsedResponse, selectedCta: parsedResponse.cta,
       aiInsights: recommendations,
-      // Bounded evidence (task 9), never the whole store snapshot.
-      storeInsights: boundBriefEvidence(integration.store_snapshot, productName),
-      gatewayInsight: buildGenerationContext(integration.store_snapshot, productName).gatewayInsight,
-      isNewLaunch: !!isNewLaunch,
+      // Bounded evidence (task 9), never the whole store snapshot. A package brief's product is the package's (its
+      // captured price, and the margin from it); a legacy brief's targeting snapshot is the snapshot itself.
+      storeInsights: boundBriefEvidence(targetingSnapshot, productName, packageProductId),
+      gatewayInsight: buildGenerationContext(snapshot, productName, packageProductId).gatewayInsight,
+      // New-launch status is the current snapshot's for a package brief; a legacy variation keeps what the brief recorded.
+      isNewLaunch: plan.kind === "package" ? packageMetrics?.new_launch.value === true : plan.isNewLaunch,
+      // Task 4: the current performance figures this version was written with, and the snapshot they came from.
+      performanceMetrics,
       selectedDuration: 14, selectedIntlDuration: 14, selectedStrategyIndex: 1, selectedIntlStrategyIndex: 1,
-      productShopifyId: matchedProduct?.id ?? null,
+      productShopifyId,
       economics,
       assessment,
+      // Task 4: the package this brief was made from, the facts each claim rests on, and the merchant's own notes
+      // (kept with the brief, not in the package, which records only their fingerprint).
+      ...(sealed && plan.kind === "package" ? {
+        evidencePackage: { sha256: sealed.sha256, schemaVersion: sealed.pkg.schema_version, capturedAt: sealed.pkg.captured_at },
+        evidence: { rulesVersion: EVIDENCE_RULES_VERSION, mapping: copyCheck.mapping ?? [] },
+        merchantDescription: plan.merchantDescription,
+      } : {}),
     };
     const result = await commitBriefGeneration({
       p_workspace: workspaceId, p_user_id: userId!, p_request_id: requestId, p_request_hash: requestHash,
       p_campaign_id: isRegeneration ? body.campaignId! : null,
       p_campaign: {
-        brand_name: brandName, product_name: productName, product_description: productDescription,
-        target_audience: targetAudience, campaign_goal: campaignGoal, tone_preference: tonePreference,
-        platform: platform ?? null, media_url: body.mediaUrl ?? imageUrl ?? null,
-        product_price: productPrice || null,
+        brand_name: brandName,
+        product_name: saved ? saved.product_name : productName,
+        product_description: saved
+          ? saved.product_description
+          : plan.kind === "package" ? plan.draft.facts.find((f) => f.kind === "description")?.text ?? "" : plan.productDescription,
+        target_audience: targetAudience,
+        campaign_goal: saved ? saved.campaign_goal : campaignGoal,
+        tone_preference: tonePreference,
+        platform, media_url: body.mediaUrl ?? imageUrl ?? null,
+        product_price: saved ? saved.product_price : plan.kind === "package" ? lowestPrice(plan.draft) : plan.productPrice,
       },
       p_copy: {
         headline: parsedResponse.headline, primary_text: parsedResponse.primaryText,
@@ -947,6 +950,7 @@ ${(productDescription || "").trim().split(/\s+/).filter(Boolean).length < 30 ?
         creative_hooks: recommendations.creative_hooks,
         advantage_plus_guidance: recommendations.advantage_plus_guidance,
       },
+      p_evidence: sealed ? { sha256: sealed.sha256, canonical: sealed.canonical } : null,
     });
     return NextResponse.json(result);
   } catch (error) {
@@ -966,6 +970,16 @@ ${(productDescription || "").trim().split(/\s+/).filter(Boolean).length < 30 ?
         message: "Reconnect your Shopify store to create briefs. No credit was charged.",
         charged: false,
       }, { status: 409 });
+    }
+
+    // Task 4: the shop's binding changed during the generation, so the package is no longer this workspace's shop's.
+    // The commit refused it before any write.
+    if (error instanceof Error && error.message === "evidence_package_scope") {
+      return coded("product_not_found", failureRequestId);
+    }
+
+    if (error instanceof Error && error.message === "regeneration_product_changed") {
+      return NextResponse.json({ error: SAME_PRODUCT_REQUIRED, charged: false }, { status: 409 });
     }
 
     if (error instanceof Error && error.message === "Could not confirm the brief was saved. Please retry.") {

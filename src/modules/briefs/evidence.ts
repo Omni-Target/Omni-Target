@@ -43,12 +43,13 @@ export function isBoundedEvidence(value: unknown): boolean {
  * The evidence a brief for `productName` keeps from a store snapshot. Pure and
  * idempotent: already-bounded evidence is returned unchanged.
  */
-export function boundBriefEvidence(snapshot: unknown, productName: string): StoreInsights | null {
+export function boundBriefEvidence(snapshot: unknown, productName: string, productId?: number | null): StoreInsights | null {
   if (!isObject(snapshot)) return null;
   if (isBoundedEvidence(snapshot)) return snapshot as StoreInsights;
 
   const products = Array.isArray(snapshot.products) ? (snapshot.products as unknown[]) : undefined;
-  const product = products?.find((p) => isObject(p) && p.name === productName);
+  // A brief built from an evidence package names its product by Shopify ID (Phase 6, task 4); legacy briefs by name.
+  const product = products?.find((p) => isObject(p) && (productId != null ? String(p.id) === String(productId) : p.name === productName));
   const prespend = isObject(snapshot.prespend) ? snapshot.prespend : undefined;
   const dataQuality = isObject(snapshot.data_quality) ? snapshot.data_quality : undefined;
 
