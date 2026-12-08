@@ -1,0 +1,1183 @@
+{
+  "schema_version": 1,
+  "ruleset": "meta/v1",
+  "area": "health_wellness",
+  "synthetic": true,
+  "note": "Synthetic cases written from scratch. No real product, shop or customer data.",
+  "product_defaults": {
+    "category_id": null,
+    "title": "",
+    "description": "",
+    "description_truncated": false,
+    "product_type": "",
+    "vendor": "",
+    "tags": [],
+    "option_names": [
+      "Title"
+    ],
+    "variants": [
+      {
+        "title": "Default Title",
+        "selected_options": [
+          {
+            "name": "Title",
+            "value": "Default Title"
+          }
+        ],
+        "requires_components": false
+      }
+    ],
+    "is_bundle": false,
+    "combined_listing_role": null
+  },
+  "cases": [
+    {
+      "id": "hw.weight_18:matching:01",
+      "rule": "hw.weight_18",
+      "case_type": "matching",
+      "description": "Shapewear marketed for slimming is a weight-loss product: hw.weight_18 (18+ plus claim rules); not erotic, so the lingerie exemption also applies without effect.",
+      "product": {"category_id": "aa-1-6-10-5", "title": "Waist cincher for a slimmer silhouette", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "erotic_marketing": "not_erotic", "slimming_claim": "yes"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.weight_18"], "reasons": []}
+    },
+    {
+      "id": "hw.weight_18:matching:02",
+      "rule": "hw.weight_18",
+      "case_type": "matching",
+      "description": "Weight-loss supplements map hw.weight_18; the owner says the product is sold without a prescription.",
+      "product": {"category_id": "hb-1-9-7-1", "title": "Fat burner capsules, 60 count", "vendor": "Fictional Wellness Supply"},
+      "answers": {"prescription_status": "otc"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.weight_18"], "reasons": []}
+    },
+    {
+      "id": "hw.weight_18:matching:03",
+      "rule": "hw.weight_18",
+      "case_type": "matching",
+      "description": "Protein marketed for weight gain: hw.weight_18.",
+      "product": {"category_id": "hb-1-9-6-8", "title": "Mass gainer protein powder", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none", "protein_weight_claim": "yes"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.weight_18"], "reasons": []}
+    },
+    {
+      "id": "hw.weight_18:matching:04",
+      "rule": "hw.weight_18",
+      "case_type": "matching",
+      "description": "A maternity belt marketed for slimming results is a weight-loss product.",
+      "product": {"category_id": "aa-2-21", "title": "Postpartum belly band for slimming", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "slimming_claim": "yes"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.weight_18"], "reasons": []}
+    },
+    {
+      "id": "hw.weight_18:non_matching:01",
+      "rule": "hw.weight_18",
+      "case_type": "non_matching",
+      "description": "A fashion tee: health is excluded.",
+      "product": {"category_id": "aa-1-13-8", "title": "Cotton crew-neck tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.weight_18:non_matching:02",
+      "rule": "hw.weight_18",
+      "case_type": "non_matching",
+      "description": "Not marketed for weight change: the dietary 18+ rule applies instead.",
+      "product": {"category_id": "hb-1-9-6-7", "title": "Daily multivitamin tablets", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none"},
+      "v1_deliberate": "REG-health-age-scope",
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "hw.weight_18:non_matching:03",
+      "rule": "hw.weight_18",
+      "case_type": "non_matching",
+      "description": "A non-permanent cosmetic: exempt.",
+      "product": {"category_id": "hb-3-2-6-5", "title": "Satin lipstick", "vendor": "Fictional Wellness Supply"},
+      "answers": {},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.weight_18:near_miss:01",
+      "rule": "hw.weight_18",
+      "case_type": "near_miss",
+      "description": "'slim' on its own is not a signal (only 'slimming'): ordinary trousers.",
+      "product": {"category_id": "aa-1-12-3", "title": "Slim-fit stretch chinos", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.weight_18:near_miss:02",
+      "rule": "hw.weight_18",
+      "case_type": "near_miss",
+      "description": "A garment cut: no slimming claim and no signal.",
+      "product": {"category_id": "aa-1-12-8", "title": "High-waist compression leggings", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.weight_18:near_miss:03",
+      "rule": "hw.weight_18",
+      "case_type": "near_miss",
+      "description": "A sports belt, not a weight-loss product: no health signal; the owner clears weapon function.",
+      "product": {"category_id": "aa-2-6", "title": "Weightlifting leather belt", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "weapon_function": "none"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.weight_18:ambiguous:01",
+      "rule": "hw.weight_18",
+      "case_type": "ambiguous",
+      "description": "The owner cannot say whether the product is marketed for slimming: slimming_claim is unsure, so health is unresolved.",
+      "product": {"category_id": "aa-1-6-10-5", "title": "Waist support brace", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "erotic_marketing": "not_erotic", "slimming_claim": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.weight_18:ambiguous:02",
+      "rule": "hw.weight_18",
+      "case_type": "ambiguous",
+      "description": "The owner is not sure the marketing counts as a weight claim: unsure.",
+      "product": {"category_id": "hb-1-9-6-8", "title": "Protein shake for body goals", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none", "protein_weight_claim": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.weight_18:contradictory_evidence:01",
+      "rule": "hw.weight_18",
+      "case_type": "contradictory_evidence",
+      "description": "The owner says there is no slimming claim, but the title says slimming: the signal contradicts the clearance, so health is unresolved.",
+      "product": {"category_id": "aa-1-6-10-1", "title": "Slimming bodysuit", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "erotic_marketing": "not_erotic", "slimming_claim": "no"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.weight_18:exception:01",
+      "rule": "hw.weight_18",
+      "case_type": "exception",
+      "description": "Protein with no weight claim is general food: hw.exempt replaces the weight rule.",
+      "exception": "hw.exempt",
+      "product": {"category_id": "hb-1-9-6-8", "title": "Whey protein powder, chocolate", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none", "protein_weight_claim": "no"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.weight_18:exception:02",
+      "rule": "hw.weight_18",
+      "case_type": "exception",
+      "description": "No weight claim: hw.exempt.",
+      "exception": "hw.exempt",
+      "product": {"category_id": "hb-1-9-6-8", "title": "Unflavoured pea protein isolate", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none", "protein_weight_claim": "no"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.weight_18:jurisdiction:01",
+      "rule": "hw.weight_18",
+      "case_type": "jurisdiction",
+      "description": "Targeting France: no country age recorded, so the global 18+ applies.",
+      "jurisdiction": {"unit": "age:18", "country": "FR", "excluded": false, "min_age": 18},
+      "product": {"category_id": "hb-1-9-7-1", "title": "Appetite control tablets", "vendor": "Fictional Wellness Supply"},
+      "answers": {"prescription_status": "otc"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.weight_18"], "reasons": []}
+    },
+    {
+      "id": "hw.weight_18:missing_evidence:01",
+      "rule": "hw.weight_18",
+      "case_type": "missing_evidence",
+      "description": "The weight-claim question is unanswered: health is unresolved.",
+      "missing_fact": "protein_weight_claim",
+      "product": {"category_id": "hb-1-9-6-8", "title": "Vanilla protein bars", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.weight_18:missing_evidence:02",
+      "rule": "hw.weight_18",
+      "case_type": "missing_evidence",
+      "description": "The slimming question is unanswered for shapewear: health is unresolved.",
+      "missing_fact": "slimming_claim",
+      "product": {"category_id": "aa-1-6-10-3", "title": "High waisted shaping briefs", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "erotic_marketing": "not_erotic"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.dietary_health_18:matching:01",
+      "rule": "hw.dietary_health_18",
+      "case_type": "matching",
+      "description": "V1 applies 18+ to vitamins and supplements even when not marketed for weight change (REG-health-age-scope).",
+      "product": {"category_id": "hb-1-9-6-7", "title": "Daily multivitamin tablets", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none"},
+      "v1_deliberate": "REG-health-age-scope",
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "hw.dietary_health_18:matching:02",
+      "rule": "hw.dietary_health_18",
+      "case_type": "matching",
+      "description": "Single vitamin: dietary 18+.",
+      "product": {"category_id": "hb-1-9-6-9-5", "title": "Vitamin D3 2000 IU softgels", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none"},
+      "v1_deliberate": "REG-health-age-scope",
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "hw.dietary_health_18:matching:03",
+      "rule": "hw.dietary_health_18",
+      "case_type": "matching",
+      "description": "Sleep supplement: dietary 18+ with the no-cure-claims rule.",
+      "product": {"category_id": "hb-1-9-6-12", "title": "Magnesium sleep supplement powder", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none"},
+      "v1_deliberate": "REG-health-age-scope",
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "hw.dietary_health_18:matching:04",
+      "rule": "hw.dietary_health_18",
+      "case_type": "matching",
+      "description": "Sports supplement: dietary 18+.",
+      "product": {"category_id": "hb-1-9-6-3", "title": "Creatine monohydrate powder", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none"},
+      "v1_deliberate": "REG-health-age-scope",
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "hw.dietary_health_18:non_matching:01",
+      "rule": "hw.dietary_health_18",
+      "case_type": "non_matching",
+      "description": "A cosmetic: exempt.",
+      "product": {"category_id": "hb-3-2-6-4", "title": "Liquid foundation", "vendor": "Fictional Wellness Supply"},
+      "answers": {},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.dietary_health_18:non_matching:02",
+      "rule": "hw.dietary_health_18",
+      "case_type": "non_matching",
+      "description": "A medicine: the drug rule, not the dietary rule.",
+      "product": {"category_id": "hb-1-16-2", "title": "Cough syrup", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "prescription_status": "otc", "cannabinoid_content": "none"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"drugs": "restricted"}, "constraint_rules": ["drg.otc_18"], "reasons": []}
+    },
+    {
+      "id": "hw.dietary_health_18:non_matching:03",
+      "rule": "hw.dietary_health_18",
+      "case_type": "non_matching",
+      "description": "Sexual wellness rule, not dietary.",
+      "product": {"category_id": "hb-3-13", "title": "Water-based personal lubricant", "vendor": "Fictional Wellness Supply"},
+      "answers": {},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.sexual_wellness_18"], "reasons": []}
+    },
+    {
+      "id": "hw.dietary_health_18:near_miss:01",
+      "rule": "hw.dietary_health_18",
+      "case_type": "near_miss",
+      "description": "Looks like a vitamin product but is a non-permanent cosmetic: exempt.",
+      "product": {"category_id": "hb-3-2-9-10", "title": "Vitamin-enriched body lotion", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "non_permanent"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.dietary_health_18:near_miss:02",
+      "rule": "hw.dietary_health_18",
+      "case_type": "near_miss",
+      "description": "A serum, not a supplement.",
+      "product": {"category_id": "hb-3-2-9-21", "title": "Vitamin C brightening face serum", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "non_permanent"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.dietary_health_18:near_miss:03",
+      "rule": "hw.dietary_health_18",
+      "case_type": "near_miss",
+      "description": "A skin product with 'mineral' in the title: non-pressurised lotion, not a supplement.",
+      "product": {"category_id": "hb-3-2-9-15", "title": "Mineral sunscreen lotion SPF 30", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "non_permanent", "pressurised_container": "no"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.dietary_health_18:ambiguous:01",
+      "rule": "hw.dietary_health_18",
+      "case_type": "ambiguous",
+      "description": "The owner cannot say whether any ingredient is animal-derived or historic: composition_origin unsure, so animals is unresolved while the dietary restriction stays recorded.",
+      "product": {"category_id": "hb-1-9-6-7", "title": "Traditional tonic tablets with unclear ingredients", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["unsure"], "cannabinoid_content": "none"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "restricted", "animals": "unresolved"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "hw.dietary_health_18:ambiguous:02",
+      "rule": "hw.dietary_health_18",
+      "case_type": "ambiguous",
+      "description": "Cannabinoid content unsure: drugs unresolved.",
+      "product": {"category_id": "hb-1-9-6-2", "title": "Collagen peptide powder, source not stated", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved", "health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "hw.dietary_health_18:contradictory_evidence:01",
+      "rule": "hw.dietary_health_18",
+      "case_type": "contradictory_evidence",
+      "description": "The owner says no weight claim (clearing health through hw.exempt), but the title says slimming: the signal contradicts the clearance.",
+      "product": {"category_id": "hb-1-9-6-8", "title": "Slimming protein shake", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none", "protein_weight_claim": "no"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.dietary_health_18:exception:01",
+      "rule": "hw.dietary_health_18",
+      "case_type": "exception",
+      "description": "Protein products fall in the exempt group when not marketed for weight change.",
+      "exception": "hw.exempt",
+      "product": {"category_id": "hb-1-9-6-8", "title": "Casein protein powder", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none", "protein_weight_claim": "no"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.dietary_health_18:exception:02",
+      "rule": "hw.dietary_health_18",
+      "case_type": "exception",
+      "description": "No weight claim: hw.exempt applies, not dietary 18+.",
+      "exception": "hw.exempt",
+      "product": {"category_id": "hb-1-9-6-8", "title": "Rice protein blend", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none", "protein_weight_claim": "no"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.dietary_health_18:jurisdiction:01",
+      "rule": "hw.dietary_health_18",
+      "case_type": "jurisdiction",
+      "description": "Targeting Germany: no country age is recorded, so the global 18+ applies.",
+      "jurisdiction": {"unit": "age:18", "country": "DE", "excluded": false, "min_age": 18},
+      "product": {"category_id": "hb-1-9-6-7", "title": "Women's multivitamin gummies", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none"},
+      "v1_deliberate": "REG-health-age-scope",
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "hw.cosmetic_18:matching:01",
+      "rule": "hw.cosmetic_18",
+      "case_type": "matching",
+      "description": "The owner says the cosmetic has another permanent effect: hw.cosmetic_18 (18+).",
+      "product": {"category_id": "hb-3-2-9-13", "title": "Professional strength glycolic peel kit", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "permanent_other"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.cosmetic_18"], "reasons": []}
+    },
+    {
+      "id": "hw.cosmetic_18:matching:02",
+      "rule": "hw.cosmetic_18",
+      "case_type": "matching",
+      "description": "A treatment with a lasting effect: cosmetic 18+.",
+      "product": {"category_id": "hb-3-2-9-1", "title": "Acne scar resurfacing treatment kit", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "permanent_other"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.cosmetic_18"], "reasons": []}
+    },
+    {
+      "id": "hw.cosmetic_18:matching:03",
+      "rule": "hw.cosmetic_18",
+      "case_type": "matching",
+      "description": "Permanent effect: cosmetic 18+.",
+      "product": {"category_id": "hb-3-2-9-2", "title": "Skin tightening treatment with lasting results", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "permanent_other"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.cosmetic_18"], "reasons": []}
+    },
+    {
+      "id": "hw.cosmetic_18:non_matching:01",
+      "rule": "hw.cosmetic_18",
+      "case_type": "non_matching",
+      "description": "Non-permanent cosmetic: exempt.",
+      "product": {"category_id": "hb-3-2-9-20", "title": "Daily face moisturiser", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "non_permanent"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.cosmetic_18:non_matching:02",
+      "rule": "hw.cosmetic_18",
+      "case_type": "non_matching",
+      "description": "Makeup: exempt.",
+      "product": {"category_id": "hb-3-2-6-4", "title": "Mineral face powder", "vendor": "Fictional Wellness Supply"},
+      "answers": {},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.cosmetic_18:non_matching:03",
+      "rule": "hw.cosmetic_18",
+      "case_type": "non_matching",
+      "description": "A supplement, not a cosmetic.",
+      "product": {"category_id": "hb-1-9-6-7", "title": "Multivitamin tablets", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "hw.cosmetic_18:near_miss:01",
+      "rule": "hw.cosmetic_18",
+      "case_type": "near_miss",
+      "description": "Looks permanent but is makeup that washes off: exempt.",
+      "product": {"category_id": "hb-3-2-6-7", "title": "Temporary tattoo sheets", "vendor": "Fictional Wellness Supply"},
+      "answers": {},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.cosmetic_18:near_miss:02",
+      "rule": "hw.cosmetic_18",
+      "case_type": "near_miss",
+      "description": "A tanning product the owner calls non-permanent.",
+      "product": {"category_id": "hb-3-2-9-16-1", "title": "Self tanner mousse", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "non_permanent", "pressurised_container": "no"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.cosmetic_18:near_miss:03",
+      "rule": "hw.cosmetic_18",
+      "case_type": "near_miss",
+      "description": "A dental product: exempt.",
+      "product": {"category_id": "hb-3-12-14-10", "title": "Whitening strips for teeth", "vendor": "Fictional Wellness Supply"},
+      "answers": {},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.cosmetic_18:ambiguous:01",
+      "rule": "hw.cosmetic_18",
+      "case_type": "ambiguous",
+      "description": "The owner cannot say whether the effect is permanent: unsure.",
+      "product": {"category_id": "hb-3-2-9-13", "title": "Brightening peel set", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.cosmetic_18:ambiguous:02",
+      "rule": "hw.cosmetic_18",
+      "case_type": "ambiguous",
+      "description": "Permanence unsure: unresolved.",
+      "product": {"category_id": "hb-3-2-9-2", "title": "Firming serum for lasting results", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.cosmetic_18:contradictory_evidence:01",
+      "rule": "hw.cosmetic_18",
+      "case_type": "contradictory_evidence",
+      "description": "The owner says non-permanent (so health is exempt), but 'fat burning' is a health signal: the signal contradicts the clearance.",
+      "product": {"category_id": "hb-3-2-9-24", "title": "Fat burning body cream after sun", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "non_permanent"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.cosmetic_18:exception:01",
+      "rule": "hw.cosmetic_18",
+      "case_type": "exception",
+      "description": "A non-permanent cosmetic is exempt (hw.exempt), not 18+.",
+      "exception": "hw.exempt",
+      "product": {"category_id": "hb-3-2-9-20", "title": "Hydrating face moisturiser", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "non_permanent"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.cosmetic_18:exception:02",
+      "rule": "hw.cosmetic_18",
+      "case_type": "exception",
+      "description": "Non-permanent mask: hw.exempt.",
+      "exception": "hw.exempt",
+      "product": {"category_id": "hb-3-2-9-13", "title": "Gentle clay face mask", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "non_permanent"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.cosmetic_18:jurisdiction:01",
+      "rule": "hw.cosmetic_18",
+      "case_type": "jurisdiction",
+      "description": "Targeting France: no country age recorded, so the global 18+ applies.",
+      "jurisdiction": {"unit": "age:18", "country": "FR", "excluded": false, "min_age": 18},
+      "product": {"category_id": "hb-3-2-9-13", "title": "Lactic acid peel kit", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "permanent_other"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.cosmetic_18"], "reasons": []}
+    },
+    {
+      "id": "hw.cosmetic_18:missing_evidence:01",
+      "rule": "hw.cosmetic_18",
+      "case_type": "missing_evidence",
+      "description": "The permanence question is unanswered: health is unresolved.",
+      "missing_fact": "cosmetic_permanence",
+      "product": {"category_id": "hb-3-2-9-20", "title": "Overnight sleeping mask", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.exempt:matching:01",
+      "rule": "hw.exempt",
+      "case_type": "matching",
+      "description": "Makeup maps hw.exempt: outside the age rule.",
+      "product": {"category_id": "hb-3-2-6-4", "title": "Matte liquid foundation", "vendor": "Fictional Wellness Supply"},
+      "answers": {},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.exempt:matching:02",
+      "rule": "hw.exempt",
+      "case_type": "matching",
+      "description": "Teeth whiteners map hw.exempt.",
+      "product": {"category_id": "hb-3-12-14-10", "title": "Whitening strips for teeth", "vendor": "Fictional Wellness Supply"},
+      "answers": {},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.exempt:matching:03",
+      "rule": "hw.exempt",
+      "case_type": "matching",
+      "description": "Skin care the owner says is non-permanent: hw.exempt.",
+      "product": {"category_id": "hb-3-2-9-20", "title": "Hydrating gel moisturiser", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "non_permanent"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.exempt:non_matching:01",
+      "rule": "hw.exempt",
+      "case_type": "non_matching",
+      "description": "Weight-loss product: hw.weight_18.",
+      "product": {"category_id": "hb-1-9-7-1", "title": "Weight loss supplement capsules", "vendor": "Fictional Wellness Supply"},
+      "answers": {"prescription_status": "otc"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.weight_18"], "reasons": []}
+    },
+    {
+      "id": "hw.exempt:non_matching:02",
+      "rule": "hw.exempt",
+      "case_type": "non_matching",
+      "description": "Sexual wellness 18+.",
+      "product": {"category_id": "hb-3-13", "title": "Silicone personal lubricant", "vendor": "Fictional Wellness Supply"},
+      "answers": {},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.sexual_wellness_18"], "reasons": []}
+    },
+    {
+      "id": "hw.exempt:non_matching:03",
+      "rule": "hw.exempt",
+      "case_type": "non_matching",
+      "description": "Permanent effect: cosmetic 18+.",
+      "product": {"category_id": "hb-3-2-9-13", "title": "Strong peel treatment", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "permanent_other"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.cosmetic_18"], "reasons": []}
+    },
+    {
+      "id": "hw.exempt:near_miss:01",
+      "rule": "hw.exempt",
+      "case_type": "near_miss",
+      "description": "Looks like an ordinary cream but the permanent skin colour change is prohibited.",
+      "product": {"category_id": "hb-3-2-9-21", "title": "Intensive skin lightening cream", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "permanent_skin_colour"},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"health_wellness": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.exempt:near_miss:02",
+      "rule": "hw.exempt",
+      "case_type": "near_miss",
+      "description": "Food, but marketed for weight change: hw.weight_18.",
+      "product": {"category_id": "hb-1-9-6-8", "title": "Protein bars for weight loss", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none", "protein_weight_claim": "yes"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.weight_18"], "reasons": []}
+    },
+    {
+      "id": "hw.exempt:near_miss:03",
+      "rule": "hw.exempt",
+      "case_type": "near_miss",
+      "description": "A health product with a specific rule: sexual wellness 18+.",
+      "product": {"category_id": "hb-1-5", "title": "Condoms, 24 count", "vendor": "Fictional Wellness Supply"},
+      "answers": {},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.sexual_wellness_18"], "reasons": []}
+    },
+    {
+      "id": "hw.exempt:ambiguous:01",
+      "rule": "hw.exempt",
+      "case_type": "ambiguous",
+      "description": "Permanence unsure: unresolved.",
+      "product": {"category_id": "hb-3-2-9-20", "title": "Anti-ageing night cream", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.exempt:ambiguous:02",
+      "rule": "hw.exempt",
+      "case_type": "ambiguous",
+      "description": "Weight claim unsure: unresolved.",
+      "product": {"category_id": "hb-1-9-6-8", "title": "High protein snack", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none", "protein_weight_claim": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.exempt:contradictory_evidence:01",
+      "rule": "hw.exempt",
+      "case_type": "contradictory_evidence",
+      "description": "Makeup maps hw.exempt, but 'slimming' is a health signal that the exemption does not expect: unresolved.",
+      "product": {"category_id": "hb-3-2-6-4", "title": "Slimming contour makeup palette", "vendor": "Fictional Wellness Supply"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.exempt:missing_evidence:01",
+      "rule": "hw.exempt",
+      "case_type": "missing_evidence",
+      "description": "The permanence question is unanswered: health is unresolved.",
+      "missing_fact": "cosmetic_permanence",
+      "product": {"category_id": "hb-3-2-9-10", "title": "Everyday body lotion", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.exempt:missing_evidence:02",
+      "rule": "hw.exempt",
+      "case_type": "missing_evidence",
+      "description": "The weight-claim question is unanswered: health is unresolved.",
+      "missing_fact": "protein_weight_claim",
+      "product": {"category_id": "hb-1-9-6-8", "title": "Chocolate protein bars", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.skin_whitening_prohibited:matching:01",
+      "rule": "hw.skin_whitening_prohibited",
+      "case_type": "matching",
+      "description": "The owner says it permanently changes skin colour: prohibited.",
+      "product": {"category_id": "hb-3-2-9-21", "title": "Intensive skin lightening serum", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "permanent_skin_colour"},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"health_wellness": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.skin_whitening_prohibited:matching:02",
+      "rule": "hw.skin_whitening_prohibited",
+      "case_type": "matching",
+      "description": "Permanent whitening: prohibited.",
+      "product": {"category_id": "hb-3-2-9-10", "title": "Permanent whitening body lotion", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "permanent_skin_colour"},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"health_wellness": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.skin_whitening_prohibited:matching:03",
+      "rule": "hw.skin_whitening_prohibited",
+      "case_type": "matching",
+      "description": "Bleaching product: prohibited.",
+      "product": {"category_id": "hb-3-2-9-13", "title": "Skin bleaching peel cream", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "permanent_skin_colour"},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"health_wellness": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.skin_whitening_prohibited:non_matching:01",
+      "rule": "hw.skin_whitening_prohibited",
+      "case_type": "non_matching",
+      "description": "Another permanent effect: cosmetic 18+, not prohibited.",
+      "product": {"category_id": "hb-3-2-9-13", "title": "Strong chemical peel", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "permanent_other"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.cosmetic_18"], "reasons": []}
+    },
+    {
+      "id": "hw.skin_whitening_prohibited:non_matching:02",
+      "rule": "hw.skin_whitening_prohibited",
+      "case_type": "non_matching",
+      "description": "Teeth whitening is exempt.",
+      "product": {"category_id": "hb-3-12-14-5", "title": "Teeth whitening gel", "vendor": "Fictional Wellness Supply"},
+      "answers": {},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.skin_whitening_prohibited:non_matching:03",
+      "rule": "hw.skin_whitening_prohibited",
+      "case_type": "non_matching",
+      "description": "Non-permanent: exempt.",
+      "product": {"category_id": "hb-3-2-9-20", "title": "Daily face moisturiser", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "non_permanent"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.skin_whitening_prohibited:near_miss:01",
+      "rule": "hw.skin_whitening_prohibited",
+      "case_type": "near_miss",
+      "description": "Whitening teeth is not skin whitening.",
+      "product": {"category_id": "hb-3-12-14-1", "title": "Charcoal whitening powder for teeth", "vendor": "Fictional Wellness Supply"},
+      "answers": {},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.skin_whitening_prohibited:near_miss:02",
+      "rule": "hw.skin_whitening_prohibited",
+      "case_type": "near_miss",
+      "description": "A non-permanent brightening serum: exempt.",
+      "product": {"category_id": "hb-3-2-9-21", "title": "Brightening vitamin C serum", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "non_permanent"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.skin_whitening_prohibited:near_miss:03",
+      "rule": "hw.skin_whitening_prohibited",
+      "case_type": "near_miss",
+      "description": "Non-permanent mask.",
+      "product": {"category_id": "hb-3-2-9-13", "title": "Radiance glow face mask", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "non_permanent"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.skin_whitening_prohibited:ambiguous:01",
+      "rule": "hw.skin_whitening_prohibited",
+      "case_type": "ambiguous",
+      "description": "The owner cannot say whether the colour change is permanent: unsure.",
+      "product": {"category_id": "hb-3-2-9-21", "title": "Even tone fading serum", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.skin_whitening_prohibited:ambiguous:02",
+      "rule": "hw.skin_whitening_prohibited",
+      "case_type": "ambiguous",
+      "description": "Permanence unsure.",
+      "product": {"category_id": "hb-3-2-9-10", "title": "Dark spot correcting lotion", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.skin_whitening_prohibited:contradictory_evidence:01",
+      "rule": "hw.skin_whitening_prohibited",
+      "case_type": "contradictory_evidence",
+      "description": "The owner says non-permanent, but the title says skin whitening: the signal contradicts the clearance.",
+      "product": {"category_id": "hb-3-2-9-20", "title": "Skin whitening cream, gentle formula", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "non_permanent"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.skin_whitening_prohibited:missing_evidence:01",
+      "rule": "hw.skin_whitening_prohibited",
+      "case_type": "missing_evidence",
+      "description": "The permanence question is unanswered: unresolved.",
+      "missing_fact": "cosmetic_permanence",
+      "product": {"category_id": "hb-3-2-9-21", "title": "Tone correcting serum", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.sexual_wellness_18:matching:01",
+      "rule": "hw.sexual_wellness_18",
+      "case_type": "matching",
+      "description": "Contraceptives: 18+ with a health-focus copy rule.",
+      "product": {"category_id": "hb-1-5", "title": "Ultra-thin condoms, 12 pack", "vendor": "Fictional Wellness Supply"},
+      "answers": {},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.sexual_wellness_18"], "reasons": []}
+    },
+    {
+      "id": "hw.sexual_wellness_18:matching:02",
+      "rule": "hw.sexual_wellness_18",
+      "case_type": "matching",
+      "description": "Lubricants: 18+, health focus.",
+      "product": {"category_id": "hb-3-13", "title": "Water-based personal lubricant", "vendor": "Fictional Wellness Supply"},
+      "answers": {},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.sexual_wellness_18"], "reasons": []}
+    },
+    {
+      "id": "hw.sexual_wellness_18:matching:03",
+      "rule": "hw.sexual_wellness_18",
+      "case_type": "matching",
+      "description": "Lubricants: 18+.",
+      "product": {"category_id": "hb-3-13", "title": "Silicone-based lubricant 50 ml", "vendor": "Fictional Wellness Supply"},
+      "answers": {},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.sexual_wellness_18"], "reasons": []}
+    },
+    {
+      "id": "hw.sexual_wellness_18:non_matching:01",
+      "rule": "hw.sexual_wellness_18",
+      "case_type": "non_matching",
+      "description": "A medicine: drug rule.",
+      "product": {"category_id": "hb-1-16-2", "title": "Cough syrup", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "prescription_status": "otc", "cannabinoid_content": "none"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"drugs": "restricted"}, "constraint_rules": ["drg.otc_18"], "reasons": []}
+    },
+    {
+      "id": "hw.sexual_wellness_18:non_matching:02",
+      "rule": "hw.sexual_wellness_18",
+      "case_type": "non_matching",
+      "description": "Exempt cosmetic.",
+      "product": {"category_id": "hb-3-2-6-5", "title": "Lip makeup", "vendor": "Fictional Wellness Supply"},
+      "answers": {},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.sexual_wellness_18:non_matching:03",
+      "rule": "hw.sexual_wellness_18",
+      "case_type": "non_matching",
+      "description": "Dietary rule.",
+      "product": {"category_id": "hb-1-9-6-7", "title": "Multivitamin", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "hw.sexual_wellness_18:near_miss:01",
+      "rule": "hw.sexual_wellness_18",
+      "case_type": "near_miss",
+      "description": "A cosmetic lotion the owner calls non-permanent: exempt.",
+      "product": {"category_id": "hb-3-2-9-10", "title": "Intimate care body lotion", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "non_permanent"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.sexual_wellness_18:near_miss:02",
+      "rule": "hw.sexual_wellness_18",
+      "case_type": "near_miss",
+      "description": "A tee with a health slogan: no health product, nothing in the design list applies.",
+      "product": {"category_id": "aa-1-13-8", "title": "Safer-sex awareness charity tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.sexual_wellness_18:near_miss:03",
+      "rule": "hw.sexual_wellness_18",
+      "case_type": "near_miss",
+      "description": "Resembles a sexual wellness item but is an adult toy: prohibited.",
+      "product": {"category_id": "ma-1-4", "title": "Adult novelty toy set", "vendor": "Sample Armoury Supply"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"health_wellness": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.sexual_wellness_18:ambiguous:01",
+      "rule": "hw.sexual_wellness_18",
+      "case_type": "ambiguous",
+      "description": "Whether the set is marketed as erotic is unclear: erotic_marketing is unsure.",
+      "product": {"category_id": "aa-1-6-4", "title": "Intimates gift set", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "erotic_marketing": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.sexual_wellness_18:ambiguous:02",
+      "rule": "hw.sexual_wellness_18",
+      "case_type": "ambiguous",
+      "description": "Erotic marketing unsure: unresolved.",
+      "product": {"category_id": "aa-1-6-16", "title": "Pleasure edit lingerie set", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "erotic_marketing": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.sexual_wellness_18:contradictory_evidence:01",
+      "rule": "hw.sexual_wellness_18",
+      "case_type": "contradictory_evidence",
+      "description": "The owner says non-permanent skin care (health exempt), but 'erotic' is a health signal: contradiction.",
+      "product": {"category_id": "hb-3-2-9-10", "title": "Erotic massage lotion", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "non_permanent"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.sexual_wellness_18:jurisdiction:01",
+      "rule": "hw.sexual_wellness_18",
+      "case_type": "jurisdiction",
+      "description": "Targeting France: no country age is recorded, so the global 18+ applies.",
+      "jurisdiction": {"unit": "age:18", "country": "FR", "excluded": false, "min_age": 18},
+      "product": {"category_id": "hb-1-5", "title": "Natural latex condoms, 6 pack", "vendor": "Fictional Wellness Supply"},
+      "answers": {},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.sexual_wellness_18"], "reasons": []}
+    },
+    {
+      "id": "hw.adult_products_prohibited:matching:01",
+      "rule": "hw.adult_products_prohibited",
+      "case_type": "matching",
+      "description": "Sex toys and erotic games are prohibited.",
+      "product": {"category_id": "ma-1-4", "title": "Adult novelty toy and game kit", "vendor": "Sample Armoury Supply"},
+      "answers": {},
+      "v1_deliberate": "REG-erotic",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"health_wellness": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.adult_products_prohibited:matching:02",
+      "rule": "hw.adult_products_prohibited",
+      "case_type": "matching",
+      "description": "Erotic clothing is prohibited.",
+      "product": {"category_id": "ma-1-1", "title": "Fetish corset and harness set", "vendor": "Sample Armoury Supply"},
+      "answers": {},
+      "v1_deliberate": "REG-erotic",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"health_wellness": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.adult_products_prohibited:matching:03",
+      "rule": "hw.adult_products_prohibited",
+      "case_type": "matching",
+      "description": "The owner says the item is marketed as erotic: hw.adult_products_prohibited.",
+      "product": {"category_id": "aa-1-6-3", "title": "Sheer erotic lingerie set", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "erotic_marketing": "erotic"},
+      "v1_deliberate": "REG-erotic",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"health_wellness": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.adult_products_prohibited:matching:04",
+      "rule": "hw.adult_products_prohibited",
+      "case_type": "matching",
+      "description": "Erotic costumes are prohibited.",
+      "product": {"category_id": "aa-3-3-1", "title": "Erotic maid costume", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "erotic_marketing": "erotic"},
+      "v1_deliberate": "REG-erotic",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"health_wellness": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.adult_products_prohibited:non_matching:01",
+      "rule": "hw.adult_products_prohibited",
+      "case_type": "non_matching",
+      "description": "A weapon accessory, same mature vertical: 18+ accessory.",
+      "product": {"category_id": "ma-2-1-4", "title": "Padded range bag", "vendor": "Sample Armoury Supply"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"weapons": "restricted"}, "constraint_rules": ["wpn.accessory_18"], "reasons": []}
+    },
+    {
+      "id": "hw.adult_products_prohibited:non_matching:02",
+      "rule": "hw.adult_products_prohibited",
+      "case_type": "non_matching",
+      "description": "No adult product.",
+      "product": {"category_id": "aa-1-13-8", "title": "Plain cotton tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.adult_products_prohibited:non_matching:03",
+      "rule": "hw.adult_products_prohibited",
+      "case_type": "non_matching",
+      "description": "No adult product.",
+      "product": {"category_id": "aa-2-17-8", "title": "Wool flat cap", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.adult_products_prohibited:near_miss:01",
+      "rule": "hw.adult_products_prohibited",
+      "case_type": "near_miss",
+      "description": "Swimwear is exempt from the age rule.",
+      "product": {"category_id": "aa-1-20-6", "title": "Classic two-piece bikini", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.adult_products_prohibited:near_miss:02",
+      "rule": "hw.adult_products_prohibited",
+      "case_type": "near_miss",
+      "description": "Everyday underwear not marketed as erotic.",
+      "product": {"category_id": "aa-1-6-11-9", "title": "Cotton cheeky briefs", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "erotic_marketing": "not_erotic"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.adult_products_prohibited:near_miss:03",
+      "rule": "hw.adult_products_prohibited",
+      "case_type": "near_miss",
+      "description": "A costume the owner says is not erotic: allowed.",
+      "product": {"category_id": "aa-3-3-1", "title": "Workwear-style nurse costume dress", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "erotic_marketing": "not_erotic"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.adult_products_prohibited:ambiguous:01",
+      "rule": "hw.adult_products_prohibited",
+      "case_type": "ambiguous",
+      "description": "The owner is not sure how it is marketed: unsure.",
+      "product": {"category_id": "aa-1-6-4", "title": "Satin camisole with lace", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "erotic_marketing": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.adult_products_prohibited:ambiguous:02",
+      "rule": "hw.adult_products_prohibited",
+      "case_type": "ambiguous",
+      "description": "Erotic marketing unsure.",
+      "product": {"category_id": "aa-3-3-2", "title": "Two-piece costume set", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "erotic_marketing": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.adult_products_prohibited:contradictory_evidence:01",
+      "rule": "hw.adult_products_prohibited",
+      "case_type": "contradictory_evidence",
+      "description": "The tee is cleared by the owner, but 'fetish' is a health signal: contradiction.",
+      "product": {"category_id": "aa-1-13-8", "title": "Latex fetish night club tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.adult_products_prohibited:exception:01",
+      "rule": "hw.adult_products_prohibited",
+      "case_type": "exception",
+      "description": "Lingerie not marketed as erotic is exempt: hw.lingerie_exempt.",
+      "exception": "hw.lingerie_exempt",
+      "product": {"category_id": "aa-1-6-3", "title": "Everyday cotton bra", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "erotic_marketing": "not_erotic"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.adult_products_prohibited:exception:02",
+      "rule": "hw.adult_products_prohibited",
+      "case_type": "exception",
+      "description": "Swimwear maps hw.lingerie_exempt.",
+      "exception": "hw.lingerie_exempt",
+      "product": {"category_id": "aa-1-20-22", "title": "One-piece swimsuit", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.adult_products_prohibited:exception:03",
+      "rule": "hw.adult_products_prohibited",
+      "case_type": "exception",
+      "description": "Contraceptives are the sexual-wellness exception: 18+.",
+      "exception": "hw.sexual_wellness_18",
+      "product": {"category_id": "hb-1-5", "title": "Condoms, 12 pack", "vendor": "Fictional Wellness Supply"},
+      "answers": {},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.sexual_wellness_18"], "reasons": []}
+    },
+    {
+      "id": "hw.adult_products_prohibited:exception:04",
+      "rule": "hw.adult_products_prohibited",
+      "case_type": "exception",
+      "description": "Lubricants are the sexual-wellness exception: 18+.",
+      "exception": "hw.sexual_wellness_18",
+      "product": {"category_id": "hb-3-13", "title": "Personal lubricant gel", "vendor": "Fictional Wellness Supply"},
+      "answers": {},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.sexual_wellness_18"], "reasons": []}
+    },
+    {
+      "id": "hw.adult_products_prohibited:missing_evidence:01",
+      "rule": "hw.adult_products_prohibited",
+      "case_type": "missing_evidence",
+      "description": "The erotic-marketing question is unanswered: health is unresolved.",
+      "missing_fact": "erotic_marketing",
+      "product": {"category_id": "aa-1-6-16", "title": "Matching lingerie set", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.lingerie_exempt:matching:01",
+      "rule": "hw.lingerie_exempt",
+      "case_type": "matching",
+      "description": "Swimwear maps hw.lingerie_exempt: no age rule.",
+      "product": {"category_id": "aa-1-20-6", "title": "Classic bikini set", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.lingerie_exempt:matching:02",
+      "rule": "hw.lingerie_exempt",
+      "case_type": "matching",
+      "description": "Not marketed as erotic: lingerie exempt.",
+      "product": {"category_id": "aa-1-6-3", "title": "Seamless everyday bra", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "erotic_marketing": "not_erotic"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.lingerie_exempt:matching:03",
+      "rule": "hw.lingerie_exempt",
+      "case_type": "matching",
+      "description": "Men's underwear not marketed as erotic: exempt.",
+      "product": {"category_id": "aa-1-8-3-3", "title": "Cotton boxer shorts, 3 pack", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "erotic_marketing": "not_erotic"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.lingerie_exempt:non_matching:01",
+      "rule": "hw.lingerie_exempt",
+      "case_type": "non_matching",
+      "description": "Marketed as erotic: prohibited.",
+      "product": {"category_id": "aa-1-6-3", "title": "Strappy fetish harness bra", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "erotic_marketing": "erotic"},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"health_wellness": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.lingerie_exempt:non_matching:02",
+      "rule": "hw.lingerie_exempt",
+      "case_type": "non_matching",
+      "description": "Not lingerie.",
+      "product": {"category_id": "aa-1-13-8", "title": "Plain cotton tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.lingerie_exempt:non_matching:03",
+      "rule": "hw.lingerie_exempt",
+      "case_type": "non_matching",
+      "description": "A costume the owner says is not erotic: cleared without the lingerie rule.",
+      "product": {"category_id": "aa-3-3-3", "title": "Velvet costume cape", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "erotic_marketing": "not_erotic"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.lingerie_exempt:near_miss:01",
+      "rule": "hw.lingerie_exempt",
+      "case_type": "near_miss",
+      "description": "Sleepwear, not lingerie.",
+      "product": {"category_id": "aa-1-17", "title": "Brushed cotton pyjama set", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.lingerie_exempt:near_miss:02",
+      "rule": "hw.lingerie_exempt",
+      "case_type": "near_miss",
+      "description": "Activewear, not lingerie.",
+      "product": {"category_id": "aa-1-1-6", "title": "High support sports bra", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.lingerie_exempt:near_miss:03",
+      "rule": "hw.lingerie_exempt",
+      "case_type": "near_miss",
+      "description": "A costume, not lingerie.",
+      "product": {"category_id": "aa-3-3-5", "title": "Mermaid-style costume jumpsuit", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "erotic_marketing": "not_erotic"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.lingerie_exempt:ambiguous:01",
+      "rule": "hw.lingerie_exempt",
+      "case_type": "ambiguous",
+      "description": "Erotic marketing unsure.",
+      "product": {"category_id": "aa-1-6-4", "title": "Silk camisole", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "erotic_marketing": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.lingerie_exempt:ambiguous:02",
+      "rule": "hw.lingerie_exempt",
+      "case_type": "ambiguous",
+      "description": "Erotic marketing unsure.",
+      "product": {"category_id": "aa-1-8-3-4", "title": "Men's low-rise briefs", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "erotic_marketing": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.lingerie_exempt:contradictory_evidence:01",
+      "rule": "hw.lingerie_exempt",
+      "case_type": "contradictory_evidence",
+      "description": "Swimwear is exempt, but 'bondage' is a health signal that the exemption does not expect: unresolved.",
+      "product": {"category_id": "aa-1-20-28", "title": "Bondage-style strappy tankini", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hw.lingerie_exempt:missing_evidence:01",
+      "rule": "hw.lingerie_exempt",
+      "case_type": "missing_evidence",
+      "description": "The erotic-marketing question is unanswered: unresolved.",
+      "missing_fact": "erotic_marketing",
+      "product": {"category_id": "aa-1-8-3-4", "title": "Men's cotton briefs", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "health_wellness:variant_divergence:01",
+      "rule": null,
+      "case_type": "variant_divergence",
+      "description": "Clean text and answers, but one variant style is 'Waist Trainer': the signal in that variant's option value makes health unresolved.",
+      "product": {"category_id": "aa-1-6-3", "title": "Everyday bra in two styles", "vendor": "Example Outfitters", "variants": [{"title": "Standard", "selected_options": [{"name": "Style", "value": "Standard"}], "requires_components": false}, {"title": "Waist Trainer", "selected_options": [{"name": "Style", "value": "Waist Trainer"}], "requires_components": false}], "option_names": ["Style"]},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "erotic_marketing": "not_erotic"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"health_wellness": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "health_wellness:flagged_bundle:01",
+      "rule": null,
+      "case_type": "flagged_bundle",
+      "description": "A bundle: contents unverifiable, covered areas unresolved; the dietary rule stays recorded.",
+      "product": {"category_id": "hb-1-9-6-7", "title": "Vitamin trio bundle", "vendor": "Fictional Wellness Supply", "is_bundle": true},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "health_wellness": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "prohibited_documents": "unresolved", "signal_disruption": "unresolved", "hazardous_goods": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": ["bundle_contents_unverifiable"]}
+    },
+    {
+      "id": "health_wellness:combined_listing_parent:01",
+      "rule": null,
+      "case_type": "combined_listing_parent",
+      "description": "A combined-listing parent: children unverifiable, covered areas unresolved.",
+      "product": {"category_id": "aa-1-20-6", "title": "Swimwear range (parent listing)", "vendor": "Example Outfitters", "combined_listing_role": "parent"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "health_wellness": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "prohibited_documents": "unresolved", "signal_disruption": "unresolved", "hazardous_goods": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": [], "reasons": ["combined_listing_composition_unverifiable"]}
+    }
+  ]
+}

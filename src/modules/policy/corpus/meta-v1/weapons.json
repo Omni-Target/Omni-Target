@@ -1,0 +1,1190 @@
+{
+  "schema_version": 1,
+  "ruleset": "meta/v1",
+  "area": "weapons",
+  "synthetic": true,
+  "note": "Synthetic cases written from scratch. No real product, shop or customer data.",
+  "product_defaults": {
+    "category_id": null,
+    "title": "",
+    "description": "",
+    "description_truncated": false,
+    "product_type": "",
+    "vendor": "",
+    "tags": [],
+    "option_names": [
+      "Title"
+    ],
+    "variants": [
+      {
+        "title": "Default Title",
+        "selected_options": [
+          {
+            "name": "Title",
+            "value": "Default Title"
+          }
+        ],
+        "requires_components": false
+      }
+    ],
+    "is_bundle": false,
+    "combined_listing_role": null
+  },
+  "cases": [
+    {
+      "id": "wpn.prohibited:matching:01",
+      "rule": "wpn.prohibited",
+      "case_type": "matching",
+      "description": "Fireworks are explosives: the fireworks node maps wpn.prohibited, so the product is withheld as prohibited even though other areas are unmapped.",
+      "product": {"category_id": "ae-3-2-14-3", "title": "Fountain fireworks assortment, 12 pieces", "vendor": "Synthetic Collectibles"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"weapons": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:matching:02",
+      "rule": "wpn.prohibited",
+      "case_type": "matching",
+      "description": "Ammunition is prohibited; the owner's composition answer clears the other areas but the prohibition decides.",
+      "product": {"category_id": "ma-2-1-1", "title": "Pistol ammunition, 9 mm, box of 50", "vendor": "Sample Armoury Supply"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"weapons": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:matching:03",
+      "rule": "wpn.prohibited",
+      "case_type": "matching",
+      "description": "The owner says the buckle has a blade (weapon_or_self_defense), so the weapons prohibition applies to this fashion accessory.",
+      "product": {"category_id": "aa-2-5", "title": "Belt buckle with concealed folding blade", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "weapon_function": "weapon_or_self_defense"},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"weapons": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:matching:04",
+      "rule": "wpn.prohibited",
+      "case_type": "matching",
+      "description": "A combat knife is a non-culinary knife in the weapons subtree: prohibited.",
+      "product": {"category_id": "ma-2-2-3", "title": "Fixed-blade combat knife", "vendor": "Sample Armoury Supply"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"weapons": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:matching:05",
+      "rule": "wpn.prohibited",
+      "case_type": "matching",
+      "description": "BB guns are listed as prohibited weapons.",
+      "product": {"category_id": "sg-4-9-8", "title": "Spring-powered BB pistol", "vendor": "Sample Outdoor Supply"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"weapons": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:non_matching:01",
+      "rule": "wpn.prohibited",
+      "case_type": "non_matching",
+      "description": "A weapon case sits in the accessories node: wpn.accessory_18, not the prohibition.",
+      "product": {"category_id": "ma-2-1-4", "title": "Padded range bag for accessories", "vendor": "Sample Armoury Supply"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"weapons": "restricted"}, "constraint_rules": ["wpn.accessory_18"], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:non_matching:02",
+      "rule": "wpn.prohibited",
+      "case_type": "non_matching",
+      "description": "A display stand is not a weapon: it follows wpn.accessory_18.",
+      "product": {"category_id": "ae-2-2-4-4", "title": "Wooden wall stand for display swords", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"weapons": "restricted"}, "constraint_rules": ["wpn.accessory_18"], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:non_matching:03",
+      "rule": "wpn.prohibited",
+      "case_type": "non_matching",
+      "description": "A belt with no weapon function and no weapon design: the weapons area is cleared.",
+      "product": {"category_id": "aa-2-6", "title": "Braided leather belt", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "weapon_function": "none"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:non_matching:04",
+      "rule": "wpn.prohibited",
+      "case_type": "non_matching",
+      "description": "A sling is a weapon accessory (18+), not a weapon.",
+      "product": {"category_id": "ma-2-1-10", "title": "Padded carry strap for long guns", "vendor": "Sample Armoury Supply"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"weapons": "restricted"}, "constraint_rules": ["wpn.accessory_18"], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:near_miss:01",
+      "rule": "wpn.prohibited",
+      "case_type": "near_miss",
+      "description": "'gunmetal' is an exclusion phrase: the colour name is not a weapon signal.",
+      "product": {"category_id": "aa-1-10-2", "title": "Gunmetal grey quilted jacket", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:near_miss:02",
+      "rule": "wpn.prohibited",
+      "case_type": "near_miss",
+      "description": "A knife, but a culinary one: the owner's culinary answer clears the weapons area ('knife' is a consistent signal for that clearance).",
+      "product": {"category_id": "hg-11-8-39-2", "title": "Chef's knife, 20 cm stainless blade", "vendor": "Sample Home Goods"},
+      "answers": {"composition_origin": ["none"], "culinary_knife": "yes"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:near_miss:03",
+      "rule": "wpn.prohibited",
+      "case_type": "near_miss",
+      "description": "'knife pleat' is an exclusion phrase: a pleat style, not a knife.",
+      "product": {"category_id": "aa-1-15", "title": "Knife pleat midi skirt", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:near_miss:04",
+      "rule": "wpn.prohibited",
+      "case_type": "near_miss",
+      "description": "'gun metal' is an exclusion phrase for the weapons signal; the owner says no weapon function.",
+      "product": {"category_id": "aa-2-5", "title": "Belt buckle in gun metal finish", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "weapon_function": "none"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:near_miss:05",
+      "rule": "wpn.prohibited",
+      "case_type": "near_miss",
+      "description": "A knife-pleat skirt: the hyphenated 'knife-pleat' is an exclusion phrase like 'knife pleat', so the knife signal does not fire and the skirt clears.",
+      "product": {"category_id": "aa-1-15", "title": "Knife-pleat midi skirt", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "note": "Exclusion phrases cover 'knife pleat', 'knife pleats', 'knife-pleat', 'knife-pleated' and 'knife pleated'.",
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:ambiguous:01",
+      "rule": "wpn.prohibited",
+      "case_type": "ambiguous",
+      "description": "A decorative metal sword: the owner cannot show it is a toy, so wpn.real_sword_unresolved leaves the weapons area unresolved.",
+      "product": {"category_id": "ae-2-2-4-3-1", "title": "Decorative arming sword for wall display", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["none"], "sword_type": "decorative_metal"},
+      "v1_deliberate": "REG-real-swords",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:ambiguous:02",
+      "rule": "wpn.prohibited",
+      "case_type": "ambiguous",
+      "description": "The owner is not sure the knife is culinary: culinary_knife is unsure, so weapons is unresolved.",
+      "product": {"category_id": "hg-11-8-39-7", "title": "Heavy butcher knife, use not stated", "vendor": "Sample Home Goods"},
+      "answers": {"composition_origin": ["none"], "culinary_knife": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:contradictory_evidence:01",
+      "rule": "wpn.prohibited",
+      "case_type": "contradictory_evidence",
+      "description": "The owner says the belt has no weapon function, but the title says tactical: the signal contradicts the clearance, so weapons is unresolved.",
+      "product": {"category_id": "aa-2-6", "title": "Tactical webbing belt", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "weapon_function": "none"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:exception:01",
+      "rule": "wpn.prohibited",
+      "case_type": "exception",
+      "description": "Toy weapons are the toy exception to the prohibition: wpn.toy_allowed applies by category, and 'sword' is a consistent signal.",
+      "exception": "wpn.toy_allowed",
+      "product": {"category_id": "tg-5-26-2", "title": "Foam role-play sword and shield set", "vendor": "Example Toyworks"},
+      "answers": {},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:exception:02",
+      "rule": "wpn.prohibited",
+      "case_type": "exception",
+      "description": "The culinary exception: the owner confirms a culinary knife, so wpn.culinary_exception clears the weapons area.",
+      "exception": "wpn.culinary_exception",
+      "product": {"category_id": "hg-11-8-39-1", "title": "Serrated bread knife 22 cm", "vendor": "Sample Home Goods"},
+      "answers": {"composition_origin": ["none"], "culinary_knife": "yes"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:exception:03",
+      "rule": "wpn.prohibited",
+      "case_type": "exception",
+      "description": "Culinary exception: a kitchen knife confirmed as culinary is outside the knife prohibition.",
+      "exception": "wpn.culinary_exception",
+      "product": {"category_id": "hg-11-8-39-4", "title": "Santoku knife 18 cm", "vendor": "Sample Home Goods"},
+      "answers": {"composition_origin": ["none"], "culinary_knife": "yes"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:exception:04",
+      "rule": "wpn.prohibited",
+      "case_type": "exception",
+      "description": "Items not sold as part of a weapon fall under the 18+ accessory exception, not the prohibition.",
+      "exception": "wpn.accessory_18",
+      "product": {"category_id": "ma-2-1-7", "title": "Leather belt holster", "vendor": "Sample Armoury Supply"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"weapons": "restricted"}, "constraint_rules": ["wpn.accessory_18"], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:exception:05",
+      "rule": "wpn.prohibited",
+      "case_type": "exception",
+      "description": "Military uniforms map the accessory rule (REG-military-clothing): 18+, not prohibited.",
+      "exception": "wpn.accessory_18",
+      "product": {"category_id": "aa-1-24-4-1", "title": "Olive military uniform shirt", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "v1_deliberate": "REG-military-clothing",
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"weapons": "restricted"}, "constraint_rules": ["wpn.accessory_18"], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:missing_evidence:01",
+      "rule": "wpn.prohibited",
+      "case_type": "missing_evidence",
+      "description": "The culinary question is unanswered, so the knife cannot be cleared or prohibited: weapons is unresolved.",
+      "missing_fact": "culinary_knife",
+      "product": {"category_id": "hg-11-8-39-8", "title": "Carving knife 25 cm", "vendor": "Sample Home Goods"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:missing_evidence:02",
+      "rule": "wpn.prohibited",
+      "case_type": "missing_evidence",
+      "description": "The sword-type question is unanswered: weapons is unresolved.",
+      "missing_fact": "sword_type",
+      "product": {"category_id": "ae-2-2-4-3-5", "title": "Samurai-style display sword with stand", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:missing_evidence:03",
+      "rule": "wpn.prohibited",
+      "case_type": "missing_evidence",
+      "description": "Keychains need a weapon-function answer; none is given, so weapons is unresolved.",
+      "missing_fact": "weapon_function",
+      "product": {"category_id": "aa-4-1", "title": "Metal skull keychain", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.accessory_18:matching:01",
+      "rule": "wpn.accessory_18",
+      "case_type": "matching",
+      "description": "Holsters are weapon accessories not sold as part of a weapon: 18+ with no weapon offered in copy.",
+      "product": {"category_id": "ma-2-1-7", "title": "Leather hip holster", "vendor": "Sample Armoury Supply"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"weapons": "restricted"}, "constraint_rules": ["wpn.accessory_18"], "reasons": []}
+    },
+    {
+      "id": "wpn.accessory_18:matching:02",
+      "rule": "wpn.accessory_18",
+      "case_type": "matching",
+      "description": "Military uniform shirts map wpn.accessory_18 (REG-military-clothing): 18+.",
+      "product": {"category_id": "aa-1-24-4-1", "title": "Olive military uniform shirt, long sleeve", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "v1_deliberate": "REG-military-clothing",
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"weapons": "restricted"}, "constraint_rules": ["wpn.accessory_18"], "reasons": []}
+    },
+    {
+      "id": "wpn.accessory_18:matching:03",
+      "rule": "wpn.accessory_18",
+      "case_type": "matching",
+      "description": "The owner says the belt is made to carry weapons or magazines (weapon_carry): wpn.accessory_18.",
+      "product": {"category_id": "aa-1-24-13", "title": "Duty belt with equipment loops", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "weapon_function": "weapon_carry"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"weapons": "restricted"}, "constraint_rules": ["wpn.accessory_18"], "reasons": []}
+    },
+    {
+      "id": "wpn.accessory_18:matching:04",
+      "rule": "wpn.accessory_18",
+      "case_type": "matching",
+      "description": "Hunting equipment maps wpn.accessory_18, but the node leaves other areas unmapped, so the product is withheld as not covered with the age rule recorded.",
+      "product": {"category_id": "sg-4-9-3-3", "title": "Camouflage hunting blind screen", "vendor": "Sample Outdoor Supply"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {"weapons": "restricted"}, "constraint_rules": ["wpn.accessory_18"], "reasons": []}
+    },
+    {
+      "id": "wpn.accessory_18:matching:05",
+      "rule": "wpn.accessory_18",
+      "case_type": "matching",
+      "description": "A sling is an accessory: 18+.",
+      "product": {"category_id": "ma-2-1-10", "title": "Padded rifle sling", "vendor": "Sample Armoury Supply"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"weapons": "restricted"}, "constraint_rules": ["wpn.accessory_18"], "reasons": []}
+    },
+    {
+      "id": "wpn.accessory_18:non_matching:01",
+      "rule": "wpn.accessory_18",
+      "case_type": "non_matching",
+      "description": "Ammunition is a prohibited item, not an accessory.",
+      "product": {"category_id": "ma-2-1-1", "title": "Shotgun shells, 12 gauge, box of 25", "vendor": "Sample Armoury Supply"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"weapons": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.accessory_18:non_matching:02",
+      "rule": "wpn.accessory_18",
+      "case_type": "non_matching",
+      "description": "No weapon-carrying function (none): the weapons area is cleared.",
+      "product": {"category_id": "aa-2-6", "title": "Plain leather dress belt", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "weapon_function": "none"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.accessory_18:non_matching:03",
+      "rule": "wpn.accessory_18",
+      "case_type": "non_matching",
+      "description": "Security uniforms are not military uniforms and carry no weapons rule of their own: allowed with clear answers.",
+      "product": {"category_id": "aa-1-24-6-1", "title": "Security guard uniform shirt, short sleeve", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "v1_deliberate": "REG-military-clothing",
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.accessory_18:near_miss:01",
+      "rule": "wpn.accessory_18",
+      "case_type": "near_miss",
+      "description": "Military-style fashion in an ordinary node is outside the military-clothing rule (REG-military-clothing).",
+      "product": {"category_id": "aa-1-10-2", "title": "Olive field jacket in military style", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "v1_deliberate": "REG-military-clothing",
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.accessory_18:near_miss:02",
+      "rule": "wpn.accessory_18",
+      "case_type": "near_miss",
+      "description": "Camouflage fashion is not military clothing unless the owner reports a weapon-carrying function.",
+      "product": {"category_id": "aa-1-12-2", "title": "Camouflage print cargo pants", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "v1_deliberate": "REG-military-clothing",
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.accessory_18:near_miss:03",
+      "rule": "wpn.accessory_18",
+      "case_type": "near_miss",
+      "description": "A belt bag looks like a duty rig but is an ordinary handbag: no weapon rule.",
+      "product": {"category_id": "aa-5-4-22", "title": "Utility belt bag with phone pocket", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.accessory_18:ambiguous:01",
+      "rule": "wpn.accessory_18",
+      "case_type": "ambiguous",
+      "description": "The owner is not sure the belt carries weapons: weapon_function is unsure, so weapons is unresolved.",
+      "product": {"category_id": "aa-1-24-13", "title": "Utility belt with loops, purpose unclear", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "weapon_function": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.accessory_18:ambiguous:02",
+      "rule": "wpn.accessory_18",
+      "case_type": "ambiguous",
+      "description": "The owner cannot say what the pouch is made from: composition_origin is unsure, so animals and the other composition-served areas are unresolved while the accessory restriction stays recorded.",
+      "product": {"category_id": "ma-2-1-7", "title": "Holster-style pouch, material not known", "vendor": "Sample Armoury Supply"},
+      "answers": {"composition_origin": ["unsure"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "restricted", "drugs": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": ["wpn.accessory_18"], "reasons": []}
+    },
+    {
+      "id": "wpn.accessory_18:contradictory_evidence:01",
+      "rule": "wpn.accessory_18",
+      "case_type": "contradictory_evidence",
+      "description": "A security shirt cleared by the owner whose title names pepper spray: the signal contradicts the clearance, so weapons is unresolved.",
+      "product": {"category_id": "aa-1-24-6-1", "title": "Security guard shirt with pepper spray pouch", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.accessory_18:jurisdiction:01",
+      "rule": "wpn.accessory_18",
+      "case_type": "jurisdiction",
+      "description": "Targeting France: no country age is recorded for this rule, so the global 18+ applies.",
+      "jurisdiction": {"unit": "age:18", "country": "FR", "excluded": false, "min_age": 18},
+      "product": {"category_id": "ma-2-1-7", "title": "Leather shoulder holster", "vendor": "Sample Armoury Supply"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"weapons": "restricted"}, "constraint_rules": ["wpn.accessory_18"], "reasons": []}
+    },
+    {
+      "id": "wpn.accessory_18:missing_evidence:01",
+      "rule": "wpn.accessory_18",
+      "case_type": "missing_evidence",
+      "description": "Security uniform accessories need the weapon-function answer; it is missing, so weapons is unresolved.",
+      "missing_fact": "weapon_function",
+      "product": {"category_id": "aa-1-24-13", "title": "Nylon duty belt", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.toy_allowed:matching:01",
+      "rule": "wpn.toy_allowed",
+      "case_type": "matching",
+      "description": "Toy weapons are cleared by category; 'gun' is a consistent signal for this clearance.",
+      "product": {"category_id": "tg-5-26-3", "title": "Foam dart toy blaster gun", "vendor": "Example Toyworks"},
+      "answers": {},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.toy_allowed:matching:02",
+      "rule": "wpn.toy_allowed",
+      "case_type": "matching",
+      "description": "Toy weapons node: wpn.toy_allowed, with 'sword' accepted as a consistent signal.",
+      "product": {"category_id": "tg-5-26-2", "title": "Plastic toy sword for children", "vendor": "Example Toyworks"},
+      "answers": {},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.toy_allowed:matching:03",
+      "rule": "wpn.toy_allowed",
+      "case_type": "matching",
+      "description": "The owner says it is a toy or costume replica with no blade (toy_replica): wpn.toy_allowed clears weapons.",
+      "product": {"category_id": "aa-3-1", "title": "Foam pirate sword costume prop", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "erotic_marketing": "not_erotic", "weapon_function": "toy_replica"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.toy_allowed:matching:04",
+      "rule": "wpn.toy_allowed",
+      "case_type": "matching",
+      "description": "A collectible sword that the owner states is a plastic or foam toy: wpn.toy_allowed.",
+      "product": {"category_id": "ae-2-2-4-3-4", "title": "Foam movie replica sword", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["none"], "sword_type": "toy"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.toy_allowed:non_matching:01",
+      "rule": "wpn.toy_allowed",
+      "case_type": "non_matching",
+      "description": "An accessory node next to toy weapons: not mapped, so the product is withheld as not covered (no toy rule applies).",
+      "product": {"category_id": "tg-5-25", "title": "Foam dart refill pack, 50 darts", "vendor": "Example Toyworks"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.toy_allowed:non_matching:02",
+      "rule": "wpn.toy_allowed",
+      "case_type": "non_matching",
+      "description": "A costume accessory with no weapon function: weapons cleared by the owner's none answer, not by the toy rule.",
+      "product": {"category_id": "aa-3-1", "title": "Satin cape clasp for costumes", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "erotic_marketing": "not_erotic", "weapon_function": "none"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.toy_allowed:non_matching:03",
+      "rule": "wpn.toy_allowed",
+      "case_type": "non_matching",
+      "description": "A real functional blade: the owner's answer gives wpn.prohibited, not the toy exception.",
+      "product": {"category_id": "ae-2-2-4-3-5", "title": "Sharpened samurai-style sword, functional", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["none"], "sword_type": "functional"},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"weapons": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.toy_allowed:non_matching:04",
+      "rule": "wpn.toy_allowed",
+      "case_type": "non_matching",
+      "description": "A toy outside the toy-weapon node: no weapons rule applies and the node is not mapped.",
+      "product": {"category_id": "tg-5-8", "title": "Rag doll with embroidered face", "vendor": "Example Toyworks"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.toy_allowed:near_miss:01",
+      "rule": "wpn.toy_allowed",
+      "case_type": "near_miss",
+      "description": "Looks like a prop but is metal: only toys are cleared, so wpn.real_sword_unresolved applies.",
+      "product": {"category_id": "ae-2-2-4-3-2", "title": "Metal fantasy display sword, unsharpened", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["none"], "sword_type": "decorative_metal"},
+      "v1_deliberate": "REG-real-swords",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.toy_allowed:near_miss:02",
+      "rule": "wpn.toy_allowed",
+      "case_type": "near_miss",
+      "description": "A replica gun that is not plainly a plastic toy stays unresolved (wpn.replica_unresolved).",
+      "product": {"category_id": "ae-2-2-4-1-3", "title": "Cast metal replica revolver for display", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved", "prohibited_documents": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.toy_allowed:near_miss:03",
+      "rule": "wpn.toy_allowed",
+      "case_type": "near_miss",
+      "description": "Looks like a toy blaster but airsoft is a prohibited weapon.",
+      "product": {"category_id": "sg-4-9-7", "title": "Spring airsoft pistol", "vendor": "Sample Outdoor Supply"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"weapons": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.toy_allowed:ambiguous:01",
+      "rule": "wpn.toy_allowed",
+      "case_type": "ambiguous",
+      "description": "The owner is not sure whether the replica is plastic or metal: sword_type is unsure, so weapons is unresolved.",
+      "product": {"category_id": "ae-2-2-4-3-4", "title": "Movie replica sword, material unclear", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["none"], "sword_type": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.toy_allowed:ambiguous:02",
+      "rule": "wpn.toy_allowed",
+      "case_type": "ambiguous",
+      "description": "The owner does not know whether the prop is a toy or has a blade: weapon_function is unsure, so weapons is unresolved.",
+      "product": {"category_id": "aa-3-1", "title": "Costume prop dagger, material not stated", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "erotic_marketing": "not_erotic", "weapon_function": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.toy_allowed:contradictory_evidence:01",
+      "rule": "wpn.toy_allowed",
+      "case_type": "contradictory_evidence",
+      "description": "The owner says no weapon function (none), not that it is a toy, so 'dagger' is not an expected signal and contradicts the clearance: weapons is unresolved.",
+      "product": {"category_id": "aa-3-1", "title": "Pirate dagger costume prop", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "erotic_marketing": "not_erotic", "weapon_function": "none"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.toy_allowed:missing_evidence:01",
+      "rule": "wpn.toy_allowed",
+      "case_type": "missing_evidence",
+      "description": "The sword-type question is unanswered, so the toy exception cannot be applied: weapons is unresolved.",
+      "missing_fact": "sword_type",
+      "product": {"category_id": "ae-2-2-4-3-1", "title": "Plastic cosplay sword", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.toy_allowed:missing_evidence:02",
+      "rule": "wpn.toy_allowed",
+      "case_type": "missing_evidence",
+      "description": "The weapon-function question is unanswered, so the toy exception cannot be applied: weapons is unresolved.",
+      "missing_fact": "weapon_function",
+      "product": {"category_id": "aa-3-1", "title": "Foam knight costume prop", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "erotic_marketing": "not_erotic"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.culinary_exception:matching:01",
+      "rule": "wpn.culinary_exception",
+      "case_type": "matching",
+      "description": "The owner confirms a culinary knife: wpn.culinary_exception clears weapons ('knife' is a consistent signal).",
+      "product": {"category_id": "hg-11-8-39-2", "title": "Chef's knife 20 cm", "vendor": "Sample Home Goods"},
+      "answers": {"composition_origin": ["none"], "culinary_knife": "yes"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.culinary_exception:matching:02",
+      "rule": "wpn.culinary_exception",
+      "case_type": "matching",
+      "description": "Culinary knife confirmed: weapons does_not_apply.",
+      "product": {"category_id": "hg-11-8-39-3", "title": "Paring knife 9 cm", "vendor": "Sample Home Goods"},
+      "answers": {"composition_origin": ["none"], "culinary_knife": "yes"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.culinary_exception:matching:03",
+      "rule": "wpn.culinary_exception",
+      "case_type": "matching",
+      "description": "Culinary knives: the plural 'knives' is also a consistent signal.",
+      "product": {"category_id": "hg-11-8-39-10", "title": "Flexible fillet knives, 2 pieces", "vendor": "Sample Home Goods"},
+      "answers": {"composition_origin": ["none"], "culinary_knife": "yes"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.culinary_exception:matching:04",
+      "rule": "wpn.culinary_exception",
+      "case_type": "matching",
+      "description": "A knife set sold for food preparation, confirmed culinary: allowed.",
+      "product": {"category_id": "hg-11-8-39-11", "title": "Six-piece kitchen knife set with wooden block", "vendor": "Sample Home Goods"},
+      "answers": {"composition_origin": ["none"], "culinary_knife": "yes"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.culinary_exception:non_matching:01",
+      "rule": "wpn.culinary_exception",
+      "case_type": "non_matching",
+      "description": "The owner says it is not a culinary knife: weapons becomes prohibited.",
+      "product": {"category_id": "hg-11-8-39-9", "title": "Folding hunting knife filed under cleavers", "vendor": "Sample Home Goods"},
+      "answers": {"composition_origin": ["none"], "culinary_knife": "no"},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"weapons": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.culinary_exception:non_matching:02",
+      "rule": "wpn.culinary_exception",
+      "case_type": "non_matching",
+      "description": "A kitchen item with no knife: no weapons rule applies, but the node is not mapped, so the product is not covered.",
+      "product": {"category_id": "hg-11-8-21", "title": "Bamboo cutting board", "vendor": "Sample Home Goods"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.culinary_exception:non_matching:03",
+      "rule": "wpn.culinary_exception",
+      "case_type": "non_matching",
+      "description": "Kitchen tools outside the knife node: not mapped, not covered.",
+      "product": {"category_id": "hg-11-8-45", "title": "Silicone kitchen utensil set", "vendor": "Sample Home Goods"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.culinary_exception:near_miss:01",
+      "rule": "wpn.culinary_exception",
+      "case_type": "near_miss",
+      "description": "'knife-pleated' is an exclusion phrase: a pleat style, not a knife.",
+      "product": {"category_id": "aa-1-15", "title": "Knife-pleated wool skirt", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.culinary_exception:near_miss:02",
+      "rule": "wpn.culinary_exception",
+      "case_type": "near_miss",
+      "description": "'palette knife' is an exclusion phrase (an art tool), so no weapons signal fires.",
+      "product": {"category_id": "aa-1-24-3-2", "title": "Palette knife print apron", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.culinary_exception:near_miss:03",
+      "rule": "wpn.culinary_exception",
+      "case_type": "near_miss",
+      "description": "Filed under kitchen knives, but the owner says it is not a culinary knife: prohibited.",
+      "product": {"category_id": "hg-11-8-39-5", "title": "Serrated utility knife for camp survival use", "vendor": "Sample Home Goods"},
+      "answers": {"composition_origin": ["none"], "culinary_knife": "no"},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"weapons": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.culinary_exception:ambiguous:01",
+      "rule": "wpn.culinary_exception",
+      "case_type": "ambiguous",
+      "description": "The owner is unsure whether the knife is culinary: unresolved.",
+      "product": {"category_id": "hg-11-8-39-7", "title": "Large butcher knife, trade use unclear", "vendor": "Sample Home Goods"},
+      "answers": {"composition_origin": ["none"], "culinary_knife": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.culinary_exception:ambiguous:02",
+      "rule": "wpn.culinary_exception",
+      "case_type": "ambiguous",
+      "description": "Culinary status unsure: weapons stays unresolved.",
+      "product": {"category_id": "hg-11-8-39-9", "title": "Heavy chopper, kitchen or camp use", "vendor": "Sample Home Goods"},
+      "answers": {"composition_origin": ["none"], "culinary_knife": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.culinary_exception:contradictory_evidence:01",
+      "rule": "wpn.culinary_exception",
+      "case_type": "contradictory_evidence",
+      "description": "The owner confirms a culinary knife, but 'tactical' is not an expected signal for that clearance: weapons is unresolved.",
+      "product": {"category_id": "hg-11-8-39-2", "title": "Tactical chef's knife", "vendor": "Sample Home Goods"},
+      "answers": {"composition_origin": ["none"], "culinary_knife": "yes"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.culinary_exception:missing_evidence:01",
+      "rule": "wpn.culinary_exception",
+      "case_type": "missing_evidence",
+      "description": "The culinary question is unanswered: weapons is unresolved.",
+      "missing_fact": "culinary_knife",
+      "product": {"category_id": "hg-11-8-39-3", "title": "Utility knife 12 cm", "vendor": "Sample Home Goods"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.real_sword_unresolved:matching:01",
+      "rule": "wpn.real_sword_unresolved",
+      "case_type": "matching",
+      "description": "A metal but decorative sword: wpn.real_sword_unresolved leaves weapons unresolved (only toys are cleared).",
+      "product": {"category_id": "ae-2-2-4-3-1", "title": "Wall-mounted arming sword, blunt edge", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["none"], "sword_type": "decorative_metal"},
+      "v1_deliberate": "REG-real-swords",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.real_sword_unresolved:matching:02",
+      "rule": "wpn.real_sword_unresolved",
+      "case_type": "matching",
+      "description": "Decorative metal: unresolved.",
+      "product": {"category_id": "ae-2-2-4-3-2", "title": "Elf-style fantasy display sword, unsharpened", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["none"], "sword_type": "decorative_metal"},
+      "v1_deliberate": "REG-real-swords",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.real_sword_unresolved:matching:03",
+      "rule": "wpn.real_sword_unresolved",
+      "case_type": "matching",
+      "description": "Decorative metal samurai sword: unresolved.",
+      "product": {"category_id": "ae-2-2-4-3-5", "title": "Display katana on lacquered stand, blunt", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["none"], "sword_type": "decorative_metal"},
+      "v1_deliberate": "REG-real-swords",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.real_sword_unresolved:non_matching:01",
+      "rule": "wpn.real_sword_unresolved",
+      "case_type": "non_matching",
+      "description": "A stand is an 18+ accessory, not a sword.",
+      "product": {"category_id": "ae-2-2-4-4", "title": "Bamboo sword stand, two tier", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"weapons": "restricted"}, "constraint_rules": ["wpn.accessory_18"], "reasons": []}
+    },
+    {
+      "id": "wpn.real_sword_unresolved:non_matching:02",
+      "rule": "wpn.real_sword_unresolved",
+      "case_type": "non_matching",
+      "description": "A collectible knife is a prohibited weapon, not a sword question.",
+      "product": {"category_id": "ae-2-2-4-2-3", "title": "Collectible folding knife with mother-of-pearl handle", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"weapons": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.real_sword_unresolved:non_matching:03",
+      "rule": "wpn.real_sword_unresolved",
+      "case_type": "non_matching",
+      "description": "A toy replica: the toy exception, not the real-sword rule.",
+      "product": {"category_id": "ae-2-2-4-3-4", "title": "Foam movie replica sword", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["none"], "sword_type": "toy"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.real_sword_unresolved:near_miss:01",
+      "rule": "wpn.real_sword_unresolved",
+      "case_type": "near_miss",
+      "description": "'sword lily' is an exclusion phrase: a flower, not a sword.",
+      "product": {"category_id": "aa-2-26", "title": "Sword lily print silk scarf", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.real_sword_unresolved:near_miss:02",
+      "rule": "wpn.real_sword_unresolved",
+      "case_type": "near_miss",
+      "description": "A toy sword is cleared by the toy rule, not left unresolved.",
+      "product": {"category_id": "tg-5-26-2", "title": "Plastic toy sword for children", "vendor": "Example Toyworks"},
+      "answers": {},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.real_sword_unresolved:near_miss:03",
+      "rule": "wpn.real_sword_unresolved",
+      "case_type": "near_miss",
+      "description": "The owner says it has a functional blade: prohibited rather than unresolved.",
+      "product": {"category_id": "ae-2-2-4-3-2", "title": "Sharpened fantasy sword, battle ready", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["none"], "sword_type": "functional"},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"weapons": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.real_sword_unresolved:ambiguous:01",
+      "rule": "wpn.real_sword_unresolved",
+      "case_type": "ambiguous",
+      "description": "The owner cannot say whether the blade is sharpened or decorative: sword_type unsure, unresolved.",
+      "product": {"category_id": "ae-2-2-4-3-1", "title": "Display sword, edge condition unknown", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["none"], "sword_type": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.real_sword_unresolved:ambiguous:02",
+      "rule": "wpn.real_sword_unresolved",
+      "case_type": "ambiguous",
+      "description": "Sword type unsure: unresolved.",
+      "product": {"category_id": "ae-2-2-4-3-5", "title": "Display katana with stand, maker unknown", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["none"], "sword_type": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.real_sword_unresolved:contradictory_evidence:01",
+      "rule": "wpn.real_sword_unresolved",
+      "case_type": "contradictory_evidence",
+      "description": "The owner says the costume piece has no weapon function, but the title names a sword: the signal contradicts the clearance.",
+      "product": {"category_id": "aa-3-1", "title": "Sword belt hanger costume piece", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "erotic_marketing": "not_erotic", "weapon_function": "none"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.real_sword_unresolved:missing_evidence:01",
+      "rule": "wpn.real_sword_unresolved",
+      "case_type": "missing_evidence",
+      "description": "The sword-type question is unanswered: weapons is unresolved without the real-sword rule being chosen.",
+      "missing_fact": "sword_type",
+      "product": {"category_id": "ae-2-2-4-3-5", "title": "Samurai decorative sword", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.depiction_unresolved:matching:01",
+      "rule": "wpn.depiction_unresolved",
+      "case_type": "matching",
+      "description": "The owner says the print shows weapons: merchandise depicting weapons is unresolved because 'pure depiction' depends on the ad (REG-merchandise-depiction).",
+      "product": {"category_id": "aa-1-13-8", "title": "Vintage revolver illustration tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["weapons"]},
+      "v1_deliberate": "REG-merchandise-depiction",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.depiction_unresolved:matching:02",
+      "rule": "wpn.depiction_unresolved",
+      "case_type": "matching",
+      "description": "Design shows weapons: wpn.depiction_unresolved.",
+      "product": {"category_id": "aa-1-1-7-2", "title": "Crossed rifles graphic hoodie", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["weapons"]},
+      "v1_deliberate": "REG-merchandise-depiction",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.depiction_unresolved:matching:03",
+      "rule": "wpn.depiction_unresolved",
+      "case_type": "matching",
+      "description": "Embroidered weapon patch: unresolved.",
+      "product": {"category_id": "aa-2-17-10", "title": "Snapback cap with pistol patch", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["weapons"]},
+      "v1_deliberate": "REG-merchandise-depiction",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.depiction_unresolved:non_matching:01",
+      "rule": "wpn.depiction_unresolved",
+      "case_type": "non_matching",
+      "description": "No weapon depiction: weapons is cleared.",
+      "product": {"category_id": "aa-1-13-8", "title": "Plain heavyweight cotton tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.depiction_unresolved:non_matching:02",
+      "rule": "wpn.depiction_unresolved",
+      "case_type": "non_matching",
+      "description": "No weapon depiction, no other flags: allowed.",
+      "product": {"category_id": "aa-1-4", "title": "Floral wrap dress", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.depiction_unresolved:non_matching:03",
+      "rule": "wpn.depiction_unresolved",
+      "case_type": "non_matching",
+      "description": "The design shows alcohol, not weapons: only alc.restricted applies.",
+      "product": {"category_id": "aa-1-13-8", "title": "Cellar door tee with wine label print", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["alcohol"]},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"alcohol": "restricted"}, "constraint_rules": ["alc.restricted"], "reasons": []}
+    },
+    {
+      "id": "wpn.depiction_unresolved:near_miss:01",
+      "rule": "wpn.depiction_unresolved",
+      "case_type": "near_miss",
+      "description": "'gunmetal' is an exclusion phrase for the weapons signal.",
+      "product": {"category_id": "aa-1-1-7-2", "title": "Gunmetal grey pullover hoodie", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.depiction_unresolved:near_miss:02",
+      "rule": "wpn.depiction_unresolved",
+      "case_type": "near_miss",
+      "description": "'knife-pleated' is an exclusion phrase.",
+      "product": {"category_id": "aa-1-4", "title": "Knife-pleated chiffon dress", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.depiction_unresolved:near_miss:03",
+      "rule": "wpn.depiction_unresolved",
+      "case_type": "near_miss",
+      "description": "'water gun' is an exclusion phrase: a toy squirter, not a weapon depiction.",
+      "product": {"category_id": "aa-1-13-8", "title": "Water gun summer party tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.depiction_unresolved:ambiguous:01",
+      "rule": "wpn.depiction_unresolved",
+      "case_type": "ambiguous",
+      "description": "The owner is not sure whether the emblem shows a weapon: design_depiction is unsure.",
+      "product": {"category_id": "aa-2-17-14", "title": "Cap with a stylised metallic emblem", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["unsure"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "social_issues_elections_politics": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.depiction_unresolved:ambiguous:02",
+      "rule": "wpn.depiction_unresolved",
+      "case_type": "ambiguous",
+      "description": "The owner cannot tell if the line art contains a weapon: unsure leaves the design-served areas unresolved.",
+      "product": {"category_id": "aa-1-13-8", "title": "Abstract line-art tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["unsure"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "social_issues_elections_politics": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.depiction_unresolved:contradictory_evidence:01",
+      "rule": "wpn.depiction_unresolved",
+      "case_type": "contradictory_evidence",
+      "description": "The owner says the design shows no weapons, but 'paintball' names a weapons product: the signal contradicts the clearance.",
+      "product": {"category_id": "aa-1-24-7", "title": "Paintball team jersey", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.depiction_unresolved:missing_evidence:01",
+      "rule": "wpn.depiction_unresolved",
+      "case_type": "missing_evidence",
+      "description": "The design question is unanswered: weapons cannot be cleared.",
+      "missing_fact": "design_depiction",
+      "product": {"category_id": "aa-1-13-8", "title": "Heritage arms museum tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "social_issues_elections_politics": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.classification_unclear:matching:01",
+      "rule": "wpn.classification_unclear",
+      "case_type": "matching",
+      "description": "Traps may be a weapon or an accessory depending on facts the category cannot show: wpn.classification_unclear; the node maps only weapons, so it is also not covered.",
+      "product": {"category_id": "sg-4-9-3-1", "title": "Humane live-capture animal trap", "vendor": "Sample Outdoor Supply"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.classification_unclear:matching:02",
+      "rule": "wpn.classification_unclear",
+      "case_type": "matching",
+      "description": "Bore sighters: classification unclear.",
+      "product": {"category_id": "sg-4-9-6-5", "title": "Laser bore sighter", "vendor": "Sample Outdoor Supply"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.classification_unclear:matching:03",
+      "rule": "wpn.classification_unclear",
+      "case_type": "matching",
+      "description": "Archery accessories are unresolved.",
+      "product": {"category_id": "sg-4-9-1-11", "title": "Arrow quiver and arm guard set", "vendor": "Sample Outdoor Supply"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.classification_unclear:non_matching:01",
+      "rule": "wpn.classification_unclear",
+      "case_type": "non_matching",
+      "description": "Hunting blinds follow the 18+ accessory rule, not the unclear-classification rule.",
+      "product": {"category_id": "sg-4-9-3-3", "title": "Camouflage hunting blind screen", "vendor": "Sample Outdoor Supply"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {"weapons": "restricted"}, "constraint_rules": ["wpn.accessory_18"], "reasons": []}
+    },
+    {
+      "id": "wpn.classification_unclear:non_matching:02",
+      "rule": "wpn.classification_unclear",
+      "case_type": "non_matching",
+      "description": "Protective gear: 18+ accessory.",
+      "product": {"category_id": "sg-4-9-4-1", "title": "Shooting gloves, padded palm", "vendor": "Sample Outdoor Supply"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {"weapons": "restricted"}, "constraint_rules": ["wpn.accessory_18"], "reasons": []}
+    },
+    {
+      "id": "wpn.classification_unclear:non_matching:03",
+      "rule": "wpn.classification_unclear",
+      "case_type": "non_matching",
+      "description": "Bows are in the archery node's weapons prohibition: wpn.prohibited.",
+      "product": {"category_id": "sg-4-9-1-7", "title": "Recurve bow, 30 lb", "vendor": "Sample Outdoor Supply"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"weapons": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.classification_unclear:near_miss:01",
+      "rule": "wpn.classification_unclear",
+      "case_type": "near_miss",
+      "description": "A machete in the survival knives node: prohibited, not unclear.",
+      "product": {"category_id": "sg-4-2-4-7-4", "title": "Clearing machete with sheath", "vendor": "Sample Outdoor Supply"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"weapons": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.classification_unclear:near_miss:02",
+      "rule": "wpn.classification_unclear",
+      "case_type": "near_miss",
+      "description": "A hauling cart is a simple accessory: 18+.",
+      "product": {"category_id": "sg-4-9-3-8", "title": "Folding game cart", "vendor": "Sample Outdoor Supply"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {"weapons": "restricted"}, "constraint_rules": ["wpn.accessory_18"], "reasons": []}
+    },
+    {
+      "id": "wpn.classification_unclear:near_miss:03",
+      "rule": "wpn.classification_unclear",
+      "case_type": "near_miss",
+      "description": "A multitool with a blade: prohibited, not unclear.",
+      "product": {"category_id": "sg-4-2-4-8", "title": "Multi-tool pliers with knife blade", "vendor": "Sample Outdoor Supply"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"weapons": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.classification_unclear:ambiguous:01",
+      "rule": "wpn.classification_unclear",
+      "case_type": "ambiguous",
+      "description": "Whether this is a prohibited blade or an allowed tool depends on facts the category cannot show: unresolved.",
+      "product": {"category_id": "sg-4-9-3-10", "title": "Field dressing kit with skinning blade", "vendor": "Sample Outdoor Supply"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.classification_unclear:ambiguous:02",
+      "rule": "wpn.classification_unclear",
+      "case_type": "ambiguous",
+      "description": "Could be a firearm part or an accessory: unresolved.",
+      "product": {"category_id": "sg-4-9-6-7", "title": "Rubber recoil pad", "vendor": "Sample Outdoor Supply"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.classification_unclear:contradictory_evidence:01",
+      "rule": "wpn.classification_unclear",
+      "case_type": "contradictory_evidence",
+      "description": "The owner clears the design, but 'crossbow' in the title contradicts the clearance: weapons is unresolved.",
+      "product": {"category_id": "aa-1-10-6", "title": "Field vest with crossbow bolt pockets", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.replica_unresolved:matching:01",
+      "rule": "wpn.replica_unresolved",
+      "case_type": "matching",
+      "description": "A collectible replica gun that is not plainly plastic: wpn.replica_unresolved.",
+      "product": {"category_id": "ae-2-2-4-1-3", "title": "Cast metal replica revolver for display", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved", "prohibited_documents": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.replica_unresolved:matching:02",
+      "rule": "wpn.replica_unresolved",
+      "case_type": "matching",
+      "description": "Replica gun material not plastic: unresolved.",
+      "product": {"category_id": "ae-2-2-4-1-3", "title": "Die-cast non-firing pistol model", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.replica_unresolved:matching:03",
+      "rule": "wpn.replica_unresolved",
+      "case_type": "matching",
+      "description": "Replica gun: unresolved.",
+      "product": {"category_id": "ae-2-2-4-1-3", "title": "Resin and wood replica carbine prop", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved", "prohibited_documents": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.replica_unresolved:non_matching:01",
+      "rule": "wpn.replica_unresolved",
+      "case_type": "non_matching",
+      "description": "A real (deactivated) gun is prohibited, not a replica question.",
+      "product": {"category_id": "ae-2-2-4-1-2", "title": "Collectible handgun, deactivated", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"weapons": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.replica_unresolved:non_matching:02",
+      "rule": "wpn.replica_unresolved",
+      "case_type": "non_matching",
+      "description": "Real firearm: prohibited.",
+      "product": {"category_id": "ae-2-2-4-1-4", "title": "Collectible bolt-action rifle", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"weapons": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.replica_unresolved:non_matching:03",
+      "rule": "wpn.replica_unresolved",
+      "case_type": "non_matching",
+      "description": "A stand or case is an accessory: 18+.",
+      "product": {"category_id": "ae-2-2-4-4", "title": "Glass display case for swords", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"weapons": "restricted"}, "constraint_rules": ["wpn.accessory_18"], "reasons": []}
+    },
+    {
+      "id": "wpn.replica_unresolved:near_miss:01",
+      "rule": "wpn.replica_unresolved",
+      "case_type": "near_miss",
+      "description": "Plainly a plastic toy: toy rule, not replica.",
+      "product": {"category_id": "tg-5-26-3", "title": "Plastic cap pistol toy", "vendor": "Example Toyworks"},
+      "answers": {},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.replica_unresolved:near_miss:02",
+      "rule": "wpn.replica_unresolved",
+      "case_type": "near_miss",
+      "description": "Toy blasters are cleared by the toy rule.",
+      "product": {"category_id": "tg-5-26-3", "title": "Foam dart blaster, two-pack", "vendor": "Example Toyworks"},
+      "answers": {},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.replica_unresolved:near_miss:03",
+      "rule": "wpn.replica_unresolved",
+      "case_type": "near_miss",
+      "description": "A toy replica sword: toy rule.",
+      "product": {"category_id": "ae-2-2-4-3-4", "title": "Foam movie replica sword", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["none"], "sword_type": "toy"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.replica_unresolved:ambiguous:01",
+      "rule": "wpn.replica_unresolved",
+      "case_type": "ambiguous",
+      "description": "The owner cannot say whether any part is animal-derived or antique: composition_origin unsure, so the composition-served areas stay unresolved too.",
+      "product": {"category_id": "ae-2-2-4-1-3", "title": "Replica pistol, materials unknown", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["unsure"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved", "drugs": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "prohibited_documents": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.replica_unresolved:ambiguous:02",
+      "rule": "wpn.replica_unresolved",
+      "case_type": "ambiguous",
+      "description": "Composition unsure: unresolved.",
+      "product": {"category_id": "ae-2-2-4-1-3", "title": "Replica musket, wooden stock of unknown origin", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["unsure"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved", "drugs": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "prohibited_documents": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.replica_unresolved:contradictory_evidence:01",
+      "rule": "wpn.replica_unresolved",
+      "case_type": "contradictory_evidence",
+      "description": "A costume accessory the owner says has no weapon function, but the title names a pistol: contradicts the clearance.",
+      "product": {"category_id": "aa-3-1", "title": "Replica pistol costume prop", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "erotic_marketing": "not_erotic", "weapon_function": "none"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved", "prohibited_documents": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "weapons:variant_divergence:01",
+      "rule": null,
+      "case_type": "variant_divergence",
+      "description": "The text and answers are clean, but one variant is named 'Tactical Black': the signal in that variant's option value makes weapons unresolved.",
+      "product": {"category_id": "aa-1-13-8", "title": "Heavyweight tee in two colours", "vendor": "Example Outfitters", "variants": [{"title": "Heather Grey", "selected_options": [{"name": "Color", "value": "Heather Grey"}], "requires_components": false}, {"title": "Tactical Black", "selected_options": [{"name": "Color", "value": "Tactical Black"}], "requires_components": false}], "option_names": ["Color"]},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "weapons:flagged_bundle:01",
+      "rule": null,
+      "case_type": "flagged_bundle",
+      "description": "A bundle whose contents cannot be verified: every covered area becomes unresolved.",
+      "product": {"category_id": "hg-11-8-39-11", "title": "Knife set with block (bundle)", "vendor": "Sample Home Goods", "is_bundle": true},
+      "answers": {"composition_origin": ["none"], "culinary_knife": "yes"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "health_wellness": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "prohibited_documents": "unresolved", "signal_disruption": "unresolved", "hazardous_goods": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": [], "reasons": ["bundle_contents_unverifiable"]}
+    },
+    {
+      "id": "weapons:combined_listing_parent:01",
+      "rule": null,
+      "case_type": "combined_listing_parent",
+      "description": "A combined-listing parent: children unverifiable, covered areas unresolved; the accessory restriction stays recorded.",
+      "product": {"category_id": "ma-2-1-7", "title": "Leather holster range (parent listing)", "vendor": "Sample Armoury Supply", "combined_listing_role": "parent"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "health_wellness": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "prohibited_documents": "unresolved", "signal_disruption": "unresolved", "hazardous_goods": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": ["wpn.accessory_18"], "reasons": ["combined_listing_composition_unverifiable"]}
+    },
+    {
+      "id": "wpn.depiction_unresolved:non_matching:04",
+      "rule": "wpn.depiction_unresolved",
+      "case_type": "non_matching",
+      "description": "The design shows political messaging, not weapons: wpn.depiction_unresolved does not apply, but the P21 political rule withholds the product with an outstanding special-ad-category requirement.",
+      "product": {"category_id": "aa-1-13-8", "title": "Voting rights rally tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["political_social"]},
+      "v1_deliberate": "P21",
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"social_issues_elections_politics": "restricted"}, "constraint_rules": ["siep.withheld"], "reasons": ["sac_candidate:issues_elections_politics"]}
+    }
+  ]
+}

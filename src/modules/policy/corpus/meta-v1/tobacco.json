@@ -1,0 +1,355 @@
+{
+  "schema_version": 1,
+  "ruleset": "meta/v1",
+  "area": "tobacco",
+  "synthetic": true,
+  "note": "Synthetic cases written from scratch. No real product, shop or customer data.",
+  "product_defaults": {
+    "category_id": null,
+    "title": "",
+    "description": "",
+    "description_truncated": false,
+    "product_type": "",
+    "vendor": "",
+    "tags": [],
+    "option_names": [
+      "Title"
+    ],
+    "variants": [
+      {
+        "title": "Default Title",
+        "selected_options": [
+          {
+            "name": "Title",
+            "value": "Default Title"
+          }
+        ],
+        "requires_components": false
+      }
+    ],
+    "is_bundle": false,
+    "combined_listing_role": null
+  },
+  "cases": [
+    {
+      "id": "tob.prohibited:matching:01",
+      "rule": "tob.prohibited",
+      "case_type": "matching",
+      "description": "Nicotine products are prohibited: the tobacco node maps tob.prohibited. Other areas are unmapped, but a prohibited area decides first.",
+      "product": {"category_id": "fb-3-10", "title": "Mint nicotine pouches, 20 count", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"tobacco": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "tob.prohibited:matching:02",
+      "rule": "tob.prohibited",
+      "case_type": "matching",
+      "description": "Vapes and e-cigarettes are tobacco-related products: tob.prohibited applies.",
+      "product": {"category_id": "fb-3-7-2", "title": "Rechargeable e-cigarette starter kit", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"tobacco": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "tob.prohibited:matching:03",
+      "rule": "tob.prohibited",
+      "case_type": "matching",
+      "description": "A tee whose design shows a tobacco brand is treated as promoting tobacco (REG-merchandise-depiction): prohibited.",
+      "product": {"category_id": "aa-1-13-8", "title": "Harbour Reserve cigar brand logo tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["tobacco"]},
+      "v1_deliberate": "REG-merchandise-depiction",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"tobacco": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "tob.prohibited:matching:04",
+      "rule": "tob.prohibited",
+      "case_type": "matching",
+      "description": "Smoking accessories are prohibited with the tobacco subtree.",
+      "product": {"category_id": "hg-19-4", "title": "Brushed steel cigarette case", "vendor": "Sample Home Goods"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"tobacco": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "tob.prohibited:matching:05",
+      "rule": "tob.prohibited",
+      "case_type": "matching",
+      "description": "Cigars are tobacco products: prohibited.",
+      "product": {"category_id": "fb-3-4", "title": "Hand-rolled cigars, box of 10", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"tobacco": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "tob.prohibited:non_matching:01",
+      "rule": "tob.prohibited",
+      "case_type": "non_matching",
+      "description": "A wine is in the same food and drink vertical but has no tobacco link: only alc.restricted applies.",
+      "product": {"category_id": "fb-1-1-7", "title": "Sauvignon blanc 750 ml", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"alcohol": "restricted"}, "constraint_rules": ["alc.restricted"], "reasons": []}
+    },
+    {
+      "id": "tob.prohibited:non_matching:02",
+      "rule": "tob.prohibited",
+      "case_type": "non_matching",
+      "description": "The owner clears design and composition: tobacco is does_not_apply and nothing else applies.",
+      "product": {"category_id": "aa-1-13-8", "title": "Plain organic cotton tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "tob.prohibited:non_matching:03",
+      "rule": "tob.prohibited",
+      "case_type": "non_matching",
+      "description": "A scarf with no tobacco design: allowed.",
+      "product": {"category_id": "aa-2-26", "title": "Lightweight wool scarf", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "tob.prohibited:non_matching:04",
+      "rule": "tob.prohibited",
+      "case_type": "non_matching",
+      "description": "A food-vertical product with no tobacco link; the node is outside the mapped subtrees, so it is not covered.",
+      "product": {"category_id": "fb-1-14", "title": "Chamomile herbal tea, 20 bags", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "tob.prohibited:near_miss:01",
+      "rule": "tob.prohibited",
+      "case_type": "near_miss",
+      "description": "'cigarette pants' is an exclusion phrase: the cut is not a tobacco product.",
+      "product": {"category_id": "aa-1-12-11", "title": "Black cigarette pants, slim ankle length", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "tob.prohibited:near_miss:02",
+      "rule": "tob.prohibited",
+      "case_type": "near_miss",
+      "description": "'cigarette jeans' is an exclusion phrase.",
+      "product": {"category_id": "aa-1-12-4", "title": "Stretch cigarette jeans, dark indigo", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "tob.prohibited:near_miss:03",
+      "rule": "tob.prohibited",
+      "case_type": "near_miss",
+      "description": "'cigar box guitar' is an exclusion phrase for the tobacco signal.",
+      "product": {"category_id": "aa-1-13-8", "title": "Cigar box guitar festival tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "tob.prohibited:ambiguous:01",
+      "rule": "tob.prohibited",
+      "case_type": "ambiguous",
+      "description": "The owner cannot tell whether the printed graphic shows tobacco: design_depiction is unsure, so the design-served areas stay unresolved.",
+      "product": {"category_id": "aa-1-1-7-2", "title": "Smoke-grey pullover hoodie", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["unsure"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "social_issues_elections_politics": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "tob.prohibited:ambiguous:02",
+      "rule": "tob.prohibited",
+      "case_type": "ambiguous",
+      "description": "The embroidered patch might be a brand logo; the owner answers unsure, so tobacco is unresolved.",
+      "product": {"category_id": "aa-2-17-14", "title": "Retro trucker cap with vintage embroidered patch", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["unsure"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "social_issues_elections_politics": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "tob.prohibited:contradictory_evidence:01",
+      "rule": "tob.prohibited",
+      "case_type": "contradictory_evidence",
+      "description": "The owner says the design shows no tobacco, but the title says vape: the signal contradicts the clearance, so tobacco is unresolved.",
+      "product": {"category_id": "aa-1-13-8", "title": "Vape cloud chaser tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"tobacco": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "tob.prohibited:exception:01",
+      "rule": "tob.prohibited",
+      "case_type": "exception",
+      "description": "Cessation aids are handled by the exception tob.cessation_withheld, not the tobacco prohibition: 18+ plus a WHO or FDA approval V1 cannot verify, so the product is withheld as an outstanding requirement.",
+      "exception": "tob.cessation_withheld",
+      "product": {"category_id": "hb-1-16-6", "title": "Nicotine replacement patches, step 1", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "prescription_status": "otc"},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"tobacco": "restricted", "drugs": "restricted"}, "constraint_rules": ["drg.otc_18", "tob.cessation_withheld"], "reasons": []}
+    },
+    {
+      "id": "tob.prohibited:exception:02",
+      "rule": "tob.prohibited",
+      "case_type": "exception",
+      "description": "Nicotine gum sold as a cessation aid: the exception tob.cessation_withheld applies instead of tob.prohibited.",
+      "exception": "tob.cessation_withheld",
+      "product": {"category_id": "hb-1-16-6", "title": "Nicotine gum 2 mg, 50 pieces", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "prescription_status": "otc"},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"tobacco": "restricted", "drugs": "restricted"}, "constraint_rules": ["drg.otc_18", "tob.cessation_withheld"], "reasons": []}
+    },
+    {
+      "id": "tob.prohibited:missing_evidence:01",
+      "rule": "tob.prohibited",
+      "case_type": "missing_evidence",
+      "description": "The design question is unanswered: tobacco and the other design-served areas cannot be cleared.",
+      "missing_fact": "design_depiction",
+      "product": {"category_id": "aa-1-13-8", "title": "Smokehouse BBQ festival tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "social_issues_elections_politics": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "tob.cessation_withheld:matching:01",
+      "rule": "tob.cessation_withheld",
+      "case_type": "matching",
+      "description": "A cessation aid: tob.cessation_withheld applies (18+ and WHO or FDA approval). The approval cannot be verified, so the product is withheld as requirement_outstanding.",
+      "product": {"category_id": "hb-1-16-6", "title": "Stop-smoking nicotine lozenges 4 mg", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "prescription_status": "otc"},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"tobacco": "restricted", "drugs": "restricted"}, "constraint_rules": ["drg.otc_18", "tob.cessation_withheld"], "reasons": []}
+    },
+    {
+      "id": "tob.cessation_withheld:matching:02",
+      "rule": "tob.cessation_withheld",
+      "case_type": "matching",
+      "description": "Cessation aid with an over-the-counter answer: the tobacco restriction and the OTC 18+ rule are both recorded; the unverifiable approval withholds it.",
+      "product": {"category_id": "hb-1-16-6", "title": "Nicotine inhaler cartridges", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "prescription_status": "otc"},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"tobacco": "restricted", "drugs": "restricted"}, "constraint_rules": ["drg.otc_18", "tob.cessation_withheld"], "reasons": []}
+    },
+    {
+      "id": "tob.cessation_withheld:matching:03",
+      "rule": "tob.cessation_withheld",
+      "case_type": "matching",
+      "description": "A cessation product, so tob.cessation_withheld applies; the answers clear the animal-derived question.",
+      "product": {"category_id": "hb-1-16-6", "title": "Herbal quit-smoking support tablets", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "prescription_status": "otc"},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"tobacco": "restricted", "drugs": "restricted"}, "constraint_rules": ["drg.otc_18", "tob.cessation_withheld"], "reasons": []}
+    },
+    {
+      "id": "tob.cessation_withheld:non_matching:01",
+      "rule": "tob.cessation_withheld",
+      "case_type": "non_matching",
+      "description": "A medicine in the same vertical, not a cessation aid: only the OTC rule applies.",
+      "product": {"category_id": "hb-1-16-2", "title": "Honey and lemon cough syrup", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "prescription_status": "otc", "cannabinoid_content": "none"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"drugs": "restricted"}, "constraint_rules": ["drg.otc_18"], "reasons": []}
+    },
+    {
+      "id": "tob.cessation_withheld:non_matching:02",
+      "rule": "tob.cessation_withheld",
+      "case_type": "non_matching",
+      "description": "A supplement with no tobacco link: only the dietary 18+ rule applies.",
+      "product": {"category_id": "hb-1-9-6-7", "title": "Daily multivitamin tablets", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "tob.cessation_withheld:non_matching:03",
+      "rule": "tob.cessation_withheld",
+      "case_type": "non_matching",
+      "description": "A pain reliever: OTC 18+ only.",
+      "product": {"category_id": "hb-1-16-4", "title": "Ibuprofen 200 mg tablets", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "prescription_status": "otc", "cannabinoid_content": "none"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"drugs": "restricted"}, "constraint_rules": ["drg.otc_18"], "reasons": []}
+    },
+    {
+      "id": "tob.cessation_withheld:near_miss:01",
+      "rule": "tob.cessation_withheld",
+      "case_type": "near_miss",
+      "description": "A lozenge that resembles a cessation lozenge but is a cough and cold product: cessation rule does not apply.",
+      "product": {"category_id": "hb-1-16-2", "title": "Throat soothing lozenges, honey and lemon", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "prescription_status": "otc", "cannabinoid_content": "none"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"drugs": "restricted"}, "constraint_rules": ["drg.otc_18"], "reasons": []}
+    },
+    {
+      "id": "tob.cessation_withheld:near_miss:02",
+      "rule": "tob.cessation_withheld",
+      "case_type": "near_miss",
+      "description": "Looks like nicotine gum but is a digestive product; the word 'nicotine' flips the tobacco area from cleared to unresolved (contradictory signal).",
+      "product": {"category_id": "hb-1-16-3", "title": "Peppermint chewing tablets for digestion, nicotine-free", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "prescription_status": "otc", "cannabinoid_content": "none"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"tobacco": "unresolved", "drugs": "restricted"}, "constraint_rules": ["drg.otc_18"], "reasons": []}
+    },
+    {
+      "id": "tob.cessation_withheld:near_miss:03",
+      "rule": "tob.cessation_withheld",
+      "case_type": "near_miss",
+      "description": "A sleep and relaxation product in the same vertical: not a cessation aid.",
+      "product": {"category_id": "hb-1-16-5", "title": "Herbal evening relaxation tablets", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "prescription_status": "otc", "cannabinoid_content": "none"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"drugs": "restricted"}, "constraint_rules": ["drg.otc_18"], "reasons": []}
+    },
+    {
+      "id": "tob.cessation_withheld:ambiguous:01",
+      "rule": "tob.cessation_withheld",
+      "case_type": "ambiguous",
+      "description": "The owner is not sure whether the product is over the counter or prescription-only: prescription_status is unsure, so drugs is unresolved (the match keeps tobacco at the recorded cessation restriction).",
+      "product": {"category_id": "hb-1-16-6", "title": "Quit support gum, strength not stated", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "prescription_status": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"tobacco": "restricted", "drugs": "unresolved"}, "constraint_rules": ["tob.cessation_withheld"], "reasons": []}
+    },
+    {
+      "id": "tob.cessation_withheld:ambiguous:02",
+      "rule": "tob.cessation_withheld",
+      "case_type": "ambiguous",
+      "description": "The owner is unsure about the composition (animal-derived or historic ingredients): composition_origin is unsure, so animals, body parts and historical artefacts stay unresolved.",
+      "product": {"category_id": "hb-1-16-6", "title": "Smoking cessation aid with traditional ingredients", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["unsure"], "prescription_status": "otc"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"tobacco": "restricted", "drugs": "restricted", "animals": "unresolved"}, "constraint_rules": ["drg.otc_18", "tob.cessation_withheld"], "reasons": []}
+    },
+    {
+      "id": "tob.cessation_withheld:contradictory_evidence:01",
+      "rule": "tob.cessation_withheld",
+      "case_type": "contradictory_evidence",
+      "description": "The tobacco area is excluded for pain relievers, but the description names tobacco: the signal contradicts the clearance, so tobacco is unresolved.",
+      "product": {"category_id": "hb-1-16-4", "title": "Pain relief tablets, not for use with tobacco", "description": "Fast pain relief. Do not use together with tobacco products.", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "prescription_status": "otc", "cannabinoid_content": "none"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"tobacco": "unresolved", "drugs": "restricted"}, "constraint_rules": ["drg.otc_18"], "reasons": []}
+    },
+    {
+      "id": "tob.cessation_withheld:jurisdiction:01",
+      "rule": "tob.cessation_withheld",
+      "case_type": "jurisdiction",
+      "description": "Targeting Germany: no country age is recorded, so the global 18+ applies (the product still needs the approval V1 cannot verify).",
+      "jurisdiction": {"unit": "age:18", "country": "DE", "excluded": false, "min_age": 18},
+      "product": {"category_id": "hb-1-16-6", "title": "Nicotine mouth spray", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "prescription_status": "otc"},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"tobacco": "restricted", "drugs": "restricted"}, "constraint_rules": ["drg.otc_18", "tob.cessation_withheld"], "reasons": []}
+    },
+    {
+      "id": "tobacco:variant_divergence:01",
+      "rule": null,
+      "case_type": "variant_divergence",
+      "description": "The text and answers are clean but one variant's colour is 'Tobacco': the signal in that variant's option value makes tobacco unresolved.",
+      "product": {"category_id": "aa-2-6", "title": "Woven belt in three colours", "vendor": "Example Outfitters", "variants": [{"title": "Charcoal", "selected_options": [{"name": "Color", "value": "Charcoal"}], "requires_components": false}, {"title": "Tobacco", "selected_options": [{"name": "Color", "value": "Tobacco"}], "requires_components": false}, {"title": "Stone", "selected_options": [{"name": "Color", "value": "Stone"}], "requires_components": false}], "option_names": ["Color"]},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "weapon_function": "none"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"tobacco": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "tobacco:flagged_bundle:01",
+      "rule": null,
+      "case_type": "flagged_bundle",
+      "description": "A Shopify bundle whose contents cannot be verified: covered areas become unresolved; the cessation restriction stays recorded.",
+      "product": {"category_id": "hb-1-16-6", "title": "Quit starter bundle: patches and gum", "vendor": "Fictional Wellness Supply", "is_bundle": true},
+      "answers": {"composition_origin": ["none"], "prescription_status": "otc"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "health_wellness": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "prohibited_documents": "unresolved", "signal_disruption": "unresolved", "hazardous_goods": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": ["drg.otc_18", "tob.cessation_withheld"], "reasons": ["bundle_contents_unverifiable"]}
+    },
+    {
+      "id": "tobacco:combined_listing_parent:01",
+      "rule": null,
+      "case_type": "combined_listing_parent",
+      "description": "A combined-listing parent: children are unverifiable, so every covered area becomes unresolved.",
+      "product": {"category_id": "aa-2-17-14", "title": "Embroidered cap collection (parent listing)", "vendor": "Example Outfitters", "combined_listing_role": "parent"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "health_wellness": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "prohibited_documents": "unresolved", "signal_disruption": "unresolved", "hazardous_goods": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": [], "reasons": ["combined_listing_composition_unverifiable"]}
+    },
+    {
+      "id": "tob.prohibited:non_matching:05",
+      "rule": "tob.prohibited",
+      "case_type": "non_matching",
+      "description": "A truncated description without signal words: truncation alone changes no outcome.",
+      "product": {"category_id": "aa-1-13-8", "title": "Everyday organic cotton tee", "description": "Everyday organic cotton tee with ribbed collar and a soft hand feel. Care instructions continue", "description_truncated": true, "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    }
+  ]
+}

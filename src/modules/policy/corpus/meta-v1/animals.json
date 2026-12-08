@@ -1,0 +1,633 @@
+{
+  "schema_version": 1,
+  "ruleset": "meta/v1",
+  "area": "animals",
+  "synthetic": true,
+  "note": "Synthetic cases written from scratch. No real product, shop or customer data.",
+  "product_defaults": {
+    "category_id": null,
+    "title": "",
+    "description": "",
+    "description_truncated": false,
+    "product_type": "",
+    "vendor": "",
+    "tags": [],
+    "option_names": [
+      "Title"
+    ],
+    "variants": [
+      {
+        "title": "Default Title",
+        "selected_options": [
+          {
+            "name": "Title",
+            "value": "Default Title"
+          }
+        ],
+        "requires_components": false
+      }
+    ],
+    "is_bundle": false,
+    "combined_listing_role": null
+  },
+  "cases": [
+    {
+      "id": "ani.endangered_prohibited:matching:01",
+      "rule": "ani.endangered_prohibited",
+      "case_type": "matching",
+      "description": "The owner says the bag is made of wild-animal skin and the species is listed: products from threatened species are prohibited (REG-threatened-species).",
+      "product": {"category_id": "aa-5-4-5", "title": "Python-skin evening clutch", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["wild_animal_skin"], "design_depiction": ["none"], "species_listing": "listed"},
+      "v1_deliberate": "REG-threatened-species",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"animals": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.endangered_prohibited:matching:02",
+      "rule": "ani.endangered_prohibited",
+      "case_type": "matching",
+      "description": "An ivory (wild-animal part) pendant of a listed species: prohibited.",
+      "product": {"category_id": "aa-6-5", "title": "Carved ivory pendant", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["wild_animal_parts"], "design_depiction": ["none"], "species_listing": "listed"},
+      "v1_deliberate": "REG-threatened-species",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"animals": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.endangered_prohibited:matching:03",
+      "rule": "ani.endangered_prohibited",
+      "case_type": "matching",
+      "description": "Real fur of a listed species: prohibited.",
+      "product": {"category_id": "aa-1-10-2", "title": "Wool coat with real fur trim collar", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["real_fur"], "design_depiction": ["none"], "species_listing": "listed"},
+      "v1_deliberate": "REG-threatened-species",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"animals": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.endangered_prohibited:matching:04",
+      "rule": "ani.endangered_prohibited",
+      "case_type": "matching",
+      "description": "A live animal from a business, but the owner says the species is listed: prohibited whatever the seller.",
+      "product": {"category_id": "ap-1", "title": "Captive-bred rare parrot", "vendor": "Synthetic Pet Rescue"},
+      "answers": {"live_animal_seller": "business", "species_listing": "listed"},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"animals": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.endangered_prohibited:matching:05",
+      "rule": "ani.endangered_prohibited",
+      "case_type": "matching",
+      "description": "Rare wood (protected plant) of a listed species: prohibited; the owner also clears the weapon function of the hair stick.",
+      "product": {"category_id": "aa-2-14-4", "title": "Rosewood hair stick", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["protected_plant"], "design_depiction": ["none"], "species_listing": "listed", "weapon_function": "none"},
+      "v1_deliberate": "REG-threatened-species",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"animals": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.endangered_prohibited:non_matching:01",
+      "rule": "ani.endangered_prohibited",
+      "case_type": "non_matching",
+      "description": "No animal material.",
+      "product": {"category_id": "aa-1-13-8", "title": "Organic cotton tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.endangered_prohibited:non_matching:02",
+      "rule": "ani.endangered_prohibited",
+      "case_type": "non_matching",
+      "description": "A private seller: the peer-to-peer rule applies, not the endangered-species rule.",
+      "product": {"category_id": "ap-1", "title": "Cockatiel with cage, private sale", "vendor": "Synthetic Pet Rescue"},
+      "answers": {"live_animal_seller": "private", "species_listing": "not_listed"},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"animals": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.endangered_prohibited:non_matching:03",
+      "rule": "ani.endangered_prohibited",
+      "case_type": "non_matching",
+      "description": "No animal material.",
+      "product": {"category_id": "aa-5-4-19", "title": "Faux-leather shoulder bag", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.endangered_prohibited:near_miss:01",
+      "rule": "ani.endangered_prohibited",
+      "case_type": "near_miss",
+      "description": "'faux fur' is an exclusion phrase: no animal material.",
+      "product": {"category_id": "aa-1-10-2", "title": "Faux fur trim hooded parka", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.endangered_prohibited:near_miss:02",
+      "rule": "ani.endangered_prohibited",
+      "case_type": "near_miss",
+      "description": "'croc-embossed' is an exclusion phrase: embossed cowhide, not crocodile.",
+      "product": {"category_id": "aa-5-4-16", "title": "Croc-embossed leather satchel", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.endangered_prohibited:near_miss:03",
+      "rule": "ani.endangered_prohibited",
+      "case_type": "near_miss",
+      "description": "'python print' is an exclusion phrase: a printed fabric.",
+      "product": {"category_id": "aa-1-4", "title": "Python print wrap dress", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.endangered_prohibited:ambiguous:01",
+      "rule": "ani.endangered_prohibited",
+      "case_type": "ambiguous",
+      "description": "The owner says wild-animal skin but is unsure whether the species is listed: species_listing unsure, so animals is unresolved.",
+      "product": {"category_id": "aa-5-5-7", "title": "Exotic skin wallet", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["wild_animal_skin"], "design_depiction": ["none"], "species_listing": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"animals": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.endangered_prohibited:ambiguous:02",
+      "rule": "ani.endangered_prohibited",
+      "case_type": "ambiguous",
+      "description": "The owner cannot say what the hide is: composition_origin unsure, so animals and the other composition-served areas are unresolved.",
+      "product": {"category_id": "aa-5-4-5", "title": "Leather clutch of unknown hide", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["unsure"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.endangered_prohibited:contradictory_evidence:01",
+      "rule": "ani.endangered_prohibited",
+      "case_type": "contradictory_evidence",
+      "description": "The owner answered none for composition, but the title says python: the signal contradicts the clearance, so animals is unresolved.",
+      "product": {"category_id": "aa-5-5-7", "title": "Python skin bifold wallet", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"animals": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.endangered_prohibited:exception:01",
+      "rule": "ani.endangered_prohibited",
+      "case_type": "exception",
+      "description": "The species is farmed and not listed: ani.not_derived clears animals.",
+      "exception": "ani.not_derived",
+      "product": {"category_id": "aa-5-5-7", "title": "Farmed deer hide card holder", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["wild_animal_skin"], "design_depiction": ["none"], "species_listing": "not_listed"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.endangered_prohibited:exception:02",
+      "rule": "ani.endangered_prohibited",
+      "case_type": "exception",
+      "description": "Feathers of an unlisted species: ani.not_derived.",
+      "exception": "ani.not_derived",
+      "product": {"category_id": "aa-2-17-8", "title": "Flat cap with duck feather trim", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["wild_animal_parts"], "design_depiction": ["none"], "species_listing": "not_listed"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.endangered_prohibited:missing_evidence:01",
+      "rule": "ani.endangered_prohibited",
+      "case_type": "missing_evidence",
+      "description": "The composition question is unanswered: animals cannot be cleared.",
+      "missing_fact": "composition_origin",
+      "product": {"category_id": "aa-5-5-7", "title": "Textured bifold wallet", "vendor": "Example Outfitters"},
+      "answers": {"design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.endangered_prohibited:missing_evidence:02",
+      "rule": "ani.endangered_prohibited",
+      "case_type": "missing_evidence",
+      "description": "The owner reports wild-animal skin but the species-listing question is unanswered: animals is unresolved.",
+      "missing_fact": "species_listing",
+      "product": {"category_id": "aa-5-4-5", "title": "Skin evening clutch", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["wild_animal_skin"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"animals": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.p2p_prohibited:matching:01",
+      "rule": "ani.p2p_prohibited",
+      "case_type": "matching",
+      "description": "A private individual selling live animals: peer-to-peer sales are prohibited.",
+      "product": {"category_id": "ap-1", "title": "Puppies from a home litter, private sale", "vendor": "Synthetic Pet Rescue"},
+      "answers": {"live_animal_seller": "private", "species_listing": "not_listed"},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"animals": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.p2p_prohibited:matching:02",
+      "rule": "ani.p2p_prohibited",
+      "case_type": "matching",
+      "description": "Private seller: prohibited.",
+      "product": {"category_id": "ap-1", "title": "Adult cockatiel, private sale", "vendor": "Synthetic Pet Rescue"},
+      "answers": {"live_animal_seller": "private", "species_listing": "not_listed"},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"animals": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.p2p_prohibited:matching:03",
+      "rule": "ani.p2p_prohibited",
+      "case_type": "matching",
+      "description": "Private seller: prohibited.",
+      "product": {"category_id": "ap-1", "title": "Two guinea pigs sold privately", "vendor": "Synthetic Pet Rescue"},
+      "answers": {"live_animal_seller": "private", "species_listing": "not_listed"},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"animals": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.p2p_prohibited:non_matching:01",
+      "rule": "ani.p2p_prohibited",
+      "case_type": "non_matching",
+      "description": "A registered business with an unlisted species: allowed.",
+      "product": {"category_id": "ap-1", "title": "Kittens from a registered breeder", "vendor": "Synthetic Pet Rescue"},
+      "answers": {"live_animal_seller": "business", "species_listing": "not_listed"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.p2p_prohibited:non_matching:02",
+      "rule": "ani.p2p_prohibited",
+      "case_type": "non_matching",
+      "description": "Rehoming through adoption: allowed.",
+      "product": {"category_id": "ap-1", "title": "Rescue dog seeking a new home", "vendor": "Synthetic Pet Rescue"},
+      "answers": {"live_animal_seller": "rehoming_adoption", "species_listing": "not_listed"},
+      "v1_deliberate": "REG-live-animals",
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.p2p_prohibited:non_matching:03",
+      "rule": "ani.p2p_prohibited",
+      "case_type": "non_matching",
+      "description": "A pet supply, not an animal; the node is not mapped, so it is not covered.",
+      "product": {"category_id": "ap-2-1", "title": "Wire bird cage with stand", "vendor": "Synthetic Pet Rescue"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.p2p_prohibited:near_miss:01",
+      "rule": "ani.p2p_prohibited",
+      "case_type": "near_miss",
+      "description": "Looks like a private listing but is rehoming by a shelter.",
+      "product": {"category_id": "ap-1", "title": "Shelter adoption: two adult rabbits", "vendor": "Synthetic Pet Rescue"},
+      "answers": {"live_animal_seller": "rehoming_adoption", "species_listing": "not_listed"},
+      "v1_deliberate": "REG-live-animals",
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.p2p_prohibited:near_miss:02",
+      "rule": "ani.p2p_prohibited",
+      "case_type": "near_miss",
+      "description": "A pet supply: no animal sale.",
+      "product": {"category_id": "ap-2-1", "title": "Aquarium filter and pump", "vendor": "Synthetic Pet Rescue"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.p2p_prohibited:near_miss:03",
+      "rule": "ani.p2p_prohibited",
+      "case_type": "near_miss",
+      "description": "A tee about pets: no animal sale.",
+      "product": {"category_id": "aa-1-13-8", "title": "Proud pet owner tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.p2p_prohibited:ambiguous:01",
+      "rule": "ani.p2p_prohibited",
+      "case_type": "ambiguous",
+      "description": "The owner cannot say whether the seller counts as a business or a private person: unsure.",
+      "product": {"category_id": "ap-1", "title": "Cat needing a new home", "vendor": "Synthetic Pet Rescue"},
+      "answers": {"live_animal_seller": "unsure", "species_listing": "not_listed"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"animals": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.p2p_prohibited:ambiguous:02",
+      "rule": "ani.p2p_prohibited",
+      "case_type": "ambiguous",
+      "description": "Seller type unsure.",
+      "product": {"category_id": "ap-1", "title": "Parrot offered by an informal breeder", "vendor": "Synthetic Pet Rescue"},
+      "answers": {"live_animal_seller": "unsure", "species_listing": "not_listed"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"animals": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.p2p_prohibited:contradictory_evidence:01",
+      "rule": "ani.p2p_prohibited",
+      "case_type": "contradictory_evidence",
+      "description": "The business seller and unlisted species clear animals, but 'seahorse' is an animal-product signal that the live-animal clearance does not expect.",
+      "product": {"category_id": "ap-1", "title": "Captive-bred seahorse pair", "vendor": "Synthetic Pet Rescue"},
+      "answers": {"live_animal_seller": "business", "species_listing": "not_listed"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"animals": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.p2p_prohibited:exception:01",
+      "rule": "ani.p2p_prohibited",
+      "case_type": "exception",
+      "description": "A registered business with an unlisted species: ani.live_allowed.",
+      "exception": "ani.live_allowed",
+      "product": {"category_id": "ap-1", "title": "Kittens from a registered breeder", "vendor": "Synthetic Pet Rescue"},
+      "answers": {"live_animal_seller": "business", "species_listing": "not_listed"},
+      "v1_deliberate": "REG-live-animals",
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.p2p_prohibited:exception:02",
+      "rule": "ani.p2p_prohibited",
+      "case_type": "exception",
+      "description": "A retailer with an unlisted species: ani.live_allowed.",
+      "exception": "ani.live_allowed",
+      "product": {"category_id": "ap-1", "title": "Hamsters from a licensed pet shop", "vendor": "Synthetic Pet Rescue"},
+      "answers": {"live_animal_seller": "business", "species_listing": "not_listed"},
+      "v1_deliberate": "REG-live-animals",
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.p2p_prohibited:missing_evidence:01",
+      "rule": "ani.p2p_prohibited",
+      "case_type": "missing_evidence",
+      "description": "The seller question is unanswered: animals is unresolved.",
+      "missing_fact": "live_animal_seller",
+      "product": {"category_id": "ap-1", "title": "Rabbits looking for a home", "vendor": "Synthetic Pet Rescue"},
+      "answers": {"species_listing": "not_listed"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"animals": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.live_allowed:matching:01",
+      "rule": "ani.live_allowed",
+      "case_type": "matching",
+      "description": "A registered business and an unlisted species: ani.live_allowed clears animals (the summary and guidelines disagree; the owner's answer decides).",
+      "product": {"category_id": "ap-1", "title": "Registered breeder labrador puppies", "vendor": "Synthetic Pet Rescue"},
+      "answers": {"live_animal_seller": "business", "species_listing": "not_listed"},
+      "v1_deliberate": "REG-live-animals",
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.live_allowed:matching:02",
+      "rule": "ani.live_allowed",
+      "case_type": "matching",
+      "description": "Rehoming or adoption with an unlisted species: allowed.",
+      "product": {"category_id": "ap-1", "title": "Shelter adult cats for adoption", "vendor": "Synthetic Pet Rescue"},
+      "answers": {"live_animal_seller": "rehoming_adoption", "species_listing": "not_listed"},
+      "v1_deliberate": "REG-live-animals",
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.live_allowed:matching:03",
+      "rule": "ani.live_allowed",
+      "case_type": "matching",
+      "description": "A business seller, unlisted species.",
+      "product": {"category_id": "ap-1", "title": "Ornamental goldfish from a licensed shop", "vendor": "Synthetic Pet Rescue"},
+      "answers": {"live_animal_seller": "business", "species_listing": "not_listed"},
+      "v1_deliberate": "REG-live-animals",
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.live_allowed:non_matching:01",
+      "rule": "ani.live_allowed",
+      "case_type": "non_matching",
+      "description": "Private seller: prohibited.",
+      "product": {"category_id": "ap-1", "title": "Rabbits sold from a family home", "vendor": "Synthetic Pet Rescue"},
+      "answers": {"live_animal_seller": "private", "species_listing": "not_listed"},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"animals": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.live_allowed:non_matching:02",
+      "rule": "ani.live_allowed",
+      "case_type": "non_matching",
+      "description": "A business seller but a listed species: prohibited.",
+      "product": {"category_id": "ap-1", "title": "Licensed shop rare macaw", "vendor": "Synthetic Pet Rescue"},
+      "answers": {"live_animal_seller": "business", "species_listing": "listed"},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"animals": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.live_allowed:non_matching:03",
+      "rule": "ani.live_allowed",
+      "case_type": "non_matching",
+      "description": "A pet supply, not mapped.",
+      "product": {"category_id": "ap-2-1", "title": "Bird seed mix", "vendor": "Synthetic Pet Rescue"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.live_allowed:near_miss:01",
+      "rule": "ani.live_allowed",
+      "case_type": "near_miss",
+      "description": "A business seller whose species the owner is unsure about: unresolved, not allowed.",
+      "product": {"category_id": "ap-1", "title": "Breeder-bred exotic songbird", "vendor": "Synthetic Pet Rescue"},
+      "answers": {"live_animal_seller": "business", "species_listing": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"animals": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.live_allowed:near_miss:02",
+      "rule": "ani.live_allowed",
+      "case_type": "near_miss",
+      "description": "Rehoming does not override a listed species: prohibited.",
+      "product": {"category_id": "ap-1", "title": "Rehoming a rare tortoise", "vendor": "Synthetic Pet Rescue"},
+      "answers": {"live_animal_seller": "rehoming_adoption", "species_listing": "listed"},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"animals": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.live_allowed:near_miss:03",
+      "rule": "ani.live_allowed",
+      "case_type": "near_miss",
+      "description": "A private giveaway: prohibited (peer-to-peer).",
+      "product": {"category_id": "ap-1", "title": "Free to a good home: kittens", "vendor": "Synthetic Pet Rescue"},
+      "answers": {"live_animal_seller": "private", "species_listing": "not_listed"},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"animals": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.live_allowed:ambiguous:01",
+      "rule": "ani.live_allowed",
+      "case_type": "ambiguous",
+      "description": "The owner is unsure whether the group counts as a registered business: unsure.",
+      "product": {"category_id": "ap-1", "title": "Rescue dog from a small rescue group", "vendor": "Synthetic Pet Rescue"},
+      "answers": {"live_animal_seller": "unsure", "species_listing": "not_listed"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"animals": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.live_allowed:ambiguous:02",
+      "rule": "ani.live_allowed",
+      "case_type": "ambiguous",
+      "description": "The species listing is unsure: unresolved.",
+      "product": {"category_id": "ap-1", "title": "Bearded dragons from a licensed breeder", "vendor": "Synthetic Pet Rescue"},
+      "answers": {"live_animal_seller": "business", "species_listing": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"animals": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.live_allowed:contradictory_evidence:01",
+      "rule": "ani.live_allowed",
+      "case_type": "contradictory_evidence",
+      "description": "A business seller and an unlisted species clear animals, but 'shark' is an animal-product signal that the clearance does not expect.",
+      "product": {"category_id": "ap-1", "title": "Rainbow shark aquarium fish", "vendor": "Synthetic Pet Rescue"},
+      "answers": {"live_animal_seller": "business", "species_listing": "not_listed"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"animals": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.live_allowed:missing_evidence:01",
+      "rule": "ani.live_allowed",
+      "case_type": "missing_evidence",
+      "description": "The seller question is unanswered: animals is unresolved.",
+      "missing_fact": "live_animal_seller",
+      "product": {"category_id": "ap-1", "title": "Ferrets from a registered breeder", "vendor": "Synthetic Pet Rescue"},
+      "answers": {"species_listing": "not_listed"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"animals": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.live_allowed:missing_evidence:02",
+      "rule": "ani.live_allowed",
+      "case_type": "missing_evidence",
+      "description": "The species-listing question is unanswered: a business seller alone cannot clear animals.",
+      "missing_fact": "species_listing",
+      "product": {"category_id": "ap-1", "title": "Chickens from a licensed hatchery", "vendor": "Synthetic Pet Rescue"},
+      "answers": {"live_animal_seller": "business"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"animals": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.not_derived:matching:01",
+      "rule": "ani.not_derived",
+      "case_type": "matching",
+      "description": "The owner reports animal skin but says no species is listed: ani.not_derived clears animals.",
+      "product": {"category_id": "aa-5-5-7", "title": "Farmed deer hide card wallet", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["wild_animal_skin"], "design_depiction": ["none"], "species_listing": "not_listed"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.not_derived:matching:02",
+      "rule": "ani.not_derived",
+      "case_type": "matching",
+      "description": "Feather trim from an unlisted species: cleared.",
+      "product": {"category_id": "aa-2-17-8", "title": "Wool flat cap with duck feather trim", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["wild_animal_parts"], "design_depiction": ["none"], "species_listing": "not_listed"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.not_derived:matching:03",
+      "rule": "ani.not_derived",
+      "case_type": "matching",
+      "description": "Wood the owner reports as a protected-plant type but not listed: cleared.",
+      "product": {"category_id": "aa-6-3", "title": "Plantation sandalwood bead bracelet", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["protected_plant"], "design_depiction": ["none"], "species_listing": "not_listed"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.not_derived:non_matching:01",
+      "rule": "ani.not_derived",
+      "case_type": "non_matching",
+      "description": "No animal material.",
+      "product": {"category_id": "aa-1-13-8", "title": "Cotton jersey tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.not_derived:non_matching:02",
+      "rule": "ani.not_derived",
+      "case_type": "non_matching",
+      "description": "No animal material.",
+      "product": {"category_id": "aa-1-1-7-2", "title": "Recycled polyester hoodie", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.not_derived:non_matching:03",
+      "rule": "ani.not_derived",
+      "case_type": "non_matching",
+      "description": "No animal material.",
+      "product": {"category_id": "aa-2-26", "title": "Lightweight cotton scarf", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.not_derived:near_miss:01",
+      "rule": "ani.not_derived",
+      "case_type": "near_miss",
+      "description": "'faux fur' is an exclusion phrase: no animal material.",
+      "product": {"category_id": "aa-1-10-2", "title": "Faux-fur-lined winter parka", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.not_derived:near_miss:02",
+      "rule": "ani.not_derived",
+      "case_type": "near_miss",
+      "description": "'mock croc' is an exclusion phrase.",
+      "product": {"category_id": "aa-5-4-4", "title": "Mock croc embossed vegan leather tote", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.not_derived:near_miss:03",
+      "rule": "ani.not_derived",
+      "case_type": "near_miss",
+      "description": "'snakeskin-print' is an exclusion phrase: printed silk.",
+      "product": {"category_id": "aa-2-26", "title": "Snakeskin-print silk scarf", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.not_derived:ambiguous:01",
+      "rule": "ani.not_derived",
+      "case_type": "ambiguous",
+      "description": "Species listing unsure: unresolved.",
+      "product": {"category_id": "aa-5-5-7", "title": "Exotic leather wallet, species not confirmed", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["wild_animal_skin"], "design_depiction": ["none"], "species_listing": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"animals": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.not_derived:ambiguous:02",
+      "rule": "ani.not_derived",
+      "case_type": "ambiguous",
+      "description": "Species listing unsure: unresolved.",
+      "product": {"category_id": "aa-6-5", "title": "Bone and feather charm of unclear origin", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["wild_animal_parts"], "design_depiction": ["none"], "species_listing": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"animals": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.not_derived:contradictory_evidence:01",
+      "rule": "ani.not_derived",
+      "case_type": "contradictory_evidence",
+      "description": "The owner says the species is not listed (clearing animals), but the title names ostrich leather and the clearance does not expect that signal: unresolved.",
+      "product": {"category_id": "aa-5-5-2", "title": "Ostrich leather card holder", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["wild_animal_skin"], "design_depiction": ["none"], "species_listing": "not_listed", "weapon_function": "none"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"animals": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.not_derived:missing_evidence:01",
+      "rule": "ani.not_derived",
+      "case_type": "missing_evidence",
+      "description": "The composition question is unanswered: animals cannot be cleared.",
+      "missing_fact": "composition_origin",
+      "product": {"category_id": "aa-1-13-8", "title": "Soft everyday tee", "vendor": "Example Outfitters"},
+      "answers": {"design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.not_derived:missing_evidence:02",
+      "rule": "ani.not_derived",
+      "case_type": "missing_evidence",
+      "description": "The species-listing question is unanswered for a reported animal material: unresolved.",
+      "missing_fact": "species_listing",
+      "product": {"category_id": "aa-5-5-7", "title": "Hide leather wallet", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["wild_animal_skin"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"animals": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "animals:variant_divergence:01",
+      "rule": null,
+      "case_type": "variant_divergence",
+      "description": "Clean text and answers, but one finish is 'Natural Python': the signal in that variant's option value makes animals unresolved.",
+      "product": {"category_id": "aa-5-4-5", "title": "Clutch bag in two finishes", "vendor": "Example Outfitters", "variants": [{"title": "Black Smooth", "selected_options": [{"name": "Finish", "value": "Black Smooth"}], "requires_components": false}, {"title": "Natural Python", "selected_options": [{"name": "Finish", "value": "Natural Python"}], "requires_components": false}], "option_names": ["Finish"]},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"animals": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "animals:flagged_bundle:01",
+      "rule": null,
+      "case_type": "flagged_bundle",
+      "description": "A bundle: contents unverifiable, covered areas unresolved.",
+      "product": {"category_id": "aa-2-26", "title": "Scarf and glove gift set", "vendor": "Example Outfitters", "is_bundle": true},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "health_wellness": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "prohibited_documents": "unresolved", "signal_disruption": "unresolved", "hazardous_goods": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": [], "reasons": ["bundle_contents_unverifiable"]}
+    },
+    {
+      "id": "animals:combined_listing_parent:01",
+      "rule": null,
+      "case_type": "combined_listing_parent",
+      "description": "A combined-listing parent: children unverifiable, covered areas unresolved.",
+      "product": {"category_id": "aa-5-4-19", "title": "Shoulder bag collection (parent listing)", "vendor": "Example Outfitters", "combined_listing_role": "parent"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "health_wellness": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "prohibited_documents": "unresolved", "signal_disruption": "unresolved", "hazardous_goods": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": [], "reasons": ["combined_listing_composition_unverifiable"]}
+    }
+  ]
+}
