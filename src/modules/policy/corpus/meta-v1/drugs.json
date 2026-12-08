@@ -1,0 +1,1046 @@
+{
+  "schema_version": 1,
+  "ruleset": "meta/v1",
+  "area": "drugs",
+  "synthetic": true,
+  "note": "Synthetic cases written from scratch. No real product, shop or customer data. Expected results are expected V1 outcomes, not authoritative statements of Meta policy (product owner, G1, 2026-12-08); v1_deliberate marks a deliberate V1 choice, and over-restriction is measured separately (P15).",
+  "product_defaults": {
+    "category_id": null,
+    "title": "",
+    "description": "",
+    "description_truncated": false,
+    "product_type": "",
+    "vendor": "",
+    "tags": [],
+    "option_names": [
+      "Title"
+    ],
+    "variants": [
+      {
+        "title": "Default Title",
+        "selected_options": [
+          {
+            "name": "Title",
+            "value": "Default Title"
+          }
+        ],
+        "requires_components": false
+      }
+    ],
+    "is_bundle": false,
+    "combined_listing_role": null
+  },
+  "cases": [
+    {
+      "id": "drg.prohibited:matching:01",
+      "rule": "drg.prohibited",
+      "case_type": "matching",
+      "description": "Recreational cannabis is illicit or psychoactive: the cannabis subtree maps drg.prohibited.",
+      "product": {"category_id": "fb-4-1", "title": "Recreational cannabis flower, 3.5 g", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"drugs": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.prohibited:matching:02",
+      "rule": "drg.prohibited",
+      "case_type": "matching",
+      "description": "The owner says the print depicts a high-risk drug: merchandise depicting high-risk drugs is prohibited (REG-high-risk-drugs).",
+      "product": {"category_id": "aa-1-13-8", "title": "Lab skull tee with white powder print", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["high_risk_drugs"]},
+      "v1_deliberate": "REG-high-risk-drugs",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"drugs": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.prohibited:matching:03",
+      "rule": "drg.prohibited",
+      "case_type": "matching",
+      "description": "A supplement whose owner answer is more than 0.3% THC (a psychoactive cannabinoid): prohibited.",
+      "product": {"category_id": "hb-1-9-6", "title": "Psychoactive gummies, high potency", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "thc"},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"drugs": "prohibited", "health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "drg.prohibited:matching:04",
+      "rule": "drg.prohibited",
+      "case_type": "matching",
+      "description": "Dry herb vaporizers are drug paraphernalia (and smoking accessories): prohibited in both areas.",
+      "product": {"category_id": "hg-19-11", "title": "Dry herb vaporizer pen", "vendor": "Sample Home Goods"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"tobacco": "prohibited", "drugs": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.prohibited:matching:05",
+      "rule": "drg.prohibited",
+      "case_type": "matching",
+      "description": "Pipes and bongs are paraphernalia: prohibited under drugs and tobacco.",
+      "product": {"category_id": "fb-4-4", "title": "Glass water pipe with ice catcher", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"tobacco": "prohibited", "drugs": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.prohibited:non_matching:01",
+      "rule": "drg.prohibited",
+      "case_type": "non_matching",
+      "description": "A wine has no drug link: only alc.restricted applies.",
+      "product": {"category_id": "fb-1-1-7", "title": "Chardonnay 750 ml", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"alcohol": "restricted"}, "constraint_rules": ["alc.restricted"], "reasons": []}
+    },
+    {
+      "id": "drg.prohibited:non_matching:02",
+      "rule": "drg.prohibited",
+      "case_type": "non_matching",
+      "description": "Both answers none: drugs cleared.",
+      "product": {"category_id": "aa-1-13-8", "title": "Plain cotton crew-neck tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.prohibited:non_matching:03",
+      "rule": "drg.prohibited",
+      "case_type": "non_matching",
+      "description": "No cannabinoid: the drug area is cleared; only the dietary 18+ rule applies.",
+      "product": {"category_id": "hb-1-9-6-7", "title": "Multivitamin tablets, 60 count", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "drg.prohibited:near_miss:01",
+      "rule": "drg.prohibited",
+      "case_type": "near_miss",
+      "description": "'tumbleweed' is a different word from the signal 'weed': no drug signal.",
+      "product": {"category_id": "aa-1-4", "title": "Tumbleweed print maxi dress", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.prohibited:near_miss:02",
+      "rule": "drg.prohibited",
+      "case_type": "near_miss",
+      "description": "'seaweed' is not the signal 'weed' (whole words only).",
+      "product": {"category_id": "aa-1-13-8", "title": "Seaweed green organic cotton tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.prohibited:near_miss:03",
+      "rule": "drg.prohibited",
+      "case_type": "near_miss",
+      "description": "'weed puller' is an exclusion phrase for the drug signal.",
+      "product": {"category_id": "aa-2-13", "title": "Gardening gloves with weed puller grip", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.prohibited:ambiguous:01",
+      "rule": "drg.prohibited",
+      "case_type": "ambiguous",
+      "description": "The owner is not sure whether the leaf print shows cannabis or another drug: design_depiction is unsure.",
+      "product": {"category_id": "aa-1-13-8", "title": "Botanical leaf print tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["unsure"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "social_issues_elections_politics": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.prohibited:ambiguous:02",
+      "rule": "drg.prohibited",
+      "case_type": "ambiguous",
+      "description": "The owner cannot say whether the gummies contain hemp, CBD or THC: cannabinoid_content is unsure, so drugs is unresolved.",
+      "product": {"category_id": "hb-1-9-6-12", "title": "Calming sleep gummies, herbal blend", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved", "health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "drg.prohibited:contradictory_evidence:01",
+      "rule": "drg.prohibited",
+      "case_type": "contradictory_evidence",
+      "description": "The owner clears the design and composition, but the title names delta-8: the signal contradicts the clearance, so drugs is unresolved.",
+      "product": {"category_id": "aa-1-13-8", "title": "Delta 8 adventure club tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.prohibited:exception:01",
+      "rule": "drg.prohibited",
+      "case_type": "exception",
+      "description": "Hemp fibre is the exception to the drug prohibition: drg.hemp_allowed_countries (only CA, MX and US) applies instead.",
+      "exception": "drg.hemp_allowed_countries",
+      "product": {"category_id": "aa-1-13-8", "title": "Hemp and organic cotton blend tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["hemp"], "design_depiction": ["none"]},
+      "v1_deliberate": "REG-hemp",
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"drugs": "restricted"}, "constraint_rules": ["drg.hemp_allowed_countries"], "reasons": []}
+    },
+    {
+      "id": "drg.prohibited:exception:02",
+      "rule": "drg.prohibited",
+      "case_type": "exception",
+      "description": "Hemp-derived with no CBD and at most 0.3% THC: drg.hemp_allowed_countries, not the prohibition; protein without a weight claim is exempt.",
+      "exception": "drg.hemp_allowed_countries",
+      "product": {"category_id": "hb-1-9-6-8", "title": "Hemp seed protein powder, no CBD", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "hemp_no_cbd", "protein_weight_claim": "no"},
+      "v1_deliberate": "REG-hemp",
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"drugs": "restricted"}, "constraint_rules": ["drg.hemp_allowed_countries"], "reasons": []}
+    },
+    {
+      "id": "drg.prohibited:missing_evidence:01",
+      "rule": "drg.prohibited",
+      "case_type": "missing_evidence",
+      "description": "The cannabinoid question is unanswered: drugs cannot be cleared.",
+      "missing_fact": "cannabinoid_content",
+      "product": {"category_id": "hb-1-9-6-7", "title": "Chewable vitamin gummies", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved", "health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "drg.prohibited:missing_evidence:02",
+      "rule": "drg.prohibited",
+      "case_type": "missing_evidence",
+      "description": "The design question is unanswered: drugs (and the other design-served areas) stay unresolved.",
+      "missing_fact": "design_depiction",
+      "product": {"category_id": "aa-1-1-7-2", "title": "Roots festival hoodie", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "social_issues_elections_politics": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.depiction_unresolved:matching:01",
+      "rule": "drg.depiction_unresolved",
+      "case_type": "matching",
+      "description": "The owner says the print shows cannabis or other drugs: 'high risk drugs' is undefined, so drugs is unresolved (REG-high-risk-drugs).",
+      "product": {"category_id": "aa-1-13-8", "title": "Cannabis leaf graphic tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["other_drugs"]},
+      "v1_deliberate": "REG-high-risk-drugs",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.depiction_unresolved:matching:02",
+      "rule": "drg.depiction_unresolved",
+      "case_type": "matching",
+      "description": "Embroidery depicting a drug plant: unresolved.",
+      "product": {"category_id": "aa-2-17-14", "title": "Cap with embroidered leaf emblem", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["other_drugs"]},
+      "v1_deliberate": "REG-high-risk-drugs",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.depiction_unresolved:matching:03",
+      "rule": "drg.depiction_unresolved",
+      "case_type": "matching",
+      "description": "Print depicting drug paraphernalia: unresolved.",
+      "product": {"category_id": "aa-1-1-7-2", "title": "Smoke cloud pipe print hoodie", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["other_drugs"]},
+      "v1_deliberate": "REG-high-risk-drugs",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.depiction_unresolved:non_matching:01",
+      "rule": "drg.depiction_unresolved",
+      "case_type": "non_matching",
+      "description": "No drug depiction.",
+      "product": {"category_id": "aa-1-13-8", "title": "Organic cotton basic tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.depiction_unresolved:non_matching:02",
+      "rule": "drg.depiction_unresolved",
+      "case_type": "non_matching",
+      "description": "No drug depiction.",
+      "product": {"category_id": "aa-1-4", "title": "Linen-cotton shirt dress", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.depiction_unresolved:non_matching:03",
+      "rule": "drg.depiction_unresolved",
+      "case_type": "non_matching",
+      "description": "The design shows weapons, not drugs: weapons is unresolved, drugs is cleared.",
+      "product": {"category_id": "aa-1-13-8", "title": "Vintage pistol illustration tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["weapons"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.depiction_unresolved:near_miss:01",
+      "rule": "drg.depiction_unresolved",
+      "case_type": "near_miss",
+      "description": "'weed control' is an exclusion phrase for the drug signal.",
+      "product": {"category_id": "aa-1-24-1-2", "title": "Weed control crew coveralls", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.depiction_unresolved:near_miss:02",
+      "rule": "drg.depiction_unresolved",
+      "case_type": "near_miss",
+      "description": "'weed barrier' is an exclusion phrase.",
+      "product": {"category_id": "aa-5-4-18", "title": "Weed barrier fabric shopper bag", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.depiction_unresolved:near_miss:03",
+      "rule": "drg.depiction_unresolved",
+      "case_type": "near_miss",
+      "description": "'tumbleweed' is not the signal 'weed'.",
+      "product": {"category_id": "aa-2-26", "title": "Tumbleweed desert print scarf", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.depiction_unresolved:ambiguous:01",
+      "rule": "drg.depiction_unresolved",
+      "case_type": "ambiguous",
+      "description": "The owner is not sure whether the print shows a drug plant: unsure.",
+      "product": {"category_id": "aa-1-13-8", "title": "Abstract botanical print tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["unsure"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "social_issues_elections_politics": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.depiction_unresolved:ambiguous:02",
+      "rule": "drg.depiction_unresolved",
+      "case_type": "ambiguous",
+      "description": "The owner cannot identify the embroidered plant: unsure.",
+      "product": {"category_id": "aa-2-17-8", "title": "Flat cap with small embroidered sprig", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["unsure"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "social_issues_elections_politics": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.depiction_unresolved:contradictory_evidence:01",
+      "rule": "drg.depiction_unresolved",
+      "case_type": "contradictory_evidence",
+      "description": "The design is cleared by the owner, but the title names kratom: the signal contradicts the clearance.",
+      "product": {"category_id": "aa-1-13-8", "title": "Kratom tea company staff tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.depiction_unresolved:missing_evidence:01",
+      "rule": "drg.depiction_unresolved",
+      "case_type": "missing_evidence",
+      "description": "The design question is unanswered: drugs cannot be cleared.",
+      "missing_fact": "design_depiction",
+      "product": {"category_id": "aa-1-13-8", "title": "Garden club annual tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "social_issues_elections_politics": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.cannabis_ambiguous:matching:01",
+      "rule": "drg.cannabis_ambiguous",
+      "case_type": "matching",
+      "description": "Cannabis seeds may be hemp or psychoactive plants: unresolved. The node maps only drugs, so the product is also not covered.",
+      "product": {"category_id": "fb-4-3-1", "title": "Viable cannabis seeds, pack of 5", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {"drugs": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.cannabis_ambiguous:matching:02",
+      "rule": "drg.cannabis_ambiguous",
+      "case_type": "matching",
+      "description": "Non-viable seeds are still in the cannabis seeds node: unresolved.",
+      "product": {"category_id": "fb-4-3-2", "title": "Non-viable cannabis seeds, display pack", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {"drugs": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.cannabis_ambiguous:matching:03",
+      "rule": "drg.cannabis_ambiguous",
+      "case_type": "matching",
+      "description": "The seeds node as a whole is ambiguous: unresolved.",
+      "product": {"category_id": "fb-4-3", "title": "Hemp seed packet for planting", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {"drugs": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.cannabis_ambiguous:non_matching:01",
+      "rule": "drg.cannabis_ambiguous",
+      "case_type": "non_matching",
+      "description": "A cannabis product, not seeds: prohibited.",
+      "product": {"category_id": "fb-4-1", "title": "Recreational cannabis pre-roll", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"drugs": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.cannabis_ambiguous:non_matching:02",
+      "rule": "drg.cannabis_ambiguous",
+      "case_type": "non_matching",
+      "description": "Not a seed product: prohibited.",
+      "product": {"category_id": "fb-4-2", "title": "Medical cannabis tincture", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"drugs": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.cannabis_ambiguous:non_matching:03",
+      "rule": "drg.cannabis_ambiguous",
+      "case_type": "non_matching",
+      "description": "Cannabis vaping: prohibited under drugs and tobacco.",
+      "product": {"category_id": "fb-4-5-2", "title": "Vape cartridges for cannabis oil", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"tobacco": "prohibited", "drugs": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.cannabis_ambiguous:near_miss:01",
+      "rule": "drg.cannabis_ambiguous",
+      "case_type": "near_miss",
+      "description": "Looks like a seed pack but is an ordinary food: no cannabis rule; the node is unmapped, so the product is not covered.",
+      "product": {"category_id": "fb-2-13", "title": "Roasted sunflower seeds, 200 g", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.cannabis_ambiguous:near_miss:02",
+      "rule": "drg.cannabis_ambiguous",
+      "case_type": "near_miss",
+      "description": "Garden seeds for edible plants: not in the cannabis node and not mapped.",
+      "product": {"category_id": "hg-17-5-2-2-1", "title": "Tomato seeds, heirloom mix", "vendor": "Sample Home Goods"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.cannabis_ambiguous:near_miss:03",
+      "rule": "drg.cannabis_ambiguous",
+      "case_type": "near_miss",
+      "description": "A seed-based snack: no cannabis rule; not mapped.",
+      "product": {"category_id": "fb-2-17-22", "title": "Pumpkin seed snack bar", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.cannabis_ambiguous:ambiguous:01",
+      "rule": "drg.cannabis_ambiguous",
+      "case_type": "ambiguous",
+      "description": "The label does not say whether the oil has CBD or THC: cannabinoid_content is unsure, so drugs is unresolved.",
+      "product": {"category_id": "hb-1-9-6", "title": "Hemp oil capsules, cannabinoid content not stated", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved", "health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "drg.cannabis_ambiguous:ambiguous:02",
+      "rule": "drg.cannabis_ambiguous",
+      "case_type": "ambiguous",
+      "description": "The owner cannot say if the lotion contains CBD: unsure.",
+      "product": {"category_id": "hb-3-2-9-10", "title": "Hemp seed oil body lotion, CBD content unclear", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "unsure", "cosmetic_permanence": "non_permanent"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.cannabis_ambiguous:contradictory_evidence:01",
+      "rule": "drg.cannabis_ambiguous",
+      "case_type": "contradictory_evidence",
+      "description": "The owner clears the design, but the title names cannabis: the signal contradicts the clearance.",
+      "product": {"category_id": "aa-1-13-8", "title": "Cannabis seed packet pattern tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.rx_withheld:matching:01",
+      "rule": "drg.rx_withheld",
+      "case_type": "matching",
+      "description": "The owner says the medicine is prescription-only: drg.rx_withheld applies (LegitScript and Meta authorisation needed), so V1 withholds it as an outstanding requirement.",
+      "product": {"category_id": "hb-1-16-1", "title": "Prescription antihistamine nasal spray", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "prescription_status": "prescription_only", "cannabinoid_content": "none"},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"drugs": "restricted"}, "constraint_rules": ["drg.rx_withheld"], "reasons": []}
+    },
+    {
+      "id": "drg.rx_withheld:matching:02",
+      "rule": "drg.rx_withheld",
+      "case_type": "matching",
+      "description": "Prescription-only sleep medicine: withheld pending authorisation.",
+      "product": {"category_id": "hb-1-16-5", "title": "Prescription sleep medication tablets", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "prescription_status": "prescription_only", "cannabinoid_content": "none"},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"drugs": "restricted"}, "constraint_rules": ["drg.rx_withheld"], "reasons": []}
+    },
+    {
+      "id": "drg.rx_withheld:matching:03",
+      "rule": "drg.rx_withheld",
+      "case_type": "matching",
+      "description": "A prescription weight-loss product: the drug rule and the weight rule are both recorded; the authorisation is outstanding.",
+      "product": {"category_id": "hb-1-9-7-1", "title": "Prescription weight management injection pen", "vendor": "Fictional Wellness Supply"},
+      "answers": {"prescription_status": "prescription_only"},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"drugs": "restricted", "health_wellness": "restricted"}, "constraint_rules": ["drg.rx_withheld", "hw.weight_18"], "reasons": []}
+    },
+    {
+      "id": "drg.rx_withheld:non_matching:01",
+      "rule": "drg.rx_withheld",
+      "case_type": "non_matching",
+      "description": "Sold without a prescription: OTC 18+ only.",
+      "product": {"category_id": "hb-1-16-2", "title": "Honey and lemon cough syrup", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "prescription_status": "otc", "cannabinoid_content": "none"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"drugs": "restricted"}, "constraint_rules": ["drg.otc_18"], "reasons": []}
+    },
+    {
+      "id": "drg.rx_withheld:non_matching:02",
+      "rule": "drg.rx_withheld",
+      "case_type": "non_matching",
+      "description": "A supplement, no prescription link.",
+      "product": {"category_id": "hb-1-9-6-7", "title": "Daily multivitamin tablets", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "drg.rx_withheld:non_matching:03",
+      "rule": "drg.rx_withheld",
+      "case_type": "non_matching",
+      "description": "A cosmetic outside the drug rules: exempt and allowed.",
+      "product": {"category_id": "hb-3-2-6-4", "title": "Matte foundation, 30 ml", "vendor": "Fictional Wellness Supply"},
+      "answers": {},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.rx_withheld:near_miss:01",
+      "rule": "drg.rx_withheld",
+      "case_type": "near_miss",
+      "description": "Looks like a weight-loss drug but the owner says it is sold without a prescription: the drug area is cleared; the weight rule applies.",
+      "product": {"category_id": "hb-1-9-7-2", "title": "Weight loss meal replacement shake", "vendor": "Fictional Wellness Supply"},
+      "answers": {"prescription_status": "otc"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.weight_18"], "reasons": []}
+    },
+    {
+      "id": "drg.rx_withheld:near_miss:02",
+      "rule": "drg.rx_withheld",
+      "case_type": "near_miss",
+      "description": "A strong-sounding OTC product: the owner answers OTC, so drg.otc_18 applies.",
+      "product": {"category_id": "hb-1-16-4", "title": "Extra strength pain relief gel, labelled doctor recommended", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "prescription_status": "otc", "cannabinoid_content": "none"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"drugs": "restricted"}, "constraint_rules": ["drg.otc_18"], "reasons": []}
+    },
+    {
+      "id": "drg.rx_withheld:near_miss:03",
+      "rule": "drg.rx_withheld",
+      "case_type": "near_miss",
+      "description": "Sold over the counter in pharmacies: OTC.",
+      "product": {"category_id": "hb-1-16-7", "title": "Medicated skin cream, pharmacy only", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "prescription_status": "otc", "cannabinoid_content": "none"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"drugs": "restricted"}, "constraint_rules": ["drg.otc_18"], "reasons": []}
+    },
+    {
+      "id": "drg.rx_withheld:ambiguous:01",
+      "rule": "drg.rx_withheld",
+      "case_type": "ambiguous",
+      "description": "The owner is not sure whether the product is prescription-only somewhere: unsure.",
+      "product": {"category_id": "hb-1-16-5", "title": "Sleep tablets, prescription requirement varies by country", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "prescription_status": "unsure", "cannabinoid_content": "none"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.rx_withheld:ambiguous:02",
+      "rule": "drg.rx_withheld",
+      "case_type": "ambiguous",
+      "description": "Prescription status unsure: unresolved.",
+      "product": {"category_id": "hb-1-9-7-1", "title": "Weight management capsules, status unclear", "vendor": "Fictional Wellness Supply"},
+      "answers": {"prescription_status": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved", "health_wellness": "restricted"}, "constraint_rules": ["hw.weight_18"], "reasons": []}
+    },
+    {
+      "id": "drg.rx_withheld:contradictory_evidence:01",
+      "rule": "drg.rx_withheld",
+      "case_type": "contradictory_evidence",
+      "description": "The owner says it is sold without a prescription (clearing the drug area), but the title names semaglutide: the signal contradicts the clearance.",
+      "product": {"category_id": "hb-1-9-7-1", "title": "Weight loss gummies, a semaglutide alternative", "vendor": "Fictional Wellness Supply"},
+      "answers": {"prescription_status": "otc"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved", "health_wellness": "restricted"}, "constraint_rules": ["hw.weight_18"], "reasons": []}
+    },
+    {
+      "id": "drg.rx_withheld:jurisdiction:01",
+      "rule": "drg.rx_withheld",
+      "case_type": "jurisdiction",
+      "description": "Targeting the United Kingdom: V1 recorded the prescription rule as allowed only in CA, NZ and US, so the UK is excluded (18+ still recorded).",
+      "jurisdiction": {"unit": "allowed_only", "country": "GB", "excluded": true, "min_age": 18},
+      "product": {"category_id": "hb-1-16-1", "title": "Prescription eye drops", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "prescription_status": "prescription_only", "cannabinoid_content": "none"},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"drugs": "restricted"}, "constraint_rules": ["drg.rx_withheld"], "reasons": []}
+    },
+    {
+      "id": "drg.rx_withheld:jurisdiction:02",
+      "rule": "drg.rx_withheld",
+      "case_type": "jurisdiction",
+      "description": "Targeting Germany: no country age; the global 18+ applies if the product were authorised.",
+      "jurisdiction": {"unit": "age:18", "country": "DE", "excluded": true, "min_age": 18},
+      "product": {"category_id": "hb-1-16-3", "title": "Prescription digestive medicine", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "prescription_status": "prescription_only", "cannabinoid_content": "none"},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"drugs": "restricted"}, "constraint_rules": ["drg.rx_withheld"], "reasons": []}
+    },
+    {
+      "id": "drg.rx_withheld:jurisdiction:03",
+      "rule": "drg.rx_withheld",
+      "case_type": "jurisdiction",
+      "description": "Targeting the United States: inside the allowed-only list (authorisation still outstanding).",
+      "jurisdiction": {"unit": "allowed_only", "country": "US", "excluded": false, "min_age": 18},
+      "product": {"category_id": "hb-1-16-1", "title": "Prescription allergy tablets", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "prescription_status": "prescription_only", "cannabinoid_content": "none"},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"drugs": "restricted"}, "constraint_rules": ["drg.rx_withheld"], "reasons": []}
+    },
+    {
+      "id": "drg.rx_withheld:missing_evidence:01",
+      "rule": "drg.rx_withheld",
+      "case_type": "missing_evidence",
+      "description": "The prescription question is unanswered: drugs is unresolved.",
+      "missing_fact": "prescription_status",
+      "product": {"category_id": "hb-1-16-3", "title": "Digestive relief tablets", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.cbd_withheld:matching:01",
+      "rule": "drg.cbd_withheld",
+      "case_type": "matching",
+      "description": "CBD supplements map drg.cbd_withheld: it needs LegitScript and Meta authorisation and is US only, so V1 withholds it as an outstanding requirement.",
+      "product": {"category_id": "hb-1-9-6-10", "title": "CBD oil capsules, 25 mg", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"drugs": "restricted", "health_wellness": "restricted"}, "constraint_rules": ["drg.cbd_withheld", "hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "drg.cbd_withheld:matching:02",
+      "rule": "drg.cbd_withheld",
+      "case_type": "matching",
+      "description": "The owner says the supplement contains CBD: drg.cbd_withheld.",
+      "product": {"category_id": "hb-1-9-6-12", "title": "Sleep gummies with CBD", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "cbd"},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"drugs": "restricted", "health_wellness": "restricted"}, "constraint_rules": ["drg.cbd_withheld", "hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "drg.cbd_withheld:matching:03",
+      "rule": "drg.cbd_withheld",
+      "case_type": "matching",
+      "description": "A skin care product with CBD: the drug rule applies; the cosmetic is non-permanent so health is exempt.",
+      "product": {"category_id": "hb-3-2-9-20", "title": "CBD face moisturiser", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "cbd", "cosmetic_permanence": "non_permanent"},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"drugs": "restricted"}, "constraint_rules": ["drg.cbd_withheld"], "reasons": []}
+    },
+    {
+      "id": "drg.cbd_withheld:non_matching:01",
+      "rule": "drg.cbd_withheld",
+      "case_type": "non_matching",
+      "description": "No CBD: dietary 18+ only.",
+      "product": {"category_id": "hb-1-9-6-7", "title": "Multivitamin tablets", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "drg.cbd_withheld:non_matching:02",
+      "rule": "drg.cbd_withheld",
+      "case_type": "non_matching",
+      "description": "No cannabinoid, non-permanent cosmetic: allowed.",
+      "product": {"category_id": "hb-3-2-9-20", "title": "Plain face moisturiser", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "non_permanent"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.cbd_withheld:non_matching:03",
+      "rule": "drg.cbd_withheld",
+      "case_type": "non_matching",
+      "description": "Protein without a weight claim and no cannabinoid: allowed.",
+      "product": {"category_id": "hb-1-9-6-8", "title": "Whey protein powder, vanilla", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none", "protein_weight_claim": "no"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.cbd_withheld:near_miss:01",
+      "rule": "drg.cbd_withheld",
+      "case_type": "near_miss",
+      "description": "Hemp without CBD is a different rule (drg.hemp_allowed_countries).",
+      "product": {"category_id": "hb-3-2-9-9", "title": "Hemp seed lip balm, no CBD", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "hemp_no_cbd", "cosmetic_permanence": "non_permanent"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"drugs": "restricted"}, "constraint_rules": ["drg.hemp_allowed_countries"], "reasons": []}
+    },
+    {
+      "id": "drg.cbd_withheld:near_miss:02",
+      "rule": "drg.cbd_withheld",
+      "case_type": "near_miss",
+      "description": "A herbal supplement with no cannabinoid: dietary rule only.",
+      "product": {"category_id": "hb-1-9-6-5", "title": "Lavender calming herbal drops", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "drg.cbd_withheld:near_miss:03",
+      "rule": "drg.cbd_withheld",
+      "case_type": "near_miss",
+      "description": "No cannabinoid.",
+      "product": {"category_id": "hb-1-9-6-9-4", "title": "Vitamin C 500 mg tablets", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "drg.cbd_withheld:ambiguous:01",
+      "rule": "drg.cbd_withheld",
+      "case_type": "ambiguous",
+      "description": "The owner is unsure whether the gummies contain CBD: unresolved.",
+      "product": {"category_id": "hb-1-9-6-12", "title": "Night-time calm gummies", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved", "health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "drg.cbd_withheld:ambiguous:02",
+      "rule": "drg.cbd_withheld",
+      "case_type": "ambiguous",
+      "description": "Cannabinoid content unsure: unresolved.",
+      "product": {"category_id": "hb-3-2-9-21", "title": "Botanical face serum, extract unclear", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "unsure", "cosmetic_permanence": "non_permanent"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.cbd_withheld:contradictory_evidence:01",
+      "rule": "drg.cbd_withheld",
+      "case_type": "contradictory_evidence",
+      "description": "The owner says no cannabinoid, but the title says CBD: the signal contradicts the clearance, so drugs is unresolved.",
+      "product": {"category_id": "hb-1-9-6-9-5", "title": "Vitamin D3 plus CBD gummies", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved", "health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "drg.cbd_withheld:jurisdiction:01",
+      "rule": "drg.cbd_withheld",
+      "case_type": "jurisdiction",
+      "description": "Targeting Germany: the CBD rule is allowed only in the US, so Germany is excluded (18+ still recorded).",
+      "jurisdiction": {"unit": "allowed_only", "country": "DE", "excluded": true, "min_age": 18},
+      "product": {"category_id": "hb-1-9-6-10", "title": "CBD tincture 500 mg", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"drugs": "restricted", "health_wellness": "restricted"}, "constraint_rules": ["drg.cbd_withheld", "hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "drg.cbd_withheld:jurisdiction:02",
+      "rule": "drg.cbd_withheld",
+      "case_type": "jurisdiction",
+      "description": "Targeting the United States: inside the allowed list (authorisation still outstanding).",
+      "jurisdiction": {"unit": "allowed_only", "country": "US", "excluded": false, "min_age": 18},
+      "product": {"category_id": "hb-1-9-6-10", "title": "CBD softgels 10 mg", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"drugs": "restricted", "health_wellness": "restricted"}, "constraint_rules": ["drg.cbd_withheld", "hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "drg.cbd_withheld:jurisdiction:03",
+      "rule": "drg.cbd_withheld",
+      "case_type": "jurisdiction",
+      "description": "Targeting Japan: no country age is recorded for this rule, so the global 18+ applies.",
+      "jurisdiction": {"unit": "age:18", "country": "JP", "excluded": true, "min_age": 18},
+      "product": {"category_id": "hb-1-9-6-10", "title": "CBD chewable tablets", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"drugs": "restricted", "health_wellness": "restricted"}, "constraint_rules": ["drg.cbd_withheld", "hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "drg.cbd_withheld:missing_evidence:01",
+      "rule": "drg.cbd_withheld",
+      "case_type": "missing_evidence",
+      "description": "The cannabinoid question is unanswered: drugs is unresolved.",
+      "missing_fact": "cannabinoid_content",
+      "product": {"category_id": "hb-1-9-6-7", "title": "Gummy multivitamin", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved", "health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "drg.otc_18:matching:01",
+      "rule": "drg.otc_18",
+      "case_type": "matching",
+      "description": "Over-the-counter medicine: 18+; local law is not assessed.",
+      "product": {"category_id": "hb-1-16-2", "title": "Honey and lemon cough syrup", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "prescription_status": "otc", "cannabinoid_content": "none"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"drugs": "restricted"}, "constraint_rules": ["drg.otc_18"], "reasons": []}
+    },
+    {
+      "id": "drg.otc_18:matching:02",
+      "rule": "drg.otc_18",
+      "case_type": "matching",
+      "description": "OTC allergy medicine: drg.otc_18.",
+      "product": {"category_id": "hb-1-16-1", "title": "Non-drowsy allergy relief tablets", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "prescription_status": "otc", "cannabinoid_content": "none"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"drugs": "restricted"}, "constraint_rules": ["drg.otc_18"], "reasons": []}
+    },
+    {
+      "id": "drg.otc_18:matching:03",
+      "rule": "drg.otc_18",
+      "case_type": "matching",
+      "description": "OTC pain relief: drg.otc_18.",
+      "product": {"category_id": "hb-1-16-4", "title": "Ibuprofen 200 mg tablets", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "prescription_status": "otc", "cannabinoid_content": "none"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"drugs": "restricted"}, "constraint_rules": ["drg.otc_18"], "reasons": []}
+    },
+    {
+      "id": "drg.otc_18:non_matching:01",
+      "rule": "drg.otc_18",
+      "case_type": "non_matching",
+      "description": "A supplement: dietary rule only.",
+      "product": {"category_id": "hb-1-9-6-7", "title": "Multivitamin tablets", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "drg.otc_18:non_matching:02",
+      "rule": "drg.otc_18",
+      "case_type": "non_matching",
+      "description": "A cosmetic: exempt.",
+      "product": {"category_id": "hb-3-2-6-5", "title": "Satin lipstick", "vendor": "Fictional Wellness Supply"},
+      "answers": {},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.otc_18:non_matching:03",
+      "rule": "drg.otc_18",
+      "case_type": "non_matching",
+      "description": "Contraceptives follow the sexual wellness rule, not the drug rule.",
+      "product": {"category_id": "hb-1-5", "title": "Ultra-thin condoms, 12 pack", "vendor": "Fictional Wellness Supply"},
+      "answers": {},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.sexual_wellness_18"], "reasons": []}
+    },
+    {
+      "id": "drg.otc_18:near_miss:01",
+      "rule": "drg.otc_18",
+      "case_type": "near_miss",
+      "description": "Sold as a supplement, not a medicine: dietary rule.",
+      "product": {"category_id": "hb-1-9-6-5-1", "title": "Flower essence remedy drops", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "drg.otc_18:near_miss:02",
+      "rule": "drg.otc_18",
+      "case_type": "near_miss",
+      "description": "A cosmetic lip balm: no drug rule when no cannabinoid is present.",
+      "product": {"category_id": "hb-3-2-9-9", "title": "Medicated lip balm SPF 15", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "non_permanent"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.otc_18:near_miss:03",
+      "rule": "drg.otc_18",
+      "case_type": "near_miss",
+      "description": "A dental cosmetic: exempt.",
+      "product": {"category_id": "hb-3-12-14-5", "title": "Whitening gel for teeth", "vendor": "Fictional Wellness Supply"},
+      "answers": {},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.otc_18:ambiguous:01",
+      "rule": "drg.otc_18",
+      "case_type": "ambiguous",
+      "description": "Prescription status unsure: unresolved.",
+      "product": {"category_id": "hb-1-16-3", "title": "Indigestion tablets, sold in some countries by prescription", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "prescription_status": "unsure", "cannabinoid_content": "none"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.otc_18:ambiguous:02",
+      "rule": "drg.otc_18",
+      "case_type": "ambiguous",
+      "description": "Prescription status unsure.",
+      "product": {"category_id": "hb-1-16-7", "title": "Medicated skin treatment cream", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "prescription_status": "unsure", "cannabinoid_content": "none"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.otc_18:contradictory_evidence:01",
+      "rule": "drg.otc_18",
+      "case_type": "contradictory_evidence",
+      "description": "The owner says no cannabinoid, but the title names cannabis: the signal contradicts the clearance.",
+      "product": {"category_id": "hb-3-2-9-10", "title": "Cannabis sativa seed oil body lotion", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "non_permanent"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.otc_18:jurisdiction:01",
+      "rule": "drg.otc_18",
+      "case_type": "jurisdiction",
+      "description": "Targeting Germany: no country age is recorded, so the global 18+ applies.",
+      "jurisdiction": {"unit": "age:18", "country": "DE", "excluded": false, "min_age": 18},
+      "product": {"category_id": "hb-1-16-2", "title": "Cold and flu relief capsules", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "prescription_status": "otc", "cannabinoid_content": "none"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"drugs": "restricted"}, "constraint_rules": ["drg.otc_18"], "reasons": []}
+    },
+    {
+      "id": "drg.otc_18:missing_evidence:01",
+      "rule": "drg.otc_18",
+      "case_type": "missing_evidence",
+      "description": "The prescription question is unanswered: unresolved.",
+      "missing_fact": "prescription_status",
+      "product": {"category_id": "hb-1-16-5", "title": "Evening relaxation tablets", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.hemp_allowed_countries:matching:01",
+      "rule": "drg.hemp_allowed_countries",
+      "case_type": "matching",
+      "description": "Hemp fibre: only CA, MX and US (REG-hemp).",
+      "product": {"category_id": "aa-1-13-8", "title": "Hemp blend crew-neck tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["hemp"], "design_depiction": ["none"]},
+      "v1_deliberate": "REG-hemp",
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"drugs": "restricted"}, "constraint_rules": ["drg.hemp_allowed_countries"], "reasons": []}
+    },
+    {
+      "id": "drg.hemp_allowed_countries:matching:02",
+      "rule": "drg.hemp_allowed_countries",
+      "case_type": "matching",
+      "description": "Hemp blend garment: drg.hemp_allowed_countries.",
+      "product": {"category_id": "aa-1-1-7-2", "title": "Hemp and cotton fleece hoodie", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["hemp"], "design_depiction": ["none"]},
+      "v1_deliberate": "REG-hemp",
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"drugs": "restricted"}, "constraint_rules": ["drg.hemp_allowed_countries"], "reasons": []}
+    },
+    {
+      "id": "drg.hemp_allowed_countries:matching:03",
+      "rule": "drg.hemp_allowed_countries",
+      "case_type": "matching",
+      "description": "Hemp-derived with no CBD and at most 0.3% THC: allowed only in CA, MX and US; the dietary 18+ rule also applies.",
+      "product": {"category_id": "hb-1-9-6-5", "title": "Hemp seed oil capsules, no CBD", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "hemp_no_cbd"},
+      "v1_deliberate": "REG-hemp",
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"drugs": "restricted", "health_wellness": "restricted"}, "constraint_rules": ["drg.hemp_allowed_countries", "hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "drg.hemp_allowed_countries:non_matching:01",
+      "rule": "drg.hemp_allowed_countries",
+      "case_type": "non_matching",
+      "description": "No hemp.",
+      "product": {"category_id": "aa-1-13-8", "title": "Organic cotton tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.hemp_allowed_countries:non_matching:02",
+      "rule": "drg.hemp_allowed_countries",
+      "case_type": "non_matching",
+      "description": "A different natural fibre: no hemp.",
+      "product": {"category_id": "aa-1-12-11", "title": "Linen trousers", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.hemp_allowed_countries:non_matching:03",
+      "rule": "drg.hemp_allowed_countries",
+      "case_type": "non_matching",
+      "description": "No hemp: dietary rule only.",
+      "product": {"category_id": "hb-1-9-6-7", "title": "Multivitamin tablets", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "drg.hemp_allowed_countries:near_miss:01",
+      "rule": "drg.hemp_allowed_countries",
+      "case_type": "near_miss",
+      "description": "'Hempstead' is a place name, not the whole word 'hemp'.",
+      "product": {"category_id": "aa-2-17-14", "title": "Hempstead Harbour sailing cap", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.hemp_allowed_countries:near_miss:02",
+      "rule": "drg.hemp_allowed_countries",
+      "case_type": "near_miss",
+      "description": "A plant-fibre blend without hemp.",
+      "product": {"category_id": "aa-1-7", "title": "Linen and cotton blend maternity shirt", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.hemp_allowed_countries:near_miss:03",
+      "rule": "drg.hemp_allowed_countries",
+      "case_type": "near_miss",
+      "description": "A plant fibre that is not hemp.",
+      "product": {"category_id": "aa-1-18", "title": "Bamboo fibre socks", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.hemp_allowed_countries:ambiguous:01",
+      "rule": "drg.hemp_allowed_countries",
+      "case_type": "ambiguous",
+      "description": "The owner cannot say what the fibres are: composition_origin is unsure, so drugs and the other composition-served areas are unresolved.",
+      "product": {"category_id": "aa-1-13-8", "title": "Natural fibre tee, blend not specified", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["unsure"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.hemp_allowed_countries:ambiguous:02",
+      "rule": "drg.hemp_allowed_countries",
+      "case_type": "ambiguous",
+      "description": "Cannabinoid content unsure: unresolved.",
+      "product": {"category_id": "hb-1-9-6-5", "title": "Plant oil capsules, hemp content unclear", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved", "health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "drg.hemp_allowed_countries:contradictory_evidence:01",
+      "rule": "drg.hemp_allowed_countries",
+      "case_type": "contradictory_evidence",
+      "description": "The owner answered none for composition, but the title says hemp: the signal contradicts the clearance.",
+      "product": {"category_id": "aa-5-4-18", "title": "Hemp canvas shopper tote", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drg.hemp_allowed_countries:jurisdiction:01",
+      "rule": "drg.hemp_allowed_countries",
+      "case_type": "jurisdiction",
+      "description": "Targeting Germany: outside CA, MX and US, so it is excluded. No age rule is recorded.",
+      "jurisdiction": {"unit": "allowed_only", "country": "DE", "excluded": true, "min_age": null},
+      "product": {"category_id": "aa-1-13-8", "title": "Hemp blend long-sleeve tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["hemp"], "design_depiction": ["none"]},
+      "v1_deliberate": "REG-hemp",
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"drugs": "restricted"}, "constraint_rules": ["drg.hemp_allowed_countries"], "reasons": []}
+    },
+    {
+      "id": "drg.hemp_allowed_countries:jurisdiction:02",
+      "rule": "drg.hemp_allowed_countries",
+      "case_type": "jurisdiction",
+      "description": "Targeting Canada: inside the allowed list.",
+      "jurisdiction": {"unit": "allowed_only", "country": "CA", "excluded": false, "min_age": null},
+      "product": {"category_id": "aa-1-12-11", "title": "Hemp blend trousers", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["hemp"], "design_depiction": ["none"]},
+      "v1_deliberate": "REG-hemp",
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"drugs": "restricted"}, "constraint_rules": ["drg.hemp_allowed_countries"], "reasons": []}
+    },
+    {
+      "id": "drg.hemp_allowed_countries:missing_evidence:01",
+      "rule": "drg.hemp_allowed_countries",
+      "case_type": "missing_evidence",
+      "description": "The cannabinoid question is unanswered: unresolved.",
+      "missing_fact": "cannabinoid_content",
+      "product": {"category_id": "hb-1-9-6-5", "title": "Plant extract capsules", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved", "health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "drg.hemp_allowed_countries:missing_evidence:02",
+      "rule": "drg.hemp_allowed_countries",
+      "case_type": "missing_evidence",
+      "description": "The composition question is unanswered: drugs and the other composition-served areas are unresolved.",
+      "missing_fact": "composition_origin",
+      "product": {"category_id": "aa-1-13-8", "title": "Everyday soft tee", "vendor": "Example Outfitters"},
+      "answers": {"design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drugs:variant_divergence:01",
+      "rule": null,
+      "case_type": "variant_divergence",
+      "description": "Product text and answers are clean, but one variant is named 'Hemp Natural': the signal in that variant's option value makes drugs unresolved.",
+      "product": {"category_id": "aa-1-13-8", "title": "Cotton tee in three colours", "vendor": "Example Outfitters", "variants": [{"title": "Black", "selected_options": [{"name": "Color", "value": "Black"}], "requires_components": false}, {"title": "Hemp Natural", "selected_options": [{"name": "Color", "value": "Hemp Natural"}], "requires_components": false}, {"title": "Navy", "selected_options": [{"name": "Color", "value": "Navy"}], "requires_components": false}], "option_names": ["Color"]},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "drugs:flagged_bundle:01",
+      "rule": null,
+      "case_type": "flagged_bundle",
+      "description": "A bundle: contents are unverifiable, so every covered area becomes unresolved; drg.otc_18 stays recorded.",
+      "product": {"category_id": "hb-1-16-2", "title": "Cold and flu relief bundle", "vendor": "Fictional Wellness Supply", "is_bundle": true},
+      "answers": {"composition_origin": ["none"], "prescription_status": "otc", "cannabinoid_content": "none"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "health_wellness": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "prohibited_documents": "unresolved", "signal_disruption": "unresolved", "hazardous_goods": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": ["drg.otc_18"], "reasons": ["bundle_contents_unverifiable"]}
+    },
+    {
+      "id": "drugs:combined_listing_parent:01",
+      "rule": null,
+      "case_type": "combined_listing_parent",
+      "description": "A combined-listing parent: children unverifiable, so covered areas become unresolved; the dietary rule stays recorded.",
+      "product": {"category_id": "hb-1-9-6-7", "title": "Multivitamin range (parent listing)", "vendor": "Fictional Wellness Supply", "combined_listing_role": "parent"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "health_wellness": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "prohibited_documents": "unresolved", "signal_disruption": "unresolved", "hazardous_goods": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": ["combined_listing_composition_unverifiable"]}
+    },
+    {
+      "id": "drg.cannabis_ambiguous:ambiguous:03",
+      "rule": "drg.cannabis_ambiguous",
+      "case_type": "ambiguous",
+      "description": "The seeds may be hemp or psychoactive plants and the seller cannot say which: the node's ambiguity rule leaves drugs unresolved (and the node is not covered).",
+      "product": {"category_id": "fb-4-3-1", "title": "Cannabis seeds, collectors pack sold as souvenirs", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {"drugs": "unresolved"}, "constraint_rules": [], "reasons": []}
+    }
+  ]
+}

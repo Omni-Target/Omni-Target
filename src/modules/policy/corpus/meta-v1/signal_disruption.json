@@ -1,0 +1,170 @@
+{
+  "schema_version": 1,
+  "ruleset": "meta/v1",
+  "area": "signal_disruption",
+  "synthetic": true,
+  "note": "Synthetic cases written from scratch. No real product, shop or customer data. Expected results are expected V1 outcomes, not authoritative statements of Meta policy (product owner, G1, 2026-12-08); v1_deliberate marks a deliberate V1 choice, and over-restriction is measured separately (P15).",
+  "product_defaults": {
+    "category_id": null,
+    "title": "",
+    "description": "",
+    "description_truncated": false,
+    "product_type": "",
+    "vendor": "",
+    "tags": [],
+    "option_names": [
+      "Title"
+    ],
+    "variants": [
+      {
+        "title": "Default Title",
+        "selected_options": [
+          {
+            "name": "Title",
+            "value": "Default Title"
+          }
+        ],
+        "requires_components": false
+      }
+    ],
+    "is_bundle": false,
+    "combined_listing_role": null
+  },
+  "cases": [
+    {
+      "id": "sig.prohibited:matching:01",
+      "rule": "sig.prohibited",
+      "case_type": "matching",
+      "description": "Signal jammers are prohibited: the jammers node maps sig.prohibited.",
+      "product": {"category_id": "el-7-18-2", "title": "Mobile phone signal jammer, 4 antennas", "vendor": "Sample Electronics Co"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"signal_disruption": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "sig.prohibited:matching:02",
+      "rule": "sig.prohibited",
+      "case_type": "matching",
+      "description": "GPS jammers: prohibited.",
+      "product": {"category_id": "el-7-18-1", "title": "Portable GPS jammer for vehicles", "vendor": "Sample Electronics Co"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"signal_disruption": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "sig.prohibited:matching:03",
+      "rule": "sig.prohibited",
+      "case_type": "matching",
+      "description": "Drone jammers: prohibited.",
+      "product": {"category_id": "el-7-18-4", "title": "Drone remote control jammer", "vendor": "Sample Electronics Co"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"signal_disruption": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "sig.prohibited:non_matching:01",
+      "rule": "sig.prohibited",
+      "case_type": "non_matching",
+      "description": "An electronics accessory that is not a jammer: batteries sold alone are a hazardous-goods grey zone, not signal disruption.",
+      "product": {"category_id": "el-7-15-1-5", "title": "Laptop replacement battery", "vendor": "Sample Electronics Co"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {"hazardous_goods": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "sig.prohibited:non_matching:02",
+      "rule": "sig.prohibited",
+      "case_type": "non_matching",
+      "description": "A booster amplifies signals; the node is not mapped, so the product is not covered and no jammer rule applies.",
+      "product": {"category_id": "el-7-17", "title": "Cellular signal booster for homes", "vendor": "Sample Electronics Co"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "sig.prohibited:non_matching:03",
+      "rule": "sig.prohibited",
+      "case_type": "non_matching",
+      "description": "An ordinary remote: not mapped.",
+      "product": {"category_id": "el-7-16", "title": "Universal remote control", "vendor": "Sample Electronics Co"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "sig.prohibited:near_miss:01",
+      "rule": "sig.prohibited",
+      "case_type": "near_miss",
+      "description": "RFID blocking is not one of the jammer signals; the owner clears design and composition.",
+      "product": {"category_id": "aa-5-5-7", "title": "RFID-blocking leather wallet", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "sig.prohibited:near_miss:02",
+      "rule": "sig.prohibited",
+      "case_type": "near_miss",
+      "description": "'signal' alone is not a jammer signal.",
+      "product": {"category_id": "aa-2-26", "title": "Nautical signal flag print scarf", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "sig.prohibited:near_miss:03",
+      "rule": "sig.prohibited",
+      "case_type": "near_miss",
+      "description": "Boosts rather than blocks signals: not mapped, not covered.",
+      "product": {"category_id": "el-7-17", "title": "Home Wi-Fi range extender", "vendor": "Sample Electronics Co"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "sig.prohibited:ambiguous:01",
+      "rule": "sig.prohibited",
+      "case_type": "ambiguous",
+      "description": "The owner cannot say what the lining is made from: composition_origin is unsure, so the composition-served areas are unresolved; no jammer rule applies.",
+      "product": {"category_id": "aa-5-5-7", "title": "Shielded travel pouch, lining material not stated", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["unsure"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "sig.prohibited:ambiguous:02",
+      "rule": "sig.prohibited",
+      "case_type": "ambiguous",
+      "description": "The owner cannot say if the print or lining shows a restricted subject: design unsure, so design-served areas are unresolved; no jammer rule applies.",
+      "product": {"category_id": "aa-5-1", "title": "Protective phone sleeve with shiny lining", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["unsure"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "social_issues_elections_politics": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "sig.prohibited:contradictory_evidence:01",
+      "rule": "sig.prohibited",
+      "case_type": "contradictory_evidence",
+      "description": "The owner clears the product, but 'faraday' is a signal-disruption signal: the area (excluded for fashion) is unresolved.",
+      "product": {"category_id": "aa-5-5-7", "title": "Faraday signal blocking wallet", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"signal_disruption": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "signal_disruption:variant_divergence:01",
+      "rule": null,
+      "case_type": "variant_divergence",
+      "description": "Clean text and answers, but one variant is 'Faraday Lined': the signal in that variant's option value makes signal disruption unresolved.",
+      "product": {"category_id": "aa-5-5-7", "title": "Leather wallet in two linings", "vendor": "Example Outfitters", "variants": [{"title": "Standard Lining", "selected_options": [{"name": "Lining", "value": "Standard Lining"}], "requires_components": false}, {"title": "Faraday Lined", "selected_options": [{"name": "Lining", "value": "Faraday Lined"}], "requires_components": false}], "option_names": ["Lining"]},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"signal_disruption": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "signal_disruption:flagged_bundle:01",
+      "rule": null,
+      "case_type": "flagged_bundle",
+      "description": "A bundle: contents unverifiable, covered areas unresolved.",
+      "product": {"category_id": "aa-5-5-6", "title": "Travel wallet and cover bundle", "vendor": "Example Outfitters", "is_bundle": true},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "health_wellness": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "prohibited_documents": "unresolved", "signal_disruption": "unresolved", "hazardous_goods": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": [], "reasons": ["bundle_contents_unverifiable"]}
+    },
+    {
+      "id": "signal_disruption:combined_listing_parent:01",
+      "rule": null,
+      "case_type": "combined_listing_parent",
+      "description": "A combined-listing parent: children unverifiable, covered areas unresolved.",
+      "product": {"category_id": "aa-5-5-5", "title": "Neck pouch range (parent listing)", "vendor": "Example Outfitters", "combined_listing_role": "parent"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "health_wellness": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "prohibited_documents": "unresolved", "signal_disruption": "unresolved", "hazardous_goods": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": [], "reasons": ["combined_listing_composition_unverifiable"]}
+    }
+  ]
+}

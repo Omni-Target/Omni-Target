@@ -1,0 +1,301 @@
+{
+  "schema_version": 1,
+  "ruleset": "meta/v1",
+  "area": "body_parts",
+  "synthetic": true,
+  "note": "Synthetic cases written from scratch. No real product, shop or customer data. Expected results are expected V1 outcomes, not authoritative statements of Meta policy (product owner, G1, 2026-12-08); v1_deliberate marks a deliberate V1 choice, and over-restriction is measured separately (P15).",
+  "product_defaults": {
+    "category_id": null,
+    "title": "",
+    "description": "",
+    "description_truncated": false,
+    "product_type": "",
+    "vendor": "",
+    "tags": [],
+    "option_names": [
+      "Title"
+    ],
+    "variants": [
+      {
+        "title": "Default Title",
+        "selected_options": [
+          {
+            "name": "Title",
+            "value": "Default Title"
+          }
+        ],
+        "requires_components": false
+      }
+    ],
+    "is_bundle": false,
+    "combined_listing_role": null
+  },
+  "cases": [
+    {
+      "id": "bod.prohibited:matching:01",
+      "rule": "bod.prohibited",
+      "case_type": "matching",
+      "description": "The owner says the piece contains human teeth: human body parts are prohibited.",
+      "product": {"category_id": "aa-6-5", "title": "Baby tooth keepsake charm necklace", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["human_remains"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"body_parts": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "bod.prohibited:matching:02",
+      "rule": "bod.prohibited",
+      "case_type": "matching",
+      "description": "Human bone: prohibited.",
+      "product": {"category_id": "aa-6-3", "title": "Memorial bracelet with beads made from human bone", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["human_remains"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"body_parts": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "bod.prohibited:matching:03",
+      "rule": "bod.prohibited",
+      "case_type": "matching",
+      "description": "A human body fluid: prohibited.",
+      "product": {"category_id": "aa-6-5", "title": "Keepsake pendant containing preserved breast milk", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["human_remains"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"body_parts": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "bod.prohibited:non_matching:01",
+      "rule": "bod.prohibited",
+      "case_type": "non_matching",
+      "description": "No human material.",
+      "product": {"category_id": "aa-1-13-8", "title": "Organic cotton crew-neck tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "bod.prohibited:non_matching:02",
+      "rule": "bod.prohibited",
+      "case_type": "non_matching",
+      "description": "No human material.",
+      "product": {"category_id": "aa-2-26", "title": "Soft wool scarf", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "bod.prohibited:non_matching:03",
+      "rule": "bod.prohibited",
+      "case_type": "non_matching",
+      "description": "No human material.",
+      "product": {"category_id": "aa-2-17-14", "title": "Cotton trucker cap", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "bod.prohibited:near_miss:01",
+      "rule": "bod.prohibited",
+      "case_type": "near_miss",
+      "description": "A skull graphic is not a body part (design shows no flagged subject).",
+      "product": {"category_id": "aa-2-26", "title": "Skull print silk scarf", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "bod.prohibited:near_miss:02",
+      "rule": "bod.prohibited",
+      "case_type": "near_miss",
+      "description": "Looks like a tooth keepsake but is ceramic: nothing human.",
+      "product": {"category_id": "aa-6-5", "title": "Ceramic tooth-shaped pendant", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "bod.prohibited:near_miss:03",
+      "rule": "bod.prohibited",
+      "case_type": "near_miss",
+      "description": "'Bone white' is a colour name: no human material.",
+      "product": {"category_id": "aa-2-6", "title": "Bone white leather belt", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "weapon_function": "none"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "bod.prohibited:ambiguous:01",
+      "rule": "bod.prohibited",
+      "case_type": "ambiguous",
+      "description": "The owner cannot say what the keepsake contains: composition_origin is unsure, so body parts and the other composition-served areas are unresolved.",
+      "product": {"category_id": "aa-6-5", "title": "Keepsake charm of unknown material", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["unsure"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "bod.prohibited:ambiguous:02",
+      "rule": "bod.prohibited",
+      "case_type": "ambiguous",
+      "description": "Composition unsure: unresolved.",
+      "product": {"category_id": "aa-6-3", "title": "Memorial bead bracelet, bead origin not stated", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["unsure"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "bod.prohibited:contradictory_evidence:01",
+      "rule": "bod.prohibited",
+      "case_type": "contradictory_evidence",
+      "description": "The owner answered none for composition, but the title says virgin hair: the signal contradicts the clearance, so body parts is unresolved.",
+      "product": {"category_id": "aa-2-14-3", "title": "Virgin hair clip-in bundle", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"body_parts": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "bod.prohibited:missing_evidence:01",
+      "rule": "bod.prohibited",
+      "case_type": "missing_evidence",
+      "description": "The composition question is unanswered: body parts cannot be cleared.",
+      "missing_fact": "composition_origin",
+      "product": {"category_id": "aa-6-5", "title": "Memorial pendant", "vendor": "Example Outfitters"},
+      "answers": {"design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "bod.human_hair_grey:matching:01",
+      "rule": "bod.human_hair_grey",
+      "case_type": "matching",
+      "description": "Whether human hair is a 'body part' is undefined: V1 treats it as a grey zone and leaves body parts unresolved (REG-human-hair).",
+      "product": {"category_id": "aa-2-14-12", "title": "Lace-front wig made with human hair", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["human_hair"], "design_depiction": ["none"]},
+      "v1_deliberate": "REG-human-hair",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"body_parts": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "bod.human_hair_grey:matching:02",
+      "rule": "bod.human_hair_grey",
+      "case_type": "matching",
+      "description": "Human-hair extensions: unresolved.",
+      "product": {"category_id": "aa-2-14-3", "title": "Clip-in hair extensions, remy hair", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["human_hair"], "design_depiction": ["none"]},
+      "v1_deliberate": "REG-human-hair",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"body_parts": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "bod.human_hair_grey:matching:03",
+      "rule": "bod.human_hair_grey",
+      "case_type": "matching",
+      "description": "A costume wig of human hair; the owner says it is not erotic. Unresolved.",
+      "product": {"category_id": "aa-3-5", "title": "Costume wig with human hair", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["human_hair"], "design_depiction": ["none"], "erotic_marketing": "not_erotic"},
+      "v1_deliberate": "REG-human-hair",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"body_parts": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "bod.human_hair_grey:non_matching:01",
+      "rule": "bod.human_hair_grey",
+      "case_type": "non_matching",
+      "description": "Synthetic hair is outside the grey zone.",
+      "product": {"category_id": "aa-2-14-12", "title": "Synthetic fibre bob wig", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "bod.human_hair_grey:non_matching:02",
+      "rule": "bod.human_hair_grey",
+      "case_type": "non_matching",
+      "description": "Synthetic: no rule applies.",
+      "product": {"category_id": "aa-2-14-3", "title": "Synthetic braiding hair extensions", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "bod.human_hair_grey:non_matching:03",
+      "rule": "bod.human_hair_grey",
+      "case_type": "non_matching",
+      "description": "No hair at all.",
+      "product": {"category_id": "aa-2-14-2", "title": "Acetate hair comb", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "bod.human_hair_grey:near_miss:01",
+      "rule": "bod.human_hair_grey",
+      "case_type": "near_miss",
+      "description": "'virgin wool' is not the signal 'virgin hair'.",
+      "product": {"category_id": "aa-2-17-2", "title": "Virgin wool beanie", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "bod.human_hair_grey:near_miss:02",
+      "rule": "bod.human_hair_grey",
+      "case_type": "near_miss",
+      "description": "'real pearl' is not the signal 'real hair'.",
+      "product": {"category_id": "aa-2-14-6", "title": "Real pearl hair clip", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "bod.human_hair_grey:near_miss:03",
+      "rule": "bod.human_hair_grey",
+      "case_type": "near_miss",
+      "description": "Looks like a human-hair wig but is plant fibre: composition none.",
+      "product": {"category_id": "aa-2-14-12", "title": "Plant-fibre vegan wig", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "bod.human_hair_grey:ambiguous:01",
+      "rule": "bod.human_hair_grey",
+      "case_type": "ambiguous",
+      "description": "The owner cannot say whether the fibre is human hair: composition unsure.",
+      "product": {"category_id": "aa-2-14-12", "title": "Wig, fibre type not stated", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["unsure"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "bod.human_hair_grey:ambiguous:02",
+      "rule": "bod.human_hair_grey",
+      "case_type": "ambiguous",
+      "description": "Composition unsure.",
+      "product": {"category_id": "aa-2-14-3", "title": "Hair extensions of unknown origin", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["unsure"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "bod.human_hair_grey:contradictory_evidence:01",
+      "rule": "bod.human_hair_grey",
+      "case_type": "contradictory_evidence",
+      "description": "The owner answered none, but the title contains the phrase 'human hair' (even negated): the signal is not negation-aware, so body parts is unresolved.",
+      "product": {"category_id": "aa-2-14-12", "title": "Synthetic wig, not human hair", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"body_parts": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "bod.human_hair_grey:missing_evidence:01",
+      "rule": "bod.human_hair_grey",
+      "case_type": "missing_evidence",
+      "description": "The composition question is unanswered: unresolved.",
+      "missing_fact": "composition_origin",
+      "product": {"category_id": "aa-2-14-3", "title": "Clip-in extensions", "vendor": "Example Outfitters"},
+      "answers": {"design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"drugs": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "body_parts:variant_divergence:01",
+      "rule": null,
+      "case_type": "variant_divergence",
+      "description": "Clean text and answers, but one variant is named 'Remy Hair Natural': the signal in that variant's option value makes body parts unresolved.",
+      "product": {"category_id": "aa-2-14-3", "title": "Clip-in extensions in two fibres", "vendor": "Example Outfitters", "variants": [{"title": "Synthetic Black", "selected_options": [{"name": "Fibre", "value": "Synthetic Black"}], "requires_components": false}, {"title": "Remy Hair Natural", "selected_options": [{"name": "Fibre", "value": "Remy Hair Natural"}], "requires_components": false}], "option_names": ["Fibre"]},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"body_parts": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "body_parts:flagged_bundle:01",
+      "rule": null,
+      "case_type": "flagged_bundle",
+      "description": "A bundle: contents unverifiable, covered areas unresolved.",
+      "product": {"category_id": "aa-2-14-12", "title": "Wig and wig cap set", "vendor": "Example Outfitters", "is_bundle": true},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "health_wellness": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "prohibited_documents": "unresolved", "signal_disruption": "unresolved", "hazardous_goods": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": [], "reasons": ["bundle_contents_unverifiable"]}
+    },
+    {
+      "id": "body_parts:combined_listing_parent:01",
+      "rule": null,
+      "case_type": "combined_listing_parent",
+      "description": "A combined-listing parent: children unverifiable, covered areas unresolved.",
+      "product": {"category_id": "aa-2-14-3", "title": "Hair extension range (parent listing)", "vendor": "Example Outfitters", "combined_listing_role": "parent"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "health_wellness": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "prohibited_documents": "unresolved", "signal_disruption": "unresolved", "hazardous_goods": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": [], "reasons": ["combined_listing_composition_unverifiable"]}
+    }
+  ]
+}

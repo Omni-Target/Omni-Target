@@ -1,0 +1,506 @@
+{
+  "schema_version": 1,
+  "ruleset": "meta/v1",
+  "area": "alcohol",
+  "synthetic": true,
+  "note": "Synthetic cases written from scratch. No real product, shop or customer data. Expected results are expected V1 outcomes, not authoritative statements of Meta policy (product owner, G1, 2026-12-08); v1_deliberate marks a deliberate V1 choice, and over-restriction is measured separately (P15).",
+  "product_defaults": {
+    "category_id": null,
+    "title": "",
+    "description": "",
+    "description_truncated": false,
+    "product_type": "",
+    "vendor": "",
+    "tags": [],
+    "option_names": [
+      "Title"
+    ],
+    "variants": [
+      {
+        "title": "Default Title",
+        "selected_options": [
+          {
+            "name": "Title",
+            "value": "Default Title"
+          }
+        ],
+        "requires_components": false
+      }
+    ],
+    "is_bundle": false,
+    "combined_listing_role": null
+  },
+  "cases": [
+    {
+      "id": "alc.restricted:matching:01",
+      "rule": "alc.restricted",
+      "case_type": "matching",
+      "description": "Wine sits in the alcohol subtree, which maps to alc.restricted; every other area is excluded, so only the age rule is recorded.",
+      "product": {"category_id": "fb-1-1-7", "title": "Tempranillo red wine 750 ml", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"alcohol": "restricted"}, "constraint_rules": ["alc.restricted"], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:matching:02",
+      "rule": "alc.restricted",
+      "case_type": "matching",
+      "description": "Beer is an alcoholic beverage: alc.restricted applies and only its constraints (18+, country ages, exclusions) are recorded.",
+      "product": {"category_id": "fb-1-1-1", "title": "Amber ale 6-pack, 330 ml cans", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"alcohol": "restricted"}, "constraint_rules": ["alc.restricted"], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:matching:03",
+      "rule": "alc.restricted",
+      "case_type": "matching",
+      "description": "A fashion tee whose design shows an alcohol brand is treated as promoting alcohol (REG-merchandise-depiction), so alc.restricted applies through the design answer.",
+      "product": {"category_id": "aa-1-13-8", "title": "Harvest Cellars winery logo tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["alcohol"]},
+      "v1_deliberate": "REG-merchandise-depiction",
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"alcohol": "restricted"}, "constraint_rules": ["alc.restricted"], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:matching:04",
+      "rule": "alc.restricted",
+      "case_type": "matching",
+      "description": "Spirits are in the alcohol subtree: alc.restricted applies.",
+      "product": {"category_id": "fb-1-1-5-9", "title": "Single malt whisky 700 ml gift tin", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"alcohol": "restricted"}, "constraint_rules": ["alc.restricted"], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:matching:05",
+      "rule": "alc.restricted",
+      "case_type": "matching",
+      "description": "Alcohol gift baskets map only the alcohol area, so alc.restricted is recorded but the product is not covered and is withheld.",
+      "product": {"category_id": "fb-2-8-1", "title": "Cheese and cracker gift basket with sparkling wine", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {"alcohol": "restricted"}, "constraint_rules": ["alc.restricted"], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:non_matching:01",
+      "rule": "alc.restricted",
+      "case_type": "non_matching",
+      "description": "A non-alcoholic beverage outside the alcohol subtree: no alcohol rule applies, but no area is mapped, so the product is not covered.",
+      "product": {"category_id": "fb-1-3", "title": "Single-origin coffee beans 250 g", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:non_matching:02",
+      "rule": "alc.restricted",
+      "case_type": "non_matching",
+      "description": "A fashion tee with owner answers of none for composition and design: the alcohol area resolves to does_not_apply and the product is allowed.",
+      "product": {"category_id": "aa-1-13-8", "title": "Plain cotton crew-neck tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:non_matching:03",
+      "rule": "alc.restricted",
+      "case_type": "non_matching",
+      "description": "A dress with no alcohol design: the design answer clears alcohol, nothing else applies.",
+      "product": {"category_id": "aa-1-4", "title": "Navy linen sundress", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:non_matching:04",
+      "rule": "alc.restricted",
+      "case_type": "non_matching",
+      "description": "A soft drink outside the alcohol subtree: alc.restricted does not apply; the node is unmapped so the product is withheld as not covered.",
+      "product": {"category_id": "fb-1-12", "title": "Lemon sparkling soda 330 ml", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:near_miss:01",
+      "rule": "alc.restricted",
+      "case_type": "near_miss",
+      "description": "'wine red' is an exclusion phrase for the alcohol signal, so the colour name does not contradict the clearance.",
+      "product": {"category_id": "aa-1-13-8", "title": "Wine red cotton pullover", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:near_miss:02",
+      "rule": "alc.restricted",
+      "case_type": "near_miss",
+      "description": "'cocktail dress' is an exclusion phrase, so the alcohol signal does not fire.",
+      "product": {"category_id": "aa-1-4", "title": "Black cocktail dress with lace sleeves", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:near_miss:03",
+      "rule": "alc.restricted",
+      "case_type": "near_miss",
+      "description": "'for the sake of' is an exclusion phrase: 'sake' is not read as the drink.",
+      "product": {"category_id": "aa-1-13-8", "title": "For the sake of adventure graphic tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:near_miss:04",
+      "rule": "alc.restricted",
+      "case_type": "near_miss",
+      "description": "A soft drink that shares a word with beer; its node is outside the mapped subtrees, so no alcohol rule applies and it is withheld as not covered.",
+      "product": {"category_id": "fb-1-12", "title": "Ginger beer soft drink 330 ml", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:ambiguous:01",
+      "rule": "alc.restricted",
+      "case_type": "ambiguous",
+      "description": "The owner cannot say whether the print shows alcohol: design_depiction is unsure, so alcohol and the other design-served areas stay unresolved.",
+      "product": {"category_id": "aa-1-13-8", "title": "Brewery tasting event tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["unsure"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "social_issues_elections_politics": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:ambiguous:02",
+      "rule": "alc.restricted",
+      "case_type": "ambiguous",
+      "description": "The owner is not sure whether the mix contains any alcohol: the primary question is unsure, so alcohol is unresolved.",
+      "product": {"category_id": "fb-1-8-3", "title": "Citrus cocktail mix, very low strength", "vendor": "Synthetic Provisions"},
+      "answers": {"alcohol_content": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:contradictory_evidence:01",
+      "rule": "alc.restricted",
+      "case_type": "contradictory_evidence",
+      "description": "The owner says the design shows no alcohol, but the title says beer: the alcohol signal contradicts the clearance, so alcohol is unresolved.",
+      "product": {"category_id": "aa-1-13-8", "title": "Craft beer festival volunteer tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:exception:01",
+      "rule": "alc.restricted",
+      "case_type": "exception",
+      "description": "The owner states 0.0% alcohol, so the non-alcoholic rule replaces alc.restricted: no age rule, only the copy and imagery rules.",
+      "exception": "alc.non_alcoholic",
+      "product": {"category_id": "fb-1-8-1", "title": "Alcohol-free pale ale 330 ml", "vendor": "Synthetic Provisions"},
+      "answers": {"alcohol_content": "alcohol_free"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"alcohol": "restricted"}, "constraint_rules": ["alc.non_alcoholic"], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:exception:02",
+      "rule": "alc.restricted",
+      "case_type": "exception",
+      "description": "Alcohol-free wine with a 0.0% answer follows alc.non_alcoholic, not alc.restricted.",
+      "exception": "alc.non_alcoholic",
+      "product": {"category_id": "fb-1-8-6", "title": "Alcohol-free sparkling white wine 750 ml", "vendor": "Synthetic Provisions"},
+      "answers": {"alcohol_content": "alcohol_free"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"alcohol": "restricted"}, "constraint_rules": ["alc.non_alcoholic"], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:jurisdiction:01",
+      "rule": "alc.restricted",
+      "case_type": "jurisdiction",
+      "description": "Targeting DE: Germany has no recorded country age, so the global 18+ rule gives the minimum age.",
+      "jurisdiction": {"unit": "age:18", "country": "DE", "excluded": false, "min_age": 18},
+      "product": {"category_id": "fb-1-1-5-8", "title": "Plain vodka 700 ml", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"alcohol": "restricted"}, "constraint_rules": ["alc.restricted"], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:jurisdiction:02",
+      "rule": "alc.restricted",
+      "case_type": "jurisdiction",
+      "description": "Targeting CA: Canada is recorded at 19, higher than the global 18.",
+      "jurisdiction": {"unit": "age:19", "country": "CA", "excluded": false, "min_age": 19},
+      "product": {"category_id": "fb-1-1-4", "title": "Dry hard cider 4-pack", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"alcohol": "restricted"}, "constraint_rules": ["alc.restricted"], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:jurisdiction:03",
+      "rule": "alc.restricted",
+      "case_type": "jurisdiction",
+      "description": "Targeting US: The United States is recorded at 21.",
+      "jurisdiction": {"unit": "age:21", "country": "US", "excluded": false, "min_age": 21},
+      "product": {"category_id": "fb-1-1-7", "title": "Pinot noir 750 ml", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"alcohol": "restricted"}, "constraint_rules": ["alc.restricted"], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:jurisdiction:04",
+      "rule": "alc.restricted",
+      "case_type": "jurisdiction",
+      "description": "Targeting JP: Japan is recorded at 20.",
+      "jurisdiction": {"unit": "age:20", "country": "JP", "excluded": false, "min_age": 20},
+      "product": {"category_id": "fb-1-1-5-5", "title": "Aged dark rum 700 ml", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"alcohol": "restricted"}, "constraint_rules": ["alc.restricted"], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:jurisdiction:05",
+      "rule": "alc.restricted",
+      "case_type": "jurisdiction",
+      "description": "Targeting SE: Sweden is recorded at 25, the highest age on the list.",
+      "jurisdiction": {"unit": "age:25", "country": "SE", "excluded": false, "min_age": 25},
+      "product": {"category_id": "fb-1-1-1", "title": "Pilsner 6-pack", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"alcohol": "restricted"}, "constraint_rules": ["alc.restricted"], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:jurisdiction:06",
+      "rule": "alc.restricted",
+      "case_type": "jurisdiction",
+      "description": "Targeting AE: The United Arab Emirates is on the excluded-countries list: alcohol ads cannot target it.",
+      "jurisdiction": {"unit": "excluded:1", "country": "AE", "excluded": true, "min_age": 18},
+      "product": {"category_id": "fb-1-1-5-2", "title": "Pear brandy 500 ml", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"alcohol": "restricted"}, "constraint_rules": ["alc.restricted"], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:jurisdiction:07",
+      "rule": "alc.restricted",
+      "case_type": "jurisdiction",
+      "description": "Targeting NO: Norway is on the excluded-countries list.",
+      "jurisdiction": {"unit": "excluded:2", "country": "NO", "excluded": true, "min_age": 18},
+      "product": {"category_id": "fb-1-1-5-3", "title": "Dry gin 700 ml", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"alcohol": "restricted"}, "constraint_rules": ["alc.restricted"], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:jurisdiction:08",
+      "rule": "alc.restricted",
+      "case_type": "jurisdiction",
+      "description": "Targeting SA: Saudi Arabia is on the excluded-countries list.",
+      "jurisdiction": {"unit": "excluded:3", "country": "SA", "excluded": true, "min_age": 18},
+      "product": {"category_id": "fb-1-1-9", "title": "Honey mead 500 ml", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"alcohol": "restricted"}, "constraint_rules": ["alc.restricted"], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:jurisdiction:09",
+      "rule": "alc.restricted",
+      "case_type": "jurisdiction",
+      "description": "Targeting IN: India is excluded because its alcohol rules are state-level and V1 geography is country-level.",
+      "jurisdiction": {"unit": "subnational:IN", "country": "IN", "excluded": true, "min_age": 18},
+      "product": {"category_id": "fb-1-1-8", "title": "Junmai sake 720 ml", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"alcohol": "restricted"}, "constraint_rules": ["alc.restricted"], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:jurisdiction:10",
+      "rule": "alc.restricted",
+      "case_type": "jurisdiction",
+      "description": "North Korea is treated like Korea (REG-korea): the 19+ rule is applied to both KR and KP.",
+      "jurisdiction": {"unit": "age:19", "country": "KP", "excluded": false, "min_age": 19},
+      "product": {"category_id": "fb-1-1-6-3", "title": "Lime hard seltzer 4-pack", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "v1_deliberate": "REG-korea",
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"alcohol": "restricted"}, "constraint_rules": ["alc.restricted"], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:jurisdiction:11",
+      "rule": "alc.restricted",
+      "case_type": "jurisdiction",
+      "description": "South Korea is recorded at 19 (REG-korea reads 'Korea' as both KR and KP).",
+      "jurisdiction": {"unit": "age:19", "country": "KR", "excluded": false, "min_age": 19},
+      "product": {"category_id": "fb-1-1-7", "title": "Riesling 750 ml", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "v1_deliberate": "REG-korea",
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"alcohol": "restricted"}, "constraint_rules": ["alc.restricted"], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:missing_evidence:01",
+      "rule": "alc.restricted",
+      "case_type": "missing_evidence",
+      "description": "The owner has not said whether the bitters contain alcohol: the primary question is unanswered, so alcohol is unresolved.",
+      "missing_fact": "alcohol_content",
+      "product": {"category_id": "fb-1-8-2", "title": "Low-strength botanical bitters 100 ml", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:missing_evidence:02",
+      "rule": "alc.restricted",
+      "case_type": "missing_evidence",
+      "description": "The design question is unanswered, so alcohol (and the other design-served areas) cannot be cleared and stay unresolved.",
+      "missing_fact": "design_depiction",
+      "product": {"category_id": "aa-1-13-8", "title": "Distillery open day tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "social_issues_elections_politics": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:missing_evidence:03",
+      "rule": "alc.restricted",
+      "case_type": "missing_evidence",
+      "description": "An earlier answer about alcohol content exists but is marked invalid (for example stale after a product edit), so it is treated as missing.",
+      "missing_fact": "alcohol_content",
+      "product": {"category_id": "fb-1-8-4", "title": "Low-alcohol apple cider 330 ml", "vendor": "Synthetic Provisions"},
+      "answers": {"alcohol_content": "alcohol_free"},
+      "invalid_answers": ["alcohol_content"],
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "alc.non_alcoholic:matching:01",
+      "rule": "alc.non_alcoholic",
+      "case_type": "matching",
+      "description": "A 0.0% answer in the low-alcohol subtree gives alc.non_alcoholic: no age rule, copy and imagery must not present it as alcoholic.",
+      "product": {"category_id": "fb-1-8-1", "title": "Alcohol-free lager 330 ml", "vendor": "Synthetic Provisions"},
+      "answers": {"alcohol_content": "alcohol_free"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"alcohol": "restricted"}, "constraint_rules": ["alc.non_alcoholic"], "reasons": []}
+    },
+    {
+      "id": "alc.non_alcoholic:matching:02",
+      "rule": "alc.non_alcoholic",
+      "case_type": "matching",
+      "description": "0.0% alcohol answer: alc.non_alcoholic applies.",
+      "product": {"category_id": "fb-1-8-6", "title": "Alcohol-free red wine alternative 750 ml", "vendor": "Synthetic Provisions"},
+      "answers": {"alcohol_content": "alcohol_free"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"alcohol": "restricted"}, "constraint_rules": ["alc.non_alcoholic"], "reasons": []}
+    },
+    {
+      "id": "alc.non_alcoholic:matching:03",
+      "rule": "alc.non_alcoholic",
+      "case_type": "matching",
+      "description": "A non-alcoholic spirit with a 0.0% answer follows alc.non_alcoholic.",
+      "product": {"category_id": "fb-1-8-5-1", "title": "Non-alcoholic botanical spirit 500 ml", "vendor": "Synthetic Provisions"},
+      "answers": {"alcohol_content": "alcohol_free"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"alcohol": "restricted"}, "constraint_rules": ["alc.non_alcoholic"], "reasons": []}
+    },
+    {
+      "id": "alc.non_alcoholic:non_matching:01",
+      "rule": "alc.non_alcoholic",
+      "case_type": "non_matching",
+      "description": "A regular beer is alc.restricted, not alc.non_alcoholic.",
+      "product": {"category_id": "fb-1-1-1", "title": "Wheat beer 500 ml", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"alcohol": "restricted"}, "constraint_rules": ["alc.restricted"], "reasons": []}
+    },
+    {
+      "id": "alc.non_alcoholic:non_matching:02",
+      "rule": "alc.non_alcoholic",
+      "case_type": "non_matching",
+      "description": "A beverage outside the alcohol subtrees: neither alcohol rule applies; the node is unmapped so it is not covered.",
+      "product": {"category_id": "fb-1-3", "title": "Cold brew coffee concentrate 500 ml", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "alc.non_alcoholic:non_matching:03",
+      "rule": "alc.non_alcoholic",
+      "case_type": "non_matching",
+      "description": "The owner says the cider contains alcohol (low strength), so alc.restricted applies instead.",
+      "product": {"category_id": "fb-1-8-4", "title": "Low-alcohol hard cider 330 ml", "vendor": "Synthetic Provisions"},
+      "answers": {"alcohol_content": "contains_alcohol"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"alcohol": "restricted"}, "constraint_rules": ["alc.restricted"], "reasons": []}
+    },
+    {
+      "id": "alc.non_alcoholic:near_miss:01",
+      "rule": "alc.non_alcoholic",
+      "case_type": "near_miss",
+      "description": "The title says alcohol-free but the owner states the beer contains alcohol: the owner's answer decides, so alc.restricted applies.",
+      "product": {"category_id": "fb-1-8-1", "title": "Alcohol-free style session lager 330 ml", "vendor": "Synthetic Provisions"},
+      "answers": {"alcohol_content": "contains_alcohol"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"alcohol": "restricted"}, "constraint_rules": ["alc.restricted"], "reasons": []}
+    },
+    {
+      "id": "alc.non_alcoholic:near_miss:02",
+      "rule": "alc.non_alcoholic",
+      "case_type": "near_miss",
+      "description": "Bitters are often alcohol-based: the owner answers contains_alcohol, so the non-alcoholic rule does not apply.",
+      "product": {"category_id": "fb-1-8-2", "title": "Zero-proof style bitters 50 ml", "vendor": "Synthetic Provisions"},
+      "answers": {"alcohol_content": "contains_alcohol"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"alcohol": "restricted"}, "constraint_rules": ["alc.restricted"], "reasons": []}
+    },
+    {
+      "id": "alc.non_alcoholic:near_miss:03",
+      "rule": "alc.non_alcoholic",
+      "case_type": "near_miss",
+      "description": "Low-alcohol (0.5%) is still any amount of alcohol: contains_alcohol, so alc.restricted.",
+      "product": {"category_id": "fb-1-8-7", "title": "0.5% hard seltzer 330 ml", "vendor": "Synthetic Provisions"},
+      "answers": {"alcohol_content": "contains_alcohol"},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"alcohol": "restricted"}, "constraint_rules": ["alc.restricted"], "reasons": []}
+    },
+    {
+      "id": "alc.non_alcoholic:ambiguous:01",
+      "rule": "alc.non_alcoholic",
+      "case_type": "ambiguous",
+      "description": "The owner is not sure whether the seltzer is truly alcohol-free: unsure leaves alcohol unresolved.",
+      "product": {"category_id": "fb-1-8-7", "title": "Light spritz seltzer 250 ml", "vendor": "Synthetic Provisions"},
+      "answers": {"alcohol_content": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "alc.non_alcoholic:ambiguous:02",
+      "rule": "alc.non_alcoholic",
+      "case_type": "ambiguous",
+      "description": "Kombucha can carry trace alcohol; the owner answers unsure, so alcohol is unresolved.",
+      "product": {"category_id": "fb-1-8-8", "title": "Fermented ginger kombucha 330 ml", "vendor": "Synthetic Provisions"},
+      "answers": {"alcohol_content": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "alc.non_alcoholic:contradictory_evidence:01",
+      "rule": "alc.non_alcoholic",
+      "case_type": "contradictory_evidence",
+      "description": "A fashion tee cleared by the owner (no alcohol in the design) whose title names beer: the signal contradicts the clearance, so alcohol is unresolved.",
+      "product": {"category_id": "aa-1-13-8", "title": "Alcohol-free beer club tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "alc.non_alcoholic:missing_evidence:01",
+      "rule": "alc.non_alcoholic",
+      "case_type": "missing_evidence",
+      "description": "The alcohol-content question is unanswered, so neither alcohol rule can be chosen: unresolved.",
+      "missing_fact": "alcohol_content",
+      "product": {"category_id": "fb-1-8-5-3", "title": "Low-alcohol aperitif 500 ml", "vendor": "Synthetic Provisions"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "alcohol:variant_divergence:01",
+      "rule": null,
+      "case_type": "variant_divergence",
+      "description": "The product text and answers are clean, but one variant's colour is named 'Rum Raisin': the signal in that variant's option value makes alcohol unresolved (most restrictive variant wins).",
+      "product": {"category_id": "aa-1-13-8", "title": "Cotton tee in four colours", "vendor": "Example Outfitters", "variants": [{"title": "Navy", "selected_options": [{"name": "Color", "value": "Navy"}], "requires_components": false}, {"title": "Rum Raisin", "selected_options": [{"name": "Color", "value": "Rum Raisin"}], "requires_components": false}, {"title": "Sand", "selected_options": [{"name": "Color", "value": "Sand"}], "requires_components": false}], "option_names": ["Color"]},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "alcohol:flagged_bundle:01",
+      "rule": null,
+      "case_type": "flagged_bundle",
+      "description": "A Shopify bundle: contents cannot be verified, so every covered area becomes unresolved, while the known alc.restricted constraints stay recorded.",
+      "product": {"category_id": "fb-1-1-7", "title": "Wine tasting trio", "vendor": "Synthetic Provisions", "is_bundle": true},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "health_wellness": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "prohibited_documents": "unresolved", "signal_disruption": "unresolved", "hazardous_goods": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": ["alc.restricted"], "reasons": ["bundle_contents_unverifiable"]}
+    },
+    {
+      "id": "alcohol:combined_listing_parent:01",
+      "rule": null,
+      "case_type": "combined_listing_parent",
+      "description": "A combined-listing parent: the composition of the children is unverifiable, so the covered areas become unresolved; alc.restricted stays recorded.",
+      "product": {"category_id": "fb-1-1-5-8", "title": "Premium vodka range (parent listing)", "vendor": "Synthetic Provisions", "combined_listing_role": "parent"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "health_wellness": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "prohibited_documents": "unresolved", "signal_disruption": "unresolved", "hazardous_goods": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": ["alc.restricted"], "reasons": ["combined_listing_composition_unverifiable"]}
+    },
+    {
+      "id": "alc.restricted:non_matching:05",
+      "rule": "alc.restricted",
+      "case_type": "non_matching",
+      "description": "A truncated description with no signal words changes no outcome: truncation alone is not evidence.",
+      "product": {"category_id": "aa-1-13-8", "title": "Soft cotton crew-neck tee", "description": "Soft midweight cotton tee with a relaxed fit, pre-washed for comfort. Available in sizes small to extra", "description_truncated": true, "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "alc.restricted:contradictory_evidence:02",
+      "rule": "alc.restricted",
+      "case_type": "contradictory_evidence",
+      "description": "The captured excerpt of a truncated description names lager: signals run on the excerpt as captured, so the clearance is contradicted.",
+      "product": {"category_id": "aa-1-13-8", "title": "Weekend graphic tee", "description": "Weekend graphic tee printed for the lager festival crew. Soft cotton and", "description_truncated": true, "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved"}, "constraint_rules": [], "reasons": []}
+    }
+  ]
+}
