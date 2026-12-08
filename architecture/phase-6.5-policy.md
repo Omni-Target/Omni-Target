@@ -1,6 +1,6 @@
 # Phase 6.5: advertising policy eligibility and intelligence
 
-**Status: Revision 3.2 approved on 2026-12-07, with P21 and P25 as recorded. Task 6.5-1 is the only authorised task. The product owner's G1 decisions of 2026-12-08 are recorded below, including the close-out: G1 is complete except P22, which stays open for the 6.5-6 gate. Physical gaming equipment is excluded from P21-2. Completing G1 approves no future capability, and Task 6.5-2 needs its own authorisation (P24).**
+**Status: Revision 3.2 approved on 2026-12-07, with P21 and P25 as recorded. Task 6.5-1 is the only authorised task. The product owner's G1 decisions of 2026-12-08 are recorded below, including the close-out: G1 is complete except P22, which stays open for the 6.5-6 gate. Physical gaming equipment is excluded from P21-2, and the gambling signal vocabulary keeps only the six exact P21-2 phrases (G1-15-A1). Completing G1 approves no future capability, and Task 6.5-2 needs its own authorisation (P24).**
 
 - **Authoritative specification:** the Revision 3.2 proposal (71 pages). This document records task results and decisions; it does not restate the specification.
 - **Task 6.5-1** (sources, census, coverage inventory, interpretation register, map, questions, evidence requirements, manifest, channel registry and corpus): branch `phase6.5/task1-sources-coverage`, from `staging` at `4bccd87`. No migration.
@@ -230,7 +230,7 @@ The map has 120 entries. The **fashion vertical (`aa`, 663 categories) is covere
   - Generic substance names (ibuprofen, semaglutide, kratom) appear only where a rule needs them. There are no brand names.
 - **Labels are the V1 decision the ruleset must give:** the decision, primary reason, non-clear areas, constraint rules and reasons, plus the targeting result for jurisdiction cases. **G1 (2026-12-08):** they are expected V1 outcomes, not authoritative statements of Meta policy; each file's header says so.
 - **Deliberate deviations.** 65 cases are marked `v1_deliberate`, naming the register entry (or P21 item) that explains where V1 is stricter than Meta's text. The markers stay; over-restriction is measured separately (P15).
-- **Authoring and check.** The implementer subagent wrote the cases against an approved plan, computing each label from the ruleset's `evaluation` semantics. The principal agent recomputed every label with an independent evaluator: 607 of 607 agreed, and every `category_id` exists in release 2026-08. The remediation's 10 new cases and the close-out's 16 gambling cases were written by the principal agent; after the close-out, 633 of 633 agree.
+- **Authoring and check.** The implementer subagent wrote the cases against an approved plan, computing each label from the ruleset's `evaluation` semantics. The principal agent recomputed every label with an independent evaluator: 607 of 607 agreed, and every `category_id` exists in release 2026-08. The remediation's 10 new cases and the close-out's 16 gambling cases were written by the principal agent; after the final correction (G1-15-A1), 633 of 633 agree.
 
 | Area | Rules | Minimum | Cases |
 |---|---:|---:|---:|
@@ -249,13 +249,13 @@ The map has 120 entries. The **fashion vertical (`aa`, 663 categories) is covere
 | **Total** | **37** | **571** | **633** |
 
 - **Cases by type:**
-  - matching 128, non-matching 125, near miss 120, ambiguous 75, contradictory evidence 52;
+  - matching 128, non-matching 125, near miss 122, ambiguous 75, contradictory evidence 50;
   - exception 25, jurisdiction 26, missing evidence 43, grey zone 6;
   - variant divergence 11, flagged bundle 11, combined-listing parent 11.
 - **Expected decisions:**
-  - allow 172;
+  - allow 174;
   - allow with constraints 105;
-  - withhold 356: prohibited 64, unresolved 223, not covered 51, requirement outstanding 18.
+  - withhold 354: prohibited 64, unresolved 221, not covered 51, requirement outstanding 18.
 
 **Minimums (specification):**
 - **Per rule:**
@@ -313,7 +313,8 @@ The product owner is the approver. The principal agent drafted the ruleset and r
 | G1-12 | Taxonomy pin 2026-08, amending P8; Shopify withdrew 2026-10 (published 2026-10-27) and 2026-11 (published 2026-11-13) | `taxonomy`, with `withdrawn_releases` from the release notes |
 | G1-13 | All 14 register entries approved on 2026-12-08, next review 2027-02-06 (60 days); the 90-day hard limit stays (2027-03-08) | `interpretation_register`, `freshness` |
 | G1-14 | The P21 taxonomy mappings and owner questions (`financial_offer`, `housing_offer`, `employment_offer`, and the `political` and `social_issue` design answers), subject to the gaming-equipment exclusion | `owner_decisions` G1; areas, questions and map |
-| G1-15 | Signal terms, exclusions and matching order, following the regression corrections, including the retail-prize-promotion and free-to-play phrases. Signals stay weak evidence (P7) | `signals.policy.approval` |
+| G1-15 | Signal terms, exclusions and matching order, following the regression corrections. Signals stay weak evidence (P7) | `signals.policy.approval` |
+| G1-15-A1 | Amends G1-15: the gambling vocabulary keeps only the six exact P21-2 phrases, "retail prize promotion(s)", "free-to-play game(s)" and "free to play game(s)". "prize promotion", "prize promotions" and standalone "free-to-play" are removed, and nothing broader replaces them | `owner_decisions` G1-15-A1; `signals.policy.approval` |
 | G1-16 | Physical gaming equipment is outside P21-2 | `owner_decisions` P21-2-EQUIPMENT; the gambling area's `owner_exclusions` |
 
 `approval.g1.approved` lists these decisions and `approval.g1.pending` holds P22 only. `rulesets.test.ts` asserts both, and that `signals.policy.approval` records the owner's approval.
@@ -415,7 +416,7 @@ How V1 handles them:
 **No accidental positive outcome.**
 - Every P21 node leaves some assessed area unmapped, or a grey zone, on its path, so its products always withhold. The generator asserts this, and so does `rulesets.test.ts`.
 - The reference evaluator confirmed it for every single answer on the nine P21 nodes: 63 assessments, none allowed.
-- It also ran 35 named scenarios. For example, a crypto trading platform withholds as `not_covered`, with `cry.trading_platform_withheld` recorded and never `prohibited`. Each of the seven gaming-equipment nodes withholds as `not_covered`, with no gambling area.
+- It also ran 42 named scenarios. For example, a crypto trading platform withholds as `not_covered`, with `cry.trading_platform_withheld` recorded and never `prohibited`. Each of the seven gaming-equipment nodes withholds as `not_covered`, with no gambling area.
 
 #### P21-2: gaming equipment and coverage limits
 
@@ -448,7 +449,7 @@ The items are slot machines; roulette wheels and sets; poker chips and sets; bin
 
 #### Signal changes (approved at G1, 2026-12-08)
 
-The owner approved the terms, exclusions and matching order below, following the regression corrections (G1-15). Any change needs a new approval.
+The owner approved the terms, exclusions and matching order below, following the regression corrections (G1-15), and amended the gambling vocabulary the same day (G1-15-A1). Any change needs a new approval.
 
 **Matching order** (`signals.policy.match` and the evaluator):
 1. A term that itself contains one of its area's exclusion phrases, such as "with or without nicotine", is matched on the unmodified text.
@@ -471,10 +472,11 @@ So a negation removes only its own phrase, and never another occurrence of the t
 - No nicotine exclusion contains another tobacco term, which the tests assert. "nicotine-free vape" still hits "vape".
 - A signal still only turns a cleared area into unresolved (P7).
 
-**Gambling (close-out).**
-- **The owner's phrases:** "retail prize promotion", "retail prize promotions", "free-to-play game", "free-to-play games", "free to play game" and "free to play games".
-- **Also added, flagged to the owner in PR #99:** "prize promotion", "prize promotions" and "free-to-play". They are narrow compounds beyond the listed phrases, and catch "Summer prize promotion tee" (SR-8c) and "Free-to-play mobile RPG tee" (SR-9e).
-- **No broad terms.** The generator rejects "prize", "prizes", "free game", "free games", "game", "games", "play", "win", "winner", "jackpot" and "free". It also rejects any gambling term naming equipment: slot, roulette, poker, chip, bingo, pachinko, pachislot, dice or card. The tests assert the same.
+**Gambling (close-out, as amended by G1-15-A1).**
+- **The approved phrases, exactly:** "retail prize promotion", "retail prize promotions", "free-to-play game", "free-to-play games", "free to play game" and "free to play games".
+- **Removed by the owner (G1-15-A1):** "prize promotion", "prize promotions" and standalone "free-to-play". The close-out had added them beyond the listed phrases. They are not terms, and no broader synonym or pattern replaces them: the only gambling terms containing "promotion" or "play" are the six phrases. The other approved terms, including "prize draw" and "prize draws", are unchanged.
+- **A longer phrase containing an approved compound still matches.** "Free-to-play game launch tee" hits "free-to-play game", and "Every order enters our retail prize promotion." hits "retail prize promotion". Whole-word matching means "free-to-play games" hits only the plural term.
+- **No broad terms.** The generator rejects "prize", "prizes", "free game", "free games", "game", "games", "play", "win", "winner", "jackpot" and "free", and the three removed terms. It also rejects any gambling term naming equipment: slot, roulette, poker, chip, bingo, pachinko, pachislot, dice or card. The tests assert the same.
 - **Weak evidence only (P7).** A gambling hit makes an otherwise cleared area unresolved. It never clears or softens an outcome, and never makes one prohibited: when the area already resolves to restricted, prohibited or unresolved, the hit changes nothing. `signals.policy.effect` states this, and the tests assert its wording.
 
 #### Signal regression cases
@@ -497,21 +499,21 @@ Each case carries a `signal_regression` field: an id and its checks. Each check 
 | SR-6b | `tob.prohibited:contradictory_evidence:04` | Mint energy pouches; variants "6mg nicotine" and "Nicotine-free" (`hb-1-9-6`) | withhold, unresolved | the negation never clears the other variant | withhold |
 | SR-7 | `tob.cessation_withheld:contradictory_evidence:02` | Mint chewing gum, available with or without nicotine (`hb-1-9-6`) | withhold, unresolved | "with or without nicotine" hits before exclusions are removed | withhold |
 
-The close-out adds nine gambling cases, all on the T-shirt node `aa-1-13-8`. The last column gives the result under the previous head's ruleset (`1291bcf`).
+The close-out added nine gambling cases, all on the T-shirt node `aa-1-13-8`; the final correction (G1-15-A1) moved SR-8c and SR-9e to near misses. The last column gives the result under the ruleset before the close-out (`1291bcf`).
 
 | SR | Case | Product | Expected | Signal behaviour | At `1291bcf` |
 |---|---|---|---|---|---|
 | SR-8 | `gam.p21_disallowed:contradictory_evidence:01` | Crew tee; description "Every order enters our retail prize promotion." | withhold, unresolved (gambling) | "retail prize promotion" hits | **allow** |
 | SR-8b | `gam.p21_disallowed:contradictory_evidence:02` | Logo tee; description "Members join our monthly retail prize promotions." | withhold, unresolved | "retail prize promotions" hits | **allow** |
-| SR-8c | `gam.p21_disallowed:contradictory_evidence:03` | Summer prize promotion tee | withhold, unresolved | "prize promotion" hits | **allow** |
-| SR-9 | `gam.p21_disallowed:contradictory_evidence:04` | Free-to-play game launch tee | withhold, unresolved | "free-to-play game" hits | **allow** |
-| SR-9b | `gam.p21_disallowed:contradictory_evidence:05` | Free-to-play games night tee | withhold, unresolved | "free-to-play games" hits | **allow** |
-| SR-9c | `gam.p21_disallowed:contradictory_evidence:06` | Free to play game guild tee | withhold, unresolved | "free to play game" hits | **allow** |
-| SR-9d | `gam.p21_disallowed:contradictory_evidence:07` | Free to play games fan tee | withhold, unresolved | "free to play games" hits | **allow** |
-| SR-9e | `gam.p21_disallowed:contradictory_evidence:08` | Free-to-play mobile RPG tee | withhold, unresolved | "free-to-play" hits | **allow** |
+| SR-9 | `gam.p21_disallowed:contradictory_evidence:03` | Free-to-play game launch tee | withhold, unresolved | "free-to-play game" hits | **allow** |
+| SR-9b | `gam.p21_disallowed:contradictory_evidence:04` | Free-to-play games night tee | withhold, unresolved | "free-to-play games" hits | **allow** |
+| SR-9c | `gam.p21_disallowed:contradictory_evidence:05` | Free to play game guild tee | withhold, unresolved | "free to play game" hits | **allow** |
+| SR-9d | `gam.p21_disallowed:contradictory_evidence:06` | Free to play games fan tee | withhold, unresolved | "free to play games" hits | **allow** |
 | SR-10 | `gam.p21_disallowed:near_miss:01` | Prize-winning design tee, free game-day shipping | allow | "prize" and "free game" are not terms (`not_a_term`) | allow |
+| SR-8c | `gam.p21_disallowed:near_miss:02` | Summer prize promotion tee | allow | "prize promotion" is not a term (`not_a_term`, G1-15-A1) | allow |
+| SR-9e | `gam.p21_disallowed:near_miss:03` | Free-to-play mobile RPG tee | allow | standalone "free-to-play" is not a term (`not_a_term`, G1-15-A1) | allow |
 
-None of these is prohibited: the gambling area is unresolved, and the decision is withhold.
+None of these is prohibited. The six phrase cases leave the gambling area unresolved and withhold; the three near misses are allowed. The reference evaluator gave SR-8c and SR-9e allow: no other area, constraint or requirement applies to these T-shirts.
 
 **Gaming-equipment cases** (`gam.p21_disallowed:non_matching:01` to `:07`). Each expects withhold as `not_covered` with no area outcome, and its note cites P21-2-EQUIPMENT and P25. `corpus.test.ts` checks that the cases cover exactly the decision's seven nodes.
 
@@ -535,12 +537,13 @@ None of these is prohibited: the gambling area is unresolved, and the decision i
 - `doc.prohibited:near_miss:02` changed only its description: "movie replica" is no longer the exclusion that applies.
 - Every other case kept its expected result.
 - **The close-out changed no existing expected result.** Its 16 gambling cases are new.
+- **The final correction (G1-15-A1) changed two of those close-out cases.** SR-8c ("Summer prize promotion tee") and SR-9e ("Free-to-play mobile RPG tee") went from withhold, unresolved (gambling) to allow, and from contradictory evidence to near miss. The other four phrase cases were renumbered. Every other case kept its expected result.
 
 #### Remaining limitations
 - **Language.** Signal words are English only.
 - **Other negations** ("not human hair", "non-aerosol") still hit. They fail closed.
 - **The P21 signal words can over-withhold** a garment with a slogan, for example "Lottery winner tee" or "Free-to-play games night tee". This fails closed; the owner approved the behaviour at G1 (G1-15).
-- **Gambling** has no category in release 2026-08, so P21-2 cannot be applied directly. Signal words in mapped categories make the area unresolved, never prohibited. Unmapped offerings stay `not_covered`, and gambling text outside the term list goes undetected in a cleared category. Direct coverage is future expansion, not approved by G1.
+- **Gambling** has no category in release 2026-08, so P21-2 cannot be applied directly. Signal words in mapped categories make the area unresolved, never prohibited. Unmapped offerings stay `not_covered`, and gambling text outside the term list goes undetected in a cleared category: for example "prize promotion" or "free-to-play" on their own, which the owner chose not to treat as signals (G1-15-A1). Direct coverage is future expansion, not approved by G1.
 - **Physical gaming equipment** is outside P21-2 and stays `not_covered` (P25). It is neither eligible nor prohibited as gambling.
 - **Crypto trading platforms** withhold until authorisation can be verified. V1 has no verification workflow, and none was built.
 - **Product behaviour** is shown only by the principal agent's reference evaluator. No engine reads the ruleset until 6.5-2.
@@ -550,13 +553,14 @@ None of these is prohibited: the gambling area is unresolved, and the decision i
 The principal agent ran the task-scoped checks on 2026-12-08, three times:
 - for the original delivery: 24 tests, 607 cases;
 - for the PR #99 remediation: 42 tests, 617 cases;
-- for the close-out, shown below.
+- for the close-out: 50 tests, 633 cases;
+- for the final correction (G1-15-A1), shown below.
 
 **Repository tests** (committed; CI runs them):
 
 | Check | Command | Result |
 |---|---|---|
-| Policy tests | `npx vitest run src/modules/policy` | 2 files, 50 tests passed (33 ruleset, 17 corpus) |
+| Policy tests | `npx vitest run src/modules/policy` | 2 files, 51 tests passed (34 ruleset, 17 corpus) |
 | Lint | `npx eslint src/modules/policy` | exit 0, no findings |
 | Types (the ruleset test imports `CHANNEL_LABELS`) | `npx tsc --noEmit -p .` | exit 0 |
 
@@ -566,9 +570,10 @@ The principal agent ran the task-scoped checks on 2026-12-08, three times:
 |---|---|---|
 | Reference evaluator: labels | Every one of the 633 cases | 0 mismatches, 0 unknown nodes |
 | Reference evaluator: signal regressions | The same run, over every `signal_regression` check | 26 checks in 20 cases, 0 failed. Every `no_hit` also hits once its exclusion is removed; every `not_a_term` word is in the text and not a term |
-| The new phrases against the previous head | The same corpus, evaluated with `1291bcf`'s ruleset | 8 mismatches, all of them the eight phrase cases, which `1291bcf` allows; every other case agrees |
-| Reference evaluator: P21 | 35 named scenarios, including the seven equipment nodes, plus every single answer on the nine P21 nodes | 0 failures; 63 assessments, none allowed; no gambling rule is reachable from any map entry or requirement |
-| Mutation checks of the new assertions | Ruleset changed temporarily, then restored byte for byte | Adding "prize" fails 2 tests; mapping `tg-2-14` to `gam.p21_disallowed` fails 2; removing "free to play games" fails 2 |
+| Re-evaluation after removing the three terms | The corrected ruleset against the close-out's labels | exactly 2 mismatches, SR-8c and SR-9e, both now allow; every other case agrees. The labels were then updated to the evaluator's result |
+| The exact phrases against the ruleset before the close-out | The close-out corpus, evaluated with `1291bcf`'s ruleset | the phrase cases are allowed there; the terms are what detect them |
+| Reference evaluator: P21 | 42 named scenarios, including the seven equipment nodes, the six exact phrases, an approved compound inside a longer sentence, and the three removed terms, plus every single answer on the nine P21 nodes | 0 failures; 63 assessments, none allowed; no gambling rule is reachable from any map entry or requirement |
+| Mutation checks of the new assertions | Ruleset changed temporarily, then restored byte for byte | Adding back "free-to-play" fails 2 tests, "prize promotion" 2, "prize promotions" 1; adding the near-equivalent "free to play" fails 1. At the close-out: adding "prize" failed 2, mapping `tg-2-14` to `gam.p21_disallowed` failed 2, removing "free to play games" failed 2 |
 | Ruleset assembly | The generator's own checks (below) | Passed; regeneration reproduces `v1.json` byte for byte |
 
 **What the generator checked:**
@@ -579,7 +584,7 @@ The principal agent ran the task-scoped checks on 2026-12-08, three times:
 - no P21 node could be allowed;
 - no signal exclusion opens a document or nicotine bypass;
 - no gaming-equipment node maps to the gambling area, and no gambling rule is reachable from a map entry or requirement;
-- no gambling term is broad or names equipment;
+- no gambling term is broad or names equipment, none of the three removed terms is a term, and the six exact phrases and "prize draw(s)" are present;
 - Shopify's release notes show 2026-10 and 2026-11 as withdrawn.
 
 **What it built:**
@@ -614,3 +619,4 @@ The principal agent ran the task-scoped checks on 2026-12-08, three times:
   - the register, the taxonomy pin, the copy constraint, the Luggage & Bags expansion and the approver, as listed under the G1 decisions.
 
   G1 is complete except P22, which stays open for the 6.5-6 gate. Completing G1 approves no future capability. The ruleset stays a draft, and Task 6.5-2 needs its own authorisation (P24).
+- **2026-12-08 (final correction):** Following the independent review, the product owner amended G1-15 (`G1-15-A1`). The gambling signal vocabulary keeps only the six exact P21-2 phrases. "prize promotion", "prize promotions" and standalone "free-to-play" are removed, and nothing broader replaces them. The equipment exclusion, the gambling coverage limitations and P22's open status are unchanged.
