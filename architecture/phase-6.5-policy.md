@@ -1,6 +1,6 @@
 # Phase 6.5: advertising policy eligibility and intelligence
 
-**Status: Revision 3.2 approved on 2026-12-07, with P21 and P25 as recorded. Task 6.5-1 is the only authorised task. The product owner's G1 decisions of 2026-12-08 are recorded below. Still open: signal-matching behaviour, the review of this revision's P21 mapping, gambling equipment, and P22.**
+**Status: Revision 3.2 approved on 2026-12-07, with P21 and P25 as recorded. Task 6.5-1 is the only authorised task. The product owner's G1 decisions of 2026-12-08 are recorded below, including the close-out: G1 is complete except P22, which stays open for the 6.5-6 gate. Physical gaming equipment is excluded from P21-2. Completing G1 approves no future capability, and Task 6.5-2 needs its own authorisation (P24).**
 
 - **Authoritative specification:** the Revision 3.2 proposal (71 pages). This document records task results and decisions; it does not restate the specification.
 - **Task 6.5-1** (sources, census, coverage inventory, interpretation register, map, questions, evidence requirements, manifest, channel registry and corpus): branch `phase6.5/task1-sources-coverage`, from `staging` at `4bccd87`. No migration.
@@ -209,7 +209,7 @@ The map has 120 entries. The **fashion vertical (`aa`, 663 categories) is covere
 - Animals & Pet Supplies, other than live animals;
 - Arts & Entertainment, other than the mapped collectibles and fireworks;
 - Baby & Toddler; Business & Industrial, other than Finance & Insurance (P21); Cameras & Optics, other than weapon optics;
-- Electronics, other than jammers, crypto miners and batteries;
+- Electronics, other than jammers, crypto miners and batteries. This includes Bingo Machines and Pachinko & Pachislot Machines, which the owner excluded from P21-2 (P21-2-EQUIPMENT);
 - Food, other than beverages and the mapped tobacco and cannabis;
 - Furniture; Hardware, other than fuel;
 - Health & Beauty, other than the mapped subtrees;
@@ -217,7 +217,7 @@ The map has 120 entries. The **fashion vertical (`aa`, 663 categories) is covere
 - Luggage & Bags; Media; Office Supplies, other than ID cards and passport stamps;
 - Religious & Ceremonial; Services, other than the mapped ones; Software;
 - Sporting Goods, other than the weapon nodes;
-- Toys & Games, other than toy weapons;
+- Toys & Games, other than toy weapons. This includes the slot machines, roulette, poker chips and bingo sets that the owner excluded from P21-2 (P21-2-EQUIPMENT);
 - Vehicles & Parts;
 - Bundles (`bu`), Uncategorized (`na`), Product Add-Ons (`pa`) other than Shipping Insurance (P21), and Gift Cards (`gc`, excluded upstream).
 
@@ -225,12 +225,12 @@ The map has 120 entries. The **fashion vertical (`aa`, 663 categories) is covere
 
 #### Corpus
 
-- **617 synthetic cases** in 11 files, one per covered or covered-conservative area (`src/modules/policy/corpus/meta-v1/<area>.json`).
+- **633 synthetic cases** in 12 files (`src/modules/policy/corpus/meta-v1/<area>.json`): one per covered or covered-conservative area, plus a P21-2 regression file for `gambling`.
   - No real product, shop or customer text. Titles and vendors are invented ("Example Outfitters", "Sample Home Goods").
   - Generic substance names (ibuprofen, semaglutide, kratom) appear only where a rule needs them. There are no brand names.
 - **Labels are the V1 decision the ruleset must give:** the decision, primary reason, non-clear areas, constraint rules and reasons, plus the targeting result for jurisdiction cases. **G1 (2026-12-08):** they are expected V1 outcomes, not authoritative statements of Meta policy; each file's header says so.
 - **Deliberate deviations.** 65 cases are marked `v1_deliberate`, naming the register entry (or P21 item) that explains where V1 is stricter than Meta's text. The markers stay; over-restriction is measured separately (P15).
-- **Authoring and check.** The implementer subagent wrote the cases against an approved plan, computing each label from the ruleset's `evaluation` semantics. The principal agent recomputed every label with an independent evaluator: 607 of 607 agreed, and every `category_id` exists in release 2026-08. The remediation's 10 new cases were written by the principal agent; after it, 617 of 617 agree.
+- **Authoring and check.** The implementer subagent wrote the cases against an approved plan, computing each label from the ruleset's `evaluation` semantics. The principal agent recomputed every label with an independent evaluator: 607 of 607 agreed, and every `category_id` exists in release 2026-08. The remediation's 10 new cases and the close-out's 16 gambling cases were written by the principal agent; after the close-out, 633 of 633 agree.
 
 | Area | Rules | Minimum | Cases |
 |---|---:|---:|---:|
@@ -245,16 +245,17 @@ The map has 120 entries. The **fashion vertical (`aa`, 663 categories) is covere
 | signal_disruption | 1 | 15 | 15 |
 | tobacco | 2 | 31 | 41 |
 | weapons | 8 | 114 | 125 |
-| **Total** | **37** | **571** | **617** |
+| gambling (P21-2 regression file) | – | – | 16 |
+| **Total** | **37** | **571** | **633** |
 
 - **Cases by type:**
-  - matching 128, non-matching 118, near miss 119, ambiguous 75, contradictory evidence 44;
+  - matching 128, non-matching 125, near miss 120, ambiguous 75, contradictory evidence 52;
   - exception 25, jurisdiction 26, missing evidence 43, grey zone 6;
   - variant divergence 11, flagged bundle 11, combined-listing parent 11.
 - **Expected decisions:**
-  - allow 171;
+  - allow 172;
   - allow with constraints 105;
-  - withhold 341: prohibited 64, unresolved 215, not covered 44, requirement outstanding 18.
+  - withhold 356: prohibited 64, unresolved 223, not covered 51, requirement outstanding 18.
 
 **Minimums (specification):**
 - **Per rule:**
@@ -267,6 +268,7 @@ The map has 120 entries. The **fashion vertical (`aa`, 663 categories) is covere
   - three grey-zone cases in the covered-conservative areas.
 - **Per area:** one variant-divergence case, one flagged-bundle case and one combined-listing-parent case.
 - **Enforcement.** `corpus.test.ts` recomputes these minimums from `v1.json`, so a rule added to the ruleset fails the test until its cases exist.
+- **The gambling file has no minimum.** It holds regression cases for P21-2, whose rules no map entry reaches (see "P21-2: gaming equipment and coverage limits"). `corpus.test.ts` admits it by name and checks that its area is in the `v1_disallowed` class.
 
 **The tests are structural.**
 - They check shapes, references, answer values, label consistency and the minimums.
@@ -296,7 +298,7 @@ The product owner is the approver. The principal agent drafted the ruleset and r
 
 | Ref | Decision | Where |
 |---|---|---|
-| P21 | The Omnitarget V1 disallowed-ad categories, verbatim (next section) | `owner_decisions` P21; areas, rules, questions and map |
+| P21 | The Omnitarget V1 disallowed-ad categories and all six scopes, verbatim (next section) | `owner_decisions` P21; areas, rules, questions and map |
 | G1-1 | Human hair stays a grey zone and is withheld | `REG-human-hair` |
 | G1-2 | Hemp-fibre products are restricted to CA, MX and US | `REG-hemp` |
 | G1-3 | Vitamins and supplements get the conservative 18+ | `REG-health-age-scope` |
@@ -310,22 +312,28 @@ The product owner is the approver. The principal agent drafted the ruleset and r
 | G1-11 | The product owner is the approver; the authoring agent is not | `approval` |
 | G1-12 | Taxonomy pin 2026-08, amending P8; Shopify withdrew 2026-10 (published 2026-10-27) and 2026-11 (published 2026-11-13) | `taxonomy`, with `withdrawn_releases` from the release notes |
 | G1-13 | All 14 register entries approved on 2026-12-08, next review 2027-02-06 (60 days); the 90-day hard limit stays (2027-03-08) | `interpretation_register`, `freshness` |
+| G1-14 | The P21 taxonomy mappings and owner questions (`financial_offer`, `housing_offer`, `employment_offer`, and the `political` and `social_issue` design answers), subject to the gaming-equipment exclusion | `owner_decisions` G1; areas, questions and map |
+| G1-15 | Signal terms, exclusions and matching order, following the regression corrections, including the retail-prize-promotion and free-to-play phrases. Signals stay weak evidence (P7) | `signals.policy.approval` |
+| G1-16 | Physical gaming equipment is outside P21-2 | `owner_decisions` P21-2-EQUIPMENT; the gambling area's `owner_exclusions` |
+
+`approval.g1.approved` lists these decisions and `approval.g1.pending` holds P22 only. `rulesets.test.ts` asserts both, and that `signals.policy.approval` records the owner's approval.
 
 **Freshness.**
 - **Register:** approved 2026-12-08, next review 2027-02-06, hard limit 2027-03-08.
 - **Sources:** measured from the oldest retrieval (2026-12-07T22:14:53Z), the review warning falls at 2027-02-05T22:14:53Z and the hard limit at 2027-03-07T22:14:53Z.
 
-**Not approved, and still open:**
-1. **Signal-matching behaviour.** The terms, exclusions and matching order are pending the regression review of this revision. `signals.policy.approval` says so, and the tests assert that `approval.g1.approved` does not include it.
-2. **This revision's P21 mapping:** the nodes, the three new owner questions, the split design answer and the P21 signal words. They are for review in PR #99.
-3. **Gambling equipment.** Should P21-2 extend to casino-style equipment? The nodes in question:
-   - Bingo Sets `tg-2-3`;
-   - Poker Chip Accessories `tg-2-10`, Poker Chips & Sets `tg-2-11`;
-   - Roulette Wheels & Sets `tg-2-13`, Slot Machines `tg-2-14`;
-   - Bingo Machines `el-1-7`, Pachinko & Pachislot Machines `el-1-10`.
+**Still open:** P22, the second reviewer. It belongs to the 6.5-6 gate (`approval.g1.pending`).
 
-   These are game equipment, not gambling services. They are unmapped, so their products withhold as `not_covered`.
-4. **P22, the second reviewer:** open, for the 6.5-6 gate.
+**Not approved by G1.** Completing G1 approves none of these (`approval.g1.not_approved_by_g1`):
+- activation of this ruleset (G2);
+- the policy engine and corpus harness (6.5-2);
+- any later Phase 6.5 task, each of which needs its own authorisation (P24);
+- Luggage & Bags coverage, which is queued, not built;
+- direct taxonomy coverage of gambling services or promotions, which would be future expansion;
+- verification of crypto trading-platform authorisations; no workflow exists;
+- the 6.5-6 staging sample and its design.
+
+`rulesets.test.ts` asserts this list, and that no `rulesets/activated.json` exists.
 
 **Staging sample (planning only, no action taken).**
 - The owner prefers a bounded, representative dev-store sample to a bulk re-sync of omni-beta's 99,927 products. The sample is subject to 6.5-6's sampling design.
@@ -402,14 +410,45 @@ Also added: `aa-1-24-4-3` (Military Insignia & Badges) and `aa-1-24-4-5` (Milita
 How V1 handles them:
 - Nothing is mapped as prohibited by default. An unmapped category keeps `not_covered`.
 - In a mapped category, owner answers or the P21 signal words make the area unresolved.
-- The P21 signal words are lists for gambling, crypto, financial, housing and employment, and the existing political list. Like every signal, they are pending approval.
+- The P21 signal words are lists for gambling, crypto, financial, housing and employment, and the existing political list. The owner approved them at G1 with every other signal (G1-15).
 
 **No accidental positive outcome.**
 - Every P21 node leaves some assessed area unmapped, or a grey zone, on its path, so its products always withhold. The generator asserts this, and so does `rulesets.test.ts`.
 - The reference evaluator confirmed it for every single answer on the nine P21 nodes: 63 assessments, none allowed.
-- It also ran 23 named scenarios. For example, a crypto trading platform withholds as `not_covered`, with `cry.trading_platform_withheld` recorded and never `prohibited`. A slot machine withholds as `not_covered`.
+- It also ran 35 named scenarios. For example, a crypto trading platform withholds as `not_covered`, with `cry.trading_platform_withheld` recorded and never `prohibited`. Each of the seven gaming-equipment nodes withholds as `not_covered`, with no gambling area.
 
-#### Signal changes (pending approval)
+#### P21-2: gaming equipment and coverage limits
+
+**Owner decision `P21-2-EQUIPMENT`** (2026-12-08, recorded verbatim in `owner_decisions`; it amends P21-2): "Physical gaming equipment is not included in P21-2. These items do not themselves represent the act or promotion of gambling."
+
+The items are slot machines; roulette wheels and sets; poker chips and sets; bingo sets and machines; and pachinko and pachislot machines. Their nodes in release 2026-08:
+
+| Node | Category |
+|---|---|
+| `tg-2-3` | Toys & Games > Games > Bingo Sets |
+| `tg-2-10` | Toys & Games > Games > Poker Chip Accessories |
+| `tg-2-11` | Toys & Games > Games > Poker Chips & Sets |
+| `tg-2-13` | Toys & Games > Games > Roulette Wheels & Sets |
+| `tg-2-14` | Toys & Games > Games > Slot Machines |
+| `el-1-7` | Electronics > Arcade Equipment > Bingo Machines |
+| `el-1-10` | Electronics > Arcade Equipment > Pachinko & Pachislot Machines |
+
+**Effect.**
+- No equipment node maps to the gambling area, no P21-2 rule applies to it, and no gambling signal term names it. The generator and `rulesets.test.ts` assert all three.
+- Exclusion does not make the equipment eligible. Its categories are outside assessed coverage, so its products withhold as `not_covered` under P25. That is the fail-closed default for unassessed categories, not a gambling prohibition, and nothing records it as one.
+- A title such as "Casino-grade clay poker chip set" contains the gambling word "casino". The gambling area does not resolve on that path, so the word has no effect and the reason stays `not_covered` (corpus case `gam.p21_disallowed:non_matching:03`).
+
+**How V1 reaches gambling: a limitation.**
+- P21-2 is approved policy, but V1 cannot apply it directly. Release 2026-08 has no category for gambling services or promotions, and no owner question asks about them in an unrelated category.
+- So no map entry or requirement reaches `gam.p21_disallowed` or `gam.withheld`. Every map entry that names the gambling area clears it (`excluded`).
+- In such a mapped category, a gambling signal word makes the area unresolved (P7), and the product withholds. A signal never proves a violation, and never turns unresolved into prohibited.
+- A gambling offering in an unmapped category stays `not_covered` (P25).
+- So V1 never finds a product prohibited as gambling, and does not claim that all gambling is detected. Direct coverage, such as a category mapping or an owner question, would be future expansion. G1 did not approve it, and none was built.
+- No gambling requirement was added to unrelated categories. The gambling area's `limitation` field records this.
+
+#### Signal changes (approved at G1, 2026-12-08)
+
+The owner approved the terms, exclusions and matching order below, following the regression corrections (G1-15). Any change needs a new approval.
 
 **Matching order** (`signals.policy.match` and the evaluator):
 1. A term that itself contains one of its area's exclusion phrases, such as "with or without nicotine", is matched on the unmodified text.
@@ -432,10 +471,16 @@ So a negation removes only its own phrase, and never another occurrence of the t
 - No nicotine exclusion contains another tobacco term, which the tests assert. "nicotine-free vape" still hits "vape".
 - A signal still only turns a cleared area into unresolved (P7).
 
+**Gambling (close-out).**
+- **The owner's phrases:** "retail prize promotion", "retail prize promotions", "free-to-play game", "free-to-play games", "free to play game" and "free to play games".
+- **Also added, flagged to the owner in PR #99:** "prize promotion", "prize promotions" and "free-to-play". They are narrow compounds beyond the listed phrases, and catch "Summer prize promotion tee" (SR-8c) and "Free-to-play mobile RPG tee" (SR-9e).
+- **No broad terms.** The generator rejects "prize", "prizes", "free game", "free games", "game", "games", "play", "win", "winner", "jackpot" and "free". It also rejects any gambling term naming equipment: slot, roulette, poker, chip, bingo, pachinko, pachislot, dice or card. The tests assert the same.
+- **Weak evidence only (P7).** A gambling hit makes an otherwise cleared area unresolved. It never clears or softens an outcome, and never makes one prohibited: when the area already resolves to restricted, prohibited or unresolved, the hit changes nothing. `signals.policy.effect` states this, and the tests assert its wording.
+
 #### Signal regression cases
 
-Each case carries a `signal_regression` field: an id and its checks, each naming the area, the term, `hit` or `no_hit`, and for a `no_hit` the exclusion that clears it.
-- **`corpus.test.ts`** pins all eleven cases and their expected decisions. It checks that every named term and exclusion still exists in the ruleset and appears in the product text.
+Each case carries a `signal_regression` field: an id and its checks. Each check names the area, the term and `hit`, `no_hit` or `not_a_term`; a `no_hit` also names the exclusion that clears it.
+- **`corpus.test.ts`** pins all twenty cases and their expected decisions. It checks that every named term and exclusion still exists in the ruleset and appears in the product text. For a `not_a_term` check, it asserts that the word appears in the text but is not one of the area's terms.
 - **The reference evaluator** checks the actual hits. For every `no_hit`, it also checks that the term would hit without that exclusion.
 
 | SR | Case | Product (category) | Expected | Signal behaviour | At `36e836b` |
@@ -452,6 +497,34 @@ Each case carries a `signal_regression` field: an id and its checks, each naming
 | SR-6b | `tob.prohibited:contradictory_evidence:04` | Mint energy pouches; variants "6mg nicotine" and "Nicotine-free" (`hb-1-9-6`) | withhold, unresolved | the negation never clears the other variant | withhold |
 | SR-7 | `tob.cessation_withheld:contradictory_evidence:02` | Mint chewing gum, available with or without nicotine (`hb-1-9-6`) | withhold, unresolved | "with or without nicotine" hits before exclusions are removed | withhold |
 
+The close-out adds nine gambling cases, all on the T-shirt node `aa-1-13-8`. The last column gives the result under the previous head's ruleset (`1291bcf`).
+
+| SR | Case | Product | Expected | Signal behaviour | At `1291bcf` |
+|---|---|---|---|---|---|
+| SR-8 | `gam.p21_disallowed:contradictory_evidence:01` | Crew tee; description "Every order enters our retail prize promotion." | withhold, unresolved (gambling) | "retail prize promotion" hits | **allow** |
+| SR-8b | `gam.p21_disallowed:contradictory_evidence:02` | Logo tee; description "Members join our monthly retail prize promotions." | withhold, unresolved | "retail prize promotions" hits | **allow** |
+| SR-8c | `gam.p21_disallowed:contradictory_evidence:03` | Summer prize promotion tee | withhold, unresolved | "prize promotion" hits | **allow** |
+| SR-9 | `gam.p21_disallowed:contradictory_evidence:04` | Free-to-play game launch tee | withhold, unresolved | "free-to-play game" hits | **allow** |
+| SR-9b | `gam.p21_disallowed:contradictory_evidence:05` | Free-to-play games night tee | withhold, unresolved | "free-to-play games" hits | **allow** |
+| SR-9c | `gam.p21_disallowed:contradictory_evidence:06` | Free to play game guild tee | withhold, unresolved | "free to play game" hits | **allow** |
+| SR-9d | `gam.p21_disallowed:contradictory_evidence:07` | Free to play games fan tee | withhold, unresolved | "free to play games" hits | **allow** |
+| SR-9e | `gam.p21_disallowed:contradictory_evidence:08` | Free-to-play mobile RPG tee | withhold, unresolved | "free-to-play" hits | **allow** |
+| SR-10 | `gam.p21_disallowed:near_miss:01` | Prize-winning design tee, free game-day shipping | allow | "prize" and "free game" are not terms (`not_a_term`) | allow |
+
+None of these is prohibited: the gambling area is unresolved, and the decision is withhold.
+
+**Gaming-equipment cases** (`gam.p21_disallowed:non_matching:01` to `:07`). Each expects withhold as `not_covered` with no area outcome, and its note cites P21-2-EQUIPMENT and P25. `corpus.test.ts` checks that the cases cover exactly the decision's seven nodes.
+
+| Case | Product | Node |
+|---|---|---|
+| `:01` | Three-reel slot machine, coin operated | `tg-2-14` |
+| `:02` | Roulette wheel set, 18-inch | `tg-2-13` |
+| `:03` | Casino-grade clay poker chip set, 500 pieces | `tg-2-11` |
+| `:04` | Poker chip trays, set of 4 | `tg-2-10` |
+| `:05` | Bingo set with cage and balls | `tg-2-3` |
+| `:06` | Electronic bingo machine | `el-1-7` |
+| `:07` | Pachinko machine, restored | `el-1-10` |
+
 #### Existing expected results that changed
 
 | Case | Before | After | Why |
@@ -461,28 +534,41 @@ Each case carries a `signal_regression` field: an id and its checks, each naming
 
 - `doc.prohibited:near_miss:02` changed only its description: "movie replica" is no longer the exclusion that applies.
 - Every other case kept its expected result.
+- **The close-out changed no existing expected result.** Its 16 gambling cases are new.
 
 #### Remaining limitations
 - **Language.** Signal words are English only.
 - **Other negations** ("not human hair", "non-aerosol") still hit. They fail closed.
-- **The P21 signal words can over-withhold** a garment with a slogan, for example "Lottery winner tee" or "Bitcoin logo tee". This fails closed and is pending signal approval.
-- **Gambling** has no category in release 2026-08. It is reached only through signal words in mapped categories, which make the area unresolved, not prohibited.
+- **The P21 signal words can over-withhold** a garment with a slogan, for example "Lottery winner tee" or "Free-to-play games night tee". This fails closed; the owner approved the behaviour at G1 (G1-15).
+- **Gambling** has no category in release 2026-08, so P21-2 cannot be applied directly. Signal words in mapped categories make the area unresolved, never prohibited. Unmapped offerings stay `not_covered`, and gambling text outside the term list goes undetected in a cleared category. Direct coverage is future expansion, not approved by G1.
+- **Physical gaming equipment** is outside P21-2 and stays `not_covered` (P25). It is neither eligible nor prohibited as gambling.
 - **Crypto trading platforms** withhold until authorisation can be verified. V1 has no verification workflow, and none was built.
 - **Product behaviour** is shown only by the principal agent's reference evaluator. No engine reads the ruleset until 6.5-2.
 
 #### Verification
 
-The principal agent ran the task-scoped checks on 2026-12-08: first for the original delivery (24 tests, 607 cases), then for the PR #99 remediation (below).
+The principal agent ran the task-scoped checks on 2026-12-08, three times:
+- for the original delivery: 24 tests, 607 cases;
+- for the PR #99 remediation: 42 tests, 617 cases;
+- for the close-out, shown below.
+
+**Repository tests** (committed; CI runs them):
 
 | Check | Command | Result |
 |---|---|---|
-| Policy tests | `npx vitest run src/modules/policy` | 2 files, 42 tests passed (27 ruleset, 15 corpus) |
+| Policy tests | `npx vitest run src/modules/policy` | 2 files, 50 tests passed (33 ruleset, 17 corpus) |
 | Lint | `npx eslint src/modules/policy` | exit 0, no findings |
 | Types (the ruleset test imports `CHANNEL_LABELS`) | `npx tsc --noEmit -p .` | exit 0 |
-| Reference evaluator: labels | The principal agent's evaluator over all 617 cases | 0 mismatches, 0 unknown nodes |
-| Reference evaluator: signal regressions | The same run, over every `signal_regression` check | 16 checks in 11 cases, 0 failed; every `no_hit` also hits once its exclusion is removed |
-| Reference evaluator: P21 | 23 named scenarios, plus every single answer on the nine P21 nodes | 0 failures; 63 assessments, none allowed |
-| Mutation check of the new assertions | Ruleset changed temporarily, then restored byte for byte | Restoring "movie replica" fails 1 test; removing "nicotine-free" fails 2 |
+
+**Working-tool evaluations.** These are the principal agent's scratch tools. They are not committed, and CI does not run them.
+
+| Check | Run | Result |
+|---|---|---|
+| Reference evaluator: labels | Every one of the 633 cases | 0 mismatches, 0 unknown nodes |
+| Reference evaluator: signal regressions | The same run, over every `signal_regression` check | 26 checks in 20 cases, 0 failed. Every `no_hit` also hits once its exclusion is removed; every `not_a_term` word is in the text and not a term |
+| The new phrases against the previous head | The same corpus, evaluated with `1291bcf`'s ruleset | 8 mismatches, all of them the eight phrase cases, which `1291bcf` allows; every other case agrees |
+| Reference evaluator: P21 | 35 named scenarios, including the seven equipment nodes, plus every single answer on the nine P21 nodes | 0 failures; 63 assessments, none allowed; no gambling rule is reachable from any map entry or requirement |
+| Mutation checks of the new assertions | Ruleset changed temporarily, then restored byte for byte | Adding "prize" fails 2 tests; mapping `tg-2-14` to `gam.p21_disallowed` fails 2; removing "free to play games" fails 2 |
 | Ruleset assembly | The generator's own checks (below) | Passed; regeneration reproduces `v1.json` byte for byte |
 
 **What the generator checked:**
@@ -492,6 +578,8 @@ The principal agent ran the task-scoped checks on 2026-12-08: first for the orig
 - every V1 restriction names a register entry or a P21 item;
 - no P21 node could be allowed;
 - no signal exclusion opens a document or nicotine bypass;
+- no gaming-equipment node maps to the gambling area, and no gambling rule is reachable from a map entry or requirement;
+- no gambling term is broad or names equipment;
 - Shopify's release notes show 2026-10 and 2026-11 as withdrawn.
 
 **What it built:**
@@ -500,13 +588,13 @@ The principal agent ran the task-scoped checks on 2026-12-08: first for the orig
 - 120 map entries and 14 register entries.
 
 **Skipped:**
-- **The full unit suite, database tests, migration checks and the build.** The change adds data files, a document and two self-contained structural tests. No application code, schema, migration or configuration changes.
+- **The full unit suite, database tests, migration checks and the build.** The change adds data files, a document and self-contained structural tests. No application code, schema, migration or configuration changes.
 - **AI evaluations and live model calls.** No prompt, schema, validator or model behaviour changes, and none are authorised.
 - **Live integration tests, and any Shopify or staging access.** The remediation read and wrote neither.
 
 **Not verified here:**
 - **Product-level behaviour in the application.** No engine reads the ruleset yet (6.5-2); the reference evaluator is the principal agent's working tool and is not committed.
-- **Policy readings.** The readings of Meta's policy are the principal agent's, sourced to verbatim quotes. The owner approved the register and the decisions above; signal behaviour and this revision's P21 mapping are still to be reviewed.
+- **Policy readings.** The readings of Meta's policy are the principal agent's, sourced to verbatim quotes. At G1 the owner approved the register, the P21 mapping, the signal behaviour and the decisions above. P22 is still open.
 - **The staging census** reflects 2026-12-07. Staging data was not changed.
 
 ## Approval record
@@ -518,4 +606,11 @@ The principal agent ran the task-scoped checks on 2026-12-08: first for the orig
   - the 14 register entries;
   - the taxonomy pin 2026-08, amending P8.
 
-  Still open: signal-matching behaviour, the review of the P21 mapping, gambling equipment and P22. The ruleset stays a draft. PR #99 is not merged.
+  Still open at that point: signal-matching behaviour, the review of the P21 mapping, gambling equipment and P22.
+- **2026-12-08 (close-out):** The product owner's final G1 decisions were recorded in PR #99, within Task 6.5-1:
+  - P21 and all six scopes, with the current P21 mappings and owner questions (G1-14);
+  - physical gaming equipment excluded from P21-2 (`P21-2-EQUIPMENT`, G1-16);
+  - the signal terms, exclusions and matching order, following the regression corrections (G1-15);
+  - the register, the taxonomy pin, the copy constraint, the Luggage & Bags expansion and the approver, as listed under the G1 decisions.
+
+  G1 is complete except P22, which stays open for the 6.5-6 gate. Completing G1 approves no future capability. The ruleset stays a draft, and Task 6.5-2 needs its own authorisation (P24).
