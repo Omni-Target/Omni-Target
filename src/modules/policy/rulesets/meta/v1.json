@@ -15,16 +15,29 @@
    "by": "product owner",
    "ref": "G1-2026-12-08",
    "approved": [
-    "P21 scope (owner_decisions P21)",
-    "G1 interpretations (owner_decisions G1-2026-12-08)",
-    "interpretation register: all 14 entries",
-    "taxonomy pin 2026-08 (amends P8)",
-    "coverage classes: signal disruption covered, spam not product-assessable"
+    "P21 and its six disallowed-ad scopes (owner_decisions P21)",
+    "the P21 taxonomy mappings and owner questions, subject to the gaming-equipment exclusion (G1-14)",
+    "the physical gaming-equipment exclusion from P21-2 (owner_decisions P21-2-EQUIPMENT)",
+    "interpretation register: all 14 entries (G1-13)",
+    "taxonomy pin 2026-08, amending P8 (G1-12)",
+    "signal terms, exclusions and matching order, following the regression corrections (G1-15)",
+    "the sexual-wellness health focus as a generated-copy constraint only (G1-8)",
+    "Luggage & Bags as the first future coverage expansion (G1-9)",
+    "the product owner as approver, separate from the authoring agent (G1-11)",
+    "coverage classes: signal disruption covered, spam not product-assessable (G1-7)",
+    "the remaining G1 interpretations (G1-1 to G1-6, G1-10)"
    ],
    "pending": [
-    "signal-matching behaviour (terms and exclusions): pending the regression review of this revision",
-    "this revision's P21 mapping (nodes, owner questions and signal words): for review in PR #99",
-    "P22 second reviewer: open, for the 6.5-6 gate"
+    "P22 second reviewer: open; it belongs to the 6.5-6 staging-sample gate"
+   ],
+   "not_approved_by_g1": [
+    "activation of this ruleset (G2)",
+    "the policy engine and corpus harness (6.5-2)",
+    "any later Phase 6.5 task (each needs its own authorisation, P24)",
+    "Luggage & Bags coverage (queued, not built)",
+    "direct taxonomy coverage of gambling services or promotions (future expansion)",
+    "verification of crypto trading-platform authorisations (no workflow exists)",
+    "the 6.5-6 staging sample and its design"
    ]
   },
   "note": "Still a draft: not activated, and no engine reads it (that is 6.5-2). G2 activates."
@@ -156,13 +169,52 @@
      "id": "G1-13",
      "decision": "All 14 interpretation-register entries are approved by the product owner on 2026-12-08, next review 2027-02-06 (60 days); the 90-day hard freshness limit stays in force.",
      "register": []
+    },
+    {
+     "id": "G1-14",
+     "decision": "The P21 taxonomy mappings and owner questions (financial_offer, housing_offer, employment_offer, and the political and social_issue design answers) are approved, subject to the physical gaming-equipment exclusion (P21-2-EQUIPMENT).",
+     "register": []
+    },
+    {
+     "id": "G1-15",
+     "decision": "Signal terms, exclusions and the matching order are approved following the regression corrections, including the retail-prize-promotion and free-to-play phrases. Signals stay weak evidence (P7): they can make an otherwise cleared area unresolved and nothing more.",
+     "register": []
+    },
+    {
+     "id": "G1-16",
+     "decision": "Physical gaming equipment is outside P21-2 (decision P21-2-EQUIPMENT).",
+     "register": []
     }
    ],
    "pending": [
-    "Signal-matching behaviour (terms and exclusions): pending the regression review of this revision.",
-    "This revision's P21 mapping (nodes, owner questions and signal words): for review in PR #99.",
-    "P22 second reviewer: open, for the 6.5-6 gate."
+    "P22 second reviewer: open; it belongs to the 6.5-6 staging-sample gate, not to G1."
    ]
+  },
+  {
+   "id": "P21-2-EQUIPMENT",
+   "date": "2026-12-08",
+   "decided_by": "product owner",
+   "recorded_by": "principal agent",
+   "kind": "p21_scope_exclusion",
+   "amends": "P21-2",
+   "statement": "Physical gaming equipment is not included in P21-2. These items do not themselves represent the act or promotion of gambling.",
+   "items": [
+    "Slot machines",
+    "Roulette wheels and sets",
+    "Poker chips and sets",
+    "Bingo sets and machines",
+    "Pachinko and pachislot machines"
+   ],
+   "taxonomy_nodes": [
+    "tg-2-3",
+    "tg-2-10",
+    "tg-2-11",
+    "tg-2-13",
+    "tg-2-14",
+    "el-1-7",
+    "el-1-10"
+   ],
+   "effect": "These categories are not mapped to the gambling area, no P21-2 rule applies to them, and no gambling signal term names them. Exclusion from P21-2 does not make them eligible: their categories are outside assessed coverage, so their products stay not_covered under P25. That fail-closed result is not a gambling prohibition."
   }
  ],
  "meta_api_version": "v25.0",
@@ -1362,8 +1414,24 @@
     "p21_rule": "gam.p21_disallowed",
     "meta_rule": "gam.withheld",
     "taxonomy_nodes": [],
-    "not_in_taxonomy": "Shopify 2026-08 has no category for online gambling, casinos, lotteries, raffles, sweepstakes, prize promotions or free-to-play games. Casino-style game equipment (tg-2-3, tg-2-10, tg-2-11, tg-2-13, tg-2-14, el-1-7, el-1-10) is gaming equipment, not a gambling service, and is not mapped: its products withhold as not_covered. In mapped categories, gambling signal words make the area unresolved.",
-    "note": "Includes the kinds Meta allows without authorisation (brick-and-mortar casinos, state lotteries, retail prize promotions, free-to-play games)."
+    "not_in_taxonomy": "Shopify 2026-08 has no category for online gambling, betting, casinos, lotteries, raffles, sweepstakes, retail prize promotions or free-to-play games, so no map entry reaches gam.p21_disallowed or gam.withheld. In a mapped category, a gambling signal word makes the gambling area unresolved (P7), never prohibited. Gambling offerings in unmapped categories stay not_covered (P25).",
+    "owner_exclusions": [
+     {
+      "decision": "P21-2-EQUIPMENT",
+      "nodes": [
+       "tg-2-3",
+       "tg-2-10",
+       "tg-2-11",
+       "tg-2-13",
+       "tg-2-14",
+       "el-1-7",
+       "el-1-10"
+      ],
+      "note": "Physical gaming equipment (slot machines, roulette, poker chips, bingo sets and machines, pachinko and pachislot) is outside P21-2. Unmapped, so not_covered under P25: fail-closed, not a gambling prohibition."
+     }
+    ],
+    "limitation": "P21-2 is approved policy, but V1 cannot reach it directly: no taxonomy category holds gambling services or promotions, and no owner question asks about them in an unrelated category. Direct coverage would be future expansion work, not approved by G1.",
+    "note": "Includes the kinds Meta allows without authorisation (brick-and-mortar casinos, state lotteries, retail prize promotions, free-to-play games). Excludes physical gaming equipment (P21-2-EQUIPMENT)."
    },
    {
     "id": "cryptocurrency",
@@ -6490,7 +6558,7 @@
   "policy": {
    "match": "Case-insensitive, whole words or whole phrases, per area. Order: (1) a term that itself contains one of the area's exclusion phrases (for example 'with or without nicotine') is matched on the unmodified text; (2) every exclusion phrase of the area is removed; (3) the remaining terms are matched on what is left. Removing one phrase never removes another occurrence of a term elsewhere in the text.",
    "language": "English only (known limitation)",
-   "approval": "Pending: signal terms and exclusions are not approved; they await the regression review of this revision (G1, 2026-12-08).",
+   "approval": "Approved by the product owner at G1 on 2026-12-08 (terms, exclusions and matching order), following the regression corrections. Any change needs a new approval.",
    "fields": [
     "package.product.title",
     "package.product.description",
@@ -6974,7 +7042,16 @@
      "sweepstake",
      "sweepstakes",
      "prize draw",
-     "prize draws"
+     "prize draws",
+     "retail prize promotion",
+     "retail prize promotions",
+     "prize promotion",
+     "prize promotions",
+     "free-to-play game",
+     "free-to-play games",
+     "free to play game",
+     "free to play games",
+     "free-to-play"
     ],
     "exclusions": []
    },
@@ -9399,7 +9476,7 @@
   "requirement": "The first question listed is the requirement's primary question. Primary question unanswered or its answer invalid: unresolved (evidence missing). An answer containing 'unsure': unresolved (evidence missing). Otherwise every outcome entry for the area whose 'when' holds applies, and the most restrictive wins; null in a 'when' list matches an unanswered question; a multi-select answer matches when any selected value is listed. No entry applies: does_not_apply. An answer of 'none' never combines with another value.",
   "outcome_entries": "An entry with 'rule' gives that rule's outcome and constraints; one with 'outcome' gives that outcome directly; 'evidence' sets the evidence status (default sufficient for does_not_apply and restricted, missing for unresolved).",
   "constraints": "Constraints of every applied restricted rule are recorded, even when the area or another area ends unresolved or prohibited. A sac_candidate reason is recorded for every applied rule that carries one, whatever the area's outcome or the decision: P18 stays in force independently of P21. external_authorisation and sac_candidate constraints are outstanding requirements in V1 (decision step 7). Targeting for a country: it is excluded when an applied rule lists it in excluded_countries or has an allowed_countries_only list without it; its minimum age is the highest of the global min_age and that country's min_age across the applied rules. An excluded country's minimum age is still computed and recorded, and has no effect because the country is not targeted.",
-  "p21": "P21 rules read only product evidence: the taxonomy category, owner answers, and the product's text through signal words. They never read or classify generated ad messages. Every P21 node leaves some area unmapped or grey, so its products cannot be allowed. An unmapped category stays not_covered, never prohibited by default.",
+  "p21": "P21 rules read only product evidence: the taxonomy category, owner answers, and the product's text through signal words. They never read or classify generated ad messages. No taxonomy category holds gambling services or promotions, so gam.p21_disallowed and gam.withheld are recorded but reachable from no map entry or requirement: a gambling signal word makes a cleared gambling area unresolved (P7), never prohibited. Physical gaming equipment is outside P21-2 (P21-2-EQUIPMENT); its unmapped categories stay not_covered (P25). Every P21 node leaves some area unmapped or grey, so its products cannot be allowed. An unmapped category stays not_covered, never prohibited by default.",
   "signals": "Matched per the signal policy over the product's and every variant's text. A hit moves an area that would resolve to does_not_apply to unresolved (evidence contradictory). Terms in the consistent_signals of a rule that clears the area (for example 'knife' for a culinary knife) are expected for that clearance and do not contradict it. No other effect.",
   "variants": "Each area takes the most restrictive outcome across the product and its variants. Answers cover every variant.",
   "bundles": "A flagged bundle (is_bundle, or any variant requires_components) or a combined-listing parent: every covered area that is not prohibited becomes unresolved (evidence missing, reason bundle_contents_unverifiable or combined_listing_composition_unverifiable). Restricted constraints stay recorded. Children are assessed like any product.",

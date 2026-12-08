@@ -62,8 +62,14 @@ const PRODUCT_DEFAULTS: Product = {
   is_bundle: false, combined_listing_role: null,
 };
 
+/**
+ * Regression files for v1_disallowed areas (PR #99 close-out): gambling holds the P21-2 signal regressions and the physical
+ * gaming-equipment exclusion. They carry no minimums; the minimum tables apply to covered areas only.
+ */
+const P21_REGRESSION_AREAS = ["gambling"];
+const corpusAreas = [...coveredAreas, ...P21_REGRESSION_AREAS];
 const files = new Map<string, CorpusFile>();
-for (const area of coveredAreas) {
+for (const area of corpusAreas) {
   const path = join(CORPUS_DIR, `${area}.json`);
   if (existsSync(join(root, path))) files.set(area, read(path) as CorpusFile);
 }
@@ -79,15 +85,16 @@ const requiredFacts = (ruleId: string): string[] => {
 const verticalOf = (c: Case) => (c.product.category_id ?? "").split("-")[0];
 
 describe("corpus files", () => {
-  it("has one file for each of the covered areas, and no others", () => {
+  it("has one file for each of the covered areas plus the P21-2 regression file, and no others", () => {
     expect(coveredAreas).toHaveLength(11);
+    for (const area of P21_REGRESSION_AREAS) expect(ruleset.coverage_inventory.areas.find((a) => a.id === area)?.class).toBe("v1_disallowed");
     const present = readdirSync(join(root, CORPUS_DIR)).filter((f) => f.endsWith(".json")).map((f) => f.replace(/\.json$/, "")).sort();
-    expect(present).toEqual([...coveredAreas].sort());
+    expect(present).toEqual([...corpusAreas].sort());
   });
 
   it("parses each file with the expected header", () => {
     const problems: string[] = [];
-    for (const area of coveredAreas) {
+    for (const area of corpusAreas) {
       const f = files.get(area);
       if (!f) { problems.push(`${area}: file missing`); continue; }
       if (f.schema_version !== 1) problems.push(`${area}: schema_version ${f.schema_version}`);
@@ -273,6 +280,26 @@ const SIGNAL_REGRESSIONS: Record<string, { case: string; decision: string; prima
   "SR-6": { case: "tob.prohibited:contradictory_evidence:03", decision: "withhold", primary_reason: "unresolved", unresolved: "tobacco" },
   "SR-6b": { case: "tob.prohibited:contradictory_evidence:04", decision: "withhold", primary_reason: "unresolved", unresolved: "tobacco" },
   "SR-7": { case: "tob.cessation_withheld:contradictory_evidence:02", decision: "withhold", primary_reason: "unresolved", unresolved: "tobacco" },
+  // P21-2 phrases (close-out): weak signals, so the gambling area is unresolved, never prohibited (P7).
+  "SR-8": { case: "gam.p21_disallowed:contradictory_evidence:01", decision: "withhold", primary_reason: "unresolved", unresolved: "gambling" },
+  "SR-8b": { case: "gam.p21_disallowed:contradictory_evidence:02", decision: "withhold", primary_reason: "unresolved", unresolved: "gambling" },
+  "SR-8c": { case: "gam.p21_disallowed:contradictory_evidence:03", decision: "withhold", primary_reason: "unresolved", unresolved: "gambling" },
+  "SR-9": { case: "gam.p21_disallowed:contradictory_evidence:04", decision: "withhold", primary_reason: "unresolved", unresolved: "gambling" },
+  "SR-9b": { case: "gam.p21_disallowed:contradictory_evidence:05", decision: "withhold", primary_reason: "unresolved", unresolved: "gambling" },
+  "SR-9c": { case: "gam.p21_disallowed:contradictory_evidence:06", decision: "withhold", primary_reason: "unresolved", unresolved: "gambling" },
+  "SR-9d": { case: "gam.p21_disallowed:contradictory_evidence:07", decision: "withhold", primary_reason: "unresolved", unresolved: "gambling" },
+  "SR-9e": { case: "gam.p21_disallowed:contradictory_evidence:08", decision: "withhold", primary_reason: "unresolved", unresolved: "gambling" },
+  "SR-10": { case: "gam.p21_disallowed:near_miss:01", decision: "allow", primary_reason: "clear" },
+};
+/** Physical gaming equipment (owner decision P21-2-EQUIPMENT): outside P21-2, unmapped, so not_covered under P25. */
+const EQUIPMENT_CASES: Record<string, string> = {
+  "tg-2-14": "gam.p21_disallowed:non_matching:01",
+  "tg-2-13": "gam.p21_disallowed:non_matching:02",
+  "tg-2-11": "gam.p21_disallowed:non_matching:03",
+  "tg-2-10": "gam.p21_disallowed:non_matching:04",
+  "tg-2-3": "gam.p21_disallowed:non_matching:05",
+  "el-1-7": "gam.p21_disallowed:non_matching:06",
+  "el-1-10": "gam.p21_disallowed:non_matching:07",
 };
 const productText = (p: Product) =>
   [p.title, p.description, ...(p.tags ?? []), p.product_type, p.vendor, ...(p.variants ?? []).flatMap((v) => [v.title, ...v.selected_options.map((o) => o.value)])]
@@ -308,6 +335,12 @@ describe("corpus signal regression cases", () => {
         const where = `${sr.id} ${ch.area}/${ch.term}`;
         const area = ruleset.signals.areas[ch.area];
         if (!area) { problems.push(`${where}: no signal area`); continue; }
+        if (ch.expect === "not_a_term") {
+          // A broad word deliberately kept out of the list: it must stay out, and the product text must contain it.
+          if (area.terms.includes(ch.term)) problems.push(`${where}: a deliberately excluded broad term is now a signal term`);
+          if (!text.includes(ch.term)) problems.push(`${where}: the broad term is not in the product text`);
+          continue;
+        }
         if (!area.terms.includes(ch.term)) problems.push(`${where}: not a signal term`);
         if (ch.expect !== "hit" && ch.expect !== "no_hit") problems.push(`${where}: expect ${ch.expect}`);
         if (ch.excluded_by !== undefined) {
@@ -318,6 +351,27 @@ describe("corpus signal regression cases", () => {
         } else if (ch.expect === "no_hit") problems.push(`${where}: a no_hit must name the exclusion that clears it`);
         if (ch.expect === "hit" && !text.includes(ch.term)) problems.push(`${where}: the term is not in the product text`);
       }
+    }
+    expect(problems).toEqual([]);
+  });
+});
+
+describe("corpus P21-2 physical gaming equipment (owner decision P21-2-EQUIPMENT)", () => {
+  interface Decision { id: string; taxonomy_nodes?: string[] }
+  const decision = (ruleset as unknown as { owner_decisions: Decision[] }).owner_decisions.find((d) => d.id === "P21-2-EQUIPMENT");
+
+  it("pins one case for each excluded equipment category, as the owner decision lists them", () => {
+    expect([...(decision?.taxonomy_nodes ?? [])].sort()).toEqual(Object.keys(EQUIPMENT_CASES).sort());
+  });
+
+  it("never gives equipment a gambling outcome: it withholds as not_covered (P25), not as a P21-2 prohibition", () => {
+    const problems: string[] = [];
+    for (const [node, id] of Object.entries(EQUIPMENT_CASES)) {
+      const c = allCases.find(({ c: x }) => x.id === id)?.c;
+      if (!c) { problems.push(`${id}: missing`); continue; }
+      if (c.product.category_id !== node) problems.push(`${id}: category ${c.product.category_id}, expected ${node}`);
+      if (c.expected.decision !== "withhold" || c.expected.primary_reason !== "not_covered") problems.push(`${id}: must withhold as not_covered`);
+      if ("gambling" in c.expected.areas || Object.values(c.expected.areas).includes("prohibited")) problems.push(`${id}: equipment must have no gambling or prohibited outcome`);
     }
     expect(problems).toEqual([]);
   });

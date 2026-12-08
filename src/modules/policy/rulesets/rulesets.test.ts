@@ -25,13 +25,14 @@ interface Resolution { excluded?: string; grey_zone?: string; match?: string; re
 interface MapEntry { node: string; areas: Record<string, Resolution> }
 interface Area {
   id: string; class: string; basis: string; decision?: string; p21_scope?: string; p21_rule?: string; meta_rule?: string;
-  taxonomy_nodes?: string[]; not_in_taxonomy?: string;
+  taxonomy_nodes?: string[]; not_in_taxonomy?: string; limitation?: string;
+  owner_exclusions?: Array<{ decision: string; nodes: string[] }>;
 }
 interface RegisterEntry { id: string; approver: string | null; approved_at: string | null; next_review: string | null; hard_limit?: string; status: string; approval_ref?: string }
 interface OwnerDecision { id: string; date: string; decided_by: string; items: Array<{ id: string; area?: string; text?: string; decision?: string; register?: string[] }>; pending?: string[] }
 interface Ruleset {
   schema_version: number; channel: string; status: string;
-  approval: { author: string; approver: string; author_is_approver: boolean; g1: { date: string; by: string; approved: string[]; pending: string[] } };
+  approval: { author: string; approver: string; author_is_approver: boolean; g1: { date: string; by: string; approved: string[]; pending: string[]; not_approved_by_g1: string[] } };
   owner_decisions: OwnerDecision[];
   taxonomy: { release: string; status: string; amends: string; withdrawn_releases: Array<{ release: string; published_at: string }> };
   freshness: {
@@ -44,7 +45,7 @@ interface Ruleset {
   interpretation_register: RegisterEntry[];
   questions: Question[];
   evidence_requirements: Requirement[];
-  signals: { policy: { approval: string }; areas: Record<string, { terms: string[]; exclusions: string[] }> };
+  signals: { policy: { approval: string; effect: string }; areas: Record<string, { terms: string[]; exclusions: string[] }> };
   taxonomy_map: { entries: MapEntry[] };
   special_ad_categories: { never_output: string[] };
   constraint_catalogue: { text_rules: Record<string, string> };
@@ -247,14 +248,25 @@ describe("Meta ruleset v1 P21 (Omnitarget V1 disallowed categories, product owne
 });
 
 describe("Meta ruleset v1 approval (G1, 2026-12-08)", () => {
-  it("names the product owner as approver, not the authoring agent, and keeps signal behaviour and P22 pending", () => {
+  it("names the product owner as approver, not the authoring agent, and records the final G1 approvals with only P22 open", () => {
     expect(ruleset.status).toBe("draft");
     expect(ruleset.approval).toMatchObject({ approver: "product owner", author_is_approver: false, g1: { date: "2026-12-08", by: "product owner" } });
-    expect(ruleset.approval.g1.pending.some((p) => p.startsWith("signal-matching behaviour"))).toBe(true);
-    expect(ruleset.approval.g1.pending.some((p) => p.startsWith("P22"))).toBe(true);
-    expect(ruleset.approval.g1.approved.some((p) => /signal[- ]matching|signal terms|exclusions/i.test(p))).toBe(false);
-    expect(ruleset.signals.policy.approval).toMatch(/^Pending/);
+    const approved = ruleset.approval.g1.approved.join("\n");
+    for (const item of ["P21 and its six disallowed-ad scopes", "P21 taxonomy mappings and owner questions", "gaming-equipment exclusion", "all 14 entries",
+      "taxonomy pin 2026-08", "signal terms, exclusions and matching order", "generated-copy constraint only", "Luggage & Bags", "approver, separate from the authoring agent"]) {
+      expect(approved).toContain(item);
+    }
+    expect(ruleset.approval.g1.pending).toHaveLength(1);
+    expect(ruleset.approval.g1.pending[0]).toMatch(/^P22/);
+    expect(ruleset.signals.policy.approval).toMatch(/^Approved by the product owner at G1 on 2026-12-08/);
     expect(ownerDecision("G1-2026-12-08")).toMatchObject({ date: "2026-12-08", decided_by: "product owner" });
+    expect(ownerDecision("G1-2026-12-08")?.pending).toEqual([expect.stringMatching(/^P22/)]);
+  });
+
+  it("approves no future capability: activation, the engine, later tasks and coverage expansions stay outside G1", () => {
+    const notApproved = ruleset.approval.g1.not_approved_by_g1.join("\n");
+    for (const item of ["activation", "6.5-2", "P24", "Luggage & Bags coverage", "gambling services", "crypto trading-platform authorisations", "6.5-6"]) expect(notApproved).toContain(item);
+    expect(existsSync(join(root, "src/modules/policy/rulesets/activated.json"))).toBe(false);
   });
 
   it("approves all 14 register entries for 60 days, within the 90-day hard limit", () => {
@@ -280,7 +292,7 @@ describe("Meta ruleset v1 approval (G1, 2026-12-08)", () => {
   });
 });
 
-describe("Meta ruleset v1 signals (pending G1)", () => {
+describe("Meta ruleset v1 signals (approved at G1, 2026-12-08)", () => {
   const sig = ruleset.signals.areas;
   it("keeps 'replica' as a document signal, with no broad or document-naming exclusion", () => {
     const docs = sig.prohibited_documents;
@@ -301,6 +313,54 @@ describe("Meta ruleset v1 signals (pending G1)", () => {
 
   it("gives each P21 area without a category its signal words", () => {
     for (const area of ["gambling", "cryptocurrency", "financial_insurance", "housing", "employment", "social_issues_elections_politics"]) expect(sig[area]?.terms.length).toBeGreaterThan(0);
+  });
+
+  it("keeps signals weak evidence (P7): a hit can only make a cleared area unresolved", () => {
+    expect(ruleset.signals.policy.effect).toContain("it makes the area unresolved");
+    expect(ruleset.signals.policy.effect).toContain("A signal never clears or softens an outcome");
+  });
+});
+
+/** Physical gaming equipment the product owner placed outside P21-2 (decision P21-2-EQUIPMENT, 2026-12-08). */
+const GAMING_EQUIPMENT: Record<string, string> = {
+  "tg-2-3": "Bingo Sets", "tg-2-10": "Poker Chip Accessories", "tg-2-11": "Poker Chips & Sets", "tg-2-13": "Roulette Wheels & Sets",
+  "tg-2-14": "Slot Machines", "el-1-7": "Bingo Machines", "el-1-10": "Pachinko & Pachislot Machines",
+};
+
+describe("Meta ruleset v1 P21-2 gambling: equipment exclusion and coverage limits", () => {
+  const gambling = ruleset.coverage_inventory.areas.find((a) => a.id === "gambling");
+  const gamblingTerms = ruleset.signals.areas.gambling.terms;
+
+  it("records the owner's equipment exclusion as an amendment of P21-2, listing the seven categories", () => {
+    const d = ownerDecision("P21-2-EQUIPMENT") as unknown as { date: string; decided_by: string; amends: string; taxonomy_nodes: string[]; effect: string } | undefined;
+    expect(d).toMatchObject({ date: "2026-12-08", decided_by: "product owner", amends: "P21-2" });
+    expect([...(d?.taxonomy_nodes ?? [])].sort()).toEqual(Object.keys(GAMING_EQUIPMENT).sort());
+    expect(d?.effect).toContain("not_covered under P25");
+    expect(d?.effect).toContain("not a gambling prohibition");
+    expect(gambling?.owner_exclusions?.map((x) => x.decision)).toEqual(["P21-2-EQUIPMENT"]);
+  });
+
+  it("never maps gaming equipment to the gambling area, and leaves it outside assessed coverage (not_covered)", () => {
+    for (const node of Object.keys(GAMING_EQUIPMENT)) {
+      const res = pathResolution(node);
+      expect(res.gambling).toBeUndefined();
+      expect([...areaIds].some((a) => !(a in res))).toBe(true);
+    }
+    expect(gambling?.taxonomy_nodes).toEqual([]);
+  });
+
+  it("reaches the P21-2 rules from no map entry or requirement, so a gambling signal can only make the area unresolved", () => {
+    for (const e of ruleset.taxonomy_map.entries) if (e.areas.gambling) expect(Object.keys(e.areas.gambling)).toEqual(["excluded"]);
+    for (const rq of ruleset.evidence_requirements) for (const o of rq.outcomes) expect(o.rule ?? "").not.toMatch(/^gam\./);
+    expect(rulesById.get("gam.p21_disallowed")).toMatchObject({ outcome: "prohibited", decision: "P21-2" });
+    expect(gambling?.limitation).toContain("not approved by G1");
+  });
+
+  it("detects retail prize promotions and free-to-play games with narrow phrases, and no broad or equipment words", () => {
+    expect(gamblingTerms).toEqual(expect.arrayContaining(["retail prize promotion", "retail prize promotions", "free-to-play game", "free-to-play games",
+      "free to play game", "free to play games", "casino", "lottery", "raffle", "sweepstakes", "betting", "gambling"]));
+    for (const broad of ["prize", "prizes", "free game", "free games", "game", "games", "play", "free", "win", "winner", "jackpot"]) expect(gamblingTerms).not.toContain(broad);
+    for (const t of gamblingTerms) expect(t).not.toMatch(/slot|roulette|poker|chip|bingo|pachinko|pachislot|dice|card/);
   });
 });
 

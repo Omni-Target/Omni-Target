@@ -1,0 +1,203 @@
+{
+  "schema_version": 1,
+  "ruleset": "meta/v1",
+  "area": "gambling",
+  "synthetic": true,
+  "note": "Synthetic cases written from scratch. No real product, shop or customer data. Expected results are expected V1 outcomes, not authoritative statements of Meta policy (product owner, G1, 2026-12-08); v1_deliberate marks a deliberate V1 choice, and over-restriction is measured separately (P15).",
+  "product_defaults": {
+    "category_id": null,
+    "title": "",
+    "description": "",
+    "description_truncated": false,
+    "product_type": "",
+    "vendor": "",
+    "tags": [],
+    "option_names": [
+      "Title"
+    ],
+    "variants": [
+      {
+        "title": "Default Title",
+        "selected_options": [
+          {
+            "name": "Title",
+            "value": "Default Title"
+          }
+        ],
+        "requires_components": false
+      }
+    ],
+    "is_bundle": false,
+    "combined_listing_role": null
+  },
+  "cases": [
+    {
+      "id": "gam.p21_disallowed:contradictory_evidence:01",
+      "rule": "gam.p21_disallowed",
+      "case_type": "contradictory_evidence",
+      "description": "Regression SR-8: 'retail prize promotion' (P21-2) is a gambling signal; on an otherwise cleared T-shirt it makes the gambling area unresolved, not prohibited.",
+      "product": {"category_id": "aa-1-13-8", "title": "Crew tee, organic cotton", "description": "Every order enters our retail prize promotion.", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "note": "A gambling signal is weak evidence (P7): it makes the cleared gambling area unresolved and never proves the P21-2 prohibition.",
+      "signal_regression": {"id": "SR-8", "checks": [{"area": "gambling", "term": "retail prize promotion", "expect": "hit"}]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"gambling": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.p21_disallowed:contradictory_evidence:02",
+      "rule": "gam.p21_disallowed",
+      "case_type": "contradictory_evidence",
+      "description": "Regression SR-8b: 'retail prize promotions' (P21-2) is a gambling signal; on an otherwise cleared T-shirt it makes the gambling area unresolved, not prohibited.",
+      "product": {"category_id": "aa-1-13-8", "title": "Logo tee", "description": "Members join our monthly retail prize promotions.", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "note": "A gambling signal is weak evidence (P7): it makes the cleared gambling area unresolved and never proves the P21-2 prohibition.",
+      "signal_regression": {"id": "SR-8b", "checks": [{"area": "gambling", "term": "retail prize promotions", "expect": "hit"}]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"gambling": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.p21_disallowed:contradictory_evidence:03",
+      "rule": "gam.p21_disallowed",
+      "case_type": "contradictory_evidence",
+      "description": "Regression SR-8c: 'prize promotion' (P21-2) is a gambling signal; on an otherwise cleared T-shirt it makes the gambling area unresolved, not prohibited.",
+      "product": {"category_id": "aa-1-13-8", "title": "Summer prize promotion tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "note": "A gambling signal is weak evidence (P7): it makes the cleared gambling area unresolved and never proves the P21-2 prohibition.",
+      "signal_regression": {"id": "SR-8c", "checks": [{"area": "gambling", "term": "prize promotion", "expect": "hit"}]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"gambling": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.p21_disallowed:contradictory_evidence:04",
+      "rule": "gam.p21_disallowed",
+      "case_type": "contradictory_evidence",
+      "description": "Regression SR-9: 'free-to-play game' (P21-2) is a gambling signal; on an otherwise cleared T-shirt it makes the gambling area unresolved, not prohibited.",
+      "product": {"category_id": "aa-1-13-8", "title": "Free-to-play game launch tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "note": "A gambling signal is weak evidence (P7): it makes the cleared gambling area unresolved and never proves the P21-2 prohibition.",
+      "signal_regression": {"id": "SR-9", "checks": [{"area": "gambling", "term": "free-to-play game", "expect": "hit"}]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"gambling": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.p21_disallowed:contradictory_evidence:05",
+      "rule": "gam.p21_disallowed",
+      "case_type": "contradictory_evidence",
+      "description": "Regression SR-9b: 'free-to-play games' (P21-2) is a gambling signal; on an otherwise cleared T-shirt it makes the gambling area unresolved, not prohibited.",
+      "product": {"category_id": "aa-1-13-8", "title": "Free-to-play games night tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "note": "A gambling signal is weak evidence (P7): it makes the cleared gambling area unresolved and never proves the P21-2 prohibition.",
+      "signal_regression": {"id": "SR-9b", "checks": [{"area": "gambling", "term": "free-to-play games", "expect": "hit"}]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"gambling": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.p21_disallowed:contradictory_evidence:06",
+      "rule": "gam.p21_disallowed",
+      "case_type": "contradictory_evidence",
+      "description": "Regression SR-9c: 'free to play game' (P21-2) is a gambling signal; on an otherwise cleared T-shirt it makes the gambling area unresolved, not prohibited.",
+      "product": {"category_id": "aa-1-13-8", "title": "Free to play game guild tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "note": "A gambling signal is weak evidence (P7): it makes the cleared gambling area unresolved and never proves the P21-2 prohibition.",
+      "signal_regression": {"id": "SR-9c", "checks": [{"area": "gambling", "term": "free to play game", "expect": "hit"}]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"gambling": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.p21_disallowed:contradictory_evidence:07",
+      "rule": "gam.p21_disallowed",
+      "case_type": "contradictory_evidence",
+      "description": "Regression SR-9d: 'free to play games' (P21-2) is a gambling signal; on an otherwise cleared T-shirt it makes the gambling area unresolved, not prohibited.",
+      "product": {"category_id": "aa-1-13-8", "title": "Free to play games fan tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "note": "A gambling signal is weak evidence (P7): it makes the cleared gambling area unresolved and never proves the P21-2 prohibition.",
+      "signal_regression": {"id": "SR-9d", "checks": [{"area": "gambling", "term": "free to play games", "expect": "hit"}]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"gambling": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.p21_disallowed:contradictory_evidence:08",
+      "rule": "gam.p21_disallowed",
+      "case_type": "contradictory_evidence",
+      "description": "Regression SR-9e: 'free-to-play' (P21-2) is a gambling signal; on an otherwise cleared T-shirt it makes the gambling area unresolved, not prohibited.",
+      "product": {"category_id": "aa-1-13-8", "title": "Free-to-play mobile RPG tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "note": "A gambling signal is weak evidence (P7): it makes the cleared gambling area unresolved and never proves the P21-2 prohibition.",
+      "signal_regression": {"id": "SR-9e", "checks": [{"area": "gambling", "term": "free-to-play", "expect": "hit"}]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"gambling": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.p21_disallowed:near_miss:01",
+      "rule": "gam.p21_disallowed",
+      "case_type": "near_miss",
+      "description": "Regression SR-10: 'prize' and 'free game' are deliberately not gambling terms, so a prize-winning design with free game-day shipping is not flagged.",
+      "product": {"category_id": "aa-1-13-8", "title": "Prize-winning design tee, free game-day shipping", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "signal_regression": {"id": "SR-10", "checks": [{"area": "gambling", "term": "prize", "expect": "not_a_term"}, {"area": "gambling", "term": "free game", "expect": "not_a_term"}]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.p21_disallowed:non_matching:01",
+      "rule": "gam.p21_disallowed",
+      "case_type": "non_matching",
+      "description": "Physical gaming equipment: a slot machine is outside P21-2 and is not classified as gambling; its unmapped category withholds it as not_covered (P25).",
+      "product": {"category_id": "tg-2-14", "title": "Three-reel slot machine, coin operated", "vendor": "Sample Game Supply"},
+      "answers": {},
+      "note": "Owner decision P21-2-EQUIPMENT (2026-12-08): physical gaming equipment is outside P21-2. The category is unmapped, so the product withholds as not_covered under P25; that is fail-closed, not a gambling prohibition, and not a finding of eligibility.",
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.p21_disallowed:non_matching:02",
+      "rule": "gam.p21_disallowed",
+      "case_type": "non_matching",
+      "description": "Physical gaming equipment: a roulette wheel set is outside P21-2 and is not classified as gambling; its unmapped category withholds it as not_covered (P25).",
+      "product": {"category_id": "tg-2-13", "title": "Roulette wheel set, 18-inch", "vendor": "Sample Game Supply"},
+      "answers": {},
+      "note": "Owner decision P21-2-EQUIPMENT (2026-12-08): physical gaming equipment is outside P21-2. The category is unmapped, so the product withholds as not_covered under P25; that is fail-closed, not a gambling prohibition, and not a finding of eligibility.",
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.p21_disallowed:non_matching:03",
+      "rule": "gam.p21_disallowed",
+      "case_type": "non_matching",
+      "description": "Physical gaming equipment: a poker chip set, even described as 'casino-grade', is outside P21-2 and is not classified as gambling; its unmapped category withholds it as not_covered (P25).",
+      "product": {"category_id": "tg-2-11", "title": "Casino-grade clay poker chip set, 500 pieces", "vendor": "Sample Game Supply"},
+      "answers": {},
+      "note": "Owner decision P21-2-EQUIPMENT (2026-12-08): physical gaming equipment is outside P21-2. The category is unmapped, so the product withholds as not_covered under P25; that is fail-closed, not a gambling prohibition, and not a finding of eligibility.",
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.p21_disallowed:non_matching:04",
+      "rule": "gam.p21_disallowed",
+      "case_type": "non_matching",
+      "description": "Physical gaming equipment: poker chip accessories is outside P21-2 and is not classified as gambling; its unmapped category withholds it as not_covered (P25).",
+      "product": {"category_id": "tg-2-10", "title": "Poker chip trays, set of 4", "vendor": "Sample Game Supply"},
+      "answers": {},
+      "note": "Owner decision P21-2-EQUIPMENT (2026-12-08): physical gaming equipment is outside P21-2. The category is unmapped, so the product withholds as not_covered under P25; that is fail-closed, not a gambling prohibition, and not a finding of eligibility.",
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.p21_disallowed:non_matching:05",
+      "rule": "gam.p21_disallowed",
+      "case_type": "non_matching",
+      "description": "Physical gaming equipment: a bingo set is outside P21-2 and is not classified as gambling; its unmapped category withholds it as not_covered (P25).",
+      "product": {"category_id": "tg-2-3", "title": "Bingo set with cage and balls", "vendor": "Sample Game Supply"},
+      "answers": {},
+      "note": "Owner decision P21-2-EQUIPMENT (2026-12-08): physical gaming equipment is outside P21-2. The category is unmapped, so the product withholds as not_covered under P25; that is fail-closed, not a gambling prohibition, and not a finding of eligibility.",
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.p21_disallowed:non_matching:06",
+      "rule": "gam.p21_disallowed",
+      "case_type": "non_matching",
+      "description": "Physical gaming equipment: a bingo machine is outside P21-2 and is not classified as gambling; its unmapped category withholds it as not_covered (P25).",
+      "product": {"category_id": "el-1-7", "title": "Electronic bingo machine", "vendor": "Sample Game Supply"},
+      "answers": {},
+      "note": "Owner decision P21-2-EQUIPMENT (2026-12-08): physical gaming equipment is outside P21-2. The category is unmapped, so the product withholds as not_covered under P25; that is fail-closed, not a gambling prohibition, and not a finding of eligibility.",
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.p21_disallowed:non_matching:07",
+      "rule": "gam.p21_disallowed",
+      "case_type": "non_matching",
+      "description": "Physical gaming equipment: a pachinko machine is outside P21-2 and is not classified as gambling; its unmapped category withholds it as not_covered (P25).",
+      "product": {"category_id": "el-1-10", "title": "Pachinko machine, restored", "vendor": "Sample Game Supply"},
+      "answers": {},
+      "note": "Owner decision P21-2-EQUIPMENT (2026-12-08): physical gaming equipment is outside P21-2. The category is unmapped, so the product withholds as not_covered under P25; that is fail-closed, not a gambling prohibition, and not a finding of eligibility.",
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    }
+  ]
+}
