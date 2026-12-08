@@ -32,7 +32,7 @@ The ruleset was assembled by a script that checks every quote against the captur
 
 #### Sources read
 
-All reads were on 2026-12-07, between 22:21 and 22:51 UTC, in a browser (Playwright), capturing the full page text.
+All reads were on 2026-12-07, between 22:14 and 22:52 UTC, in a browser (Playwright), capturing the full page text. Each source's exact `retrieved_at` is in the manifest.
 
 | Group | IDs | What was read | Version recorded |
 |---|---|---|---|
