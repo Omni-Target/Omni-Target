@@ -1,0 +1,66 @@
+{
+ "schema_version": 1,
+ "status": "draft",
+ "note": "Governed file: changed only by PR with the rule owner's approval. Its hash is an input to every assessment. Channel ids match src/modules/intelligence/channels.ts.",
+ "channels": [
+  {
+   "channel": "meta",
+   "mode": "required",
+   "ruleset": "meta/v1.json",
+   "meaning": "Generation and guidance need an active, valid, approved and fresh Meta ruleset."
+  },
+  {
+   "channel": "google",
+   "mode": "unsupported_v1",
+   "meaning": "No V1 policy coverage. Guidance proceeds, labelled not_assessed (P14)."
+  },
+  {
+   "channel": "tiktok",
+   "mode": "unsupported_v1",
+   "meaning": "No V1 policy coverage. Guidance proceeds, labelled not_assessed (P14)."
+  },
+  {
+   "channel": "pinterest",
+   "mode": "unsupported_v1",
+   "meaning": "No V1 policy coverage. Guidance proceeds, labelled not_assessed (P14)."
+  },
+  {
+   "channel": "email",
+   "mode": "not_advertising",
+   "meaning": "Not an advertising channel: no policy decision applies (Assumption)."
+  },
+  {
+   "channel": "direct",
+   "mode": "not_advertising",
+   "meaning": "Not an advertising channel: no policy decision applies (Assumption)."
+  },
+  {
+   "channel": "referral",
+   "mode": "not_advertising",
+   "meaning": "Not an advertising channel: no policy decision applies (Assumption)."
+  },
+  {
+   "channel": "in_person",
+   "mode": "not_advertising",
+   "meaning": "Not an advertising channel: no policy decision applies (Assumption)."
+  },
+  {
+   "channel": "shop_app",
+   "mode": "not_advertising",
+   "meaning": "Not an advertising channel: no policy decision applies (Assumption)."
+  },
+  {
+   "channel": "other_social",
+   "mode": "not_advertising",
+   "meaning": "Not an advertising channel: no policy decision applies (Assumption)."
+  }
+ ],
+ "unknown": {
+  "mode": "refused",
+  "code": "policy_channel_unknown"
+ },
+ "generation": {
+  "default_channel": "meta",
+  "other_channels": "refused as channel_generation_unsupported (not a policy outcome)"
+ }
+}
