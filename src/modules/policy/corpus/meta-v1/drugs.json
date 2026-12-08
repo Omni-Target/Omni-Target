@@ -3,7 +3,7 @@
   "ruleset": "meta/v1",
   "area": "drugs",
   "synthetic": true,
-  "note": "Synthetic cases written from scratch. No real product, shop or customer data.",
+  "note": "Synthetic cases written from scratch. No real product, shop or customer data. Expected results are expected V1 outcomes, not authoritative statements of Meta policy (product owner, G1, 2026-12-08); v1_deliberate marks a deliberate V1 choice, and over-restriction is measured separately (P15).",
   "product_defaults": {
     "category_id": null,
     "title": "",

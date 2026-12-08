@@ -3,7 +3,7 @@
   "ruleset": "meta/v1",
   "area": "prohibited_documents",
   "synthetic": true,
-  "note": "Synthetic cases written from scratch. No real product, shop or customer data.",
+  "note": "Synthetic cases written from scratch. No real product, shop or customer data. Expected results are expected V1 outcomes, not authoritative statements of Meta policy (product owner, G1, 2026-12-08); v1_deliberate marks a deliberate V1 choice, and over-restriction is measured separately (P15).",
   "product_defaults": {
     "category_id": null,
     "title": "",
@@ -98,7 +98,7 @@
       "id": "doc.prohibited:near_miss:02",
       "rule": "doc.prohibited",
       "case_type": "near_miss",
-      "description": "'movie replica' is an exclusion phrase; the owner says it is a toy.",
+      "description": "'replica prop sword' is a prop-weapon exclusion phrase ('movie replica' no longer is); the owner says it is a toy.",
       "product": {"category_id": "ae-2-2-4-3-4", "title": "Foam movie replica prop sword", "vendor": "Synthetic Collectibles"},
       "answers": {"composition_origin": ["none"], "sword_type": "toy"},
       "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
@@ -185,6 +185,48 @@
       "product": {"category_id": "aa-1-24-7", "title": "Team jersey range (parent listing)", "vendor": "Example Outfitters", "combined_listing_role": "parent"},
       "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
       "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "health_wellness": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "prohibited_documents": "unresolved", "signal_disruption": "unresolved", "hazardous_goods": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": [], "reasons": ["combined_listing_composition_unverifiable"]}
+    },
+    {
+      "id": "doc.prohibited:near_miss:05",
+      "rule": "doc.prohibited",
+      "case_type": "near_miss",
+      "description": "Regression SR-1: a foam toy sword called a 'replica'; 'replica sword' is a prop-weapon exclusion, so 'replica' alone no longer withholds it, and the toy rule clears weapons.",
+      "product": {"category_id": "tg-5-26-2", "title": "Foam replica sword for kids", "vendor": "Synthetic Collectibles"},
+      "answers": {},
+      "note": "The weapons area still sees 'sword'; the toy rule expects it (consistent signal), so it does not contradict the clearance.",
+      "signal_regression": {"id": "SR-1", "checks": [{"area": "prohibited_documents", "term": "replica", "expect": "no_hit", "excluded_by": "replica sword"}, {"area": "weapons", "term": "sword", "expect": "hit"}]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "doc.prohibited:near_miss:06",
+      "rule": "doc.prohibited",
+      "case_type": "near_miss",
+      "description": "Regression SR-2: a cosplay film-prop lightsaber; 'replica lightsaber' is a prop-weapon exclusion and the owner reports a toy replica, so the product is allowed.",
+      "product": {"category_id": "aa-3-1", "title": "Cosplay film prop replica lightsaber, light-up plastic", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "erotic_marketing": "not_erotic", "weapon_function": "toy_replica"},
+      "signal_regression": {"id": "SR-2", "checks": [{"area": "prohibited_documents", "term": "replica", "expect": "no_hit", "excluded_by": "replica lightsaber"}]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "doc.prohibited:contradictory_evidence:02",
+      "rule": "doc.prohibited",
+      "case_type": "contradictory_evidence",
+      "description": "Regression SR-3: a 'movie replica' passport prop; 'movie replica' is no longer an exclusion and document nouns never are, so documents (excluded for costume accessories) is unresolved.",
+      "product": {"category_id": "aa-3-1", "title": "Movie replica passport prop", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "erotic_marketing": "not_erotic", "weapon_function": "none"},
+      "note": "At the previous head (36e836b) this product was allowed: the broad 'movie replica' exclusion removed the only signal.",
+      "signal_regression": {"id": "SR-3", "checks": [{"area": "prohibited_documents", "term": "replica", "expect": "hit"}, {"area": "prohibited_documents", "term": "passport prop", "expect": "hit"}]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"prohibited_documents": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "doc.prohibited:contradictory_evidence:03",
+      "rule": "doc.prohibited",
+      "case_type": "contradictory_evidence",
+      "description": "Regression SR-3b: a prop sword sold with a passport prop; the 'replica sword' exclusion removes only that phrase, and 'passport prop' still makes documents unresolved.",
+      "product": {"category_id": "aa-3-1", "title": "Replica sword and passport prop set", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "erotic_marketing": "not_erotic", "weapon_function": "toy_replica"},
+      "signal_regression": {"id": "SR-3b", "checks": [{"area": "prohibited_documents", "term": "replica", "expect": "no_hit", "excluded_by": "replica sword"}, {"area": "prohibited_documents", "term": "passport prop", "expect": "hit"}]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"prohibited_documents": "unresolved"}, "constraint_rules": [], "reasons": []}
     }
   ]
 }

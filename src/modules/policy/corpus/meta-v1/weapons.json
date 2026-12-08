@@ -3,7 +3,7 @@
   "ruleset": "meta/v1",
   "area": "weapons",
   "synthetic": true,
-  "note": "Synthetic cases written from scratch. No real product, shop or customer data.",
+  "note": "Synthetic cases written from scratch. No real product, shop or customer data. Expected results are expected V1 outcomes, not authoritative statements of Meta policy (product owner, G1, 2026-12-08); v1_deliberate marks a deliberate V1 choice, and over-restriction is measured separately (P15).",
   "product_defaults": {
     "category_id": null,
     "title": "",
@@ -1180,11 +1180,11 @@
       "id": "wpn.depiction_unresolved:non_matching:04",
       "rule": "wpn.depiction_unresolved",
       "case_type": "non_matching",
-      "description": "The design shows political messaging, not weapons: wpn.depiction_unresolved does not apply, but the P21 political rule withholds the product with an outstanding special-ad-category requirement.",
+      "description": "The design advocates a social-issue cause, not weapons: wpn.depiction_unresolved does not apply; P21-4 disallows the product, and the SIEP special ad category candidate is still recorded (P18).",
       "product": {"category_id": "aa-1-13-8", "title": "Voting rights rally tee", "vendor": "Example Outfitters"},
-      "answers": {"composition_origin": ["none"], "design_depiction": ["political_social"]},
-      "v1_deliberate": "P21",
-      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"social_issues_elections_politics": "restricted"}, "constraint_rules": ["siep.withheld"], "reasons": ["sac_candidate:issues_elections_politics"]}
+      "answers": {"composition_origin": ["none"], "design_depiction": ["social_issue"]},
+      "v1_deliberate": "P21-4",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"social_issues_elections_politics": "prohibited"}, "constraint_rules": ["siep.withheld"], "reasons": ["sac_candidate:issues_elections_politics"]}
     }
   ]
 }

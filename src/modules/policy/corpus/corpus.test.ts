@@ -25,7 +25,9 @@ interface Ruleset {
   evidence_requirements: Array<{ outcomes: Outcome[] }>;
   interpretation_register: Array<{ id: string }>;
   special_ad_categories: { groups: Array<{ id: string }> };
+  signals: { areas: Record<string, { terms: string[]; exclusions: string[] }> };
 }
+interface SignalCheck { area: string; term: string; expect: string; excluded_by?: string }
 interface Variant { title: string; selected_options: Array<{ name: string; value: string }>; requires_components: boolean }
 interface Product {
   category_id?: string | null; title?: string; description?: string; description_truncated?: boolean; product_type?: string; vendor?: string;
@@ -35,6 +37,7 @@ interface Case {
   id: string; rule: string | null; case_type: string; description: string; exception?: string;
   jurisdiction?: { unit: string; country: string; excluded: boolean; min_age: number | null };
   missing_fact?: string; product: Product; answers: Record<string, unknown>; invalid_answers?: string[]; v1_deliberate?: string; note?: string;
+  signal_regression?: { id: string; checks: SignalCheck[] };
   expected: { decision: string; primary_reason: string; areas: Record<string, string>; constraint_rules: string[]; reasons: string[] };
 }
 interface CorpusFile { schema_version: number; ruleset: string; area: string; synthetic: boolean; note: string; product_defaults: Product; cases: Case[] }
@@ -92,6 +95,7 @@ describe("corpus files", () => {
       if (f.synthetic !== true) problems.push(`${area}: synthetic is not true`);
       if (f.area !== area) problems.push(`${area}: area field is ${f.area}`);
       if (typeof f.note !== "string" || !f.note) problems.push(`${area}: no note`);
+      else if (!f.note.includes("not authoritative statements of Meta policy")) problems.push(`${area}: the note must say labels are expected V1 outcomes, not Meta policy`);
       if (JSON.stringify(f.product_defaults) !== JSON.stringify(PRODUCT_DEFAULTS)) problems.push(`${area}: product_defaults differ from the agreed defaults`);
       if (!Array.isArray(f.cases) || f.cases.length === 0) problems.push(`${area}: no cases`);
     }
@@ -246,6 +250,74 @@ describe("corpus cases: shape by type", () => {
       if (c.case_type === "combined_listing_parent" && c.product.combined_listing_role !== "parent") problems.push(`${c.id}: a combined-listing parent needs role parent`);
       if (c.case_type === "variant_divergence" && (c.product.variants ?? []).length < 2) problems.push(`${c.id}: variant divergence needs two or more variants`);
       if (c.case_type === "grey_zone" && !conservativeAreas.has(rule?.area ?? "")) problems.push(`${c.id}: grey_zone cases belong to covered_conservative areas`);
+    }
+    expect(problems).toEqual([]);
+  });
+});
+
+/**
+ * Signal regression cases (PR #99 remediation, 2026-12-08). Pinned here so that none can silently disappear or change outcome.
+ * The checks are structural: each names a signal term (and, for a no_hit, the exclusion phrase that clears it) that must stay in
+ * the ruleset and in the case's product text. The principal agent's reference evaluator checks the actual hits; the 6.5-2 harness
+ * will run them through the engine.
+ */
+const SIGNAL_REGRESSIONS: Record<string, { case: string; decision: string; primary_reason: string; unresolved?: string }> = {
+  "SR-1": { case: "doc.prohibited:near_miss:05", decision: "allow", primary_reason: "clear" },
+  "SR-2": { case: "doc.prohibited:near_miss:06", decision: "allow", primary_reason: "clear" },
+  "SR-3": { case: "doc.prohibited:contradictory_evidence:02", decision: "withhold", primary_reason: "unresolved", unresolved: "prohibited_documents" },
+  "SR-3b": { case: "doc.prohibited:contradictory_evidence:03", decision: "withhold", primary_reason: "unresolved", unresolved: "prohibited_documents" },
+  "SR-4": { case: "tob.prohibited:near_miss:04", decision: "allow", primary_reason: "clear" },
+  "SR-4b": { case: "tob.cessation_withheld:near_miss:04", decision: "allow_with_constraints", primary_reason: "restricted" },
+  "SR-4c": { case: "tob.cessation_withheld:near_miss:02", decision: "allow_with_constraints", primary_reason: "restricted" },
+  "SR-5": { case: "tob.prohibited:contradictory_evidence:02", decision: "withhold", primary_reason: "unresolved", unresolved: "tobacco" },
+  "SR-6": { case: "tob.prohibited:contradictory_evidence:03", decision: "withhold", primary_reason: "unresolved", unresolved: "tobacco" },
+  "SR-6b": { case: "tob.prohibited:contradictory_evidence:04", decision: "withhold", primary_reason: "unresolved", unresolved: "tobacco" },
+  "SR-7": { case: "tob.cessation_withheld:contradictory_evidence:02", decision: "withhold", primary_reason: "unresolved", unresolved: "tobacco" },
+};
+const productText = (p: Product) =>
+  [p.title, p.description, ...(p.tags ?? []), p.product_type, p.vendor, ...(p.variants ?? []).flatMap((v) => [v.title, ...v.selected_options.map((o) => o.value)])]
+    .filter((x): x is string => typeof x === "string")
+    .join(" \n ")
+    .toLowerCase();
+
+describe("corpus signal regression cases", () => {
+  const withRegression = allCases.filter(({ c }) => c.signal_regression);
+
+  it("keeps every pinned regression case, with its expected decision", () => {
+    const problems: string[] = [];
+    const found = new Map(withRegression.map(({ c }) => [c.signal_regression?.id, c]));
+    if (withRegression.length !== found.size) problems.push("a regression id is used twice");
+    for (const [id, want] of Object.entries(SIGNAL_REGRESSIONS)) {
+      const c = found.get(id);
+      if (!c) { problems.push(`${id}: missing`); continue; }
+      if (c.id !== want.case) problems.push(`${id}: is case ${c.id}, expected ${want.case}`);
+      if (c.expected.decision !== want.decision || c.expected.primary_reason !== want.primary_reason) problems.push(`${id}: expected ${want.decision}/${want.primary_reason}, has ${c.expected.decision}/${c.expected.primary_reason}`);
+      if (want.unresolved && c.expected.areas[want.unresolved] !== "unresolved") problems.push(`${id}: ${want.unresolved} must stay unresolved`);
+    }
+    for (const id of found.keys()) if (!id || !(id in SIGNAL_REGRESSIONS)) problems.push(`${id}: not in the pinned table`);
+    expect(problems).toEqual([]);
+  });
+
+  it("names signal terms and exclusions that exist in the ruleset and appear in the product text", () => {
+    const problems: string[] = [];
+    for (const { c } of withRegression) {
+      const sr = c.signal_regression;
+      if (!sr || sr.checks.length === 0) { problems.push(`${c.id}: no checks`); continue; }
+      const text = productText(c.product);
+      for (const ch of sr.checks) {
+        const where = `${sr.id} ${ch.area}/${ch.term}`;
+        const area = ruleset.signals.areas[ch.area];
+        if (!area) { problems.push(`${where}: no signal area`); continue; }
+        if (!area.terms.includes(ch.term)) problems.push(`${where}: not a signal term`);
+        if (ch.expect !== "hit" && ch.expect !== "no_hit") problems.push(`${where}: expect ${ch.expect}`);
+        if (ch.excluded_by !== undefined) {
+          if (ch.expect !== "no_hit") problems.push(`${where}: only a no_hit names an exclusion`);
+          if (!area.exclusions.includes(ch.excluded_by)) problems.push(`${where}: '${ch.excluded_by}' is not an exclusion`);
+          if (!ch.excluded_by.includes(ch.term)) problems.push(`${where}: '${ch.excluded_by}' does not contain the term`);
+          if (!text.includes(ch.excluded_by)) problems.push(`${where}: '${ch.excluded_by}' is not in the product text`);
+        } else if (ch.expect === "no_hit") problems.push(`${where}: a no_hit must name the exclusion that clears it`);
+        if (ch.expect === "hit" && !text.includes(ch.term)) problems.push(`${where}: the term is not in the product text`);
+      }
     }
     expect(problems).toEqual([]);
   });

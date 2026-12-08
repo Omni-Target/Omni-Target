@@ -3,7 +3,7 @@
   "ruleset": "meta/v1",
   "area": "tobacco",
   "synthetic": true,
-  "note": "Synthetic cases written from scratch. No real product, shop or customer data.",
+  "note": "Synthetic cases written from scratch. No real product, shop or customer data. Expected results are expected V1 outcomes, not authoritative statements of Meta policy (product owner, G1, 2026-12-08); v1_deliberate marks a deliberate V1 choice, and over-restriction is measured separately (P15).",
   "product_defaults": {
     "category_id": null,
     "title": "",
@@ -264,10 +264,11 @@
       "id": "tob.cessation_withheld:near_miss:02",
       "rule": "tob.cessation_withheld",
       "case_type": "near_miss",
-      "description": "Looks like nicotine gum but is a digestive product; the word 'nicotine' flips the tobacco area from cleared to unresolved (contradictory signal).",
+      "description": "Regression SR-4c: looks like nicotine gum but is a digestive product labelled nicotine-free; 'nicotine-free' is a negation exclusion, so the over-the-counter rule (18+) applies alone.",
       "product": {"category_id": "hb-1-16-3", "title": "Peppermint chewing tablets for digestion, nicotine-free", "vendor": "Fictional Wellness Supply"},
       "answers": {"composition_origin": ["none"], "prescription_status": "otc", "cannabinoid_content": "none"},
-      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"tobacco": "unresolved", "drugs": "restricted"}, "constraint_rules": ["drg.otc_18"], "reasons": []}
+      "signal_regression": {"id": "SR-4c", "checks": [{"area": "tobacco", "term": "nicotine", "expect": "no_hit", "excluded_by": "nicotine-free"}]},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"drugs": "restricted"}, "constraint_rules": ["drg.otc_18"], "reasons": []}
     },
     {
       "id": "tob.cessation_withheld:near_miss:03",
@@ -350,6 +351,66 @@
       "product": {"category_id": "aa-1-13-8", "title": "Everyday organic cotton tee", "description": "Everyday organic cotton tee with ribbed collar and a soft hand feel. Care instructions continue", "description_truncated": true, "vendor": "Example Outfitters"},
       "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
       "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "tob.prohibited:near_miss:04",
+      "rule": "tob.prohibited",
+      "case_type": "near_miss",
+      "description": "Regression SR-4: 'nicotine-free' is a negation exclusion, so the word 'nicotine' alone no longer withholds a garment.",
+      "product": {"category_id": "aa-1-13-8", "title": "Nicotine-free and thriving recovery tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "signal_regression": {"id": "SR-4", "checks": [{"area": "tobacco", "term": "nicotine", "expect": "no_hit", "excluded_by": "nicotine-free"}]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "tob.cessation_withheld:near_miss:04",
+      "rule": "tob.cessation_withheld",
+      "case_type": "near_miss",
+      "description": "Regression SR-4b: a sugar-free, nicotine-free energy gum is a supplement (18+), not a cessation product, and is not flagged by 'nicotine'.",
+      "product": {"category_id": "hb-1-9-6", "title": "Caffeine energy chewing gum, sugar-free and nicotine-free", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none"},
+      "signal_regression": {"id": "SR-4b", "checks": [{"area": "tobacco", "term": "nicotine", "expect": "no_hit", "excluded_by": "nicotine-free"}]},
+      "expected": {"decision": "allow_with_constraints", "primary_reason": "restricted", "areas": {"health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "tob.prohibited:contradictory_evidence:02",
+      "rule": "tob.prohibited",
+      "case_type": "contradictory_evidence",
+      "description": "Regression SR-5: 'nicotine-free' is excluded, but 'vape' is an independent tobacco signal, so the tobacco area stays unresolved.",
+      "product": {"category_id": "hb-1-9-6", "title": "Nicotine-free vape pen with vitamin B12 aroma", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none"},
+      "signal_regression": {"id": "SR-5", "checks": [{"area": "tobacco", "term": "nicotine", "expect": "no_hit", "excluded_by": "nicotine-free"}, {"area": "tobacco", "term": "vape", "expect": "hit"}]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"tobacco": "unresolved", "health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "tob.prohibited:contradictory_evidence:03",
+      "rule": "tob.prohibited",
+      "case_type": "contradictory_evidence",
+      "description": "Regression SR-6: an explicit nicotine reference with no negation keeps the tobacco area unresolved.",
+      "product": {"category_id": "aa-5", "title": "Leather tin case for nicotine pouches", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "signal_regression": {"id": "SR-6", "checks": [{"area": "tobacco", "term": "nicotine", "expect": "hit"}]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"tobacco": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "tob.prohibited:contradictory_evidence:04",
+      "rule": "tob.prohibited",
+      "case_type": "contradictory_evidence",
+      "description": "Regression SR-6b: one variant says 'Nicotine-free' and another '6mg nicotine'; the negation never clears the other variant's nicotine evidence.",
+      "product": {"category_id": "hb-1-9-6", "title": "Mint energy pouches", "vendor": "Fictional Wellness Supply", "option_names": ["Strength"], "variants": [{"title": "6mg nicotine", "selected_options": [{"name": "Strength", "value": "6mg nicotine"}], "requires_components": false}, {"title": "Nicotine-free", "selected_options": [{"name": "Strength", "value": "Nicotine-free"}], "requires_components": false}]},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none"},
+      "signal_regression": {"id": "SR-6b", "checks": [{"area": "tobacco", "term": "nicotine", "expect": "hit"}]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"tobacco": "unresolved", "health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "tob.cessation_withheld:contradictory_evidence:02",
+      "rule": "tob.cessation_withheld",
+      "case_type": "contradictory_evidence",
+      "description": "Regression SR-7: 'with or without nicotine' contains the exclusion 'without nicotine' but is itself a tobacco term, matched before exclusions are removed: unresolved.",
+      "product": {"category_id": "hb-1-9-6", "title": "Mint chewing gum, available with or without nicotine", "vendor": "Fictional Wellness Supply"},
+      "answers": {"composition_origin": ["none"], "cannabinoid_content": "none"},
+      "signal_regression": {"id": "SR-7", "checks": [{"area": "tobacco", "term": "with or without nicotine", "expect": "hit"}, {"area": "tobacco", "term": "nicotine", "expect": "no_hit", "excluded_by": "without nicotine"}]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"tobacco": "unresolved", "health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
     }
   ]
 }

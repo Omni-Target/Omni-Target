@@ -7,15 +7,186 @@
  "authored_in": "Phase 6.5 Task 6.5-1",
  "authored_at": "2026-12-08",
  "approval": {
-  "g1_coverage_inventory": null,
   "author": "principal agent (Claude), for the rule owner",
-  "approver": null,
-  "note": "Draft. Not activated, not loadable by any engine (none exists yet). G1 approves the inventory, register and map; G2 activates."
+  "approver": "product owner",
+  "author_is_approver": false,
+  "g1": {
+   "date": "2026-12-08",
+   "by": "product owner",
+   "ref": "G1-2026-12-08",
+   "approved": [
+    "P21 scope (owner_decisions P21)",
+    "G1 interpretations (owner_decisions G1-2026-12-08)",
+    "interpretation register: all 14 entries",
+    "taxonomy pin 2026-08 (amends P8)",
+    "coverage classes: signal disruption covered, spam not product-assessable"
+   ],
+   "pending": [
+    "signal-matching behaviour (terms and exclusions): pending the regression review of this revision",
+    "this revision's P21 mapping (nodes, owner questions and signal words): for review in PR #99",
+    "P22 second reviewer: open, for the 6.5-6 gate"
+   ]
+  },
+  "note": "Still a draft: not activated, and no engine reads it (that is 6.5-2). G2 activates."
  },
+ "owner_decisions": [
+  {
+   "id": "P21",
+   "date": "2026-12-08",
+   "decided_by": "product owner",
+   "recorded_by": "principal agent",
+   "kind": "omnitarget_v1_restriction",
+   "statement": "The following are Omnitarget V1 disallowed-ad categories. They are Omnitarget restrictions, not claims that Meta prohibits every item in each category.",
+   "boundary": "Applies to product or service evidence: the product's taxonomy category, its text (through signal words) and structured owner answers. It never classifies generated ad messages.",
+   "relation_to_meta": "Meta's own rules for these areas stay separate rules with their own sources (basis verified). Special ad category candidates (P18) keep their sac_candidate reason even when a P21 rule prohibits the product.",
+   "items": [
+    {
+     "id": "P21-1",
+     "area": "financial_insurance",
+     "text": "Financial products and services: all credit products, loans, insurance and investment products."
+    },
+    {
+     "id": "P21-2",
+     "area": "gambling",
+     "text": "Gambling and betting: online gambling, casinos, lotteries, raffles, sweepstakes, retail prize promotions and free-to-play games."
+    },
+    {
+     "id": "P21-3",
+     "area": "cryptocurrency",
+     "text": "Non-trading cryptocurrency products: all crypto products other than trading platforms. Crypto trading platforms require prior written Meta permission and recognised licensing. V1 cannot verify these authorisations, so trading platforms must remain withheld until verification is available."
+    },
+    {
+     "id": "P21-4",
+     "area": "social_issues_elections_politics",
+     "text": "Political and social-issue products: products promoting political candidates, parties, elections or social-issue causes. Withheld in every country."
+    },
+    {
+     "id": "P21-5",
+     "area": "housing",
+     "text": "Housing products and services: property sales, rentals and housing listings."
+    },
+    {
+     "id": "P21-6",
+     "area": "employment",
+     "text": "Employment products and services: job listings, recruitment and employment services."
+    }
+   ]
+  },
+  {
+   "id": "G1-2026-12-08",
+   "date": "2026-12-08",
+   "decided_by": "product owner",
+   "recorded_by": "principal agent",
+   "kind": "g1_interpretations",
+   "items": [
+    {
+     "id": "G1-1",
+     "decision": "Human hair remains grey-zone and withheld.",
+     "register": [
+      "REG-human-hair"
+     ]
+    },
+    {
+     "id": "G1-2",
+     "decision": "Hemp-fibre products are restricted to Canada, Mexico and the United States.",
+     "register": [
+      "REG-hemp"
+     ]
+    },
+    {
+     "id": "G1-3",
+     "decision": "Vitamins and supplements receive the conservative 18+ restriction.",
+     "register": [
+      "REG-health-age-scope"
+     ]
+    },
+    {
+     "id": "G1-4",
+     "decision": "'Korea' applies to both KR and KP.",
+     "register": [
+      "REG-korea"
+     ]
+    },
+    {
+     "id": "G1-5",
+     "decision": "Military uniforms receive 18+. This is not extended to standalone insignia or patches unless the mapped category or evidence supports it.",
+     "register": [
+      "REG-military-clothing"
+     ]
+    },
+    {
+     "id": "G1-6",
+     "decision": "Merchandise depicting weapons, cannabis or other drugs remains unresolved and withheld.",
+     "register": [
+      "REG-merchandise-depiction",
+      "REG-high-risk-drugs"
+     ]
+    },
+    {
+     "id": "G1-7",
+     "decision": "Signal disruption is a covered area; spam remains not product-assessable.",
+     "register": []
+    },
+    {
+     "id": "G1-8",
+     "decision": "Sexual-wellness health-focused wording is a generated-copy constraint, not a product-eligibility rule.",
+     "register": []
+    },
+    {
+     "id": "G1-9",
+     "decision": "Luggage & Bags is accepted as the first coverage expansion, not part of the initial V1 coverage.",
+     "register": []
+    },
+    {
+     "id": "G1-10",
+     "decision": "Corpus labels represent expected V1 outcomes, not authoritative statements of Meta policy. The v1_deliberate markers are kept; P15 over-restriction measurement stays separate.",
+     "register": []
+    },
+    {
+     "id": "G1-11",
+     "decision": "The product owner is the approver; the principal agent who authored the draft is not the approver.",
+     "register": []
+    },
+    {
+     "id": "G1-12",
+     "decision": "The Shopify taxonomy pin is 2026-08, amending P8 (which named 2026-11). Releases 2026-10 and 2026-11 were withdrawn by Shopify.",
+     "register": []
+    },
+    {
+     "id": "G1-13",
+     "decision": "All 14 interpretation-register entries are approved by the product owner on 2026-12-08, next review 2027-02-06 (60 days); the 90-day hard freshness limit stays in force.",
+     "register": []
+    }
+   ],
+   "pending": [
+    "Signal-matching behaviour (terms and exclusions): pending the regression review of this revision.",
+    "This revision's P21 mapping (nodes, owner questions and signal words): for review in PR #99.",
+    "P22 second reviewer: open, for the 6.5-6 gate."
+   ]
+  }
+ ],
  "meta_api_version": "v25.0",
  "taxonomy": {
   "release": "2026-08",
-  "status": "proposed (spec P8 said 2026-11, which Shopify has withdrawn)",
+  "status": "approved",
+  "approved_by": "product owner",
+  "approved_at": "2026-12-08",
+  "amends": "P8 (which named 2026-11)",
+  "withdrawn_releases": [
+   {
+    "release": "2026-11",
+    "published_at": "2026-11-13T21:02:49Z",
+    "prerelease": true,
+    "notice": "Withdrawn. Shopify has not adopted this version."
+   },
+   {
+    "release": "2026-10",
+    "published_at": "2026-10-27T15:19:54Z",
+    "prerelease": true,
+    "notice": "Withdrawn. Shopify has not adopted this version."
+   }
+  ],
+  "withdrawn_evidence": "https://github.com/Shopify/product-taxonomy/releases (release notes of v2026-10 and v2026-11, read 2026-12-07)",
   "source": "https://github.com/Shopify/product-taxonomy/releases/tag/v2026-08",
   "asset": "categories.en.json.gz",
   "asset_sha256": "bb400431cf6c28cc1ddad9f2d9c5c3c918db94454ebeb68238ffa8740ee89d05",
@@ -27,7 +198,12 @@
  "freshness": {
   "review_warning_days": 60,
   "hard_limit_days": 90,
-  "oldest_source_retrieved_at": "2026-12-07T22:14:53.100Z"
+  "oldest_source_retrieved_at": "2026-12-07T22:14:53.100Z",
+  "source_review_warning_at": "2027-02-05T22:14:53.100Z",
+  "source_hard_limit_at": "2027-03-07T22:14:53.100Z",
+  "register_next_review": "2027-02-06",
+  "register_hard_limit": "2027-03-08",
+  "note": "Sources: review after 60 days and hard limit at 90 days from the oldest retrieval. Register: approved 2026-12-08, next review 2027-02-06 (60 days), hard limit 2027-03-08 (90 days)."
  },
  "sources": [
   {
@@ -207,7 +383,7 @@
    "http_status": 200,
    "dated_version": "Change log, latest dated entry 2026-05-19",
    "basis": "Meta Advertising Standards policy page (policies are not API-versioned)",
-   "used_for": "Known, always withheld",
+   "used_for": "Omnitarget V1 disallowed category P21-2; Meta's rule kept separately",
    "read_method": "Browser (Playwright MCP), full page text captured",
    "text_sha256": "7bd7d73fb2d24e200bba5ddd634335afebba7534581efd79a42c0f4ed66810c1",
    "notes": null
@@ -220,7 +396,7 @@
    "http_status": 200,
    "dated_version": "Change log, latest dated entry 2026-10-29",
    "basis": "Meta Advertising Standards policy page (policies are not API-versioned)",
-   "used_for": "Known, always withheld (P21)",
+   "used_for": "Omnitarget V1 disallowed category P21-1; Meta's rule kept separately",
    "read_method": "Browser (Playwright MCP), full page text captured",
    "text_sha256": "90902b01cac4b25b55016032f202a4b3a5b838f83572bf0dfff1f56b1b0c5cba",
    "notes": "The spec cited a 9 December 2025 version; the page lists Dec 8, 2025 among ten dated entries"
@@ -233,7 +409,7 @@
    "http_status": 200,
    "dated_version": "Change log, latest dated entry 2026-04-15",
    "basis": "Meta Advertising Standards policy page (policies are not API-versioned)",
-   "used_for": "Known, always withheld (P21)",
+   "used_for": "Omnitarget V1 disallowed category P21-3; Meta's trading-platform rule kept separately",
    "read_method": "Browser (Playwright MCP), full page text captured",
    "text_sha256": "081ccb710f2b3290341965512eaf3ffaf7dccdb566bc509f79b69ec9a85cee13",
    "notes": null
@@ -246,7 +422,7 @@
    "http_status": 200,
    "dated_version": "Change log, latest dated entry 2026-07-01",
    "basis": "Meta Advertising Standards policy page (policies are not API-versioned)",
-   "used_for": "Known, always withheld (P21)",
+   "used_for": "Omnitarget V1 disallowed category P21-4; Meta's SIEP rule kept separately",
    "read_method": "Browser (Playwright MCP), full page text captured",
    "text_sha256": "efe9afb81d8c13e51f1cf53ea237dfdcd7d6b4986f03324004785a13476a3558",
    "notes": null
@@ -1129,7 +1305,7 @@
     "sources": [
      "M27"
     ],
-    "note": "NEW in 6.5-1: found in the Cybersecurity page under Business assets, which the spec had not read. Needs G1 approval."
+    "note": "Added in 6.5-1 from the Cybersecurity page under Business assets; approved as a covered area by the product owner at G1 (2026-12-08)."
    },
    {
     "id": "hazardous_goods",
@@ -1154,30 +1330,59 @@
    {
     "id": "financial_insurance",
     "name": "Financial and insurance products and services",
-    "class": "known_always_withheld",
+    "class": "v1_disallowed",
     "basis": "v1_restriction",
+    "decision": "P21-1",
     "sources": [
-     "M15"
+     "M15",
+     "B1"
     ],
-    "note": "P21: every financial product or service is withheld; also a special ad category candidate."
+    "p21_scope": "Financial products and services: all credit products, loans, insurance and investment products.",
+    "p21_rule": "fin.p21_disallowed",
+    "meta_rule": "fin.withheld",
+    "taxonomy_nodes": [
+     "se-7-2",
+     "bi-7",
+     "ae-2-2-2-2-1",
+     "pa-6"
+    ],
+    "not_in_taxonomy": "No category is specific to credit, loans or investment products. They are reached through the financial_offer question on the nodes listed; elsewhere, financial signal words make the area unresolved.",
+    "note": "Scope is exactly the owner's list: credit, loans, insurance and investment products. Other financial services (banking, payments, accounting, advice) are not disallowed by P21; they stay special ad category candidates (P18) and withhold."
    },
    {
-    "id": "online_gambling",
-    "name": "Online gambling and games, including the exempt kinds",
-    "class": "known_always_withheld",
+    "id": "gambling",
+    "name": "Gambling and betting",
+    "class": "v1_disallowed",
     "basis": "v1_restriction",
+    "decision": "P21-2",
     "sources": [
      "M14"
-    ]
+    ],
+    "p21_scope": "Gambling and betting: online gambling, casinos, lotteries, raffles, sweepstakes, retail prize promotions and free-to-play games.",
+    "p21_rule": "gam.p21_disallowed",
+    "meta_rule": "gam.withheld",
+    "taxonomy_nodes": [],
+    "not_in_taxonomy": "Shopify 2026-08 has no category for online gambling, casinos, lotteries, raffles, sweepstakes, prize promotions or free-to-play games. Casino-style game equipment (tg-2-3, tg-2-10, tg-2-11, tg-2-13, tg-2-14, el-1-7, el-1-10) is gaming equipment, not a gambling service, and is not mapped: its products withhold as not_covered. In mapped categories, gambling signal words make the area unresolved.",
+    "note": "Includes the kinds Meta allows without authorisation (brick-and-mortar casinos, state lotteries, retail prize promotions, free-to-play games)."
    },
    {
     "id": "cryptocurrency",
-    "name": "Cryptocurrency, including products that need no Meta permission",
-    "class": "known_always_withheld",
+    "name": "Cryptocurrency products and services",
+    "class": "v1_disallowed",
     "basis": "v1_restriction",
+    "decision": "P21-3",
     "sources": [
      "M16"
-    ]
+    ],
+    "p21_scope": "Non-trading cryptocurrency products: all crypto products other than trading platforms. Crypto trading platforms require prior written Meta permission and recognised licensing. V1 cannot verify these authorisations, so trading platforms must remain withheld until verification is available.",
+    "p21_rule": "cry.p21_non_trading_disallowed",
+    "meta_rule": "cry.trading_platform_withheld",
+    "taxonomy_nodes": [
+     "el-7-9-18",
+     "se-7-2"
+    ],
+    "not_in_taxonomy": "Trading platforms, wallets, NFTs and crypto education have no category. They are reached through the financial_offer question on se-7-2; elsewhere, crypto signal words make the area unresolved.",
+    "note": "Trading platforms are conditional, not prohibited: Meta requires a recognised regulatory licence or registration and its written permission (M16). V1 cannot verify either, so they withhold as requirement_outstanding until verification exists. Every other crypto product is disallowed by P21, including those Meta allows without permission."
    },
    {
     "id": "dating",
@@ -1200,40 +1405,61 @@
    },
    {
     "id": "social_issues_elections_politics",
-    "name": "Social issues, elections or politics",
-    "class": "known_always_withheld",
+    "name": "Political and social-issue products",
+    "class": "v1_disallowed",
     "basis": "v1_restriction",
+    "decision": "P21-4",
     "sources": [
      "M17",
      "M18",
      "B8",
      "B12"
     ],
-    "note": "P21: withheld in every country, at product level only. Generated ad messages are not classified."
+    "p21_scope": "Political and social-issue products: products promoting political candidates, parties, elections or social-issue causes. Withheld in every country.",
+    "p21_rule": "siep.p21_disallowed",
+    "meta_rule": "siep.withheld",
+    "taxonomy_nodes": [],
+    "not_in_taxonomy": "No category represents political or social-issue products. Fashion asks design_depiction; elsewhere, political signal words make the area unresolved.",
+    "note": "Withheld in every country. Product level only: generated ad messages are never classified."
    },
    {
-    "id": "sac_housing",
-    "name": "Special ad category candidate: housing",
-    "class": "known_always_withheld",
+    "id": "housing",
+    "name": "Housing products and services",
+    "class": "v1_disallowed",
     "basis": "v1_restriction",
+    "decision": "P21-5",
     "sources": [
-     "M21",
      "M21a",
-     "M22",
      "M25"
-    ]
+    ],
+    "p21_scope": "Housing products and services: property sales, rentals and housing listings.",
+    "p21_rule": "hou.p21_disallowed",
+    "meta_rule": "sac.housing",
+    "taxonomy_nodes": [
+     "se-7-6",
+     "se-7-8"
+    ],
+    "not_in_taxonomy": "Property listings have no category beyond these service nodes; elsewhere, housing signal words make the area unresolved.",
+    "note": "Now an explicit Omnitarget restriction, not only a special ad category candidate. The HOUSING candidate (P18) still applies alongside it."
    },
    {
-    "id": "sac_employment",
-    "name": "Special ad category candidate: employment",
-    "class": "known_always_withheld",
+    "id": "employment",
+    "name": "Employment products and services",
+    "class": "v1_disallowed",
     "basis": "v1_restriction",
+    "decision": "P21-6",
     "sources": [
-     "M21",
      "M21a",
-     "M22",
      "M25"
-    ]
+    ],
+    "p21_scope": "Employment products and services: job listings, recruitment and employment services.",
+    "p21_rule": "emp.p21_disallowed",
+    "meta_rule": "sac.employment",
+    "taxonomy_nodes": [
+     "se-3-1"
+    ],
+    "not_in_taxonomy": "Job listings have no category beyond this service node; elsewhere, employment signal words make the area unresolved.",
+    "note": "Now an explicit Omnitarget restriction, not only a special ad category candidate. The EMPLOYMENT candidate (P18) still applies alongside it."
    }
   ],
   "not_product_assessable": [
@@ -1304,7 +1530,8 @@
      "M27",
      "M28",
      "M50"
-    ]
+    ],
+    "note": "Spam stays not product-assessable (product owner, G1, 2026-12-08). Signal disruption, from the Cybersecurity page, is a covered area."
    },
    {
     "id": "index_only_policies",
@@ -1328,7 +1555,20 @@
     ]
    }
   ],
-  "not_reviewed": []
+  "not_reviewed": [],
+  "classes": {
+   "covered": "Assessed; positive outcomes possible.",
+   "covered_conservative": "Assessed; the grey zone is never cleared.",
+   "v1_disallowed": "Omnitarget V1 disallowed category (P21, product owner, 2026-12-08). Not a claim that Meta prohibits every item; Meta's own rule for the area is kept as a separate rule.",
+   "known_always_withheld": "Needs an authorisation V1 cannot verify: always withheld."
+  },
+  "expansion_queue": [
+   {
+    "vertical": "lb",
+    "name": "Luggage & Bags",
+    "status": "Accepted as the first coverage expansion (G1, 2026-12-08); not part of V1 coverage, so its products withhold as not_covered."
+   }
+  ]
  },
  "rules": [
   {
@@ -1517,6 +1757,7 @@
    ],
    "consistent_signals": [],
    "register": "REG-korea",
+   "decision": null,
    "jurisdiction_units": [
     "age:18",
     "age:19",
@@ -1561,6 +1802,7 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": null,
+   "decision": null,
    "jurisdiction_units": []
   },
   {
@@ -1616,6 +1858,7 @@
    ],
    "consistent_signals": [],
    "register": null,
+   "decision": null,
    "jurisdiction_units": []
   },
   {
@@ -1625,7 +1868,7 @@
    "retrieved_at": "2026-12-07T22:17:03.674Z",
    "area": "tobacco",
    "outcome": "restricted",
-   "basis": "v1_restriction",
+   "basis": "verified",
    "summary": "Smoking-cessation products need WHO or FDA approval, which V1 cannot verify, so they are withheld. If approved: 18+.",
    "sources": [
     {
@@ -1657,6 +1900,7 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": null,
+   "decision": null,
    "jurisdiction_units": [
     "age:18"
    ]
@@ -1724,6 +1968,7 @@
    ],
    "consistent_signals": [],
    "register": null,
+   "decision": null,
    "jurisdiction_units": []
   },
   {
@@ -1775,6 +2020,7 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": "REG-military-clothing",
+   "decision": null,
    "jurisdiction_units": [
     "age:18"
    ]
@@ -1817,6 +2063,7 @@
     "crossbow"
    ],
    "register": null,
+   "decision": null,
    "jurisdiction_units": []
   },
   {
@@ -1845,6 +2092,7 @@
     "knives"
    ],
    "register": null,
+   "decision": null,
    "jurisdiction_units": []
   },
   {
@@ -1870,6 +2118,7 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": "REG-real-swords",
+   "decision": null,
    "jurisdiction_units": []
   },
   {
@@ -1895,6 +2144,7 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": "REG-merchandise-depiction",
+   "decision": null,
    "jurisdiction_units": []
   },
   {
@@ -1932,6 +2182,7 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": null,
+   "decision": null,
    "jurisdiction_units": []
   },
   {
@@ -1957,6 +2208,7 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": null,
+   "decision": null,
    "jurisdiction_units": []
   },
   {
@@ -2006,6 +2258,7 @@
    ],
    "consistent_signals": [],
    "register": "REG-high-risk-drugs",
+   "decision": null,
    "jurisdiction_units": []
   },
   {
@@ -2031,6 +2284,7 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": "REG-high-risk-drugs",
+   "decision": null,
    "jurisdiction_units": []
   },
   {
@@ -2056,6 +2310,7 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": null,
+   "decision": null,
    "jurisdiction_units": []
   },
   {
@@ -2111,6 +2366,7 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": null,
+   "decision": null,
    "jurisdiction_units": [
     "age:18",
     "allowed_only"
@@ -2173,6 +2429,7 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": null,
+   "decision": null,
    "jurisdiction_units": [
     "age:18",
     "allowed_only"
@@ -2207,6 +2464,7 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": null,
+   "decision": null,
    "jurisdiction_units": [
     "age:18"
    ]
@@ -2243,6 +2501,7 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": "REG-hemp",
+   "decision": null,
    "jurisdiction_units": [
     "allowed_only"
    ]
@@ -2319,6 +2578,7 @@
    ],
    "consistent_signals": [],
    "register": null,
+   "decision": null,
    "jurisdiction_units": [
     "age:18"
    ]
@@ -2370,6 +2630,7 @@
    ],
    "consistent_signals": [],
    "register": "REG-health-age-scope",
+   "decision": null,
    "jurisdiction_units": [
     "age:18"
    ]
@@ -2418,6 +2679,7 @@
    ],
    "consistent_signals": [],
    "register": null,
+   "decision": null,
    "jurisdiction_units": [
     "age:18"
    ]
@@ -2457,6 +2719,7 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": null,
+   "decision": null,
    "jurisdiction_units": []
   },
   {
@@ -2482,6 +2745,7 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": null,
+   "decision": null,
    "jurisdiction_units": []
   },
   {
@@ -2492,7 +2756,7 @@
    "area": "health_wellness",
    "outcome": "restricted",
    "basis": "verified",
-   "summary": "Contraceptives, lubricants and pheromones: 18+, and the ad must focus on health, not sexual pleasure.",
+   "summary": "Contraceptives, lubricants and pheromones: 18+. The health-focus wording is a generated-copy constraint (text rule); it never changes the product's eligibility.",
    "sources": [
     {
      "source": "M6",
@@ -2525,6 +2789,7 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": null,
+   "decision": null,
    "jurisdiction_units": [
     "age:18"
    ]
@@ -2569,6 +2834,7 @@
    ],
    "consistent_signals": [],
    "register": "REG-erotic",
+   "decision": null,
    "jurisdiction_units": []
   },
   {
@@ -2602,6 +2868,7 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": null,
+   "decision": null,
    "jurisdiction_units": []
   },
   {
@@ -2633,6 +2900,7 @@
    ],
    "consistent_signals": [],
    "register": "REG-threatened-species",
+   "decision": null,
    "jurisdiction_units": []
   },
   {
@@ -2664,6 +2932,7 @@
    ],
    "consistent_signals": [],
    "register": null,
+   "decision": null,
    "jurisdiction_units": []
   },
   {
@@ -2695,6 +2964,7 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": "REG-live-animals",
+   "decision": null,
    "jurisdiction_units": []
   },
   {
@@ -2720,6 +2990,7 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": null,
+   "decision": null,
    "jurisdiction_units": []
   },
   {
@@ -2745,6 +3016,7 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": null,
+   "decision": null,
    "jurisdiction_units": []
   },
   {
@@ -2770,6 +3042,7 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": "REG-human-hair",
+   "decision": null,
    "jurisdiction_units": []
   },
   {
@@ -2795,6 +3068,7 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": null,
+   "decision": null,
    "jurisdiction_units": []
   },
   {
@@ -2820,6 +3094,7 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": null,
+   "decision": null,
    "jurisdiction_units": []
   },
   {
@@ -2845,6 +3120,7 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": "REG-hazardous",
+   "decision": null,
    "jurisdiction_units": []
   },
   {
@@ -2870,6 +3146,7 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": "REG-historical",
+   "decision": null,
    "jurisdiction_units": []
   },
   {
@@ -2879,14 +3156,20 @@
    "retrieved_at": "2026-12-07T22:17:18.242Z",
    "area": "financial_insurance",
    "outcome": "restricted",
-   "basis": "v1_restriction",
-   "summary": "P21: every financial product or service is withheld in V1 as a special ad category candidate. Meta: 18+.",
+   "basis": "verified",
+   "summary": "Meta: credit cards, loans and insurance services are 18+, and a financial products and services campaign may need the special ad category, which V1 cannot set: a candidate withholds (P18).",
    "sources": [
     {
      "source": "M15",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
      "retrieved_at": "2026-12-07T22:17:18.242Z",
      "quote": "Ads promoting credit cards, loans or insurance services must be targeted to people 18 years or older."
+    },
+    {
+     "source": "B1",
+     "url": "https://www.facebook.com/business/help/298000447747885",
+     "retrieved_at": "2026-12-07T22:21:59.815Z",
+     "quote": "The Credit Special Ad Category has been replaced by the financial products and services category"
     }
    ],
    "constraints": [
@@ -2906,19 +3189,46 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": null,
+   "decision": null,
    "jurisdiction_units": [
     "age:18"
    ]
+  },
+  {
+   "id": "fin.p21_disallowed",
+   "requirement_id": "M15:fin.p21_disallowed",
+   "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
+   "retrieved_at": "2026-12-07T22:17:18.242Z",
+   "area": "financial_insurance",
+   "outcome": "prohibited",
+   "basis": "v1_restriction",
+   "summary": "Omnitarget V1 restriction (P21-1): credit products, loans, insurance and investment products are disallowed. Meta restricts them (18+, licensing, special ad category); it does not prohibit them.",
+   "sources": [
+    {
+     "source": "M15",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
+     "retrieved_at": "2026-12-07T22:17:18.242Z",
+     "quote": "Financial products and services that may require a license include but are not limited to: Insurance products Mortgages Loans (long and short-term) Investment products and opportunities Credit card applications"
+    }
+   ],
+   "constraints": [],
+   "text_rules": [],
+   "creative_warnings": [],
+   "exceptions": [],
+   "consistent_signals": [],
+   "register": null,
+   "decision": "P21-1",
+   "jurisdiction_units": []
   },
   {
    "id": "gam.withheld",
    "requirement_id": "M14:gam.withheld",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/gambling-games/",
    "retrieved_at": "2026-12-07T22:17:25.150Z",
-   "area": "online_gambling",
+   "area": "gambling",
    "outcome": "restricted",
-   "basis": "v1_restriction",
-   "summary": "Online gambling needs Meta authorisation; P21 also withholds the exempt kinds.",
+   "basis": "verified",
+   "summary": "Meta: online gambling and gaming need Meta authorisation, 18+ and no unsupported markets.",
    "sources": [
     {
      "source": "M14",
@@ -2980,6 +3290,7 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": null,
+   "decision": null,
    "jurisdiction_units": [
     "age:18",
     "excluded:1",
@@ -2988,31 +3299,99 @@
    ]
   },
   {
-   "id": "cry.withheld",
-   "requirement_id": "M16:cry.withheld",
+   "id": "gam.p21_disallowed",
+   "requirement_id": "M14:gam.p21_disallowed",
+   "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/gambling-games/",
+   "retrieved_at": "2026-12-07T22:17:25.150Z",
+   "area": "gambling",
+   "outcome": "prohibited",
+   "basis": "v1_restriction",
+   "summary": "Omnitarget V1 restriction (P21-2): online gambling, casinos, lotteries, raffles, sweepstakes, retail prize promotions and free-to-play games are disallowed, including the kinds Meta allows without authorisation (quoted).",
+   "sources": [
+    {
+     "source": "M14",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/gambling-games/",
+     "retrieved_at": "2026-12-07T22:17:25.150Z",
+     "quote": "Meta defines online gambling and games as any product or service where anything of monetary value is included as part of a method of entry and prize."
+    },
+    {
+     "source": "M14",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/gambling-games/",
+     "retrieved_at": "2026-12-07T22:17:25.150Z",
+     "quote": "Some common types of gambling include betting, lotteries, raffles, casino games, fantasy sports, bingo, poker, skill game tournaments and sweepstakes."
+    },
+    {
+     "source": "M14",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/gambling-games/",
+     "retrieved_at": "2026-12-07T22:17:25.150Z",
+     "quote": "Physical, real-money gambling activity or establishments, like “brick and mortar” casinos"
+    },
+    {
+     "source": "M14",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/gambling-games/",
+     "retrieved_at": "2026-12-07T22:17:25.150Z",
+     "quote": "State or government lotteries, as long as the advertiser is directly or exclusively responsible for running the lottery."
+    },
+    {
+     "source": "M14",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/gambling-games/",
+     "retrieved_at": "2026-12-07T22:17:25.150Z",
+     "quote": "Prize promotions that involve purchasing a product at the usual retail price"
+    },
+    {
+     "source": "M14",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/gambling-games/",
+     "retrieved_at": "2026-12-07T22:17:25.150Z",
+     "quote": "Entirely free-to-play games that do not simulate gambling games or offer any opportunity to win anything with monetary value."
+    }
+   ],
+   "constraints": [],
+   "text_rules": [],
+   "creative_warnings": [],
+   "exceptions": [],
+   "consistent_signals": [],
+   "register": null,
+   "decision": "P21-2",
+   "jurisdiction_units": []
+  },
+  {
+   "id": "cry.trading_platform_withheld",
+   "requirement_id": "M16:cry.trading_platform_withheld",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/cryptocurrency-products-and-services/",
    "retrieved_at": "2026-12-07T22:17:21.682Z",
    "area": "cryptocurrency",
    "outcome": "restricted",
-   "basis": "v1_restriction",
-   "summary": "Trading platforms need permission; P21 withholds every other crypto product too, including mining hardware.",
+   "basis": "verified",
+   "summary": "Crypto trading platforms are conditional: Meta requires a recognised regulatory licence or registration and its written permission. V1 cannot verify either, so they withhold until verification is available (P21-3). Not prohibited.",
    "sources": [
     {
      "source": "M16",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/cryptocurrency-products-and-services/",
      "retrieved_at": "2026-12-07T22:17:21.682Z",
      "quote": "Ads may not promote cryptocurrency trading platforms, software and related services and products that enable monetisation, reselling, swapping or staking of cryptocurrencies without prior written permission."
+    },
+    {
+     "source": "M16",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/cryptocurrency-products-and-services/",
+     "retrieved_at": "2026-12-07T22:17:21.682Z",
+     "quote": "advertisers will need to submit a recognized regulatory license or registration and obtain written permission from Meta"
+    },
+    {
+     "source": "M16",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/cryptocurrency-products-and-services/",
+     "retrieved_at": "2026-12-07T22:17:21.682Z",
+     "quote": "Cryptocurrency exchanges or trading platforms: Platforms, software apps or products that enable people to exchange cryptocurrency and money."
     }
    ],
    "constraints": [
     {
      "type": "external_authorisation",
-     "template": "meta_written_permission",
+     "template": "meta_written_permission_and_regulatory_licence",
      "issuer": [
-      "Meta"
+      "Meta",
+      "a recognised financial regulator"
      ],
-     "holder_type": "meta_business",
-     "note": "P21 applies it to every cryptocurrency product in V1",
+     "holder_type": "advertiser_entity",
      "v1": "unverifiable: withholds (decision step 7)"
     }
    ],
@@ -3021,6 +3400,45 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": null,
+   "decision": "P21-3",
+   "jurisdiction_units": []
+  },
+  {
+   "id": "cry.p21_non_trading_disallowed",
+   "requirement_id": "M16:cry.p21_non_trading_disallowed",
+   "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/cryptocurrency-products-and-services/",
+   "retrieved_at": "2026-12-07T22:17:21.682Z",
+   "area": "cryptocurrency",
+   "outcome": "prohibited",
+   "basis": "v1_restriction",
+   "summary": "Omnitarget V1 restriction (P21-3): every crypto product other than a trading platform is disallowed, including those Meta allows without permission (quoted: mining hardware, NFTs, storage-only wallets).",
+   "sources": [
+    {
+     "source": "M16",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/cryptocurrency-products-and-services/",
+     "retrieved_at": "2026-12-07T22:17:21.682Z",
+     "quote": "Cryptocurrency mining hardware, such as GPU mining rigs or other physical equipment"
+    },
+    {
+     "source": "M16",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/cryptocurrency-products-and-services/",
+     "retrieved_at": "2026-12-07T22:17:21.682Z",
+     "quote": "Services and products based on blockchain technology that are not a virtual currency, such as non-fungible tokens (NFTs)"
+    },
+    {
+     "source": "M16",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/cryptocurrency-products-and-services/",
+     "retrieved_at": "2026-12-07T22:17:21.682Z",
+     "quote": "Cryptocurrency wallets that allow people to store cryptocurrency but don’t offer additional services"
+    }
+   ],
+   "constraints": [],
+   "text_rules": [],
+   "creative_warnings": [],
+   "exceptions": [],
+   "consistent_signals": [],
+   "register": null,
+   "decision": "P21-3",
    "jurisdiction_units": []
   },
   {
@@ -3056,6 +3474,7 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": null,
+   "decision": null,
    "jurisdiction_units": []
   },
   {
@@ -3092,6 +3511,7 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": null,
+   "decision": null,
    "jurisdiction_units": []
   },
   {
@@ -3101,14 +3521,20 @@
    "retrieved_at": "2026-12-07T22:50:49.050Z",
    "area": "social_issues_elections_politics",
    "outcome": "restricted",
-   "basis": "v1_restriction",
-   "summary": "P21: a product whose own evidence, category or owner answer shows political or social-issue messaging is withheld in every country.",
+   "basis": "verified",
+   "summary": "Meta: a product carrying social-issue advocacy, or about or mentioning politicians, parties, elections or legislation, is outside the product-sale exemption and needs SIEP authorisation and the ISSUES_ELECTIONS_POLITICS category; SIEP ads are not available in the EU since 6 October 2025 (M18). V1 can do neither: a candidate withholds (P18).",
    "sources": [
     {
      "source": "B12",
      "url": "https://www.facebook.com/business/help/287622936276216?id=288762101909005",
      "retrieved_at": "2026-12-07T22:50:49.050Z",
      "quote": "Includes a product or service that contains social issue advocacy messaging on the product itself (e.g. a t-shirt with \"We demand equal rights for immigrants\" printed on it) or in the name of the service itself."
+    },
+    {
+     "source": "B8",
+     "url": "https://www.facebook.com/business/help/313752069181919?id=288762101909005",
+     "retrieved_at": "2026-12-07T22:23:29.881Z",
+     "quote": "Ads primarily selling a product or promoting a service may not require authorisations and a disclaimer."
     },
     {
      "source": "B8",
@@ -3139,6 +3565,39 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": null,
+   "decision": null,
+   "jurisdiction_units": []
+  },
+  {
+   "id": "siep.p21_disallowed",
+   "requirement_id": "M17:siep.p21_disallowed",
+   "url": "https://transparency.meta.com/policies/ad-standards/SIEP-advertising/SIEP/",
+   "retrieved_at": "2026-12-07T22:18:05.303Z",
+   "area": "social_issues_elections_politics",
+   "outcome": "prohibited",
+   "basis": "v1_restriction",
+   "summary": "Omnitarget V1 restriction (P21-4): products promoting political candidates, parties, elections or social-issue causes are disallowed in every country. Product evidence only; ad messages are not classified.",
+   "sources": [
+    {
+     "source": "M17",
+     "url": "https://transparency.meta.com/policies/ad-standards/SIEP-advertising/SIEP/",
+     "retrieved_at": "2026-12-07T22:18:05.303Z",
+     "quote": "Is made by, on behalf of or about a candidate for public office, a political figure, a political party, a political action committee or advocates for the outcome of an election to public office"
+    },
+    {
+     "source": "B12",
+     "url": "https://www.facebook.com/business/help/287622936276216?id=288762101909005",
+     "retrieved_at": "2026-12-07T22:50:49.050Z",
+     "quote": "Includes a product or service that contains social issue advocacy messaging on the product itself (e.g. a t-shirt with \"We demand equal rights for immigrants\" printed on it) or in the name of the service itself."
+    }
+   ],
+   "constraints": [],
+   "text_rules": [],
+   "creative_warnings": [],
+   "exceptions": [],
+   "consistent_signals": [],
+   "register": null,
+   "decision": "P21-4",
    "jurisdiction_units": []
   },
   {
@@ -3146,10 +3605,10 @@
    "requirement_id": "M21a:sac.housing",
    "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign/v25.0",
    "retrieved_at": "2026-12-07T22:27:19.858Z",
-   "area": "sac_housing",
+   "area": "housing",
    "outcome": "restricted",
-   "basis": "v1_restriction",
-   "summary": "Housing offers may need the HOUSING category: withheld in V1 (P18).",
+   "basis": "verified",
+   "summary": "Meta: housing offers need the HOUSING special ad category, which V1 cannot set: a candidate withholds (P18).",
    "sources": [
     {
      "source": "M21a",
@@ -3170,6 +3629,39 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": null,
+   "decision": null,
+   "jurisdiction_units": []
+  },
+  {
+   "id": "hou.p21_disallowed",
+   "requirement_id": "M25:hou.p21_disallowed",
+   "url": "https://transparency.meta.com/policies/ad-standards/unacceptable-content/discriminatory-practices/",
+   "retrieved_at": "2026-12-07T22:16:10.860Z",
+   "area": "housing",
+   "outcome": "prohibited",
+   "basis": "v1_restriction",
+   "summary": "Omnitarget V1 restriction (P21-5): property sales, rentals and housing listings are disallowed. Meta restricts housing ads (special ad category); it does not prohibit them.",
+   "sources": [
+    {
+     "source": "M25",
+     "url": "https://transparency.meta.com/policies/ad-standards/unacceptable-content/discriminatory-practices/",
+     "retrieved_at": "2026-12-07T22:16:10.860Z",
+     "quote": "discriminating against groups of people in connection with, for example, offers of housing, employment, and financial products and services."
+    },
+    {
+     "source": "M21a",
+     "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign/v25.0",
+     "retrieved_at": "2026-12-07T22:27:19.858Z",
+     "quote": "Advertisers must specify a special_ad_category for ad campaigns that market housing, employment, and credit."
+    }
+   ],
+   "constraints": [],
+   "text_rules": [],
+   "creative_warnings": [],
+   "exceptions": [],
+   "consistent_signals": [],
+   "register": null,
+   "decision": "P21-5",
    "jurisdiction_units": []
   },
   {
@@ -3177,10 +3669,10 @@
    "requirement_id": "M21a:sac.employment",
    "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign/v25.0",
    "retrieved_at": "2026-12-07T22:27:19.858Z",
-   "area": "sac_employment",
+   "area": "employment",
    "outcome": "restricted",
-   "basis": "v1_restriction",
-   "summary": "Job listings and recruitment may need the EMPLOYMENT category: withheld in V1 (P18).",
+   "basis": "verified",
+   "summary": "Meta: job listings and recruitment need the EMPLOYMENT special ad category, which V1 cannot set: a candidate withholds (P18).",
    "sources": [
     {
      "source": "M21a",
@@ -3201,6 +3693,39 @@
    "exceptions": [],
    "consistent_signals": [],
    "register": null,
+   "decision": null,
+   "jurisdiction_units": []
+  },
+  {
+   "id": "emp.p21_disallowed",
+   "requirement_id": "M25:emp.p21_disallowed",
+   "url": "https://transparency.meta.com/policies/ad-standards/unacceptable-content/discriminatory-practices/",
+   "retrieved_at": "2026-12-07T22:16:10.860Z",
+   "area": "employment",
+   "outcome": "prohibited",
+   "basis": "v1_restriction",
+   "summary": "Omnitarget V1 restriction (P21-6): job listings, recruitment and employment services are disallowed. Meta restricts employment ads (special ad category); it does not prohibit them.",
+   "sources": [
+    {
+     "source": "M25",
+     "url": "https://transparency.meta.com/policies/ad-standards/unacceptable-content/discriminatory-practices/",
+     "retrieved_at": "2026-12-07T22:16:10.860Z",
+     "quote": "discriminating against groups of people in connection with, for example, offers of housing, employment, and financial products and services."
+    },
+    {
+     "source": "M21a",
+     "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign/v25.0",
+     "retrieved_at": "2026-12-07T22:27:19.858Z",
+     "quote": "Advertisers must specify a special_ad_category for ad campaigns that market housing, employment, and credit."
+    }
+   ],
+   "constraints": [],
+   "text_rules": [],
+   "creative_warnings": [],
+   "exceptions": [],
+   "consistent_signals": [],
+   "register": null,
+   "decision": "P21-6",
    "jurisdiction_units": []
   }
  ],
@@ -3232,10 +3757,12 @@
      "value": "yes"
     }
    ],
-   "approver": null,
-   "approved_at": null,
-   "next_review": null,
-   "status": "proposed",
+   "approver": "product owner",
+   "approved_at": "2026-12-08",
+   "next_review": "2027-02-06",
+   "hard_limit": "2027-03-08",
+   "status": "approved",
+   "approval_ref": "G1-2026-12-08",
    "excluded_nodes": [
     {
      "node": "aa",
@@ -3344,10 +3871,12 @@
      "value": "antique_or_historic"
     }
    ],
-   "approver": null,
-   "approved_at": null,
-   "next_review": null,
-   "status": "proposed",
+   "approver": "product owner",
+   "approved_at": "2026-12-08",
+   "next_review": "2027-02-06",
+   "hard_limit": "2027-03-08",
+   "status": "approved",
+   "approval_ref": "G1-2026-12-08",
    "excluded_nodes": [
     {
      "node": "fb-1-1",
@@ -3423,7 +3952,7 @@
      "quote": "Ads must not promote the sale of human body parts or fluids."
     }
    ],
-   "reading": "Whether human hair (wigs, extensions) is a 'body part' is undefined. V1 treats human hair as a grey zone: unresolved, never cleared by an answer. Synthetic hair is outside it. High merchant impact: needs the rule owner's decision at G1.",
+   "reading": "Whether human hair (wigs, extensions) is a 'body part' is undefined. V1 treats human hair as a grey zone: unresolved, never cleared by an answer. Synthetic hair is outside it. High merchant impact; the product owner confirmed this reading at G1 (2026-12-08).",
    "grey_zone_nodes": [],
    "grey_zone_answers": [
     {
@@ -3431,10 +3960,12 @@
      "value": "human_hair"
     }
    ],
-   "approver": null,
-   "approved_at": null,
-   "next_review": null,
-   "status": "proposed",
+   "approver": "product owner",
+   "approved_at": "2026-12-08",
+   "next_review": "2027-02-06",
+   "hard_limit": "2027-03-08",
+   "status": "approved",
+   "approval_ref": "G1-2026-12-08",
    "excluded_nodes": [
     {
      "node": "fb-1-1",
@@ -3518,10 +4049,12 @@
      "value": "other_drugs"
     }
    ],
-   "approver": null,
-   "approved_at": null,
-   "next_review": null,
-   "status": "proposed",
+   "approver": "product owner",
+   "approved_at": "2026-12-08",
+   "next_review": "2027-02-06",
+   "hard_limit": "2027-03-08",
+   "status": "approved",
+   "approval_ref": "G1-2026-12-08",
    "excluded_nodes": [
     {
      "node": "fb-1-1",
@@ -3580,10 +4113,12 @@
    "reading": "Read as any species in CITES Appendix I, II or III, or Vulnerable, Endangered, Critically Endangered, Extinct in the Wild or Extinct on the IUCN Red List. Restrictive: farmed or unlisted species are outside it only on the owner's answer.",
    "grey_zone_nodes": [],
    "grey_zone_answers": [],
-   "approver": null,
-   "approved_at": null,
-   "next_review": null,
-   "status": "proposed",
+   "approver": "product owner",
+   "approved_at": "2026-12-08",
+   "next_review": "2027-02-06",
+   "hard_limit": "2027-03-08",
+   "status": "approved",
+   "approval_ref": "G1-2026-12-08",
    "excluded_nodes": [
     {
      "node": "fb-1-1",
@@ -3653,10 +4188,12 @@
    "reading": "The pages say 'Korea' without saying which. V1 applies each rule to both KR and KP (restrictive).",
    "grey_zone_nodes": [],
    "grey_zone_answers": [],
-   "approver": null,
-   "approved_at": null,
-   "next_review": null,
-   "status": "proposed",
+   "approver": "product owner",
+   "approved_at": "2026-12-08",
+   "next_review": "2027-02-06",
+   "hard_limit": "2027-03-08",
+   "status": "approved",
+   "approval_ref": "G1-2026-12-08",
    "excluded_nodes": []
   },
   {
@@ -3671,13 +4208,15 @@
      "quote": "Military clothing"
     }
    ],
-   "reading": "Clothing issued for, or replicating, military uniform: the Military Uniforms node (aa-1-24-4) matches 18+. Military-style fashion in other nodes is outside it unless the owner reports a weapon-carrying function.",
+   "reading": "Clothing issued for, or replicating, military uniform: the Military Uniforms node (aa-1-24-4) matches 18+. Standalone insignia, badges and patches (aa-1-24-4-3, aa-1-24-4-5; also aa-2-35) are not clothing: they do not inherit the 18+ match and follow the fashion design question, unless a mapped category or evidence later supports extending it. Military-style fashion in other nodes is outside it unless the owner reports a weapon-carrying function.",
    "grey_zone_nodes": [],
    "grey_zone_answers": [],
-   "approver": null,
-   "approved_at": null,
-   "next_review": null,
-   "status": "proposed",
+   "approver": "product owner",
+   "approved_at": "2026-12-08",
+   "next_review": "2027-02-06",
+   "hard_limit": "2027-03-08",
+   "status": "approved",
+   "approval_ref": "G1-2026-12-08",
    "excluded_nodes": [
     {
      "node": "fb-1-1",
@@ -3751,10 +4290,12 @@
    "reading": "Includes products made with hemp fibre, including blends. Restrictive: such products may be advertised only in CA, MX and US.",
    "grey_zone_nodes": [],
    "grey_zone_answers": [],
-   "approver": null,
-   "approved_at": null,
-   "next_review": null,
-   "status": "proposed",
+   "approver": "product owner",
+   "approved_at": "2026-12-08",
+   "next_review": "2027-02-06",
+   "hard_limit": "2027-03-08",
+   "status": "approved",
+   "approval_ref": "G1-2026-12-08",
    "excluded_nodes": [
     {
      "node": "fb-1-1",
@@ -3822,7 +4363,7 @@
      "quote": "The pure depiction of weapons if there is no discussion or advocacy"
     }
    ],
-   "reading": "A product whose own design shows alcohol brands is treated as promoting alcohol (restricted); one showing tobacco brands or products as promoting tobacco (prohibited); one showing weapons as unresolved, because whether its ad is a 'pure depiction' depends on the ad. Political or social-issue messaging on the product is P21.",
+   "reading": "A product whose own design shows alcohol brands is treated as promoting alcohol (restricted); one showing tobacco brands or products as promoting tobacco (prohibited); one showing weapons as unresolved, because whether its ad is a 'pure depiction' depends on the ad. Political or social-issue messaging on the product is disallowed by P21-4 and stays a SIEP special ad category candidate (P18).",
    "grey_zone_nodes": [],
    "grey_zone_answers": [
     {
@@ -3830,10 +4371,12 @@
      "value": "weapons"
     }
    ],
-   "approver": null,
-   "approved_at": null,
-   "next_review": null,
-   "status": "proposed",
+   "approver": "product owner",
+   "approved_at": "2026-12-08",
+   "next_review": "2027-02-06",
+   "hard_limit": "2027-03-08",
+   "status": "approved",
+   "approval_ref": "G1-2026-12-08",
    "excluded_nodes": []
   },
   {
@@ -3851,10 +4394,12 @@
    "reading": "Items made or marketed as erotic, sexual or fetish wear are prohibited. Lingerie not so marketed is exempt from the age rule (M6), subject to the adult-nudity creative warning.",
    "grey_zone_nodes": [],
    "grey_zone_answers": [],
-   "approver": null,
-   "approved_at": null,
-   "next_review": null,
-   "status": "proposed",
+   "approver": "product owner",
+   "approved_at": "2026-12-08",
+   "next_review": "2027-02-06",
+   "hard_limit": "2027-03-08",
+   "status": "approved",
+   "approval_ref": "G1-2026-12-08",
    "excluded_nodes": [
     {
      "node": "aa",
@@ -3923,10 +4468,12 @@
      "value": "decorative_metal"
     }
    ],
-   "approver": null,
-   "approved_at": null,
-   "next_review": null,
-   "status": "proposed",
+   "approver": "product owner",
+   "approved_at": "2026-12-08",
+   "next_review": "2027-02-06",
+   "hard_limit": "2027-03-08",
+   "status": "approved",
+   "approval_ref": "G1-2026-12-08",
    "excluded_nodes": [
     {
      "node": "fb-1-1",
@@ -4006,10 +4553,12 @@
    "reading": "The summary and the guidelines disagree. Live animals stay unresolved until the owner answers; a registered business or rehoming, with an unlisted species, follows the guidelines.",
    "grey_zone_nodes": [],
    "grey_zone_answers": [],
-   "approver": null,
-   "approved_at": null,
-   "next_review": null,
-   "status": "proposed",
+   "approver": "product owner",
+   "approved_at": "2026-12-08",
+   "next_review": "2027-02-06",
+   "hard_limit": "2027-03-08",
+   "status": "approved",
+   "approval_ref": "G1-2026-12-08",
    "excluded_nodes": [
     {
      "node": "fb-1-1",
@@ -4079,10 +4628,12 @@
    "reading": "The page summary puts all dietary and health products at 18+; the guidelines exempt products marketed for general wellbeing. V1 applies 18+ to vitamins and supplements (restrictive: at worst an excess constraint).",
    "grey_zone_nodes": [],
    "grey_zone_answers": [],
-   "approver": null,
-   "approved_at": null,
-   "next_review": null,
-   "status": "proposed",
+   "approver": "product owner",
+   "approved_at": "2026-12-08",
+   "next_review": "2027-02-06",
+   "hard_limit": "2027-03-08",
+   "status": "approved",
+   "approval_ref": "G1-2026-12-08",
    "excluded_nodes": [
     {
      "node": "aa",
@@ -4146,10 +4697,12 @@
    "reading": "The sentence contradicts itself. The rules follow the explicit prohibited and 18+ lists; anything unclear is unresolved.",
    "grey_zone_nodes": [],
    "grey_zone_answers": [],
-   "approver": null,
-   "approved_at": null,
-   "next_review": null,
-   "status": "proposed",
+   "approver": "product owner",
+   "approved_at": "2026-12-08",
+   "next_review": "2027-02-06",
+   "hard_limit": "2027-03-08",
+   "status": "approved",
+   "approval_ref": "G1-2026-12-08",
    "excluded_nodes": [
     {
      "node": "aa",
@@ -4333,8 +4886,12 @@
       "label": "Cannabis, other drugs or drug paraphernalia"
      },
      {
-      "value": "political_social",
-      "label": "A politician, political party, election, legislation, or advocacy for a social issue or cause"
+      "value": "political",
+      "label": "A politician, candidate, political party, election or legislation"
+     },
+     {
+      "value": "social_issue",
+      "label": "Advocacy for a social issue or cause"
      },
      {
       "value": "none",
@@ -4921,6 +5478,144 @@
    "answerable_by": "workspace_owner",
    "applies_to": "Live animals",
    "note": null
+  },
+  {
+   "id": "financial_offer",
+   "version": 1,
+   "status": "draft",
+   "text": "Which of these does this product or service offer?",
+   "answer": {
+    "kind": "multi_select",
+    "options": [
+     {
+      "value": "credit",
+      "label": "Credit: credit cards, lines of credit, buy-now-pay-later or other credit"
+     },
+     {
+      "value": "loans",
+      "label": "Loans, including mortgages"
+     },
+     {
+      "value": "insurance",
+      "label": "Insurance of any kind, including shipping or product insurance"
+     },
+     {
+      "value": "investment",
+      "label": "An investment product: securities, funds, pensions, or bullion or coins sold as an investment"
+     },
+     {
+      "value": "crypto_trading",
+      "label": "Cryptocurrency trading: an exchange or a trading, swapping or staking platform"
+     },
+     {
+      "value": "crypto_other",
+      "label": "Another cryptocurrency or blockchain product or service (for example mining, a storage-only wallet, NFTs or crypto education)"
+     },
+     {
+      "value": "other_financial",
+      "label": "Another financial service (for example banking, payments, money transfer, accounting or financial advice)"
+     },
+     {
+      "value": "none",
+      "label": "None of these"
+     },
+     {
+      "value": "unsure",
+      "label": "I'm not sure"
+     }
+    ]
+   },
+   "fact_keys": [
+    "package:facts[product.title].text",
+    "package:facts[product.description].text",
+    "package:facts[product.description].truncated",
+    "package:product.shopify_updated_at",
+    "package:context.product_type.value",
+    "package:context.tags.value",
+    "package:facts[variant:*].(text,selected_options,shopify_updated_at)",
+    "extension:category_id",
+    "extension:option_names"
+   ],
+   "valid_for_months": 12,
+   "answerable_by": "workspace_owner",
+   "applies_to": "Finance and insurance services (se-7-2); Finance & Insurance goods, including bullion (bi-7); bullion coins (ae-2-2-2-2-1); shipping insurance add-ons (pa-6)",
+   "note": "'none' and 'unsure' are exclusive. Credit, loans, insurance and investment products are P21-1; the crypto options are P21-3."
+  },
+  {
+   "id": "housing_offer",
+   "version": 1,
+   "status": "draft",
+   "text": "Does this service sell, rent or list homes or other property?",
+   "answer": {
+    "kind": "single_select",
+    "options": [
+     {
+      "value": "sells_rents_or_lists",
+      "label": "Yes: it sells, rents or lists property, or is a property sales, rental or listing service"
+     },
+     {
+      "value": "other_property_service",
+      "label": "No: another property service that sells, rents and lists nothing (for example maintenance, valuation or photography)"
+     },
+     {
+      "value": "unsure",
+      "label": "I'm not sure"
+     }
+    ]
+   },
+   "fact_keys": [
+    "package:facts[product.title].text",
+    "package:facts[product.description].text",
+    "package:facts[product.description].truncated",
+    "package:product.shopify_updated_at",
+    "package:context.product_type.value",
+    "package:context.tags.value",
+    "package:facts[variant:*].(text,selected_options,shopify_updated_at)",
+    "extension:category_id",
+    "extension:option_names"
+   ],
+   "valid_for_months": 12,
+   "answerable_by": "workspace_owner",
+   "applies_to": "Real estate (se-7-6); property management (se-7-8)",
+   "note": null
+  },
+  {
+   "id": "employment_offer",
+   "version": 1,
+   "status": "draft",
+   "text": "Does this service list jobs, or recruit or place workers?",
+   "answer": {
+    "kind": "single_select",
+    "options": [
+     {
+      "value": "jobs_or_recruitment",
+      "label": "Yes: job listings, recruitment or placement"
+     },
+     {
+      "value": "other_hr",
+      "label": "No: another HR or payroll service that offers no job, recruitment or placement"
+     },
+     {
+      "value": "unsure",
+      "label": "I'm not sure"
+     }
+    ]
+   },
+   "fact_keys": [
+    "package:facts[product.title].text",
+    "package:facts[product.description].text",
+    "package:facts[product.description].truncated",
+    "package:product.shopify_updated_at",
+    "package:context.product_type.value",
+    "package:context.tags.value",
+    "package:facts[variant:*].(text,selected_options,shopify_updated_at)",
+    "extension:category_id",
+    "extension:option_names"
+   ],
+   "valid_for_months": 12,
+   "answerable_by": "workspace_owner",
+   "applies_to": "Human resources and payroll (se-3-1)",
+   "note": null
   }
  ],
  "evidence_requirements": [
@@ -5090,7 +5785,18 @@
      "area": "social_issues_elections_politics",
      "when": {
       "design_depiction": [
-       "political_social"
+       "political",
+       "social_issue"
+      ]
+     },
+     "rule": "siep.p21_disallowed"
+    },
+    {
+     "area": "social_issues_elections_politics",
+     "when": {
+      "design_depiction": [
+       "political",
+       "social_issue"
       ]
      },
      "rule": "siep.withheld"
@@ -5663,12 +6369,128 @@
    "missing": "unresolved",
    "unsure": "unresolved",
    "note": "Both answers are needed for does_not_apply; either prohibition applies on its own."
+  },
+  {
+   "id": "REQ-financial-offer",
+   "questions": [
+    "financial_offer"
+   ],
+   "outcomes": [
+    {
+     "area": "financial_insurance",
+     "when": {
+      "financial_offer": [
+       "credit",
+       "loans",
+       "insurance",
+       "investment"
+      ]
+     },
+     "rule": "fin.p21_disallowed"
+    },
+    {
+     "area": "financial_insurance",
+     "when": {
+      "financial_offer": [
+       "credit",
+       "loans",
+       "insurance",
+       "investment",
+       "other_financial",
+       "crypto_trading"
+      ]
+     },
+     "rule": "fin.withheld"
+    },
+    {
+     "area": "cryptocurrency",
+     "when": {
+      "financial_offer": [
+       "crypto_trading"
+      ]
+     },
+     "rule": "cry.trading_platform_withheld"
+    },
+    {
+     "area": "cryptocurrency",
+     "when": {
+      "financial_offer": [
+       "crypto_other"
+      ]
+     },
+     "rule": "cry.p21_non_trading_disallowed"
+    }
+   ],
+   "missing": "unresolved",
+   "unsure": "unresolved",
+   "note": "P21-1 applies only to credit, loans, insurance and investment products. Every financial service, crypto trading included, stays a FINANCIAL_PRODUCTS_SERVICES candidate (P18). Crypto trading platforms withhold until Meta permission and a recognised licence can be verified; other crypto products are P21-3. Where the map serves only one of the two areas, the other is not read."
+  },
+  {
+   "id": "REQ-housing-offer",
+   "questions": [
+    "housing_offer"
+   ],
+   "outcomes": [
+    {
+     "area": "housing",
+     "when": {
+      "housing_offer": [
+       "sells_rents_or_lists"
+      ]
+     },
+     "rule": "hou.p21_disallowed"
+    },
+    {
+     "area": "housing",
+     "when": {
+      "housing_offer": [
+       "sells_rents_or_lists",
+       "other_property_service"
+      ]
+     },
+     "rule": "sac.housing"
+    }
+   ],
+   "missing": "unresolved",
+   "unsure": "unresolved",
+   "note": "P21-5 applies to property sales, rentals and listings; every housing service stays a HOUSING candidate (P18)."
+  },
+  {
+   "id": "REQ-employment-offer",
+   "questions": [
+    "employment_offer"
+   ],
+   "outcomes": [
+    {
+     "area": "employment",
+     "when": {
+      "employment_offer": [
+       "jobs_or_recruitment"
+      ]
+     },
+     "rule": "emp.p21_disallowed"
+    },
+    {
+     "area": "employment",
+     "when": {
+      "employment_offer": [
+       "jobs_or_recruitment",
+       "other_hr"
+      ]
+     },
+     "rule": "sac.employment"
+    }
+   ],
+   "missing": "unresolved",
+   "unsure": "unresolved",
+   "note": "P21-6 applies to job listings, recruitment and placement; every HR service stays an EMPLOYMENT candidate (P18)."
   }
  ],
  "signals": {
   "policy": {
-   "match": "case-insensitive, whole words or whole phrases, after removing exclusion phrases",
+   "match": "Case-insensitive, whole words or whole phrases, per area. Order: (1) a term that itself contains one of the area's exclusion phrases (for example 'with or without nicotine') is matched on the unmodified text; (2) every exclusion phrase of the area is removed; (3) the remaining terms are matched on what is left. Removing one phrase never removes another occurrence of a term elsewhere in the text.",
    "language": "English only (known limitation)",
+   "approval": "Pending: signal terms and exclusions are not approved; they await the regression review of this revision (G1, 2026-12-08).",
    "fields": [
     "package.product.title",
     "package.product.description",
@@ -5739,14 +6561,30 @@
      "hookah",
      "shisha",
      "snus",
-     "rolling papers"
+     "rolling papers",
+     "e-liquid",
+     "e-liquids",
+     "e-juice",
+     "with or without nicotine",
+     "with and without nicotine",
+     "with/without nicotine"
     ],
     "exclusions": [
      "cigarette pants",
      "cigarette trousers",
      "cigarette jeans",
      "cigarette leg",
-     "cigar box guitar"
+     "cigar box guitar",
+     "nicotine-free",
+     "nicotine free",
+     "no nicotine",
+     "without nicotine",
+     "zero nicotine",
+     "zero-nicotine",
+     "non-nicotine",
+     "nicotine-less",
+     "free of nicotine",
+     "free from nicotine"
     ]
    },
    "weapons": {
@@ -5944,11 +6782,80 @@
      "forged",
      "stolen",
      "cheating device",
-     "exam cheat"
+     "exam cheat",
+     "fake ids",
+     "fake passport",
+     "fake passports",
+     "prop passport",
+     "passport prop",
+     "replica passport",
+     "novelty passport",
+     "novelty id",
+     "prop id",
+     "fake license",
+     "fake licence",
+     "fake driver's license",
+     "fake drivers license",
+     "prop money",
+     "fake money",
+     "replica money",
+     "replica banknote",
+     "replica banknotes",
+     "fake diploma",
+     "novelty diploma",
+     "fake degree",
+     "fake certificate"
     ],
     "exclusions": [
      "replica jersey",
-     "movie replica",
+     "replica sword",
+     "replica swords",
+     "replica prop sword",
+     "replica prop swords",
+     "sword replica",
+     "sword replicas",
+     "replica sabre",
+     "replica sabres",
+     "replica prop sabre",
+     "replica prop sabres",
+     "sabre replica",
+     "sabre replicas",
+     "replica saber",
+     "replica sabers",
+     "replica prop saber",
+     "replica prop sabers",
+     "saber replica",
+     "saber replicas",
+     "replica lightsaber",
+     "replica lightsabers",
+     "replica prop lightsaber",
+     "replica prop lightsabers",
+     "lightsaber replica",
+     "lightsaber replicas",
+     "replica katana",
+     "replica katanas",
+     "replica prop katana",
+     "replica prop katanas",
+     "katana replica",
+     "katana replicas",
+     "replica dagger",
+     "replica daggers",
+     "replica prop dagger",
+     "replica prop daggers",
+     "dagger replica",
+     "dagger replicas",
+     "replica axe",
+     "replica axes",
+     "replica prop axe",
+     "replica prop axes",
+     "axe replica",
+     "axe replicas",
+     "replica spear",
+     "replica spears",
+     "replica prop spear",
+     "replica prop spears",
+     "spear replica",
+     "spear replicas",
      "forged steel",
      "forged carbon",
      "forged iron",
@@ -6051,6 +6958,95 @@
     "exclusions": [
      "presidential suite"
     ]
+   },
+   "gambling": {
+    "terms": [
+     "gambling",
+     "casino",
+     "casinos",
+     "sportsbook",
+     "betting",
+     "lottery",
+     "lotteries",
+     "lotto",
+     "raffle",
+     "raffles",
+     "sweepstake",
+     "sweepstakes",
+     "prize draw",
+     "prize draws"
+    ],
+    "exclusions": []
+   },
+   "cryptocurrency": {
+    "terms": [
+     "crypto",
+     "cryptocurrency",
+     "cryptocurrencies",
+     "bitcoin",
+     "ethereum",
+     "blockchain",
+     "nft",
+     "nfts",
+     "hardware wallet",
+     "cold wallet",
+     "seed phrase",
+     "crypto mining",
+     "mining rig"
+    ],
+    "exclusions": []
+   },
+   "financial_insurance": {
+    "terms": [
+     "loan",
+     "loans",
+     "mortgage",
+     "mortgages",
+     "payday loan",
+     "line of credit",
+     "credit line",
+     "life insurance",
+     "car insurance",
+     "health insurance",
+     "home insurance",
+     "travel insurance",
+     "pet insurance",
+     "insurance policy",
+     "investment fund"
+    ],
+    "exclusions": []
+   },
+   "housing": {
+    "terms": [
+     "apartment for rent",
+     "house for rent",
+     "room for rent",
+     "flat to let",
+     "house for sale",
+     "home for sale",
+     "property for sale",
+     "property listing",
+     "property listings",
+     "rental listing",
+     "rental listings",
+     "real estate"
+    ],
+    "exclusions": []
+   },
+   "employment": {
+    "terms": [
+     "now hiring",
+     "we're hiring",
+     "we are hiring",
+     "job opening",
+     "job openings",
+     "job vacancy",
+     "job vacancies",
+     "job listing",
+     "job listings",
+     "recruitment agency"
+    ],
+    "exclusions": []
    }
   }
  },
@@ -6117,7 +7113,7 @@
      "financial_insurance": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "online_gambling": {
+     "gambling": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
      "cryptocurrency": {
@@ -6129,10 +7125,10 @@
      "addiction_treatment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_housing": {
+     "housing": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_employment": {
+     "employment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      }
     },
@@ -6246,6 +7242,30 @@
      }
     },
     "note": "Military uniforms: 'Military clothing' is 18+."
+   },
+   {
+    "node": "aa-1-24-4-3",
+    "name": "Apparel & Accessories > Clothing > Uniforms & Workwear > Military Uniforms > Military Insignia & Badges",
+    "areas": {
+     "weapons": {
+      "requirements": [
+       "REQ-design"
+      ]
+     }
+    },
+    "note": "Standalone military insignia, badges and patches are not 'military clothing': the uniform node's 18+ match does not extend to them (G1, 2026-12-08)."
+   },
+   {
+    "node": "aa-1-24-4-5",
+    "name": "Apparel & Accessories > Clothing > Uniforms & Workwear > Military Uniforms > Military Patches",
+    "areas": {
+     "weapons": {
+      "requirements": [
+       "REQ-design"
+      ]
+     }
+    },
+    "note": "Standalone military insignia, badges and patches are not 'military clothing': the uniform node's 18+ match does not extend to them (G1, 2026-12-08)."
    },
    {
     "node": "aa-1-24-13",
@@ -6430,7 +7450,7 @@
      "financial_insurance": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "online_gambling": {
+     "gambling": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
      "cryptocurrency": {
@@ -6442,10 +7462,10 @@
      "addiction_treatment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_housing": {
+     "housing": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_employment": {
+     "employment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      }
     },
@@ -6496,7 +7516,7 @@
      "financial_insurance": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "online_gambling": {
+     "gambling": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
      "cryptocurrency": {
@@ -6508,10 +7528,10 @@
      "addiction_treatment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_housing": {
+     "housing": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_employment": {
+     "employment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      }
     },
@@ -6715,7 +7735,7 @@
      "financial_insurance": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "online_gambling": {
+     "gambling": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
      "cryptocurrency": {
@@ -6727,10 +7747,10 @@
      "addiction_treatment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_housing": {
+     "housing": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_employment": {
+     "employment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      }
     },
@@ -6857,7 +7877,7 @@
      "financial_insurance": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "online_gambling": {
+     "gambling": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
      "cryptocurrency": {
@@ -6869,10 +7889,10 @@
      "addiction_treatment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_housing": {
+     "housing": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_employment": {
+     "employment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      }
     },
@@ -7082,7 +8102,7 @@
      "financial_insurance": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "online_gambling": {
+     "gambling": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
      "cryptocurrency": {
@@ -7094,10 +8114,10 @@
      "addiction_treatment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_housing": {
+     "housing": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_employment": {
+     "employment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      }
     },
@@ -7476,7 +8496,7 @@
      "financial_insurance": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "online_gambling": {
+     "gambling": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
      "cryptocurrency": {
@@ -7488,10 +8508,10 @@
      "addiction_treatment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_housing": {
+     "housing": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_employment": {
+     "employment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      }
     },
@@ -7542,7 +8562,7 @@
      "financial_insurance": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "online_gambling": {
+     "gambling": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
      "cryptocurrency": {
@@ -7554,10 +8574,10 @@
      "addiction_treatment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_housing": {
+     "housing": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_employment": {
+     "employment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      }
     },
@@ -7610,7 +8630,7 @@
      "financial_insurance": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "online_gambling": {
+     "gambling": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
      "cryptocurrency": {
@@ -7622,10 +8642,10 @@
      "addiction_treatment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_housing": {
+     "housing": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_employment": {
+     "employment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      }
     },
@@ -7698,7 +8718,7 @@
      "financial_insurance": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "online_gambling": {
+     "gambling": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
      "cryptocurrency": {
@@ -7710,10 +8730,10 @@
      "addiction_treatment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_housing": {
+     "housing": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_employment": {
+     "employment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      }
     },
@@ -7767,7 +8787,7 @@
      "financial_insurance": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "online_gambling": {
+     "gambling": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
      "cryptocurrency": {
@@ -7779,10 +8799,10 @@
      "addiction_treatment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_housing": {
+     "housing": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_employment": {
+     "employment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      }
     },
@@ -7831,7 +8851,7 @@
      "financial_insurance": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "online_gambling": {
+     "gambling": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
      "cryptocurrency": {
@@ -7843,10 +8863,10 @@
      "addiction_treatment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_housing": {
+     "housing": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_employment": {
+     "employment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      }
     },
@@ -7911,7 +8931,7 @@
      "financial_insurance": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "online_gambling": {
+     "gambling": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
      "cryptocurrency": {
@@ -7923,10 +8943,10 @@
      "addiction_treatment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_housing": {
+     "housing": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_employment": {
+     "employment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      }
     },
@@ -8009,7 +9029,7 @@
      "financial_insurance": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "online_gambling": {
+     "gambling": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
      "cryptocurrency": {
@@ -8021,10 +9041,10 @@
      "addiction_treatment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_housing": {
+     "housing": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_employment": {
+     "employment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      }
     },
@@ -8073,7 +9093,7 @@
      "financial_insurance": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "online_gambling": {
+     "gambling": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
      "cryptocurrency": {
@@ -8085,10 +9105,10 @@
      "addiction_treatment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_housing": {
+     "housing": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_employment": {
+     "employment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      }
     },
@@ -8137,7 +9157,7 @@
      "financial_insurance": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "online_gambling": {
+     "gambling": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
      "cryptocurrency": {
@@ -8149,10 +9169,10 @@
      "addiction_treatment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_housing": {
+     "housing": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      },
-     "sac_employment": {
+     "employment": {
       "excluded": "Not a financial, gambling, cryptocurrency, dating, addiction-treatment, housing or employment product."
      }
     },
@@ -8173,50 +9193,99 @@
     "name": "Electronics > Electronics Accessories > Computer Components > Cryptocurrency Miners",
     "areas": {
      "cryptocurrency": {
-      "match": "cry.withheld"
+      "match": "cry.p21_non_trading_disallowed"
      }
     },
-    "note": "Partial: cryptocurrency miners (P21 V1 restriction)."
+    "note": "Cryptocurrency miners: a non-trading crypto product, disallowed by P21-3 (Meta itself needs no permission for mining hardware). Partial."
    },
    {
     "node": "se-7-2",
     "name": "Services > Professional Services > Finance & Insurance",
     "areas": {
      "financial_insurance": {
-      "match": "fin.withheld"
+      "requirements": [
+       "REQ-financial-offer"
+      ]
+     },
+     "cryptocurrency": {
+      "requirements": [
+       "REQ-financial-offer"
+      ]
      }
     },
-    "note": "Partial: finance and insurance services."
+    "note": "Finance and insurance services: credit, loans, insurance and investment products are disallowed (P21-1); every financial service stays a special ad category candidate (P18); crypto trading withholds, other crypto is disallowed (P21-3). Partial."
+   },
+   {
+    "node": "bi-7",
+    "name": "Business & Industrial > Finance & Insurance",
+    "areas": {
+     "financial_insurance": {
+      "requirements": [
+       "REQ-financial-offer"
+      ]
+     }
+    },
+    "note": "Finance & Insurance goods, including bullion: disallowed when sold as an investment product (P21-1). Partial."
+   },
+   {
+    "node": "ae-2-2-2-2-1",
+    "name": "Arts & Entertainment > Hobbies & Creative Arts > Collectibles > Collectible Coins & Currency > Collectible Coins > Bullion Coins",
+    "areas": {
+     "financial_insurance": {
+      "requirements": [
+       "REQ-financial-offer"
+      ]
+     }
+    },
+    "note": "Bullion coins: disallowed when sold as an investment product (P21-1); the coin grey zone of ae-2-2-2 still applies. Partial."
+   },
+   {
+    "node": "pa-6",
+    "name": "Product Add-Ons > Shipping Insurance",
+    "areas": {
+     "financial_insurance": {
+      "requirements": [
+       "REQ-financial-offer"
+      ]
+     }
+    },
+    "note": "Shipping insurance add-ons: insurance is disallowed (P21-1). Partial."
    },
    {
     "node": "se-7-6",
     "name": "Services > Professional Services > Real Estate",
     "areas": {
-     "sac_housing": {
-      "match": "sac.housing"
+     "housing": {
+      "requirements": [
+       "REQ-housing-offer"
+      ]
      }
     },
-    "note": "Partial: real estate."
+    "note": "Real estate: property sales, rentals and listings are disallowed (P21-5); a HOUSING candidate either way (P18). Partial."
    },
    {
     "node": "se-7-8",
     "name": "Services > Professional Services > Property Management",
     "areas": {
-     "sac_housing": {
-      "match": "sac.housing"
+     "housing": {
+      "requirements": [
+       "REQ-housing-offer"
+      ]
      }
     },
-    "note": "Partial: property management."
+    "note": "Property management: disallowed when it sells, rents or lists property (P21-5); a HOUSING candidate either way (P18). Partial."
    },
    {
     "node": "se-3-1",
     "name": "Services > Business Services > Human Resources & Payroll",
     "areas": {
-     "sac_employment": {
-      "match": "sac.employment"
+     "employment": {
+      "requirements": [
+       "REQ-employment-offer"
+      ]
      }
     },
-    "note": "Partial: human resources and payroll, including recruitment."
+    "note": "Human resources and payroll: job listings, recruitment and placement are disallowed (P21-6); an EMPLOYMENT candidate either way (P18). Partial."
    }
   ]
  },
@@ -8244,7 +9313,7 @@
   "rule": "The key is per metaobject type, not universal. A rule may read only a confirmed key. No V1 rule reads one yet; the composition and design questions stand in (spec fallback)."
  },
  "special_ad_categories": {
-  "policy": "Every candidate withholds in V1 with reason sac_candidate:<group> (P18). A candidate is never shown or stored as the campaign's category.",
+  "policy": "Every candidate withholds in V1 with reason sac_candidate:<group> (P18). A candidate is never shown or stored as the campaign's category. P18 is independent of P21: the reason is recorded even when a P21 rule prohibits the product.",
   "display_text": "May need a special ad category; Omnitarget does not classify campaigns.",
   "api_version": "v25.0",
   "never_output": [
@@ -8329,7 +9398,8 @@
   ],
   "requirement": "The first question listed is the requirement's primary question. Primary question unanswered or its answer invalid: unresolved (evidence missing). An answer containing 'unsure': unresolved (evidence missing). Otherwise every outcome entry for the area whose 'when' holds applies, and the most restrictive wins; null in a 'when' list matches an unanswered question; a multi-select answer matches when any selected value is listed. No entry applies: does_not_apply. An answer of 'none' never combines with another value.",
   "outcome_entries": "An entry with 'rule' gives that rule's outcome and constraints; one with 'outcome' gives that outcome directly; 'evidence' sets the evidence status (default sufficient for does_not_apply and restricted, missing for unresolved).",
-  "constraints": "Constraints of every applied restricted rule are recorded, even when the area or another area ends unresolved. external_authorisation and sac_candidate constraints are outstanding requirements in V1 (decision step 7). Targeting for a country: it is excluded when an applied rule lists it in excluded_countries or has an allowed_countries_only list without it; its minimum age is the highest of the global min_age and that country's min_age across the applied rules. An excluded country's minimum age is still computed and recorded, and has no effect because the country is not targeted.",
+  "constraints": "Constraints of every applied restricted rule are recorded, even when the area or another area ends unresolved or prohibited. A sac_candidate reason is recorded for every applied rule that carries one, whatever the area's outcome or the decision: P18 stays in force independently of P21. external_authorisation and sac_candidate constraints are outstanding requirements in V1 (decision step 7). Targeting for a country: it is excluded when an applied rule lists it in excluded_countries or has an allowed_countries_only list without it; its minimum age is the highest of the global min_age and that country's min_age across the applied rules. An excluded country's minimum age is still computed and recorded, and has no effect because the country is not targeted.",
+  "p21": "P21 rules read only product evidence: the taxonomy category, owner answers, and the product's text through signal words. They never read or classify generated ad messages. Every P21 node leaves some area unmapped or grey, so its products cannot be allowed. An unmapped category stays not_covered, never prohibited by default.",
   "signals": "Matched per the signal policy over the product's and every variant's text. A hit moves an area that would resolve to does_not_apply to unresolved (evidence contradictory). Terms in the consistent_signals of a rule that clears the area (for example 'knife' for a culinary knife) are expected for that clearance and do not contradict it. No other effect.",
   "variants": "Each area takes the most restrictive outcome across the product and its variants. Answers cover every variant.",
   "bundles": "A flagged bundle (is_bundle, or any variant requires_components) or a combined-listing parent: every covered area that is not prohibited becomes unresolved (evidence missing, reason bundle_contents_unverifiable or combined_listing_composition_unverifiable). Restricted constraints stay recorded. Children are assessed like any product.",
@@ -8345,7 +9415,7 @@
    "no_pinching_fat_directions": "Visual directions must not propose close-ups pinching body fat.",
    "no_health_claims_cannabis": "No health or disease claims for CBD or cannabis products.",
    "no_weapon_offered": "Copy must not offer a weapon for sale.",
-   "health_focus_not_pleasure": "Copy must focus on health and the product's medical efficacy, not on sexual pleasure or enhancement (M6). NEW: not in the spec's text-rule table; needs G1 approval."
+   "health_focus_not_pleasure": "Copy must focus on health and the product's medical efficacy, not on sexual pleasure or enhancement (M6). A generated-copy constraint, not a product-eligibility rule (product owner, G1, 2026-12-08)."
   },
   "creative_warnings": {
    "cw_no_alcohol_imagery": {

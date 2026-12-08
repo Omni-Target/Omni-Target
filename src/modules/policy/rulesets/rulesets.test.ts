@@ -12,23 +12,42 @@ const RULESET_PATH = "src/modules/policy/rulesets/meta/v1.json";
 const read = (path: string): unknown => JSON.parse(readFileSync(join(root, path), "utf8"));
 
 interface Quote { source?: string; url?: string; retrieved_at?: string; quote?: string }
-interface Rule { id: string; requirement_id: string; url: string; retrieved_at: string; area: string; outcome: string; basis: string; sources: Quote[] }
+interface Constraint { type: string; group?: string; reason?: string }
+interface Rule {
+  id: string; requirement_id: string; url: string; retrieved_at: string; area: string; outcome: string; basis: string; sources: Quote[];
+  summary: string; constraints: Constraint[]; register: string | null; decision: string | null;
+}
 interface Source { id?: string; url?: string; retrieved_at?: string; basis?: string }
 interface Question { id: string; version: number; fact_keys: string[]; valid_for_months: number; answer: { kind: string; options: Array<{ value: string }> } }
 interface Outcome { area: string | string[]; when: Record<string, Array<string | null>>; rule?: string; outcome?: string }
 interface Requirement { id: string; questions: string[]; outcomes: Outcome[] }
 interface Resolution { excluded?: string; grey_zone?: string; match?: string; requirements?: string[] }
 interface MapEntry { node: string; areas: Record<string, Resolution> }
+interface Area {
+  id: string; class: string; basis: string; decision?: string; p21_scope?: string; p21_rule?: string; meta_rule?: string;
+  taxonomy_nodes?: string[]; not_in_taxonomy?: string;
+}
+interface RegisterEntry { id: string; approver: string | null; approved_at: string | null; next_review: string | null; hard_limit?: string; status: string; approval_ref?: string }
+interface OwnerDecision { id: string; date: string; decided_by: string; items: Array<{ id: string; area?: string; text?: string; decision?: string; register?: string[] }>; pending?: string[] }
 interface Ruleset {
   schema_version: number; channel: string; status: string;
+  approval: { author: string; approver: string; author_is_approver: boolean; g1: { date: string; by: string; approved: string[]; pending: string[] } };
+  owner_decisions: OwnerDecision[];
+  taxonomy: { release: string; status: string; amends: string; withdrawn_releases: Array<{ release: string; published_at: string }> };
+  freshness: {
+    review_warning_days: number; hard_limit_days: number; oldest_source_retrieved_at: string; source_review_warning_at: string; source_hard_limit_at: string;
+    register_next_review: string; register_hard_limit: string;
+  };
   sources: Source[];
-  coverage_inventory: { areas: Array<{ id: string; class: string }>; not_reviewed: unknown[] };
+  coverage_inventory: { areas: Area[]; not_reviewed: unknown[]; not_product_assessable: Array<{ id: string; note?: string }>; expansion_queue: Array<{ vertical: string }> };
   rules: Rule[];
-  interpretation_register: Array<{ id: string }>;
+  interpretation_register: RegisterEntry[];
   questions: Question[];
   evidence_requirements: Requirement[];
+  signals: { policy: { approval: string }; areas: Record<string, { terms: string[]; exclusions: string[] }> };
   taxonomy_map: { entries: MapEntry[] };
   special_ad_categories: { never_output: string[] };
+  constraint_catalogue: { text_rules: Record<string, string> };
 }
 
 const ruleset = read(RULESET_PATH) as Ruleset;
@@ -96,7 +115,192 @@ describe("Meta ruleset v1 provenance (FR24)", () => {
 describe("Meta ruleset v1 coverage inventory", () => {
   it("leaves no section not reviewed and uses only the known area classes", () => {
     expect(ruleset.coverage_inventory.not_reviewed).toEqual([]);
-    for (const a of ruleset.coverage_inventory.areas) expect(["covered", "covered_conservative", "known_always_withheld"]).toContain(a.class);
+    for (const a of ruleset.coverage_inventory.areas) expect(["covered", "covered_conservative", "v1_disallowed", "known_always_withheld"]).toContain(a.class);
+  });
+
+  it("keeps Luggage & Bags as the first expansion, outside V1 coverage, and spam not product-assessable (G1, 2026-12-08)", () => {
+    expect(ruleset.coverage_inventory.expansion_queue.map((e) => e.vertical)).toEqual(["lb"]);
+    expect(ruleset.taxonomy_map.entries.filter((e) => e.node === "lb" || e.node.startsWith("lb-"))).toEqual([]);
+    expect(ruleset.coverage_inventory.areas.find((a) => a.id === "signal_disruption")?.class).toBe("covered");
+    expect(ruleset.coverage_inventory.not_product_assessable.find((x) => x.id === "business_assets")?.note).toContain("Spam stays not product-assessable");
+  });
+});
+
+/** Omnitarget V1 disallowed-ad categories, recorded verbatim from the product owner's decision of 2026-12-08. */
+const P21_ITEMS: Record<string, { area: string; text: string }> = {
+  "P21-1": { area: "financial_insurance", text: "Financial products and services: all credit products, loans, insurance and investment products." },
+  "P21-2": { area: "gambling", text: "Gambling and betting: online gambling, casinos, lotteries, raffles, sweepstakes, retail prize promotions and free-to-play games." },
+  "P21-3": {
+    area: "cryptocurrency",
+    text: "Non-trading cryptocurrency products: all crypto products other than trading platforms. Crypto trading platforms require prior written Meta permission and recognised licensing. V1 cannot verify these authorisations, so trading platforms must remain withheld until verification is available.",
+  },
+  "P21-4": { area: "social_issues_elections_politics", text: "Political and social-issue products: products promoting political candidates, parties, elections or social-issue causes. Withheld in every country." },
+  "P21-5": { area: "housing", text: "Housing products and services: property sales, rentals and housing listings." },
+  "P21-6": { area: "employment", text: "Employment products and services: job listings, recruitment and employment services." },
+};
+const ownerDecision = (id: string) => ruleset.owner_decisions.find((d) => d.id === id);
+const requirement = (id: string) => requirementsById.get(id) as Requirement;
+/** Rules a requirement gives an area for one answer value (no other answer set). */
+const rulesFor = (rq: Requirement, area: string, question: string, value: string) =>
+  rq.outcomes.filter((o) => asList(o.area).includes(area) && o.rule && (o.when[question] ?? []).includes(value)).map((o) => o.rule as string).sort();
+/** Resolution of each area on a node's path: Shopify ids extend their parent's id, and a deeper entry replaces an area's resolution. */
+const pathResolution = (node: string): Record<string, Resolution> => {
+  const parts = node.split("-");
+  const res: Record<string, Resolution> = {};
+  for (let i = 1; i <= parts.length; i++) {
+    const entry = ruleset.taxonomy_map.entries.find((e) => e.node === parts.slice(0, i).join("-"));
+    if (entry) Object.assign(res, entry.areas);
+  }
+  return res;
+};
+
+describe("Meta ruleset v1 P21 (Omnitarget V1 disallowed categories, product owner, 2026-12-08)", () => {
+  it("records the owner's decision verbatim, dated, with the owner as decider and the product-level boundary", () => {
+    const p21 = ownerDecision("P21");
+    expect(p21).toMatchObject({ date: "2026-12-08", decided_by: "product owner" });
+    expect(Object.fromEntries((p21?.items ?? []).map((i) => [i.id, { area: i.area, text: i.text }]))).toEqual(P21_ITEMS);
+    expect((p21 as unknown as { boundary: string }).boundary).toContain("never classifies generated ad messages");
+  });
+
+  it("gives each P21 area its class, decision, exact scope, its Omnitarget rule and Meta's separate rule", () => {
+    const problems: string[] = [];
+    for (const [item, { area, text }] of Object.entries(P21_ITEMS)) {
+      const a = ruleset.coverage_inventory.areas.find((x) => x.id === area);
+      if (!a) { problems.push(`${area}: missing`); continue; }
+      if (a.class !== "v1_disallowed" || a.basis !== "v1_restriction" || a.decision !== item || a.p21_scope !== text) problems.push(`${area}: class, basis, decision or scope`);
+      if (!a.not_in_taxonomy) problems.push(`${area}: no not_in_taxonomy note`);
+      const own = rulesById.get(a.p21_rule ?? "");
+      const meta = rulesById.get(a.meta_rule ?? "");
+      if (!own || own.area !== area || own.decision !== item) problems.push(`${area}: P21 rule ${a.p21_rule}`);
+      if (!meta || meta.area !== area || meta.basis !== "verified") problems.push(`${area}: Meta rule ${a.meta_rule} must be a separate verified rule`);
+      if (item === "P21-3") {
+        if (own?.outcome !== "prohibited") problems.push("P21-3: non-trading crypto must be prohibited");
+        if (meta?.outcome !== "restricted" || meta.decision !== "P21-3" || !meta.constraints.some((c) => c.type === "external_authorisation")) problems.push("P21-3: trading platforms must stay withheld pending authorisation, not prohibited");
+      } else if (own?.outcome !== "prohibited" || own.basis !== "v1_restriction") problems.push(`${area}: P21 rule must be a prohibited V1 restriction`);
+    }
+    expect(problems).toEqual([]);
+  });
+
+  it("labels every V1 restriction with a register entry or an owner decision, and ties each decision to its area", () => {
+    const problems: string[] = [];
+    for (const r of ruleset.rules) {
+      if (r.basis === "v1_restriction" && !r.register && !r.decision) problems.push(`${r.id}: V1 restriction with no register entry or owner decision`);
+      if (r.decision && P21_ITEMS[r.decision]?.area !== r.area) problems.push(`${r.id}: decision ${r.decision} is not an item for ${r.area}`);
+      if (r.register && !registerIds.has(r.register)) problems.push(`${r.id}: register ${r.register} does not exist`);
+    }
+    expect(problems).toEqual([]);
+  });
+
+  it("keeps special ad category candidates (P18) on Meta's rules, independent of P21", () => {
+    const sac = (id: string) => rulesById.get(id)?.constraints.find((c) => c.type === "sac_candidate")?.group;
+    expect(sac("fin.withheld")).toBe("financial_products_services");
+    expect(sac("gam.withheld")).toBe("online_gambling_and_gaming");
+    expect(sac("siep.withheld")).toBe("issues_elections_politics");
+    expect(sac("sac.housing")).toBe("housing");
+    expect(sac("sac.employment")).toBe("employment");
+  });
+
+  it("asks the owner, applying P21-1 only to credit, loans, insurance and investment, and keeps crypto trading withheld rather than prohibited", () => {
+    const fin = requirement("REQ-financial-offer");
+    for (const v of ["credit", "loans", "insurance", "investment"]) expect(rulesFor(fin, "financial_insurance", "financial_offer", v)).toEqual(["fin.p21_disallowed", "fin.withheld"]);
+    for (const v of ["other_financial", "crypto_trading"]) expect(rulesFor(fin, "financial_insurance", "financial_offer", v)).toEqual(["fin.withheld"]);
+    expect(rulesFor(fin, "cryptocurrency", "financial_offer", "crypto_trading")).toEqual(["cry.trading_platform_withheld"]);
+    expect(rulesFor(fin, "cryptocurrency", "financial_offer", "crypto_other")).toEqual(["cry.p21_non_trading_disallowed"]);
+    const housing = requirement("REQ-housing-offer");
+    expect(rulesFor(housing, "housing", "housing_offer", "sells_rents_or_lists")).toEqual(["hou.p21_disallowed", "sac.housing"]);
+    expect(rulesFor(housing, "housing", "housing_offer", "other_property_service")).toEqual(["sac.housing"]);
+    const employment = requirement("REQ-employment-offer");
+    expect(rulesFor(employment, "employment", "employment_offer", "jobs_or_recruitment")).toEqual(["emp.p21_disallowed", "sac.employment"]);
+    expect(rulesFor(employment, "employment", "employment_offer", "other_hr")).toEqual(["sac.employment"]);
+  });
+
+  it("splits the design answer so political and social-issue designs both meet P21-4 and Meta's SIEP rule", () => {
+    const options = questionsById.get("design_depiction")?.answer.options.map((o) => o.value) ?? [];
+    expect(options).toEqual(expect.arrayContaining(["political", "social_issue"]));
+    expect(options).not.toContain("political_social");
+    const design = requirement("REQ-design");
+    for (const v of ["political", "social_issue"]) expect(rulesFor(design, "social_issues_elections_politics", "design_depiction", v)).toEqual(["siep.p21_disallowed", "siep.withheld"]);
+  });
+
+  it("maps P21 only on existing nodes that name the area, and leaves every such node unable to be allowed", () => {
+    const problems: string[] = [];
+    for (const { area } of Object.values(P21_ITEMS)) {
+      const a = ruleset.coverage_inventory.areas.find((x) => x.id === area);
+      for (const node of a?.taxonomy_nodes ?? []) {
+        const res = pathResolution(node);
+        if (!res[area] || "excluded" in res[area]) problems.push(`${area}/${node}: the node does not resolve the area`);
+        const unmapped = [...areaIds].filter((x) => !(x in res));
+        if (unmapped.length === 0 && !Object.values(res).some((r) => "grey_zone" in r)) problems.push(`${area}/${node}: fully mapped with no grey zone, so it could be allowed`);
+      }
+    }
+    expect(ruleset.coverage_inventory.areas.find((x) => x.id === "gambling")?.taxonomy_nodes).toEqual([]);
+    expect(problems).toEqual([]);
+  });
+
+  it("does not extend the military-uniform 18+ match to standalone insignia, badges or patches", () => {
+    for (const node of ["aa-1-24-4-3", "aa-1-24-4-5"]) {
+      const weapons = ruleset.taxonomy_map.entries.find((e) => e.node === node)?.areas.weapons;
+      expect(weapons?.requirements).toEqual(["REQ-design"]);
+      expect(weapons?.match).toBeUndefined();
+    }
+  });
+});
+
+describe("Meta ruleset v1 approval (G1, 2026-12-08)", () => {
+  it("names the product owner as approver, not the authoring agent, and keeps signal behaviour and P22 pending", () => {
+    expect(ruleset.status).toBe("draft");
+    expect(ruleset.approval).toMatchObject({ approver: "product owner", author_is_approver: false, g1: { date: "2026-12-08", by: "product owner" } });
+    expect(ruleset.approval.g1.pending.some((p) => p.startsWith("signal-matching behaviour"))).toBe(true);
+    expect(ruleset.approval.g1.pending.some((p) => p.startsWith("P22"))).toBe(true);
+    expect(ruleset.approval.g1.approved.some((p) => /signal[- ]matching|signal terms|exclusions/i.test(p))).toBe(false);
+    expect(ruleset.signals.policy.approval).toMatch(/^Pending/);
+    expect(ownerDecision("G1-2026-12-08")).toMatchObject({ date: "2026-12-08", decided_by: "product owner" });
+  });
+
+  it("approves all 14 register entries for 60 days, within the 90-day hard limit", () => {
+    expect(ruleset.interpretation_register).toHaveLength(14);
+    for (const r of ruleset.interpretation_register) {
+      expect(r).toMatchObject({ approver: "product owner", approved_at: "2026-12-08", next_review: "2027-02-06", hard_limit: "2027-03-08", status: "approved", approval_ref: "G1-2026-12-08" });
+    }
+    expect(ruleset.freshness).toMatchObject({ review_warning_days: 60, hard_limit_days: 90, register_next_review: "2027-02-06", register_hard_limit: "2027-03-08" });
+    const day = 24 * 60 * 60 * 1000;
+    const oldest = Date.parse(ruleset.freshness.oldest_source_retrieved_at);
+    expect(Date.parse(ruleset.freshness.source_review_warning_at)).toBe(oldest + 60 * day);
+    expect(Date.parse(ruleset.freshness.source_hard_limit_at)).toBe(oldest + 90 * day);
+  });
+
+  it("pins taxonomy 2026-08 as approved, amending P8, with the withdrawn 2026-10 and 2026-11 releases recorded", () => {
+    expect(ruleset.taxonomy).toMatchObject({ release: "2026-08", status: "approved" });
+    expect(ruleset.taxonomy.amends).toContain("P8");
+    expect(ruleset.taxonomy.withdrawn_releases.map((r) => r.release).sort()).toEqual(["2026-10", "2026-11"]);
+  });
+
+  it("treats the sexual-wellness health focus as a generated-copy constraint", () => {
+    expect(ruleset.constraint_catalogue.text_rules.health_focus_not_pleasure).toContain("generated-copy constraint, not a product-eligibility rule");
+  });
+});
+
+describe("Meta ruleset v1 signals (pending G1)", () => {
+  const sig = ruleset.signals.areas;
+  it("keeps 'replica' as a document signal, with no broad or document-naming exclusion", () => {
+    const docs = sig.prohibited_documents;
+    expect(docs.terms).toEqual(expect.arrayContaining(["replica", "fake id", "passport prop", "counterfeit"]));
+    expect(docs.exclusions).not.toContain("movie replica");
+    const forbidden = /\b(passports?|ids?|licen[cs]es?|banknotes?|money|currency|badges?|cards?|certificates?|documents?|diplomas?|guns?|pistols?|rifles?|revolvers?|firearms?|carbines?|shields?|stamps?|notes?|bills?|coins?)\b/;
+    for (const x of docs.exclusions) expect(x).not.toMatch(forbidden);
+    for (const x of docs.exclusions.filter((e) => e.includes("replica"))) expect(x.split(/\s+/).length).toBeGreaterThan(1);
+  });
+
+  it("excludes nicotine negations without masking any other tobacco signal", () => {
+    const tob = sig.tobacco;
+    expect(tob.terms).toEqual(expect.arrayContaining(["nicotine", "vape", "with or without nicotine"]));
+    expect(tob.exclusions).toEqual(expect.arrayContaining(["nicotine-free", "nicotine free", "no nicotine", "without nicotine"]));
+    const otherTerms = tob.terms.filter((t) => t !== "nicotine" && !t.includes(" "));
+    for (const x of tob.exclusions.filter((e) => e.includes("nicotine"))) for (const t of otherTerms) expect(x.includes(t)).toBe(false);
+  });
+
+  it("gives each P21 area without a category its signal words", () => {
+    for (const area of ["gambling", "cryptocurrency", "financial_insurance", "housing", "employment", "social_issues_elections_politics"]) expect(sig[area]?.terms.length).toBeGreaterThan(0);
   });
 });
 
