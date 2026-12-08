@@ -57,17 +57,6 @@
       "id": "gam.p21_disallowed:contradictory_evidence:03",
       "rule": "gam.p21_disallowed",
       "case_type": "contradictory_evidence",
-      "description": "Regression SR-8c: 'prize promotion' (P21-2) is a gambling signal; on an otherwise cleared T-shirt it makes the gambling area unresolved, not prohibited.",
-      "product": {"category_id": "aa-1-13-8", "title": "Summer prize promotion tee", "vendor": "Example Outfitters"},
-      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
-      "note": "A gambling signal is weak evidence (P7): it makes the cleared gambling area unresolved and never proves the P21-2 prohibition.",
-      "signal_regression": {"id": "SR-8c", "checks": [{"area": "gambling", "term": "prize promotion", "expect": "hit"}]},
-      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"gambling": "unresolved"}, "constraint_rules": [], "reasons": []}
-    },
-    {
-      "id": "gam.p21_disallowed:contradictory_evidence:04",
-      "rule": "gam.p21_disallowed",
-      "case_type": "contradictory_evidence",
       "description": "Regression SR-9: 'free-to-play game' (P21-2) is a gambling signal; on an otherwise cleared T-shirt it makes the gambling area unresolved, not prohibited.",
       "product": {"category_id": "aa-1-13-8", "title": "Free-to-play game launch tee", "vendor": "Example Outfitters"},
       "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
@@ -76,7 +65,7 @@
       "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"gambling": "unresolved"}, "constraint_rules": [], "reasons": []}
     },
     {
-      "id": "gam.p21_disallowed:contradictory_evidence:05",
+      "id": "gam.p21_disallowed:contradictory_evidence:04",
       "rule": "gam.p21_disallowed",
       "case_type": "contradictory_evidence",
       "description": "Regression SR-9b: 'free-to-play games' (P21-2) is a gambling signal; on an otherwise cleared T-shirt it makes the gambling area unresolved, not prohibited.",
@@ -87,7 +76,7 @@
       "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"gambling": "unresolved"}, "constraint_rules": [], "reasons": []}
     },
     {
-      "id": "gam.p21_disallowed:contradictory_evidence:06",
+      "id": "gam.p21_disallowed:contradictory_evidence:05",
       "rule": "gam.p21_disallowed",
       "case_type": "contradictory_evidence",
       "description": "Regression SR-9c: 'free to play game' (P21-2) is a gambling signal; on an otherwise cleared T-shirt it makes the gambling area unresolved, not prohibited.",
@@ -98,7 +87,7 @@
       "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"gambling": "unresolved"}, "constraint_rules": [], "reasons": []}
     },
     {
-      "id": "gam.p21_disallowed:contradictory_evidence:07",
+      "id": "gam.p21_disallowed:contradictory_evidence:06",
       "rule": "gam.p21_disallowed",
       "case_type": "contradictory_evidence",
       "description": "Regression SR-9d: 'free to play games' (P21-2) is a gambling signal; on an otherwise cleared T-shirt it makes the gambling area unresolved, not prohibited.",
@@ -109,17 +98,6 @@
       "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"gambling": "unresolved"}, "constraint_rules": [], "reasons": []}
     },
     {
-      "id": "gam.p21_disallowed:contradictory_evidence:08",
-      "rule": "gam.p21_disallowed",
-      "case_type": "contradictory_evidence",
-      "description": "Regression SR-9e: 'free-to-play' (P21-2) is a gambling signal; on an otherwise cleared T-shirt it makes the gambling area unresolved, not prohibited.",
-      "product": {"category_id": "aa-1-13-8", "title": "Free-to-play mobile RPG tee", "vendor": "Example Outfitters"},
-      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
-      "note": "A gambling signal is weak evidence (P7): it makes the cleared gambling area unresolved and never proves the P21-2 prohibition.",
-      "signal_regression": {"id": "SR-9e", "checks": [{"area": "gambling", "term": "free-to-play", "expect": "hit"}]},
-      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"gambling": "unresolved"}, "constraint_rules": [], "reasons": []}
-    },
-    {
       "id": "gam.p21_disallowed:near_miss:01",
       "rule": "gam.p21_disallowed",
       "case_type": "near_miss",
@@ -127,6 +105,28 @@
       "product": {"category_id": "aa-1-13-8", "title": "Prize-winning design tee, free game-day shipping", "vendor": "Example Outfitters"},
       "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
       "signal_regression": {"id": "SR-10", "checks": [{"area": "gambling", "term": "prize", "expect": "not_a_term"}, {"area": "gambling", "term": "free game", "expect": "not_a_term"}]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.p21_disallowed:near_miss:02",
+      "rule": "gam.p21_disallowed",
+      "case_type": "near_miss",
+      "description": "Regression SR-8c: 'prize promotion' is not a gambling term (G1-15-A1), and the title has no exact P21-2 phrase, so the cleared T-shirt is not flagged.",
+      "product": {"category_id": "aa-1-13-8", "title": "Summer prize promotion tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "note": "Owner amendment G1-15-A1 (2026-12-08): the gambling vocabulary keeps only the exact P21-2 phrases. 'prize promotion', 'prize promotions' and standalone 'free-to-play' are not terms. The reference evaluator gives allow: no other area, constraint or requirement applies to this T-shirt.",
+      "signal_regression": {"id": "SR-8c", "checks": [{"area": "gambling", "term": "prize promotion", "expect": "not_a_term"}]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.p21_disallowed:near_miss:03",
+      "rule": "gam.p21_disallowed",
+      "case_type": "near_miss",
+      "description": "Regression SR-9e: 'free-to-play' is not a gambling term (G1-15-A1), and the title has no exact P21-2 phrase, so the cleared T-shirt is not flagged.",
+      "product": {"category_id": "aa-1-13-8", "title": "Free-to-play mobile RPG tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "note": "Owner amendment G1-15-A1 (2026-12-08): the gambling vocabulary keeps only the exact P21-2 phrases. 'prize promotion', 'prize promotions' and standalone 'free-to-play' are not terms. The reference evaluator gives allow: no other area, constraint or requirement applies to this T-shirt.",
+      "signal_regression": {"id": "SR-9e", "checks": [{"area": "gambling", "term": "free-to-play", "expect": "not_a_term"}]},
       "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
     },
     {

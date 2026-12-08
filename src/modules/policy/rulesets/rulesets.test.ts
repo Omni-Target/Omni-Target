@@ -253,12 +253,14 @@ describe("Meta ruleset v1 approval (G1, 2026-12-08)", () => {
     expect(ruleset.approval).toMatchObject({ approver: "product owner", author_is_approver: false, g1: { date: "2026-12-08", by: "product owner" } });
     const approved = ruleset.approval.g1.approved.join("\n");
     for (const item of ["P21 and its six disallowed-ad scopes", "P21 taxonomy mappings and owner questions", "gaming-equipment exclusion", "all 14 entries",
-      "taxonomy pin 2026-08", "signal terms, exclusions and matching order", "generated-copy constraint only", "Luggage & Bags", "approver, separate from the authoring agent"]) {
+      "taxonomy pin 2026-08", "signal terms, exclusions and matching order", "the G1-15 amendment", "generated-copy constraint only", "Luggage & Bags",
+      "approver, separate from the authoring agent"]) {
       expect(approved).toContain(item);
     }
     expect(ruleset.approval.g1.pending).toHaveLength(1);
     expect(ruleset.approval.g1.pending[0]).toMatch(/^P22/);
     expect(ruleset.signals.policy.approval).toMatch(/^Approved by the product owner at G1 on 2026-12-08/);
+    expect(ruleset.signals.policy.approval).toContain("amended by the product owner on 2026-12-08 (G1-15-A1)");
     expect(ownerDecision("G1-2026-12-08")).toMatchObject({ date: "2026-12-08", decided_by: "product owner" });
     expect(ownerDecision("G1-2026-12-08")?.pending).toEqual([expect.stringMatching(/^P22/)]);
   });
@@ -327,6 +329,10 @@ const GAMING_EQUIPMENT: Record<string, string> = {
   "tg-2-14": "Slot Machines", "el-1-7": "Bingo Machines", "el-1-10": "Pachinko & Pachislot Machines",
 };
 
+/** The P21-2 gambling phrases the product owner approved (G1-15, amended by G1-15-A1 on 2026-12-08), and the three broader terms removed. */
+const APPROVED_GAMBLING_PHRASES = ["retail prize promotion", "retail prize promotions", "free-to-play game", "free-to-play games", "free to play game", "free to play games"];
+const REMOVED_GAMBLING_TERMS = ["prize promotion", "prize promotions", "free-to-play"];
+
 describe("Meta ruleset v1 P21-2 gambling: equipment exclusion and coverage limits", () => {
   const gambling = ruleset.coverage_inventory.areas.find((a) => a.id === "gambling");
   const gamblingTerms = ruleset.signals.areas.gambling.terms;
@@ -356,9 +362,19 @@ describe("Meta ruleset v1 P21-2 gambling: equipment exclusion and coverage limit
     expect(gambling?.limitation).toContain("not approved by G1");
   });
 
-  it("detects retail prize promotions and free-to-play games with narrow phrases, and no broad or equipment words", () => {
-    expect(gamblingTerms).toEqual(expect.arrayContaining(["retail prize promotion", "retail prize promotions", "free-to-play game", "free-to-play games",
-      "free to play game", "free to play games", "casino", "lottery", "raffle", "sweepstakes", "betting", "gambling"]));
+  it("records the owner's amendment G1-15-A1: the six exact P21-2 phrases, without the three broader terms", () => {
+    const d = ownerDecision("G1-15-A1") as unknown as { date: string; decided_by: string; amends: string; approved_phrases: string[]; removed_terms: string[]; effect: string } | undefined;
+    expect(d).toMatchObject({ date: "2026-12-08", decided_by: "product owner", amends: "G1-15" });
+    expect(d?.approved_phrases).toEqual(APPROVED_GAMBLING_PHRASES);
+    expect(d?.removed_terms).toEqual(REMOVED_GAMBLING_TERMS);
+    expect(d?.effect).toContain("never prohibited");
+  });
+
+  it("detects retail prize promotions and free-to-play games with the six exact phrases only, and no broad or equipment words", () => {
+    expect(gamblingTerms).toEqual(expect.arrayContaining([...APPROVED_GAMBLING_PHRASES, "prize draw", "prize draws", "casino", "lottery", "raffle", "sweepstakes", "betting", "gambling"]));
+    for (const removed of REMOVED_GAMBLING_TERMS) expect(gamblingTerms).not.toContain(removed);
+    // No broader synonym or equivalent pattern replaces them: the only promotion and play terms are the approved phrases.
+    expect(gamblingTerms.filter((t) => /promotion|play/.test(t)).sort()).toEqual([...APPROVED_GAMBLING_PHRASES].sort());
     for (const broad of ["prize", "prizes", "free game", "free games", "game", "games", "play", "free", "win", "winner", "jackpot"]) expect(gamblingTerms).not.toContain(broad);
     for (const t of gamblingTerms) expect(t).not.toMatch(/slot|roulette|poker|chip|bingo|pachinko|pachislot|dice|card/);
   });

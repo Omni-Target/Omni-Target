@@ -21,6 +21,7 @@
     "interpretation register: all 14 entries (G1-13)",
     "taxonomy pin 2026-08, amending P8 (G1-12)",
     "signal terms, exclusions and matching order, following the regression corrections (G1-15)",
+    "the G1-15 amendment: the gambling vocabulary keeps the six exact P21-2 phrases, not the three broader terms (owner_decisions G1-15-A1)",
     "the sexual-wellness health focus as a generated-copy constraint only (G1-8)",
     "Luggage & Bags as the first future coverage expansion (G1-9)",
     "the product owner as approver, separate from the authoring agent (G1-11)",
@@ -177,7 +178,7 @@
     },
     {
      "id": "G1-15",
-     "decision": "Signal terms, exclusions and the matching order are approved following the regression corrections, including the retail-prize-promotion and free-to-play phrases. Signals stay weak evidence (P7): they can make an otherwise cleared area unresolved and nothing more.",
+     "decision": "Signal terms, exclusions and the matching order are approved following the regression corrections, as amended by G1-15-A1: the P21-2 gambling phrases are exactly 'retail prize promotion(s)', 'free-to-play game(s)' and 'free to play game(s)'. Signals stay weak evidence (P7): they can make an otherwise cleared area unresolved and nothing more.",
      "register": []
     },
     {
@@ -215,6 +216,29 @@
     "el-1-10"
    ],
    "effect": "These categories are not mapped to the gambling area, no P21-2 rule applies to them, and no gambling signal term names them. Exclusion from P21-2 does not make them eligible: their categories are outside assessed coverage, so their products stay not_covered under P25. That fail-closed result is not a gambling prohibition."
+  },
+  {
+   "id": "G1-15-A1",
+   "date": "2026-12-08",
+   "decided_by": "product owner",
+   "recorded_by": "principal agent",
+   "kind": "g1_amendment",
+   "amends": "G1-15",
+   "statement": "The gambling signal vocabulary keeps only the exact P21-2 phrases and their variants. It is not broadened.",
+   "approved_phrases": [
+    "retail prize promotion",
+    "retail prize promotions",
+    "free-to-play game",
+    "free-to-play games",
+    "free to play game",
+    "free to play games"
+   ],
+   "removed_terms": [
+    "prize promotion",
+    "prize promotions",
+    "free-to-play"
+   ],
+   "effect": "The three removed terms are not signal terms, and no broader synonym or pattern replaces them. The other approved gambling terms, including 'prize draw' and 'prize draws', are unchanged. A gambling hit stays weak evidence (P7): it can make an otherwise cleared area unresolved, never prohibited."
   }
  ],
  "meta_api_version": "v25.0",
@@ -6558,7 +6582,7 @@
   "policy": {
    "match": "Case-insensitive, whole words or whole phrases, per area. Order: (1) a term that itself contains one of the area's exclusion phrases (for example 'with or without nicotine') is matched on the unmodified text; (2) every exclusion phrase of the area is removed; (3) the remaining terms are matched on what is left. Removing one phrase never removes another occurrence of a term elsewhere in the text.",
    "language": "English only (known limitation)",
-   "approval": "Approved by the product owner at G1 on 2026-12-08 (terms, exclusions and matching order), following the regression corrections. Any change needs a new approval.",
+   "approval": "Approved by the product owner at G1 on 2026-12-08 (terms, exclusions and matching order), following the regression corrections, and amended by the product owner on 2026-12-08 (G1-15-A1): the gambling vocabulary keeps the six exact P21-2 phrases and does not include 'prize promotion', 'prize promotions' or standalone 'free-to-play'. Any change needs a new approval.",
    "fields": [
     "package.product.title",
     "package.product.description",
@@ -7045,13 +7069,10 @@
      "prize draws",
      "retail prize promotion",
      "retail prize promotions",
-     "prize promotion",
-     "prize promotions",
      "free-to-play game",
      "free-to-play games",
      "free to play game",
-     "free to play games",
-     "free-to-play"
+     "free to play games"
     ],
     "exclusions": []
    },

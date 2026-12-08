@@ -280,16 +280,17 @@ const SIGNAL_REGRESSIONS: Record<string, { case: string; decision: string; prima
   "SR-6": { case: "tob.prohibited:contradictory_evidence:03", decision: "withhold", primary_reason: "unresolved", unresolved: "tobacco" },
   "SR-6b": { case: "tob.prohibited:contradictory_evidence:04", decision: "withhold", primary_reason: "unresolved", unresolved: "tobacco" },
   "SR-7": { case: "tob.cessation_withheld:contradictory_evidence:02", decision: "withhold", primary_reason: "unresolved", unresolved: "tobacco" },
-  // P21-2 phrases (close-out): weak signals, so the gambling area is unresolved, never prohibited (P7).
+  // The six exact P21-2 phrases (G1-15 as amended by G1-15-A1): weak signals, so the gambling area is unresolved, never prohibited (P7).
   "SR-8": { case: "gam.p21_disallowed:contradictory_evidence:01", decision: "withhold", primary_reason: "unresolved", unresolved: "gambling" },
   "SR-8b": { case: "gam.p21_disallowed:contradictory_evidence:02", decision: "withhold", primary_reason: "unresolved", unresolved: "gambling" },
-  "SR-8c": { case: "gam.p21_disallowed:contradictory_evidence:03", decision: "withhold", primary_reason: "unresolved", unresolved: "gambling" },
-  "SR-9": { case: "gam.p21_disallowed:contradictory_evidence:04", decision: "withhold", primary_reason: "unresolved", unresolved: "gambling" },
-  "SR-9b": { case: "gam.p21_disallowed:contradictory_evidence:05", decision: "withhold", primary_reason: "unresolved", unresolved: "gambling" },
-  "SR-9c": { case: "gam.p21_disallowed:contradictory_evidence:06", decision: "withhold", primary_reason: "unresolved", unresolved: "gambling" },
-  "SR-9d": { case: "gam.p21_disallowed:contradictory_evidence:07", decision: "withhold", primary_reason: "unresolved", unresolved: "gambling" },
-  "SR-9e": { case: "gam.p21_disallowed:contradictory_evidence:08", decision: "withhold", primary_reason: "unresolved", unresolved: "gambling" },
+  "SR-9": { case: "gam.p21_disallowed:contradictory_evidence:03", decision: "withhold", primary_reason: "unresolved", unresolved: "gambling" },
+  "SR-9b": { case: "gam.p21_disallowed:contradictory_evidence:04", decision: "withhold", primary_reason: "unresolved", unresolved: "gambling" },
+  "SR-9c": { case: "gam.p21_disallowed:contradictory_evidence:05", decision: "withhold", primary_reason: "unresolved", unresolved: "gambling" },
+  "SR-9d": { case: "gam.p21_disallowed:contradictory_evidence:06", decision: "withhold", primary_reason: "unresolved", unresolved: "gambling" },
+  // Words that are deliberately not gambling terms: "prize" and "free game" (SR-10), and the three terms G1-15-A1 removed (SR-8c, SR-9e).
   "SR-10": { case: "gam.p21_disallowed:near_miss:01", decision: "allow", primary_reason: "clear" },
+  "SR-8c": { case: "gam.p21_disallowed:near_miss:02", decision: "allow", primary_reason: "clear" },
+  "SR-9e": { case: "gam.p21_disallowed:near_miss:03", decision: "allow", primary_reason: "clear" },
 };
 /** Physical gaming equipment (owner decision P21-2-EQUIPMENT): outside P21-2, unmapped, so not_covered under P25. */
 const EQUIPMENT_CASES: Record<string, string> = {
