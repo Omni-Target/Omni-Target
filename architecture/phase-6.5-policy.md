@@ -1,12 +1,12 @@
 # Phase 6.5: advertising policy eligibility and intelligence
 
-**Status: Revision 3.2 approved on 2026-12-07, with P21 and P25 as recorded. Task 6.5-1 is complete (PR #99, merged into `staging`). Task 6.5-2 is authorised and in review: its PR is not merged, and Tasks 6.5-3 to 6.5-6 are not authorised. The product owner's G1 decisions of 2026-12-08 are recorded below, including the close-out: G1 is complete except P22, which stays open for the 6.5-6 gate. Physical gaming equipment is excluded from P21-2, and the gambling signal vocabulary keeps only the six exact P21-2 phrases (G1-15-A1). Completing G1 approves no future capability, and Task 6.5-2 needs its own authorisation (P24).**
+**Status: Revision 3.2 approved on 2026-12-07, with P21 and P25 as recorded. Task 6.5-1 is complete (PR #99, merged into `staging`). Task 6.5-2's review findings are addressed, and the product owner has authorised its merge (PR #100), subject to this final documentation correction and CI. Task 6.5-3 is authorised (2026-12-11) and begins only after Task 6.5-2 merges. Tasks 6.5-4, 6.5-5 and 6.5-6 are not authorised. The product owner's G1 decisions of 2026-12-08 are recorded below, including the close-out: G1 is complete except P22, which stays open for the 6.5-6 gate. Physical gaming equipment is excluded from P21-2, and the gambling signal vocabulary keeps only the six exact P21-2 phrases (G1-15-A1). G2 has not taken place: the Meta ruleset is a draft and nothing activates it. Completing G1 approves no future capability, and each task needs its own authorisation (P24).**
 
 - **Authoritative specification:** the Revision 3.2 proposal (71 pages). This document records task results and decisions; it does not restate the specification.
 - **Task 6.5-1** (sources, census, coverage inventory, interpretation register, map, questions, evidence requirements, manifest, channel registry and corpus): branch `phase6.5/task1-sources-coverage`, from `staging` at `4bccd87`. No migration.
 - **Task 6.5-2** (pinned taxonomy, engine, decision procedure, corpus harness, property and mutation tests): branch `phase6.5/task2-engine-harness`, from `staging` at `c5923c5`. No migration.
 - **The Meta ruleset is a draft.** Nothing activates it, and no `rulesets/activated.json` exists. The 6.5-2 engine reads it only in tests and the corpus harness; no route, service or job calls the engine.
-- Tasks 6.5-3 to 6.5-6 each need their own authorisation.
+- Task 6.5-3 is authorised (2026-12-11) and starts only after Task 6.5-2 merges. Tasks 6.5-4, 6.5-5 and 6.5-6 each need their own authorisation.
 
 ## Task results
 
@@ -1004,7 +1004,12 @@ On 2026-12-11 the product owner explicitly approved interpretation 3, as amended
 - With the same answer valid, the area is prohibited (`ani.endangered_prohibited`). So a regression that read stale values fails the test.
 - No test was added, so the engine still has 30 tests.
 
-**Left unchanged, and open:** a comment in `engine.ts` (its header, lines 22 to 24) still says the ruleset text "is left unchanged because it is part of the G1-approved ruleset". That is now stale. This approval excluded changes to `engine.ts`, so the comment needs separate approval. No code is affected.
+**The `engine.ts` header comment, since corrected:**
+- **At `1a2ef85`:** the header comment of `engine.ts` (lines 23 and 24) still said the ruleset text "is left unchanged because it is part of the G1-approved ruleset". The wording approval excluded changes to `engine.ts`, so the comment was left as it was and recorded as open, awaiting separate approval.
+- **Approval:** the product owner then approved the correction separately.
+- **Commit `18943c3`:** replaced the comment with "The ruleset's `evaluation.requirement` states these semantics in the wording the product owner approved on 2026-12-11."
+
+The change touched comments only, and no executable engine behaviour changed. The item is closed.
 
 **Verification:**
 - `npx vitest run src/modules/policy src/platform/boundaries.test.ts`: 10 files, 172 tests passed. Each file's count is unchanged. This covers:
@@ -1042,3 +1047,5 @@ On 2026-12-11 the product owner explicitly approved interpretation 3, as amended
 - **2026-12-11 (PR #100 review):** The independent review did not approve PR #100 for merge. Its four findings were addressed within Task 6.5-2's scope, with no policy, label or G1 change and no product-policy decision. Merging still needs an independent review and separate product-owner approval.
 - **2026-12-11 (PR #100, second review):** The second independent review found one remaining P2 gap: the outcome-preserving proof didn't enumerate multi-select combinations. It was corrected in the mutation test only. No counterexample was found, nothing was reclassified, and no policy content changed. Merging still needs an independent review and separate product-owner approval.
 - **2026-12-11 (PR #100, `evaluation.requirement` wording):** The product owner explicitly approved interpretation 3, as amended by finding 1, and the wording of the ruleset's `evaluation.requirement`. `meta/v1.json` now carries that text, and its content hash changed from `2e01f9fa…` to `177f37a1…`. The taxonomy snapshot hash is unchanged. This aligns the wording only: no change to the engine, a rule, an outcome entry, a question, the taxonomy, a corpus label or coverage, and none to P21, G1, G1-15-A1 or the equipment exclusion. Merging still needs an independent review and separate product-owner approval.
+- **2026-12-11 (`engine.ts` comment):** The product owner separately approved replacing the stale `engine.ts` header comment. It was done in `18943c3`, comment only, with no change to engine behaviour.
+- **2026-12-11 (PR #100 merge; Task 6.5-3):** The product owner authorised merging PR #100 into `staging` after this final documentation correction and green Verify and Database CI on its final head. The product owner also authorised Task 6.5-3 (the six policy tables, functions, permissions, append-only triggers and compliance deletion changes, with one migration applied to staging only), to begin after Task 6.5-2 merges. Tasks 6.5-4, 6.5-5 and 6.5-6 are not authorised. G2 has not taken place.
