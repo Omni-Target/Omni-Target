@@ -1,11 +1,11 @@
 # Phase 6.5: advertising policy eligibility and intelligence
 
-**Status: Revision 3.2 approved on 2026-12-07, with P21 and P25 as recorded. Task 6.5-1 is complete (PR #99, merged into `staging`). Task 6.5-2 is complete (PR #100, merged into `staging` as `c2d7885`). Task 6.5-3 is implemented (migration 0067, applied to the staging database) and in review; it is not merged. Tasks 6.5-4, 6.5-5 and 6.5-6 are not authorised. The product owner's G1 decisions of 2026-12-08 are recorded below, including the close-out: G1 is complete except P22, which stays open for the 6.5-6 gate. Physical gaming equipment is excluded from P21-2, and the gambling signal vocabulary keeps only the six exact P21-2 phrases (G1-15-A1). G2 has not taken place: the Meta ruleset is a draft, no database holds it, and nothing activates it. Completing G1 approves no future capability, and each task needs its own authorisation (P24).**
+**Status: Revision 3.2 approved on 2026-12-07, with P21 and P25 as recorded. Task 6.5-1 is complete (PR #99, merged into `staging`). Task 6.5-2 is complete (PR #100, merged into `staging` as `c2d7885`). Task 6.5-3 is implemented (migration 0067 and its corrective follow-up 0068, both applied to the staging database) and in review; it is not merged. Tasks 6.5-4, 6.5-5 and 6.5-6 are not authorised. The product owner's G1 decisions of 2026-12-08 are recorded below, including the close-out: G1 is complete except P22, which stays open for the 6.5-6 gate. Physical gaming equipment is excluded from P21-2, and the gambling signal vocabulary keeps only the six exact P21-2 phrases (G1-15-A1). G2 has not taken place: the Meta ruleset is a draft, no database holds it, and nothing activates it. Completing G1 approves no future capability, and each task needs its own authorisation (P24).**
 
 - **Authoritative specification:** the Revision 3.2 proposal (71 pages). This document records task results and decisions; it does not restate the specification.
 - **Task 6.5-1** (sources, census, coverage inventory, interpretation register, map, questions, evidence requirements, manifest, channel registry and corpus): branch `phase6.5/task1-sources-coverage`, from `staging` at `4bccd87`. No migration.
 - **Task 6.5-2** (pinned taxonomy, engine, decision procedure, corpus harness, property and mutation tests): branch `phase6.5/task2-engine-harness`, from `staging` at `c5923c5`. No migration. Merged into `staging` as `c2d7885` (PR #100).
-- **Task 6.5-3** (the six policy tables, their write functions, permissions, append-only triggers and compliance deletion): branch `phase6.5/task3-policy-tables`, from `staging` at `c2d7885`. Migration `0067_policy_tables`.
+- **Task 6.5-3** (the six policy tables, their write functions, permissions, append-only triggers and compliance deletion): branch `phase6.5/task3-policy-tables`, from `staging` at `c2d7885`. Migration `0067_policy_tables`, corrected forward by `0068_policy_corrections` after the independent audit of PR #101.
 - **The Meta ruleset is a draft.** Nothing activates it, and no `rulesets/activated.json` exists. The 6.5-2 engine reads it only in tests and the corpus harness; no route, service or job calls the engine. Migration 0067 creates the ruleset tables but registers no ruleset.
 - Tasks 6.5-4, 6.5-5 and 6.5-6 each need their own authorisation.
 
@@ -1026,10 +1026,11 @@ The change touched comments only, and no executable engine behaviour changed. Th
   - **AI evaluations.** No prompt, schema, validator or model behaviour changed.
 - **CI on the pushed head** is recorded in PR #100.
 
-### Task 6.5-3: policy tables, write functions, permissions and compliance deletion (migration 0067)
+### Task 6.5-3: policy tables, write functions, permissions and compliance deletion (migrations 0067 and 0068)
 
 - **Branch:** `phase6.5/task3-policy-tables`, from `staging` at `c2d7885` (the PR #100 merge).
 - **Migration:** `0067_policy_tables.sql`, with `0067_policy_tables.down.sql`. The number was read from the staging ledger before writing: 66 applied, latest `0066_brief_evidence_packages`, none pending.
+- **Corrective migration:** `0068_policy_corrections.sql`, with `0068_policy_corrections.down.sql`. It corrects two defects in 0067 that the independent audit of PR #101 found, without editing 0067. See "Corrective migration 0068" below. The sections below describe the state after 0068.
 - **Nothing calls the tables yet.** The extension builder and the assessment service are 6.5-4, the owner endpoints are 6.5-5, and activation is 6.5-6 (G2). No ruleset is registered, approved or activated.
 
 #### Tables
@@ -1072,14 +1073,15 @@ The change touched comments only, and no executable engine behaviour changed. Th
   - the extension and ruleset against the shop and the active ruleset.
 
   Answers and authorisation records are therefore owner-only, a second check after the route's.
-- **Operator-only functions (EXECUTE for no application role):** `policy_register_ruleset`, `policy_approve_ruleset`, `policy_activate_ruleset`, `policy_retire_ruleset` and `policy_record_ruleset_review`.
+- **Operator functions (EXECUTE for `service_role` only, since 0068; command-only):** `policy_register_ruleset`, `policy_approve_ruleset`, `policy_activate_ruleset`, `policy_retire_ruleset` and `policy_record_ruleset_review`.
+  - They run only from the rule owner's operator command (Task 6.5-6, not built), never from an app route. No route, service or job calls them, and a boundary test fails if any application source names one.
   - Each recomputes the stored hash and requires the expected one.
   - Approval and activation refuse self-approval.
   - Activation requires the recorded approver, the reviewed commit, a limitations statement, and sources within the content's hard limit. It retires the channel's previously active ruleset in the same transaction.
-- **Internal functions:** `policy_owner_shop`, `policy_check_package`, `policy_ruleset_for_operation`, `erase_policy_shop_records` and the two trigger functions.
+- **Internal functions (EXECUTE for no application role, `service_role` included):** `policy_owner_shop`, `policy_check_package`, `policy_ruleset_for_operation`, `erase_policy_shop_records` and the two trigger functions.
 - **Idempotency:**
   - An extension is stored once per hash.
-  - An assessment is stored once per shop and key. A retry or a concurrent request returns the first row's ID and `assessed_at`, and a different decision under the same key is refused (`policy_assessment_key_conflict`).
+  - An assessment is stored once per shop and key. Since 0068, a retry or a concurrent request gets the first row's ID and `assessed_at` only when it records the same assessment. Any other request under that key is refused with `policy_assessment_key_conflict`. The exact rule is under "Corrective migration 0068".
   - Answers and revocations take an advisory lock per product and question.
 
 #### Append-only rules and compliance deletion
@@ -1101,10 +1103,9 @@ The change touched comments only, and no executable engine behaviour changed. Th
 
 #### Interpretations and decisions for review
 
-1. **Operator-only functions.** The specification grants function EXECUTE "only to the service role". It also says activation and freshness review run "only from an operator command used by the rule owner, never from an app route".
-   - This migration gives the ruleset lifecycle and review functions to no application role at all, including `service_role`, so no route can reach them.
-   - The 6.5-6 operator command must therefore connect as the migration role, as `supabase/migrate.mjs` does.
-   - If the product owner wants it to run as `service_role`, 6.5-6 can grant that.
+1. **Operator functions (corrected by 0068).** The specification grants function EXECUTE "only to the service role". It also says activation and freshness review run "only from an operator command used by the rule owner, never from an app route".
+   - 0067 granted the five ruleset lifecycle and review functions to no application role, `service_role` included. The independent audit of PR #101 found that this departs from the first sentence. 0068 grants them to `service_role` alone.
+   - The second sentence is enforced by the code, not by the grant. No route, service or job calls the five functions, a boundary test fails if any application source names one, and the operator command is Task 6.5-6.
 2. **Positive decisions.** "allow requires … a fresh time state" is applied to both positive decisions. This matches the decision procedure: steps 4 to 8 withhold before step 9.
    - "Fresh" means not past the hard limit. `review_due` still allows, as the engine does.
    - `stale` withholds at step 8 with the product's own reason, and the checks accept that.
@@ -1139,7 +1140,7 @@ The change touched comments only, and no executable engine behaviour changed. Th
   - six tables, RLS on, no policies;
   - `service_role` has SELECT only, and `anon`, `authenticated` and `PUBLIC` have nothing;
   - no sequence privilege for any of those roles;
-  - 19 functions with the expected security-definer setting, `search_path`, owner and EXECUTE grants. `service_role` can execute exactly the six runtime functions;
+  - 19 functions with the expected security-definer setting, `search_path`, owner and EXECUTE grants. At 0067, `service_role` could execute exactly the six runtime functions. Since 0068 it can also execute the five operator functions (see "Corrective migration 0068");
   - 108 constraints and 12 triggers;
   - all four deletion-guard entries are erased and counted, and the erasure runs after the packages and before the products;
   - all six tables are empty.
@@ -1163,6 +1164,99 @@ All tests ran on a local disposable Postgres 17 database, `127.0.0.1:55433`. The
   - **AI evaluations:** no prompt, schema or model behaviour changed;
   - **live integration tests:** none apply.
 - **CI on the pushed head** is recorded in the PR.
+
+#### Corrective migration 0068 (independent audit of PR #101, 2026-12-11)
+
+This is a corrective follow-up within Task 6.5-3, not new scope. 0067 is applied to staging, so it is corrected forward and is not edited. The rest of 0067 is unchanged. No policy decision, ruleset, threshold or later task changed.
+
+**Why it was needed.** The independent audit of PR #101 found two defects in 0067:
+
+1. **Operator permissions.** 0067 let no application role execute the five ruleset lifecycle and review functions. The approved specification (Revision 3.2, Permissions) revokes function EXECUTE from `public`, `anon` and `authenticated` and grants it only to the service role.
+2. **Assessment idempotency.** 0067 treated a repeated `assessment_key` as a retry when only the product, channel, decision and primary reason agreed. A request with the same key could change the constraints, an input hash, an area or the output and still get the stored row back as if it were the same assessment.
+
+**Number.** Read from the staging ledger before writing: 67 applied, latest `0067_policy_tables`, none pending. The branch's latest migration was also 0067.
+
+**Permissions after 0068** (EXECUTE; verified on the local database and on staging):
+
+| Functions | `service_role` | `anon` | `authenticated` | `PUBLIC` |
+|---|---|---|---|---|
+| Runtime: `policy_record_evidence_extension`, `policy_record_assessment`, `policy_record_answer`, `policy_revoke_answer`, `policy_record_authorisation`, and the read-only `policy_ruleset_oldest_source_review` | yes (unchanged) | no | no | no |
+| Operator: `policy_register_ruleset`, `policy_approve_ruleset`, `policy_activate_ruleset`, `policy_retire_ruleset`, `policy_record_ruleset_review` | **yes (0068)** | no | no | no |
+| Internal: `policy_owner_shop`, `policy_check_package`, `policy_ruleset_for_operation`, `erase_policy_shop_records`, `guard_policy_ruleset`, `guard_policy_shop_record` | no | no | no | no |
+| Deletion path: `delete_shop_synced_data`, `shop_synced_row_count` (unchanged) | no | no | no | no |
+
+**Operator operations stay command-only.** The grant lets the Task 6.5-6 operator command run as `service_role`. It doesn't make the functions part of the application:
+- no route, service or job calls them;
+- `src/platform/boundaries.test.ts` fails if any non-test `.ts` or `.tsx` file under `src/` names one of the five;
+- the operator command is Task 6.5-6, which is not authorised and not built.
+
+**Idempotency semantics.** Recording is still insert-or-return-existing on the unique index over the shop and the key. When the key already exists for the shop, the function returns the first row's ID and `assessed_at` only if the request records the same assessment:
+- **The same input identity:**
+  - the product, channel and channel mode;
+  - the seven material input hashes of the service contract: evidence package, policy evidence extension, ruleset, channel registry, taxonomy, answer snapshot and authorisation snapshot;
+  - the engine version;
+  - the time state (`ruleset_freshness` and `time_state`).
+- **The same result:** coverage, areas, requirements, constraints, decision, primary reason, reasons, and the stored `inputs` and `output` documents.
+- **One exception, the assessment time.**
+  - The service contract keeps the first insert's `assessed_at`.
+  - The engine's request and result both carry a top-level `assessed_at`. That member is the only one not compared in `inputs` and `output`, because a concurrent first request computes with its own clock.
+  - Everything else the request records is compared, so a retry can't change what is stored.
+- **Any difference** raises `policy_assessment_key_conflict`. The stored row stays unchanged.
+- **Concurrent identical requests** still produce one row and one ID. The index decides which insert wins, and the other request compares itself against the winning row.
+- **Different shops** may hold the same key.
+- **Key composition** stays Task 6.5-4's, and 0068 assumes nothing about it.
+
+**Regression tests.**
+- **`supabase/tests/policy.db.test.mjs`** now has 23 tests, 18 before. New or changed tests:
+  - the permission matrix: runtime and operator functions for `service_role`; internal functions for no role; `anon`, `authenticated` and `PUBLIC` for nothing;
+  - "runs the whole ruleset lifecycle as `service_role`": register, approve, review, activate and retire, with the self-approval and hash refusals. The internal helpers and the erasure stay permission-denied for `service_role`, and the browser roles are refused;
+  - "records one row per shop and key": concurrent identical requests give one row and one ID, and another shop may hold the same key;
+  - "returns the first row's ID and `assessed_at`" to an identical retry, and to one recomputed at another instant;
+  - "refuses the same key with different constraints", though the product, channel, decision and primary reason agree;
+  - "refuses the same key with a different material input": package and extension, answers, authorisations, registry, engine version, ruleset freshness and time state, answer validity, and the recorded inputs;
+  - "refuses the same key with a different result": area evidence, an added area, reasons, requirements, the output's route code and product. An identical withhold retry returns the stored row.
+- **Written before 0068 and run against 0067:** 5 of the 23 failed:
+  - the permission matrix;
+  - the `service_role` lifecycle (permission denied for `policy_register_ruleset`);
+  - the constraint, material-input and result tests (each resolved instead of being refused).
+
+  With 0068 applied, all 23 pass.
+- **`src/platform/boundaries.test.ts`** has a new test: no application source names an operator function. 31 tests pass. A temporary probe file naming `policy_activate_ruleset` made it fail, and the probe was removed.
+
+**Local rollback and re-apply.** On the disposable Postgres 17 database (`127.0.0.1:55433`), built from the baseline through 0067:
+- A catalog was saved at 0067.
+- With 0068 applied, `schema-catalog.mjs --compare` against it reported exactly 13 differences:
+  - the five operator functions' EXECUTE roles, from none to `service_role` (two lines each);
+  - the `policy_record_assessment` body, with grants unchanged (two lines);
+  - the migration row.
+- **Rollback:** `migrate.mjs down` ran `0068_policy_corrections.down.sql`, and the compare then reported "Schema matches". That covers tables, columns, constraints, indexes, function bodies and grants, triggers and RLS. The down file restores 0067's function text exactly.
+- **Re-apply:** `migrate.mjs up` brought the ledger back to 68, latest `0068_policy_corrections`, and the targeted DB tests passed.
+
+**Staging application (2026-12-11).**
+- **Target:** verified before each operation, as for 0067: the session pooler, TLS verified, pooler user `postgres.eraycbxedmufsdvhtrvk`.
+- **Before:** 67 applied, latest `0067_policy_tables`. 0068 was the only pending migration.
+- **Applied:** `supabase/migrate.mjs up --only 0068`, from commit `2d2c180` (migration blob `ca5aa52`).
+- **After:** 68 applied, latest `0068_policy_corrections`.
+- **Checked read-only** (catalog metadata and the policy tables' row counts; no merchant data):
+  - `service_role` can execute exactly the 11 runtime and operator functions;
+  - `anon`, `authenticated` and `PUBLIC` can execute none of the 19 functions;
+  - the internal and deletion functions are executable by no application role.
+- **Matches the local database:** the six tables, their privileges and sequences, all 19 function bodies (by MD5), security-definer settings, `search_path` values and grants, 108 constraints, 12 triggers, the deletion-guard entries and the erasure order. All six tables are empty.
+- **The down migration was not run on staging,** and no other destructive operation ran there.
+
+**Verification (0068).**
+- **Targeted DB tests** on the local database at 0068: `TEST_DATABASE_URL=… npx vitest run --config vitest.db.config.mjs supabase/tests/policy.db.test.mjs supabase/tests/commerce.db.test.mjs supabase/tests/evidence-packages.db.test.mjs`. 3 files, 47 tests passed (policy 23, commerce 11, evidence packages 13). Commerce and evidence packages cover the compliance-deletion path.
+- **Boundary test:** `npx vitest run src/platform/boundaries.test.ts`, 31 tests passed.
+- **Lint, types and diff:** `npx eslint` on the two changed test files, `npx tsc --noEmit -p .` and `git diff --check` are clean.
+- **Skipped:**
+  - **the full DB suite:** 0068 changes five grants and one function body, and leaves the deletion path untouched. The targeted tests cover both corrections, and CI Database runs the full suite;
+  - **the full unit suite and the build:** no application code changed, only one unit test file. CI Verify runs both;
+  - **AI evaluations and live integration tests:** none apply.
+- **CI on `2d2c180`**, the commit with 0068 and its tests (run 48834367782):
+  - **Verify:** success, 162 files and 1,691 tests passed;
+  - **Database:** success, 344 tests passed and 1 release-verification test skipped by design.
+
+  CI on the final head, which adds only this documentation, is recorded in the PR.
 
 ## Approval record
 
@@ -1188,3 +1282,8 @@ All tests ran on a local disposable Postgres 17 database, `127.0.0.1:55433`. The
 - **2026-12-11 (PR #100, `evaluation.requirement` wording):** The product owner explicitly approved interpretation 3, as amended by finding 1, and the wording of the ruleset's `evaluation.requirement`. `meta/v1.json` now carries that text, and its content hash changed from `2e01f9fa…` to `177f37a1…`. The taxonomy snapshot hash is unchanged. This aligns the wording only: no change to the engine, a rule, an outcome entry, a question, the taxonomy, a corpus label or coverage, and none to P21, G1, G1-15-A1 or the equipment exclusion. Merging still needs an independent review and separate product-owner approval.
 - **2026-12-11 (`engine.ts` comment):** The product owner separately approved replacing the stale `engine.ts` header comment. It was done in `18943c3`, comment only, with no change to engine behaviour.
 - **2026-12-11 (PR #100 merge; Task 6.5-3):** The product owner authorised merging PR #100 into `staging` after this final documentation correction and green Verify and Database CI on its final head. The product owner also authorised Task 6.5-3 (the six policy tables, functions, permissions, append-only triggers and compliance deletion changes, with one migration applied to staging only), to begin after Task 6.5-2 merges. Tasks 6.5-4, 6.5-5 and 6.5-6 are not authorised. G2 has not taken place.
+- **2026-12-11 (PR #101, independent audit):** The independent audit of PR #101 required two corrections within Task 6.5-3:
+  - EXECUTE on the five operator functions for `service_role` only, with operator operations kept command-only;
+  - an assessment-key conflict whenever a repeated key records a different assessment.
+
+  Both were made forward in migration 0068 and applied to staging. 0067 is unchanged, and no policy decision, scope or later task changed. PR #101 is not merged; merging needs the product owner's final review and separate approval.
