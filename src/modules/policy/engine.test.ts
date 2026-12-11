@@ -143,9 +143,15 @@ describe("evidence requirements", () => {
     expect(unsure.assessment.constraint_rules).toEqual([]);
   });
 
-  it("matches an unanswered secondary question through null, and any selected value of a multi-select answer", () => {
+  it("matches a secondary question with no valid answer (unanswered or invalid) through null, and any selected value of a multi-select answer", () => {
     const noSpecies = run(CLUTCH, { composition_origin: ["wild_animal_skin"], design_depiction: ["none"] });
-    expect(noSpecies.assessment.areas.animals).toMatchObject({ outcome: "unresolved", evidence: "missing" });
+    expect(noSpecies.assessment.areas.animals).toMatchObject({ outcome: "unresolved", evidence: "missing", rules: [] });
+    // The owner-approved evaluation.requirement wording: null matches a question with no valid answer. An invalid
+    // species_listing answer of "listed" is matched by null, exactly as an unanswered one, and never by its stale value.
+    const stale = assessed(decide({ ...request(product(CLUTCH), CLUTCH_LISTED), answers: corpusAnswers(ruleset, product(CLUTCH), CLUTCH_LISTED, ["species_listing"]) }, context));
+    expect(stale.assessment.answers).toContainEqual({ question_id: "species_listing", valid: false, reason: "fingerprint_mismatch" });
+    expect(stale.assessment.areas.animals).toEqual(noSpecies.assessment.areas.animals);
+    expect(run(CLUTCH, CLUTCH_LISTED).assessment.areas.animals).toMatchObject({ outcome: "prohibited", rules: ["ani.endangered_prohibited"] });
     const wallet: CorpusProduct = { category_id: "aa-5-5-7", title: "Farmed deer hide card wallet", vendor: "Example Outfitters" };
     const notListed = run(wallet, { ...CLUTCH_LISTED, species_listing: "not_listed" });
     expect(notListed).toMatchObject({ decision: "allow" });
