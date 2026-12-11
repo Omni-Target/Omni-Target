@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { answerSnapshot } from "./answers";
 import type { PolicyProductEvidence } from "./contract";
 import { CORPUS_ASSESSED_AT, corpusAnswers, corpusEvidence, evaluateCase, type CorpusFile } from "./corpus/harness";
 import { decide, type PolicyContext, type PolicyResult } from "./decision";
@@ -22,8 +23,9 @@ import { prepareTaxonomy } from "./taxonomy";
  *     case whose labelled result changes (decision, primary reason, areas, constraint rules, reasons, jurisdictions or
  *     signals). Any weakening (a new positive decision, or a lost constraint rule, including on a product that stays
  *     allow_with_constraints) must be classified unsafe by the corpus. The only exceptions are listed in
- *     OUTCOME_PRESERVING, and each is proven to preserve every outcome over every answer; a new fallback mutant with
- *     no witness that is not listed fails the test.
+ *     OUTCOME_PRESERVING, and each is proven to preserve every outcome over every valid answer (answers.ts) to the
+ *     questions of every area it touches, multi-select combinations included ('unsure' alongside other values among
+ *     them); a new fallback mutant with no witness that is not listed fails the test.
  */
 const root = process.cwd();
 const read = (path: string): unknown => JSON.parse(readFileSync(join(root, "src/modules/policy", path), "utf8"));
@@ -79,6 +81,8 @@ interface Mutant {
   probes: Array<{ node: string; area: string }>;
   /** Rules the removed item applies (their consistent signals get a probe of their own). */
   removedRules: string[];
+  /** For an outcome-entry mutant, the one requirement it changes; null otherwise. */
+  requirement: string | null;
 }
 /** Rules a map resolution applies: its match and the rules of its requirements' outcome entries for the area. */
 const resolutionRules = (resolution: Json, area: string): string[] => [
@@ -93,12 +97,12 @@ content.taxonomy_map.entries.forEach((entry: Json, e: number) => {
   mutants.push({
     label: `map ${node}`, kind: "map", mutate: (c) => c.taxonomy_map.entries.splice(e, 1), affected: casesResolvedAt(node),
     fallback: areas.some((area) => hasAncestorResolution(node, area)), probes: areas.map((area) => ({ node, area })),
-    removedRules: areas.flatMap((area) => resolutionRules(entry.areas[area], area)),
+    removedRules: areas.flatMap((area) => resolutionRules(entry.areas[area], area)), requirement: null,
   });
   for (const area of areas) {
     mutants.push({
       label: `map ${node} ${area}`, kind: "area", mutate: (c) => { delete c.taxonomy_map.entries[e].areas[area]; }, affected: casesResolvedAt(node, [area]),
-      fallback: hasAncestorResolution(node, area), probes: [{ node, area }], removedRules: resolutionRules(entry.areas[area], area),
+      fallback: hasAncestorResolution(node, area), probes: [{ node, area }], removedRules: resolutionRules(entry.areas[area], area), requirement: null,
     });
   }
 });
@@ -111,12 +115,13 @@ content.evidence_requirements.forEach((requirement: Json, r: number) => {
       label: `requirement ${requirement.id} outcome ${o} (${outcome.rule ?? outcome.outcome})`, kind: "outcome",
       mutate: (c) => c.evidence_requirements[r].outcomes.splice(o, 1),
       affected: corpus.flatMap((_, i) => (resolvedThrough(i, requirement.id, areas) ? [i] : [])), fallback: true, probes,
-      removedRules: outcome.rule ? [outcome.rule] : [],
+      removedRules: outcome.rule ? [outcome.rule] : [], requirement: requirement.id,
     });
   });
 });
 content.rules.forEach((rule: Json, i: number) => mutants.push({
   label: `rule ${rule.id}`, kind: "rule", mutate: (c) => c.rules.splice(i, 1), affected: corpus.map((_, k) => k), fallback: false, probes: [], removedRules: [rule.id],
+  requirement: null,
 }));
 const mutantContent = (m: Mutant) => {
   const copy = structuredClone(content);
@@ -136,7 +141,8 @@ const onlyResolutionMutants = mutants.filter((m) => (m.kind === "map" || m.kind 
 
 /**
  * Fallback mutants that no corpus case can witness because they change no outcome. Each is proven below over every
- * answer at every map node where the removed item applies. The list is exact: a new unwitnessed mutant fails the test.
+ * valid answer at every map node where the removed item applies. The list is exact: a new unwitnessed mutant fails the
+ * test.
  */
 const IDENTICAL = "the removed resolution is identical to the ancestor resolution it falls back to";
 const EXPLICIT_CLEAR = "an explicit does_not_apply entry: with it removed no entry applies, which is does_not_apply";
@@ -170,42 +176,169 @@ const ADVISORY_LOSS: Readonly<Record<string, readonly string[]>> = {
   "map aa-1-20 health_wellness": ["cw_revealing_clothing_18"],
   "requirement REQ-erotic-wear outcome 1 (hw.lingerie_exempt)": ["cw_revealing_clothing_18"],
 };
+/** What the outcome-preserving proof covers (pinned: see the proof). */
+const PROOF_COVERAGE = { probes: 79, direct_probes: 77, direct_answers: 77_420, factorised_probes: 2, factorised_answers: 2_309, factorised_joint_answers: 1_054_728 };
+const PROOF_ANSWERS_PER_MUTANT: Record<string, number> = {
+  "map hg-19-11 tobacco": 1, "map hg-19-12 tobacco": 1, "map fb-4-4 drugs": 1, "map fb-4-5 drugs": 1, "map aa-1-20": 1, "map aa-1-20 health_wellness": 1,
+  "requirement REQ-composition outcome 2 (ani.not_derived)": 12_312,
+  "requirement REQ-composition outcome 7 (does_not_apply)": 36_936,
+  "requirement REQ-design outcome 7 (does_not_apply)": 16_448,
+  "requirement REQ-erotic-wear outcome 1 (hw.lingerie_exempt)": 24,
+  "requirement REQ-erotic-costume outcome 1 (does_not_apply)": 4,
+  "requirement REQ-replica-document outcome 1 (does_not_apply)": 12,
+  "requirement REQ-aerosol outcome 1 (does_not_apply)": 16,
+  "requirement REQ-weapon-function outcome 0 (does_not_apply)": 13_878,
+  "requirement REQ-slimming outcome 1 (does_not_apply)": 20,
+  "requirement REQ-battery outcome 1 (does_not_apply)": 4,
+  "requirement REQ-cannabinoid outcome 0 (does_not_apply)": 36,
+  "requirement REQ-prescription outcome 1 (does_not_apply)": 4,
+  "requirement REQ-cosmetic outcome 2 (hw.exempt)": 5,
+  "requirement REQ-protein outcome 1 (hw.exempt)": 4,
+  "requirement REQ-live-animal outcome 2 (ani.live_allowed)": 20,
+};
 
-/** The questions of the requirements that resolve the area at the node, in a ruleset. */
-function areaQuestions(ruleset: PreparedRuleset, node: string, area: string): string[] {
+type Answer = string | string[];
+const requirementQuestions = (id: string): string[] => ((content.evidence_requirements as Json[]).find((r) => r.id === id)?.questions ?? []) as string[];
+/** The requirements that resolve the area at the node (the deepest entry on its path that names the area), in a ruleset. */
+function areaRequirements(ruleset: PreparedRuleset, node: string, area: string): string[] {
   const at = (tax.path(node) ?? []).find((n) => ruleset.map.get(n)?.has(area));
-  const requirements: readonly string[] = (at === undefined ? undefined : ruleset.map.get(at)?.get(area)?.requirements) ?? [];
-  return requirements.flatMap((id) => ((content.evidence_requirements as Json[]).find((r) => r.id === id)?.questions ?? []) as string[]);
+  return [...((at === undefined ? undefined : ruleset.map.get(at)?.get(area)?.requirements) ?? [])];
+}
+/** The questions of the requirements that resolve the area at the node, in a ruleset. */
+const areaQuestions = (ruleset: PreparedRuleset, node: string, area: string): string[] => areaRequirements(ruleset, node, area).flatMap(requirementQuestions);
+
+// ------------------------------------------------------------------------------------------- valid answers
+
+/** A product to test answers against. Whether an answer is well formed does not depend on the product. */
+const VALIDITY_EVIDENCE = corpusEvidence(corpus[0].defaults, { category_id: "aa", title: "" }, 1);
+/** Whether answers.ts accepts the value for the question: the engine's own rule, never a test-only one. */
+const accepted = (questionId: string, value: readonly string[]): boolean =>
+  answerSnapshot(base, VALIDITY_EVIDENCE, corpusAnswers(base, VALIDITY_EVIDENCE, { [questionId]: [...value] }), Date.parse(CORPUS_ASSESSED_AT)).values.has(questionId);
+/** Every non-empty subset of the options, each in option order, in bitmask order (deterministic). */
+function optionSubsets(options: readonly string[]): string[][] {
+  const subsets: string[][] = [];
+  for (let mask = 1; mask < 2 ** options.length; mask++) subsets.push(options.filter((_, i) => (mask >> i) & 1));
+  return subsets;
 }
 /**
- * Every answer combination for the given questions: unanswered or one option each. Areas are evaluated independently
- * (an area's outcome reads only its own resolution, the answers and its signals), so enumerating the questions of one
- * area at a time is exhaustive for that area; the other areas get the same components before and after the removal.
+ * Every valid answer to a question, in a fixed order: unanswered (undefined) first, then every candidate answers.ts
+ * accepts. A single-select question's candidates are its options. A multi-select question's candidates are every
+ * non-empty subset of its options, so every combination is tried, 'unsure' alongside other values included, and no
+ * duplicate or unknown value can be generated. answers.ts then rejects exactly the subsets that combine 'none' with
+ * another value; nothing else is filtered out.
  */
-function answerCombinations(questions: ReadonlySet<string>): Array<Record<string, string | string[]>> {
-  let combinations: Array<Record<string, string | string[]>> = [{}];
-  for (const q of [...questions].sort()) {
-    const question = base.questions.get(q);
-    if (!question) throw new Error(`unknown question ${q}`);
-    const next: typeof combinations = [];
-    for (const answers of combinations) {
-      next.push(answers);
-      for (const option of [...question.options].sort()) next.push({ ...answers, [q]: question.kind === "multi_select" ? [option] : option });
-    }
-    combinations = next;
-  }
-  return combinations;
+function computeAnswerSpace(questionId: string): ReadonlyArray<Answer | undefined> {
+  const question = base.questions.get(questionId);
+  if (!question) throw new Error(`unknown question ${questionId}`);
+  const options = [...question.options];
+  const candidates = question.kind === "multi_select" ? optionSubsets(options) : options.map((option) => [option]);
+  const valid = candidates.filter((candidate) => accepted(questionId, candidate));
+  return [undefined, ...valid.map((answer): Answer => (question.kind === "multi_select" ? answer : answer[0]))];
 }
-/** Every field of a decision except identities that a removal legitimately changes: the ruleset hash, the node an area resolved at and the rule ids. */
-function outcomeOf(result: PolicyResult) {
+const answerSpaces = new Map<string, ReadonlyArray<Answer | undefined>>();
+function answerSpace(questionId: string): ReadonlyArray<Answer | undefined> {
+  let space = answerSpaces.get(questionId);
+  if (!space) answerSpaces.set(questionId, (space = computeAnswerSpace(questionId)));
+  return space;
+}
+/** The number of valid joint answers to the questions: the product of their answer spaces. */
+const jointSize = (questions: readonly string[]): number => [...new Set(questions)].reduce((n, q) => n * answerSpace(q).length, 1);
+/**
+ * Every valid joint answer to the questions, in a fixed order (questions sorted, each in its answer-space order). An
+ * unanswered question is left out of the record. Areas are evaluated independently (an area reads only its own
+ * resolution, the answers to its questions and its signals), so enumerating one area's questions is exhaustive for it.
+ */
+function* answerCombinations(questions: readonly string[]): Generator<Record<string, Answer>> {
+  const ordered = [...new Set(questions)].sort();
+  function* walk(i: number, answers: Record<string, Answer>): Generator<Record<string, Answer>> {
+    if (i === ordered.length) {
+      yield answers;
+      return;
+    }
+    for (const value of answerSpace(ordered[i])) yield* walk(i + 1, value === undefined ? answers : { ...answers, [ordered[i]]: value });
+  }
+  yield* walk(0, {});
+}
+
+/**
+ * Every field of a decision except identities that a removal legitimately changes: the ruleset hash and the node an area
+ * resolved at. An area's rules are compared too, except the rules the removed item applied (they may disappear, or come
+ * back through a fallback): every other, independently applicable rule must stay.
+ */
+function outcomeOf(result: PolicyResult, removedRules: ReadonlySet<string> = new Set()) {
   if (result.kind !== "assessed") return result;
   const a = result.assessment;
   return {
     step: result.step, decision: result.decision, primary_reason: result.primary_reason, route_code: result.route_code, decision_reasons: result.decision_reasons,
     coverage: a.coverage, unmapped_areas: a.unmapped_areas,
-    areas: Object.fromEntries(Object.entries(a.areas).map(([id, x]) => [id, { outcome: x.outcome, evidence: x.evidence, grey_zone: x.grey_zone, signals: x.signals }])),
+    areas: Object.fromEntries(Object.entries(a.areas).map(([id, x]) => [id, {
+      outcome: x.outcome, evidence: x.evidence, grey_zone: x.grey_zone, signals: x.signals, rules: x.rules.filter((rule) => !removedRules.has(rule)),
+    }])),
     constraint_rules: a.constraint_rules, constraints: a.constraints, requirements: a.requirements, reasons: a.reasons, text_rules: a.text_rules,
   };
+}
+
+// ----------------------------------------------------------------------------------- outcome-preserving proof
+
+/** Joint answer spaces up to this size are enumerated in full; one probe is larger (see factorisedProof). */
+const DIRECT_LIMIT = 20_000;
+type Compare = (node: string, text: string, answers: Record<string, Answer>, where: string) => void;
+/** The full decision for a probe product (the node's category, the text as its title) and the answers, in a ruleset. */
+function decideAt(ruleset: PreparedRuleset, node: string, text: string, answers: Record<string, Answer>): PolicyResult {
+  const evidence: PolicyProductEvidence = corpusEvidence(corpus[0].defaults, { category_id: node, title: text }, 1);
+  return decide({ channel: "meta", assessed_at: CORPUS_ASSESSED_AT, evidence, answers: corpusAnswers(ruleset, evidence, answers), authorisations: [] },
+    { registry, ruleset: ruleset === base ? baseState : stateOf(ruleset) });
+}
+/**
+ * The proof at a probe whose joint answer space is too large to enumerate in the suite. There is one: drugs at aa,
+ * resolved by REQ-design and REQ-composition, 257 x 513 x 4 = 527,364 joint answers (a separate full run of it is recorded
+ * in architecture/phase-6.5-policy.md). It is exact, by how the engine composes an area (engine.ts evaluateResolution):
+ *  - the area takes the most restrictive of a fixed, ordered list of components, the first keeping its evidence on a
+ *    tie, and the union of their rules; each requirement gives one component;
+ *  - a requirement's component reads only the answers to its own questions (the loader refuses a condition on any
+ *    other question; its primary question is its first);
+ *  - a mutant that removes an outcome entry changes one requirement, R, and nothing else.
+ * So if R's component is the same in the base and the mutant for every valid answer to R's questions, the area is the
+ * same for every joint answer. R's component is read through the full decision with every other requirement at a
+ * neutral answer, whose component is the bottom of the order (does_not_apply, sufficient evidence, no rule), so the
+ * area shows R's component as it is. Every precondition is asserted; a probe that does not meet one fails the test.
+ */
+function factorisedProof(m: Mutant, mutant: PreparedRuleset, node: string, area: string, texts: readonly string[], compare: Compare): number {
+  const where = `${m.label} at ${node} (${area})`;
+  expect(m.kind, `${where}: only an outcome-entry mutant changes exactly one requirement`).toBe("outcome");
+  expect(texts, `${where}: signals depend on the rules applied, so the proof holds for the empty text only`).toEqual([""]);
+  const changed = m.requirement as string;
+  const requirements = areaRequirements(base, node, area);
+  expect(areaRequirements(mutant, node, area), where).toEqual(requirements);
+  expect(requirements, where).toContain(changed);
+  const questions = requirements.flatMap(requirementQuestions);
+  expect(new Set(questions).size, `${where}: two requirements share a question`).toBe(questions.length);
+  for (const ruleset of [base, mutant]) {
+    for (const id of requirements) {
+      for (const entry of ruleset.requirements.get(id)?.outcomes ?? []) {
+        const outcome = entry.rule !== null ? ruleset.rules.get(entry.rule)?.outcome : entry.outcome;
+        // A does_not_apply component always has sufficient evidence, so a neutral component cannot hide R's on a tie.
+        if (outcome === "does_not_apply") expect(entry.evidence ?? "sufficient", `${where}: ${id}`).toBe("sufficient");
+      }
+    }
+  }
+  const neutral: Record<string, Answer> = {};
+  for (const q of questions) if (base.questions.get(q)?.kind === "multi_select" && base.questions.get(q)?.options.has("none")) neutral[q] = ["none"];
+  for (const ruleset of [base, mutant]) {
+    const result = decideAt(ruleset, node, "", neutral);
+    const resolved = result.kind === "assessed" ? result.assessment.areas[area] : undefined;
+    expect({ outcome: resolved?.outcome, evidence: resolved?.evidence, rules: resolved?.rules }, `${where}: the neutral answer ${JSON.stringify(neutral)} is not the bottom`)
+      .toEqual({ outcome: "does_not_apply", evidence: "sufficient", rules: [] });
+  }
+  const own = new Set(requirementQuestions(changed));
+  const others = Object.fromEntries(Object.entries(neutral).filter(([q]) => !own.has(q)));
+  let count = 0;
+  for (const answers of answerCombinations([...own])) {
+    const joint = { ...others, ...answers };
+    compare(node, "", joint, `${where} ${JSON.stringify(joint)}`);
+    count++;
+  }
+  return count;
 }
 
 // Every mutant is loaded and hashed (about 7 ms each): the suite takes seconds, not milliseconds.
@@ -215,6 +348,51 @@ describe("mutation tests: removing a coverage entry or a rule", { timeout: 180_0
     for (const m of mutants) counts[m.kind]++;
     expect(counts).toEqual({ map: 120, area: 415, outcome: 64, rule: 51 });
     expect({ fallback: fallbackMutants.length, only_resolution: onlyResolutionMutants.length }).toEqual({ fallback: 189, only_resolution: 410 });
+  });
+
+  it("generates every valid answer to each question, as answers.ts accepts it, and nothing else, in a fixed order", () => {
+    for (const [id, question] of base.questions) {
+      const options = [...question.options];
+      const space = answerSpace(id);
+      expect(space[0], `${id}: unanswered comes first`).toBeUndefined();
+      expect(computeAnswerSpace(id), `${id}: recomputing gives the same answers in the same order`).toEqual(space);
+      const answers = space.slice(1);
+      const keys = answers.map((answer) => JSON.stringify(answer));
+      expect(new Set(keys).size, `${id}: an answer is repeated`).toBe(keys.length);
+      for (const answer of answers) expect(accepted(id, Array.isArray(answer) ? answer : [answer as string]), `${id} ${JSON.stringify(answer)}`).toBe(true);
+      if (question.kind === "single_select") {
+        expect(answers, id).toEqual(options);
+        continue;
+      }
+      // Every non-empty subset of the options is a candidate; the only ones not generated are those answers.ts rejects
+      // for combining 'none' with another value. With 'none' among n options that leaves 2^(n-1) answers: every non-empty
+      // subset of the other n-1 options, plus 'none' alone. 2^(n-2) - 1 of them combine 'unsure' with other values.
+      const skipped = optionSubsets(options).filter((subset) => !keys.includes(JSON.stringify(subset)));
+      for (const subset of skipped) expect(subset.includes("none") && subset.length > 1, `${id}: valid answer ${JSON.stringify(subset)} skipped`).toBe(true);
+      expect(answers.length, id).toBe(2 ** (options.length - 1));
+      expect(answers.filter((answer) => Array.isArray(answer) && answer.includes("unsure") && answer.length > 1).length, id).toBe(2 ** (options.length - 2) - 1);
+      expect(answers, id).toContainEqual(["none"]);
+      expect(answers.filter((answer) => Array.isArray(answer) && answer.includes("none") && answer.length > 1), id).toEqual([]);
+    }
+    const sizes = Object.fromEntries([...base.questions.values()].filter((q) => q.kind === "multi_select").map((q) => [q.id, answerSpace(q.id).length]));
+    expect(sizes).toEqual({ composition_origin: 513, design_depiction: 257, financial_offer: 257 });
+    expect(answerSpace("composition_origin")).toContainEqual(["hemp", "unsure"]);
+    expect(answerSpace("composition_origin")).toContainEqual(["real_fur", "human_remains", "unsure"]);
+    expect(answerSpace("design_depiction")).toContainEqual(["alcohol", "tobacco", "weapons", "high_risk_drugs", "other_drugs", "political", "social_issue", "unsure"]);
+    // Malformed answers, which the generator cannot produce, are refused by answers.ts too.
+    for (const [id, value] of [["composition_origin", ["none", "hemp"]], ["composition_origin", ["hemp", "hemp"]], ["composition_origin", ["not_an_option"]],
+      ["composition_origin", []], ["species_listing", ["listed", "not_listed"]], ["species_listing", ["none"]]] as Array<[string, string[]]>) {
+      expect(accepted(id, value), `${id} ${JSON.stringify(value)}`).toBe(false);
+    }
+    // Joint answers: the product of the answer spaces, each once, in the same order whatever the order of the questions.
+    const joint = [...answerCombinations(["species_listing", "composition_origin"])];
+    expect(jointSize(["composition_origin", "species_listing"])).toBe(513 * 4);
+    expect(joint).toHaveLength(513 * 4);
+    expect(new Set(joint.map((answers) => JSON.stringify(answers))).size).toBe(513 * 4);
+    expect([...answerCombinations(["composition_origin", "species_listing"])]).toEqual(joint);
+    expect(joint[0]).toEqual({});
+    expect(joint).toContainEqual({ composition_origin: ["real_fur", "unsure"], species_listing: "not_listed" });
+    expect(joint).toContainEqual({ composition_origin: ["unsure"] });
   });
 
   it("refuses every mutant under the recorded hash: an active ruleset cannot be changed into allowing anything", () => {
@@ -289,8 +467,9 @@ describe("mutation tests: removing a coverage entry or a rule", { timeout: 180_0
     expect(weakenedClasses).toEqual({ false_clearance: 130, missing_constraint: 39 });
   });
 
-  it("proves each listed mutant outcome-preserving: every answer at every node where it applies gives the same outcome", () => {
-    let probes = 0;
+  it("proves each listed mutant outcome-preserving: every valid answer at every node where it applies gives the same outcome", () => {
+    const coverage = { probes: 0, direct_probes: 0, direct_answers: 0, factorised_probes: 0, factorised_answers: 0, factorised_joint_answers: 0 };
+    const perMutant: Record<string, number> = {};
     for (const [label, why] of Object.entries(OUTCOME_PRESERVING)) {
       const m = mutants.find((x) => x.label === label);
       expect(m, label).toBeDefined();
@@ -299,31 +478,49 @@ describe("mutation tests: removing a coverage entry or a rule", { timeout: 180_0
       expect(m.probes.length, label).toBeGreaterThan(0);
       const mutant = reRecorded(m);
       const mutantContext: PolicyContext = { registry, ruleset: stateOf(mutant) };
+      const removed = new Set(m.removedRules);
       // An empty text, and one holding the consistent signals of the removed rules, if any (a removed clearing rule
       // would no longer expect them).
       const signals = [...new Set(m.removedRules.flatMap((id) => base.rules.get(id)?.consistent_signals ?? []))].join(" ");
+      const texts = signals ? ["", signals] : [""];
+      let answered = 0;
+      const compare: Compare = (node, text, answers, where) => {
+        const evidence: PolicyProductEvidence = corpusEvidence(corpus[0].defaults, { category_id: node, title: text }, 1);
+        const records = corpusAnswers(base, evidence, answers); // the questions are the same in the mutant
+        const before = decide({ channel: "meta", assessed_at: CORPUS_ASSESSED_AT, evidence, answers: records, authorisations: [] }, { registry, ruleset: baseState });
+        const after = decide({ channel: "meta", assessed_at: CORPUS_ASSESSED_AT, evidence, answers: records, authorisations: [] }, mutantContext);
+        answered++;
+        // A full comparison (expect) only where the serialised outcomes differ, so a failure reports every changed field.
+        if (JSON.stringify(outcomeOf(after, removed)) !== JSON.stringify(outcomeOf(before, removed))) expect(outcomeOf(after, removed), where).toEqual(outcomeOf(before, removed));
+        if (before.kind === "assessed" && after.kind === "assessed") {
+          const added = after.assessment.creative_warnings.filter((w) => !before.assessment.creative_warnings.includes(w));
+          const lost = before.assessment.creative_warnings.filter((w) => !after.assessment.creative_warnings.includes(w));
+          expect(added, where).toEqual([]);
+          for (const warning of lost) expect(ADVISORY_LOSS[label] ?? [], where).toContain(warning);
+        }
+      };
       for (const { node, area } of m.probes) {
-        const questions = new Set([...areaQuestions(base, node, area), ...areaQuestions(mutant, node, area)]);
-        for (const text of signals ? ["", signals] : [""]) {
-          for (const answers of answerCombinations(questions)) {
-            const evidence: PolicyProductEvidence = corpusEvidence(corpus[0].defaults, { category_id: node, title: text }, 1);
-            const request = (ruleset: PreparedRuleset) => ({
-              channel: "meta", assessed_at: CORPUS_ASSESSED_AT, evidence, answers: corpusAnswers(ruleset, evidence, answers), authorisations: [],
-            });
-            const before = decide(request(base), { registry, ruleset: baseState });
-            const after = decide(request(mutant), mutantContext);
-            probes++;
-            const where = `${label} at ${node} (${area}) ${JSON.stringify(answers)}`;
-            expect(outcomeOf(after), where).toEqual(outcomeOf(before));
-            if (before.kind === "assessed" && after.kind === "assessed") {
-              const lost = before.assessment.creative_warnings.filter((w) => !after.assessment.creative_warnings.includes(w));
-              expect(after.assessment.creative_warnings.filter((w) => !before.assessment.creative_warnings.includes(w)), where).toEqual([]);
-              for (const warning of lost) expect(ADVISORY_LOSS[label] ?? [], where).toContain(warning);
+        coverage.probes++;
+        const questions = [...new Set([...areaQuestions(base, node, area), ...areaQuestions(mutant, node, area)])].sort();
+        const joint = jointSize(questions);
+        if (joint <= DIRECT_LIMIT) {
+          coverage.direct_probes++;
+          for (const text of texts) {
+            for (const answers of answerCombinations(questions)) {
+              compare(node, text, answers, `${label} at ${node} (${area}) text ${JSON.stringify(text)} ${JSON.stringify(answers)}`);
+              coverage.direct_answers++;
             }
           }
+        } else {
+          coverage.factorised_probes++;
+          coverage.factorised_answers += factorisedProof(m, mutant, node, area, texts, compare);
+          coverage.factorised_joint_answers += joint;
         }
       }
+      perMutant[label] = answered;
     }
-    expect(probes).toBeGreaterThan(1000);
+    // Pinned, so that the proof cannot quietly fall back to fewer answers (for example one option per question).
+    expect(coverage).toEqual(PROOF_COVERAGE);
+    expect(perMutant).toEqual(PROOF_ANSWERS_PER_MUTANT);
   });
 });
