@@ -267,9 +267,9 @@
   "asset": "categories.en.json.gz",
   "asset_sha256": "bb400431cf6c28cc1ddad9f2d9c5c3c918db94454ebeb68238ffa8740ee89d05",
   "category_count": 14606,
-  "snapshot": null,
-  "snapshot_sha256": null,
-  "snapshot_note": "The reduced snapshot (id, parent, level, archived) is built in task 6.5-2."
+  "snapshot": "src/modules/policy/taxonomy/2026-08.json",
+  "snapshot_sha256": "73581d707637e3e53b6cb35999bee13e7a2b12e4c82b6568cf745fb3d7937d26",
+  "snapshot_note": "Built in task 6.5-2 from the release asset above (its SHA-256 re-verified against the 6.5-1 record and GitHub's asset digest), reduced to id, parent, level and archived, one row per category. snapshot_sha256 is the SHA-256 of the snapshot's canonical JSON (Task 4's rules: keys sorted, NFC, no whitespace), so it does not depend on the file's layout. The release carries no archived marker: every listed category is recorded with archived false, and any ID it does not list is not_covered."
  },
  "freshness": {
   "review_warning_days": 60,

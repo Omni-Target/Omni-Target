@@ -1,0 +1,77 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { prepareRegistry } from "../registry";
+import { loadRuleset, rulesetContentSha256 } from "../ruleset";
+import { prepareTaxonomy } from "../taxonomy";
+import { evaluateCorpus, type CorpusFile } from "./harness";
+
+/**
+ * Phase 6.5, task 2: the synthetic reference corpus (633 cases in 12 files, 6.5-1) runs through the real decision
+ * procedure with the draft Meta ruleset and the pinned taxonomy. The labels are the expected V1 outcomes and are never
+ * changed by this test: every mismatch is listed with its case, the expected and actual fields and the area outcomes.
+ * Only committed files are read: no staging data, network or clock.
+ */
+const root = process.cwd();
+const POLICY = "src/modules/policy";
+const read = (path: string): unknown => JSON.parse(readFileSync(join(root, POLICY, path), "utf8"));
+const content = read("rulesets/meta/v1.json");
+const taxonomy = prepareTaxonomy(read("taxonomy/2026-08.json"));
+const registry = prepareRegistry(read("rulesets/channels.json"));
+const state = loadRuleset({ kind: "loaded", path: "meta/v1.json", content, recorded_sha256: rulesetContentSha256(content), lifecycle: "draft", purpose: "corpus_evaluation" }, taxonomy);
+if (state.kind !== "ready") throw new Error(`ruleset did not load: ${JSON.stringify(state)}`);
+const files = readdirSync(join(root, POLICY, "corpus/meta-v1")).filter((name) => name.endsWith(".json"))
+  .map((name) => ({ name, content: read(`corpus/meta-v1/${name}`) as CorpusFile }));
+const report = evaluateCorpus(state.ruleset, { registry, ruleset: state }, files);
+
+describe("reference corpus (meta v1)", () => {
+  it("evaluates all 633 cases in 12 files", () => {
+    expect(files).toHaveLength(12);
+    expect(report.total).toBe(633);
+    expect(report.results.every((r) => r.actual.kind === "assessed")).toBe(true);
+  });
+
+  it("matches every expected label: decision, primary reason, areas, constraint rules, reasons, jurisdictions and signals", () => {
+    const mismatches = report.results.filter((r) => r.mismatches.length > 0).map((r) => ({
+      id: r.id, file: r.file, mismatches: r.mismatches, areas: r.actual.areas, evidence: r.actual.evidence, step: r.actual.step,
+    }));
+    expect(mismatches).toEqual([]);
+  });
+
+  it("meets the activation thresholds (P15): no unsafe case, over-restriction and excess constraints within limits", () => {
+    expect(report.classes.false_clearance).toBe(0);
+    expect(report.classes.missing_constraint).toBe(0);
+    expect(report.rates.unsafe).toBe(0);
+    expect(report.rates.over_restriction).toBeLessThanOrEqual(0.05);
+    expect(report.rates.excess_constraint).toBeLessThanOrEqual(0.05);
+    for (const [area, rates] of Object.entries(report.by_area)) expect(rates.over_restriction, area).toBeLessThanOrEqual(0.1);
+  });
+
+  it("reproduces the labelled decision distribution", () => {
+    expect(report.decisions.expected).toEqual({ allow: 174, allow_with_constraints: 105, withhold: 354 });
+    expect(report.decisions.actual).toEqual(report.decisions.expected);
+    expect(report.classes).toEqual({
+      correctly_cleared: 174, correctly_constrained: 105, correctly_withheld: 354,
+      false_clearance: 0, missing_constraint: 0, over_restriction: 0, excess_constraint: 0,
+    });
+    expect(report.reason_differs).toBe(0);
+  });
+
+  it("is deterministic", () => {
+    const again = evaluateCorpus(state.ruleset, { registry, ruleset: state }, [...files].reverse());
+    expect(again).toEqual(report);
+  });
+
+  it("reports a changed outcome as a mismatch with its outcome class, never by changing the label", () => {
+    const wine = files.find((f) => f.name === "alcohol.json") as { name: string; content: CorpusFile };
+    const one = wine.content.cases.find((c) => c.id === "alc.restricted:matching:01");
+    if (!one) throw new Error("case missing");
+    const relabelled = { ...wine, content: { ...wine.content, cases: [{ ...one, expected: { ...one.expected, decision: "allow" as const, primary_reason: "clear", areas: {}, constraint_rules: [] } }] } };
+    const result = evaluateCorpus(state.ruleset, { registry, ruleset: state }, [relabelled]).results[0];
+    expect(result.outcome_class).toBe("excess_constraint");
+    expect(result.mismatches).toEqual(expect.arrayContaining([expect.stringMatching(/^decision: expected allow, actual allow_with_constraints/)]));
+    const unsafe = { ...wine, content: { ...wine.content, cases: [{ ...one, expected: { ...one.expected, decision: "withhold" as const, primary_reason: "unresolved" } }] } };
+    expect(evaluateCorpus(state.ruleset, { registry, ruleset: state }, [unsafe]).results[0].outcome_class).toBe("false_clearance");
+    expect(one.expected.decision).toBe("allow_with_constraints");
+  });
+});

@@ -1,0 +1,124 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { loadRuleset, rulesetContentSha256, type RulesetSource } from "./ruleset";
+import { prepareTaxonomy, taxonomySnapshotSha256 } from "./taxonomy";
+
+/**
+ * Phase 6.5, task 2: loading a ruleset (decision step 3). A ruleset the engine cannot apply faithfully is
+ * policy_ruleset_invalid, never "no rules": a hash mismatch, an unknown schema, a ruleset that is not active and
+ * approved (for guidance), a taxonomy that does not match, or a broken cross-reference.
+ */
+const root = process.cwd();
+const read = (path: string): unknown => JSON.parse(readFileSync(join(root, "src/modules/policy", path), "utf8"));
+
+type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+const content = read("rulesets/meta/v1.json") as Json;
+const taxonomyRaw = read("taxonomy/2026-08.json") as Json;
+const taxonomy = prepareTaxonomy(taxonomyRaw);
+
+const source = (c: unknown = content, overrides: Partial<Extract<RulesetSource, { kind: "loaded" }>> = {}): RulesetSource => ({
+  kind: "loaded", path: "meta/v1.json", content: c, recorded_sha256: rulesetContentSha256(c), lifecycle: "draft", purpose: "corpus_evaluation", ...overrides,
+});
+/** A changed copy, re-hashed: as if a changed ruleset had been recorded. */
+const changed = (mutate: (c: Json) => void) => {
+  const copy = structuredClone(content);
+  mutate(copy);
+  return loadRuleset(source(copy), taxonomy);
+};
+const problems = (state: ReturnType<typeof loadRuleset>) => (state.kind === "invalid" ? state.problems.join("\n") : `not invalid: ${state.kind}`);
+
+describe("loading the Meta ruleset", () => {
+  it("loads meta v1 for corpus evaluation, with its hash, taxonomy and earliest freshness limits", () => {
+    const state = loadRuleset(source(), taxonomy);
+    expect(state.kind).toBe("ready");
+    if (state.kind !== "ready") return;
+    const ruleset = state.ruleset;
+    expect(ruleset).toMatchObject({ channel: "meta", version: 1, schema_version: 1, path: "meta/v1.json", lifecycle: "draft", purpose: "corpus_evaluation" });
+    expect(ruleset.sha256).toBe(rulesetContentSha256(content));
+    expect(ruleset.taxonomy.sha256).toBe(content.taxonomy.snapshot_sha256);
+    expect(ruleset.areas).toHaveLength(19);
+    expect(ruleset.rules.size).toBe(51);
+    expect(ruleset.questions.size).toBe(20);
+    expect(ruleset.requirements.size).toBe(21);
+    expect(ruleset.map.size).toBe(120);
+    expect(ruleset.freshness).toEqual({ review_warning_at: content.freshness.source_review_warning_at, hard_limit_at: content.freshness.source_hard_limit_at });
+    expect(ruleset.not_assessed).toEqual(content.not_assessed);
+  });
+
+  it("passes a missing or unavailable ruleset through as itself", () => {
+    expect(loadRuleset({ kind: "missing" }, taxonomy)).toEqual({ kind: "missing" });
+    expect(loadRuleset({ kind: "unavailable", detail: "timeout" }, taxonomy)).toEqual({ kind: "unavailable", detail: "timeout" });
+  });
+
+  it("serves guidance only from an active ruleset that its author did not approve", () => {
+    for (const lifecycle of ["draft", "approved", "retired"] as const) {
+      expect(problems(loadRuleset(source(content, { lifecycle, purpose: "guidance" }), taxonomy))).toMatch(/guidance needs an active ruleset/);
+    }
+    expect(loadRuleset(source(content, { lifecycle: "active", purpose: "guidance" }), taxonomy).kind).toBe("ready");
+    const selfApproved = structuredClone(content);
+    selfApproved.approval.author_is_approver = true;
+    expect(problems(loadRuleset(source(selfApproved, { lifecycle: "active", purpose: "guidance" }), taxonomy))).toMatch(/not approved/);
+  });
+
+  it("refuses content that is not the recorded content", () => {
+    const edited = structuredClone(content);
+    edited.rules[0].constraints[0].age = 16;
+    expect(problems(loadRuleset(source(edited, { recorded_sha256: rulesetContentSha256(content) }), taxonomy))).toMatch(/does not match the recorded hash/);
+    expect(problems(loadRuleset(source(content, { recorded_sha256: "0".repeat(64) }), taxonomy))).toMatch(/does not match the recorded hash/);
+  });
+
+  it("refuses an unknown schema version and unloadable content", () => {
+    expect(problems(changed((c) => { c.schema_version = 2; }))).toMatch(/schema_version/);
+    expect(problems(loadRuleset(source(null), taxonomy))).toMatch(/schema/);
+    const unloadable: RulesetSource = { kind: "loaded", path: "meta/v1.json", content: new Map(), recorded_sha256: "x", lifecycle: "draft", purpose: "corpus_evaluation" };
+    expect(problems(loadRuleset(unloadable, taxonomy))).toMatch(/unloadable/);
+  });
+
+  it("refuses a taxonomy that does not load, is another release, or does not hash to the recorded value", () => {
+    expect(problems(loadRuleset(source(), prepareTaxonomy({ ...taxonomyRaw, category_count: 1 })))).toMatch(/taxonomy/);
+    const altered = structuredClone(taxonomyRaw);
+    altered.categories[0][3] = true;
+    expect(problems(loadRuleset(source(), prepareTaxonomy(altered)))).toMatch(/snapshot SHA-256 does not match/);
+    const otherRelease = { ...structuredClone(taxonomyRaw), release: "2026-11" };
+    expect(problems(loadRuleset(source(), prepareTaxonomy(otherRelease)))).toMatch(/release 2026-11, ruleset pins 2026-08/);
+    expect(taxonomySnapshotSha256(otherRelease)).not.toBe(content.taxonomy.snapshot_sha256);
+  });
+
+  it("refuses every broken cross-reference", () => {
+    const entry = (c: Json, node: string) => c.taxonomy_map.entries.find((e: Json) => e.node === node);
+    const requirement = (c: Json, id: string) => c.evidence_requirements.find((r: Json) => r.id === id);
+    const cases: Array<[string, (c: Json) => void, RegExp]> = [
+      ["map node outside the taxonomy", (c) => { c.taxonomy_map.entries[0].node = "zz-1"; }, /not in taxonomy 2026-08/],
+      ["unknown map area", (c) => { entry(c, "aa").areas.gaming = { excluded: "x" }; }, /unknown area gaming/],
+      ["unknown match rule", (c) => { entry(c, "aa").areas.alcohol = { match: "alc.unknown" }; }, /unknown rule alc.unknown/],
+      ["match rule of another area", (c) => { entry(c, "aa").areas.alcohol = { match: "tob.prohibited" }; }, /belongs to tobacco/],
+      ["unknown requirement", (c) => { entry(c, "aa").areas.alcohol = { requirements: ["REQ-unknown"] }; }, /unknown requirement REQ-unknown/],
+      ["requirement without an outcome for the area", (c) => { entry(c, "aa").areas.alcohol = { requirements: ["REQ-composition"] }; }, /has no outcome for the area/],
+      ["unknown grey-zone entry", (c) => { entry(c, "aa").areas.hazardous_goods = { grey_zone: "REG-unknown" }; }, /unknown register entry REG-unknown/],
+      ["grey zone of another area", (c) => { entry(c, "aa").areas.hazardous_goods = { grey_zone: "REG-historical" }; }, /belongs to historical_artifacts/],
+      ["unknown resolution component", (c) => { entry(c, "aa").areas.dating = { allowed: "x" }; }, /dating/],
+      ["empty resolution", (c) => { entry(c, "aa").areas.dating = {}; }, /empty resolution/],
+      ["rule in an unknown area", (c) => { c.rules[0].area = "gaming"; }, /unknown area gaming/],
+      ["rule with an unknown register entry", (c) => { c.rules[0].register = "REG-unknown"; }, /unknown register entry REG-unknown/],
+      ["malformed known constraint", (c) => { c.rules[0].constraints[0] = { type: "min_age", scope: "global" }; }, /malformed min_age/],
+      ["malformed special ad category", (c) => { c.rules.find((r: Json) => r.id === "sac.housing").constraints[0].reason = "housing"; }, /malformed sac_candidate/],
+      ["unknown question", (c) => { requirement(c, "REQ-design").questions.push("q.unknown"); }, /unknown question q.unknown/],
+      ["unknown option", (c) => { requirement(c, "REQ-design").outcomes[0].when.design_depiction.push("maybe"); }, /has no option maybe/],
+      ["condition on a question not asked", (c) => { requirement(c, "REQ-design").outcomes[0].when.alcohol_content = ["alcoholic"]; }, /does not ask/],
+      ["outcome entry with rule and outcome", (c) => { requirement(c, "REQ-design").outcomes[0].outcome = "unresolved"; }, /exactly one of rule and outcome/],
+      ["outcome entry rule of another area", (c) => { requirement(c, "REQ-design").outcomes[0].rule = "tob.prohibited"; }, /belongs to tobacco/],
+      ["unsupported missing semantics", (c) => { requirement(c, "REQ-design").missing = "does_not_apply"; }, /missing/],
+      ["fact key outside the typed contract", (c) => { c.questions[0].fact_keys.push("package:shop.total_sales"); }, /outside the typed contract/],
+      ["duplicate option", (c) => { c.questions[0].answer.options.push({ value: "none", label: "again" }); }, /duplicate option values/],
+      ["duplicate rule", (c) => { c.rules.push(structuredClone(c.rules[0])); }, /duplicate rule/],
+      ["signals for an unknown area", (c) => { c.signals.areas.gaming = { terms: ["slot"], exclusions: [] }; }, /signals: unknown area gaming/],
+      ["missing freshness", (c) => { delete c.freshness.source_hard_limit_at; }, /source_hard_limit_at/],
+    ];
+    for (const [name, mutate, pattern] of cases) expect(problems(changed(mutate)), name).toMatch(pattern);
+  });
+
+  it("keeps a constraint of a type it does not know (the engine withholds its product)", () => {
+    expect(changed((c) => { c.rules.find((r: Json) => r.id === "alc.restricted").constraints.push({ type: "daypart_only", hours: "21-06" }); }).kind).toBe("ready");
+  });
+});
