@@ -265,3 +265,13 @@ describe("the policy engine is deterministic and offline (Phase 6.5, task 2; FR1
     expect(users).toEqual([]);
   });
 });
+
+describe("the ruleset lifecycle is an operator command, never an app route (Phase 6.5, task 3; 0068)", () => {
+  // 0068 grants service_role EXECUTE on the ruleset lifecycle and freshness-review functions, as the specification's
+  // permissions require. Only the operator command (task 6.5-6) may call them: no route, page, job, module or library.
+  const OPERATOR = /\bpolicy_(?:register|approve|activate|retire)_ruleset\b|\bpolicy_record_ruleset_review\b/;
+
+  it("names none of the five operator functions anywhere in the application source", () => {
+    expect(files.filter((file) => OPERATOR.test(file.text)).map((file) => file.path)).toEqual([]);
+  });
+});

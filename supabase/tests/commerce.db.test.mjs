@@ -76,6 +76,9 @@ const SUMMARIES = [
   "product_assessments",
   // Brief evidence packages (0066), written only by commit_brief_generation and deleted only by compliance deletion.
   "brief_evidence_packages",
+  // Policy evidence extensions, assessments, owner answers and authorisation records (0067), written only by their
+  // functions and deleted only by compliance deletion. The two global policy tables hold no shop key and are kept.
+  "policy_evidence_extensions", "product_policy_assessments", "policy_review_answers", "policy_authorisation_records",
 ];
 /** Every table that mirrors or is derived from one shop's Shopify data. */
 const SYNCED = [
@@ -146,10 +149,44 @@ async function seed({ id, shop }) {
   await q("insert into public.history_arrivals (shop_key, subject, digest, month) values ($1, 'order', decode(repeat('ab', 32), 'hex'), date_trunc('month', now()))", [id]);
   // brief_evidence_packages is written only by commit_brief_generation (0066); the owner stands in, for a workspace of its own.
   const { id: workspace } = await one("insert into public.workspaces (owner_clerk_user_id) values ($1) returning id", [`user_commerce_${tag()}`]);
-  await q(`insert into public.brief_evidence_packages (sha256, workspace_id, shop_key, product_shopify_id, schema_version, captured_at, canonical)
+  const { sha256: evidence } = await one(`insert into public.brief_evidence_packages (sha256, workspace_id, shop_key, product_shopify_id, schema_version, captured_at, canonical)
            select encode(sha256(convert_to(c, 'UTF8')), 'hex'), $1::uuid, $2::integer, 10, 1, now(), c
              from (select jsonb_build_object('schema_version', 1, 'workspace', jsonb_build_object('id', $1::text),
-                     'shop', jsonb_build_object('shop_key', $2::integer), 'product', jsonb_build_object('shopify_id', 10))::text as c) p`, [workspace, id]);
+                     'shop', jsonb_build_object('shop_key', $2::integer), 'product', jsonb_build_object('shopify_id', 10))::text as c) p
+           returning sha256`, [workspace, id]);
+  // The four shop policy tables (0067) are written only by their functions; the owner stands in, naming a global ruleset.
+  const rules = await policyRuleset();
+  const { sha256: extension } = await one(`insert into public.policy_evidence_extensions (sha256, shop_key, product_shopify_id, schema_version,
+             evidence_package_sha256, ruleset_sha256, product_synced_at, product_shopify_updated_at, canonical)
+           select encode(sha256(convert_to(c, 'UTF8')), 'hex'), $1::integer, 10, 1, $2::text, $3::text, '2026-12-01T00:00:00Z', null, c
+             from (select jsonb_build_object('schema_version', 1, 'evidence_package_sha256', $2::text, 'ruleset_sha256', $3::text,
+                     'shop', jsonb_build_object('shop_key', $1::integer),
+                     'product', jsonb_build_object('shopify_id', 10, 'synced_at', '2026-12-01T00:00:00Z', 'shopify_updated_at', null))::text as c) e
+           returning sha256`, [id, evidence, rules.sha256]);
+  await q(`insert into public.product_policy_assessments (shop_key, product_shopify_id, channel, channel_mode, assessment_key, evidence_package_sha256,
+             extension_sha256, ruleset_sha256, registry_sha256, taxonomy_sha256, answers_sha256, authorisations_sha256, engine_version,
+             ruleset_freshness, time_state, coverage, areas, requirements, constraints, decision, primary_reason, reasons, inputs, output, assessed_at)
+           values ($1, 10, 'meta', 'required', $2, $3, $4, $5, $6, $6, $6, $6, 1, 'fresh', '{}', 'covered',
+             '{"alcohol": {"outcome": "unresolved", "evidence": "missing"}}', '[]', '[]', 'withhold', 'unresolved', '[]', '{}', '{}', now())`,
+    [id, "c".repeat(64), evidence, extension, rules.sha256, "d".repeat(64)]);
+  await q(`insert into public.policy_review_answers (shop_key, product_shopify_id, question_id, question_version, action, fact_keys, fact_fingerprint,
+             evidence_package_sha256, answer, answered_by, valid_until)
+           values ($1, 10, 'alcohol_content', 1, 'answer', '{product.title}', $2, $3, '["no"]', 'user_test', now() + interval '30 days')`,
+    [id, "e".repeat(64), evidence]);
+  await q(`insert into public.policy_authorisation_records (shop_key, requirement_type, holder_type, state, recorded_by)
+           values ($1, 'alcohol_licence', 'advertiser_entity', 'missing', 'user_test')`, [id]);
+}
+/** One global ruleset (0067) for the seeded policy rows to name; the table owner stands in for policy_register_ruleset. */
+let rulesetRow;
+function policyRuleset() {
+  rulesetRow ??= (async () => {
+    const channel = `commerce_${tag()}`;
+    const content = JSON.stringify({ channel, version: 1, taxonomy: { snapshot_sha256: "a".repeat(64) }, sources: [] });
+    return one(`insert into public.policy_rulesets (channel, version, content, content_sha256, commit_sha, path, taxonomy_sha256, author)
+                values ($1, 1, $2::text, encode(sha256(convert_to($2::text, 'UTF8')), 'hex'), $3, $4, $5, 'author_test')
+                returning id, content_sha256 as sha256`, [channel, content, "b".repeat(40), `${channel}/v1.json`, "a".repeat(64)]);
+  })();
+  return rulesetRow;
 }
 const syncedRows = async (shop) => Number((await one("select public.shop_synced_row_count($1) as n", [shop])).n);
 
@@ -289,6 +326,30 @@ describe("shop/redact deletes the shop's mirrored data", () => {
     expect(done).toMatchObject({ outcome: "completed", verification: { shop_synced_rows: 0 } });
     expect(await syncedRows(shop)).toBe(0);
     expect(await syncedRows(other.shop)).toBe(SYNCED.length);
+  });
+
+  it("keeps both global policy tables unchanged: the shop's policy records go, and no ruleset or freshness review does", async () => {
+    const shop = domain();
+    const shopify = shopifyId();
+    await one("select public.bind_shop_for_install($1, $2, $3, null, 'Test shop') as r", [shopify, shop, `user_commerce_${tag()}`]);
+    const s = { shop, id: (await one("select shop_key as id from public.shops where myshopify_domain = $1", [shop])).id };
+    await seed(s);
+    const rules = await policyRuleset();
+    // policy_ruleset_reviews is written only by policy_record_ruleset_review (0067); the owner stands in.
+    await q(`insert into public.policy_ruleset_reviews (ruleset_id, ruleset_sha256, reviewer, approver, approval_reference, sources, outcome)
+             values ($1, $2, 'reviewer_test', 'approver_test', 'review-1', '[{"source_id": "s1", "retrieved_at": "2026-12-01T00:00:00Z", "version_label": "v1"}]', 'no_change')`,
+      [rules.id, rules.sha256]);
+    const globalTables = async () => one(`select (select jsonb_agg(to_jsonb(r) order by r.id) from public.policy_rulesets r) as rulesets,
+                                                 (select jsonb_agg(to_jsonb(v) order by v.id) from public.policy_ruleset_reviews v) as reviews`);
+    const before = await globalTables();
+    expect(before.rulesets.map((r) => String(r.id))).toContain(rules.id);
+    expect(before.reviews.map((r) => String(r.ruleset_id))).toContain(rules.id);
+
+    await call("begin_uninstall", shopify, shop, randomUUID(), await dbNow());
+    const started = await call("record_shop_redact", shopify, shop, randomUUID(), await dbNow());
+    expect(await call("process_workspace_deletion", started.deletion_id)).toMatchObject({ outcome: "completed", verification: { shop_synced_rows: 0 } });
+    expect(await syncedRows(shop)).toBe(0);
+    expect(await globalTables()).toEqual(before);
   });
 
   it("deletes the mirror of a shop with no workspace, including inbox rows for a shop never modelled", async () => {
