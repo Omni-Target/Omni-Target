@@ -20,8 +20,8 @@ import { signalHits, signalTexts } from "./signals";
  *    unanswered, invalid or 'unsure' adds an unresolved (missing) component; it never suppresses an entry that holds on
  *    its own (a listed species is prohibited whoever sells it). The most restrictive component wins, and every applied
  *    rule is kept; with no component: does_not_apply. This follows the PR #100 review (finding 1) and REQ-live-animal's
- *    note ("either prohibition applies on its own"). It departs from the "Otherwise" in the ruleset's
- *    evaluation.requirement text, which is left unchanged because it is part of the G1-approved ruleset.
+ *    note ("either prohibition applies on its own"). The ruleset's `evaluation.requirement` states these semantics in
+ *    the wording the product owner approved on 2026-12-11.
  *  - A signal hit makes an area that would resolve to does_not_apply unresolved (contradictory), unless every hit term
  *    is expected by a rule that cleared the area. It never clears or softens an outcome.
  *  - Variants: the category and answers cover every variant, and signals read every variant's text, so each area is
