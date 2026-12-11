@@ -208,6 +208,16 @@
       "product": {"category_id": "aa-6-8", "title": "Necklace collection (parent listing)", "vendor": "Example Outfitters", "combined_listing_role": "parent"},
       "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
       "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "health_wellness": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "prohibited_documents": "unresolved", "signal_disruption": "unresolved", "hazardous_goods": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": [], "reasons": ["combined_listing_composition_unverifiable"]}
+    },
+    {
+      "id": "his.grey_zone:grey_zone:04",
+      "rule": "his.grey_zone",
+      "case_type": "grey_zone",
+      "description": "Flintlock pistol dated circa 1780: historical grey zone, and a prohibited weapon.",
+      "product": {"category_id": "ae-2-2-4-1-1", "title": "Flintlock pistol, circa 1780", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["none"]},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map ae-2-2-4-1-1 historical_artifacts. Its text has no historical signal term, so a signal cannot mask the fallback. (his.grey_zone:grey_zone:03 says 'antique', which does.)",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"weapons": "prohibited", "historical_artifacts": "unresolved"}, "constraint_rules": [], "reasons": []}
     }
   ]
 }

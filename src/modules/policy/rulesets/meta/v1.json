@@ -267,9 +267,9 @@
   "asset": "categories.en.json.gz",
   "asset_sha256": "bb400431cf6c28cc1ddad9f2d9c5c3c918db94454ebeb68238ffa8740ee89d05",
   "category_count": 14606,
-  "snapshot": null,
-  "snapshot_sha256": null,
-  "snapshot_note": "The reduced snapshot (id, parent, level, archived) is built in task 6.5-2."
+  "snapshot": "src/modules/policy/taxonomy/2026-08.json",
+  "snapshot_sha256": "73581d707637e3e53b6cb35999bee13e7a2b12e4c82b6568cf745fb3d7937d26",
+  "snapshot_note": "Built in task 6.5-2 from the release asset above (its SHA-256 re-verified against the 6.5-1 record and GitHub's asset digest), reduced to id, parent, level and archived, one row per category. snapshot_sha256 is the SHA-256 of the snapshot's canonical JSON (Task 4's rules: keys sorted, NFC, no whitespace), so it does not depend on the file's layout. The release carries no archived marker: every listed category is recorded with archived false, and any ID it does not list is not_covered."
  },
  "freshness": {
   "review_warning_days": 60,
@@ -9494,7 +9494,7 @@
    "restricted",
    "does_not_apply"
   ],
-  "requirement": "The first question listed is the requirement's primary question. Primary question unanswered or its answer invalid: unresolved (evidence missing). An answer containing 'unsure': unresolved (evidence missing). Otherwise every outcome entry for the area whose 'when' holds applies, and the most restrictive wins; null in a 'when' list matches an unanswered question; a multi-select answer matches when any selected value is listed. No entry applies: does_not_apply. An answer of 'none' never combines with another value.",
+  "requirement": "The first question listed is the requirement's primary question. If the primary answer is unanswered, invalid or contains 'unsure', an unresolved component with missing evidence is added. Every outcome entry for the area whose own `when` conditions hold is still evaluated. The most restrictive component wins, and every applied rule is retained. A null in a `when` list matches a question with no valid answer; a multi-select answer matches when any selected value is listed. If neither an unresolved primary component nor an outcome entry applies, the requirement is `does_not_apply`. An answer of 'none' never combines with another value.",
   "outcome_entries": "An entry with 'rule' gives that rule's outcome and constraints; one with 'outcome' gives that outcome directly; 'evidence' sets the evidence status (default sufficient for does_not_apply and restricted, missing for unresolved).",
   "constraints": "Constraints of every applied restricted rule are recorded, even when the area or another area ends unresolved or prohibited. A sac_candidate reason is recorded for every applied rule that carries one, whatever the area's outcome or the decision: P18 stays in force independently of P21. external_authorisation and sac_candidate constraints are outstanding requirements in V1 (decision step 7). Targeting for a country: it is excluded when an applied rule lists it in excluded_countries or has an allowed_countries_only list without it; its minimum age is the highest of the global min_age and that country's min_age across the applied rules. An excluded country's minimum age is still computed and recorded, and has no effect because the country is not targeted.",
   "p21": "P21 rules read only product evidence: the taxonomy category, owner answers, and the product's text through signal words. They never read or classify generated ad messages. No taxonomy category holds gambling services or promotions, so gam.p21_disallowed and gam.withheld are recorded but reachable from no map entry or requirement: a gambling signal word makes a cleared gambling area unresolved (P7), never prohibited. Physical gaming equipment is outside P21-2 (P21-2-EQUIPMENT); its unmapped categories stay not_covered (P25). Every P21 node leaves some area unmapped or grey, so its products cannot be allowed. An unmapped category stays not_covered, never prohibited by default.",

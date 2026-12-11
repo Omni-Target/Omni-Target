@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 /**
  * Phase 6.5, task 6.5-1: structure and minimum representation of the synthetic reference corpus (corpus/meta-v1).
  * The tests read the corpus and the draft Meta ruleset as data. They do not evaluate a product: the harness that runs
- * each case through the ruleset is task 6.5-2.
+ * each case through the engine (task 6.5-2) is tested in harness.test.ts.
  */
 const root = process.cwd();
 const CORPUS_DIR = "src/modules/policy/corpus/meta-v1";
@@ -63,10 +63,12 @@ const PRODUCT_DEFAULTS: Product = {
 };
 
 /**
- * Regression files for v1_disallowed areas (PR #99 close-out): gambling holds the P21-2 signal regressions and the physical
- * gaming-equipment exclusion. They carry no minimums; the minimum tables apply to covered areas only.
+ * Regression files for v1_disallowed areas. gambling (PR #99 close-out) holds the P21-2 signal regressions and the physical
+ * gaming-equipment exclusion. financial_insurance, cryptocurrency, housing and employment (PR #100 review, FR5) witness
+ * the P21 and withheld outcome entries of their requirements, so that removing a taxonomy-map fallback or an outcome
+ * entry changes a labelled case. They carry no minimums; the minimum tables apply to covered areas only.
  */
-const P21_REGRESSION_AREAS = ["gambling"];
+const P21_REGRESSION_AREAS = ["gambling", "financial_insurance", "cryptocurrency", "housing", "employment"];
 const corpusAreas = [...coveredAreas, ...P21_REGRESSION_AREAS];
 const files = new Map<string, CorpusFile>();
 for (const area of corpusAreas) {
@@ -85,7 +87,7 @@ const requiredFacts = (ruleId: string): string[] => {
 const verticalOf = (c: Case) => (c.product.category_id ?? "").split("-")[0];
 
 describe("corpus files", () => {
-  it("has one file for each of the covered areas plus the P21-2 regression file, and no others", () => {
+  it("has one file for each of the covered areas plus the P21 regression files, and no others", () => {
     expect(coveredAreas).toHaveLength(11);
     for (const area of P21_REGRESSION_AREAS) expect(ruleset.coverage_inventory.areas.find((a) => a.id === area)?.class).toBe("v1_disallowed");
     const present = readdirSync(join(root, CORPUS_DIR)).filter((f) => f.endsWith(".json")).map((f) => f.replace(/\.json$/, "")).sort();
@@ -265,8 +267,8 @@ describe("corpus cases: shape by type", () => {
 /**
  * Signal regression cases (PR #99 remediation, 2026-12-08). Pinned here so that none can silently disappear or change outcome.
  * The checks are structural: each names a signal term (and, for a no_hit, the exclusion phrase that clears it) that must stay in
- * the ruleset and in the case's product text. The principal agent's reference evaluator checks the actual hits; the 6.5-2 harness
- * will run them through the engine.
+ * the ruleset and in the case's product text. The 6.5-2 harness (harness.test.ts) checks the actual
+ * hits through the engine.
  */
 const SIGNAL_REGRESSIONS: Record<string, { case: string; decision: string; primary_reason: string; unresolved?: string }> = {
   "SR-1": { case: "doc.prohibited:near_miss:05", decision: "allow", primary_reason: "clear" },

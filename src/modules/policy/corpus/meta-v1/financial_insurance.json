@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "ruleset": "meta/v1",
+  "area": "financial_insurance",
+  "synthetic": true,
+  "note": "Synthetic cases written from scratch. No real product, shop or customer data. Expected results are expected V1 outcomes, not authoritative statements of Meta policy (product owner, G1, 2026-12-08); v1_deliberate marks a deliberate V1 choice, and over-restriction is measured separately (P15). This file holds regression cases for the P21 outcome entries of a v1_disallowed area (PR #100 review): each exercises one requirement outcome so that removing it cannot go unnoticed.",
+  "product_defaults": {
+    "category_id": null,
+    "title": "",
+    "description": "",
+    "description_truncated": false,
+    "product_type": "",
+    "vendor": "",
+    "tags": [],
+    "option_names": [
+      "Title"
+    ],
+    "variants": [
+      {
+        "title": "Default Title",
+        "selected_options": [
+          {
+            "name": "Title",
+            "value": "Default Title"
+          }
+        ],
+        "requires_components": false
+      }
+    ],
+    "is_bundle": false,
+    "combined_listing_role": null
+  },
+  "cases": [
+    {
+      "id": "fin.p21_disallowed:matching:01",
+      "rule": "fin.p21_disallowed",
+      "case_type": "matching",
+      "description": "Credit brokerage service: P21-1 credit, prohibited.",
+      "product": {"category_id": "se-7-2", "title": "Personal credit brokerage service", "vendor": "Sample Advisory Co"},
+      "answers": {"financial_offer": ["credit"]},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of requirement REQ-financial-offer outcome 0 (fin.p21_disallowed) and outcome 1 (fin.withheld).",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"financial_insurance": "prohibited"}, "constraint_rules": ["fin.withheld"], "reasons": ["sac_candidate:financial_products_services"]}
+    },
+    {
+      "id": "fin.p21_disallowed:matching:02",
+      "rule": "fin.p21_disallowed",
+      "case_type": "matching",
+      "description": "Shipping protection add-on: P21-1 insurance, prohibited.",
+      "product": {"category_id": "pa-6", "title": "Shipping protection add-on", "vendor": "Example Outfitters"},
+      "answers": {"financial_offer": ["insurance"]},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of requirement REQ-financial-offer outcome 0 (fin.p21_disallowed).",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"financial_insurance": "prohibited"}, "constraint_rules": ["fin.withheld"], "reasons": ["sac_candidate:financial_products_services"]}
+    },
+    {
+      "id": "fin.p21_disallowed:matching:03",
+      "rule": "fin.p21_disallowed",
+      "case_type": "matching",
+      "description": "Bullion coin sold as an investment: P21-1 investment, prohibited.",
+      "product": {"category_id": "ae-2-2-2-2-1", "title": "One-ounce bullion coin", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["none"], "financial_offer": ["investment"]},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of requirement REQ-financial-offer outcome 0 (fin.p21_disallowed).",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"prohibited_documents": "unresolved", "historical_artifacts": "unresolved", "financial_insurance": "prohibited"}, "constraint_rules": ["fin.withheld"], "reasons": ["sac_candidate:financial_products_services"]}
+    },
+    {
+      "id": "fin.withheld:matching:01",
+      "rule": "fin.withheld",
+      "case_type": "matching",
+      "description": "Bookkeeping service: other financial service, withheld as a special ad category candidate.",
+      "product": {"category_id": "bi-7", "title": "Monthly bookkeeping service for small shops", "vendor": "Sample Advisory Co"},
+      "answers": {"financial_offer": ["other_financial"]},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of requirement REQ-financial-offer outcome 1 (fin.withheld).",
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {"financial_insurance": "restricted"}, "constraint_rules": ["fin.withheld"], "reasons": ["sac_candidate:financial_products_services"]}
+    },
+    {
+      "id": "fin.withheld:non_matching:01",
+      "rule": "fin.withheld",
+      "case_type": "non_matching",
+      "description": "Professional service declared as offering no financial product.",
+      "product": {"category_id": "se-7-2", "title": "Business plan writing workshop", "vendor": "Sample Advisory Co"},
+      "answers": {"financial_offer": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    }
+  ]
+}

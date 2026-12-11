@@ -1185,6 +1185,266 @@
       "answers": {"composition_origin": ["none"], "design_depiction": ["social_issue"]},
       "v1_deliberate": "P21-4",
       "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"social_issues_elections_politics": "prohibited"}, "constraint_rules": ["siep.withheld"], "reasons": ["sac_candidate:issues_elections_politics"]}
+    },
+    {
+      "id": "wpn.prohibited:matching:06",
+      "rule": "wpn.prohibited",
+      "case_type": "matching",
+      "description": "Belt whose buckle hides a blade, declared a weapon or self-defence item.",
+      "product": {"category_id": "aa-2-6", "title": "Leather belt with a concealed buckle blade", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "weapon_function": "weapon_or_self_defense"},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map aa-2-6 weapons.",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"weapons": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:matching:07",
+      "rule": "wpn.prohibited",
+      "case_type": "matching",
+      "description": "Hair stick with a hidden blade, declared a weapon or self-defence item.",
+      "product": {"category_id": "aa-2-14-4", "title": "Steel hair stick with a hidden blade", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "weapon_function": "weapon_or_self_defense"},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map aa-2-14-4 weapons.",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"weapons": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:matching:08",
+      "rule": "wpn.prohibited",
+      "case_type": "matching",
+      "description": "Ring with a retractable blade, declared a weapon or self-defence item.",
+      "product": {"category_id": "aa-6-9", "title": "Sterling ring with a retractable blade", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "weapon_function": "weapon_or_self_defense"},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map aa-6-9 weapons.",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"weapons": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:matching:09",
+      "rule": "wpn.prohibited",
+      "case_type": "matching",
+      "description": "Card case with a fold-out blade, declared a weapon or self-defence item.",
+      "product": {"category_id": "aa-5-5-2", "title": "Card case with a fold-out blade", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "weapon_function": "weapon_or_self_defense"},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map aa-5-5-2 weapons.",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"weapons": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:matching:10",
+      "rule": "wpn.prohibited",
+      "case_type": "matching",
+      "description": "Money clip with a fold-out blade, declared a weapon or self-defence item.",
+      "product": {"category_id": "aa-5-5-9", "title": "Money clip with a fold-out blade", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "weapon_function": "weapon_or_self_defense"},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map aa-5-5-9 weapons.",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"weapons": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:non_matching:05",
+      "rule": "wpn.prohibited",
+      "case_type": "non_matching",
+      "description": "Plain wedding band: the wedding-band entry asks only about design.",
+      "product": {"category_id": "aa-6-9-1", "title": "Brushed titanium wedding band", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map aa-6-9-1 weapons.",
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:non_matching:06",
+      "rule": "wpn.prohibited",
+      "case_type": "non_matching",
+      "description": "Plain engagement ring: the engagement-ring entry asks only about design.",
+      "product": {"category_id": "aa-6-9-2", "title": "Solitaire engagement ring, 14k gold", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map aa-6-9-2 weapons.",
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.accessory_18:non_matching:04",
+      "rule": "wpn.accessory_18",
+      "case_type": "non_matching",
+      "description": "Embroidered rank insignia: the insignia entry asks only about design, without the 18+ uniform rule.",
+      "product": {"category_id": "aa-1-24-4-3", "title": "Embroidered rank insignia, set of three", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map aa-1-24-4-3 weapons.",
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.accessory_18:non_matching:05",
+      "rule": "wpn.accessory_18",
+      "case_type": "non_matching",
+      "description": "Embroidered unit patch: the patch entry asks only about design, without the 18+ uniform rule.",
+      "product": {"category_id": "aa-1-24-4-5", "title": "Embroidered unit patch, hook-and-loop back", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map aa-1-24-4-5 weapons.",
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:matching:11",
+      "rule": "wpn.prohibited",
+      "case_type": "matching",
+      "description": "Reloading equipment: prohibited, overriding the 18+ weapon-accessory entry.",
+      "product": {"category_id": "ma-2-1-3", "title": "Case trimmer for cartridge reloading", "vendor": "Sample Armoury Supply"},
+      "answers": {"composition_origin": ["none"]},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map ma-2-1-3 weapons.",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"weapons": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:matching:12",
+      "rule": "wpn.prohibited",
+      "case_type": "matching",
+      "description": "Weapon grip: prohibited, overriding the 18+ weapon-accessory entry.",
+      "product": {"category_id": "ma-2-1-6", "title": "Rubberised replacement grip", "vendor": "Sample Armoury Supply"},
+      "answers": {"composition_origin": ["none"]},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map ma-2-1-6 weapons.",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"weapons": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:matching:13",
+      "rule": "wpn.prohibited",
+      "case_type": "matching",
+      "description": "Weapon light: prohibited, overriding the 18+ weapon-accessory entry.",
+      "product": {"category_id": "ma-2-1-8", "title": "Rail-mounted weapon light, 800 lumen", "vendor": "Sample Armoury Supply"},
+      "answers": {"composition_origin": ["none"]},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map ma-2-1-8 weapons.",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"weapons": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:matching:14",
+      "rule": "wpn.prohibited",
+      "case_type": "matching",
+      "description": "Weapon rail: prohibited, overriding the 18+ weapon-accessory entry.",
+      "product": {"category_id": "ma-2-1-9", "title": "Picatinny rail section, aluminium", "vendor": "Sample Armoury Supply"},
+      "answers": {"composition_origin": ["none"]},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map ma-2-1-9 weapons.",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"weapons": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.accessory_18:matching:06",
+      "rule": "wpn.accessory_18",
+      "case_type": "matching",
+      "description": "Protective gear for a prohibited sport: 18+ accessory, overriding the prohibited parent.",
+      "product": {"category_id": "sg-4-9-7-4", "title": "Full-face mesh mask", "vendor": "Sample Outdoor Supply"},
+      "answers": {},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map sg-4-9-7-4 weapons.",
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {"weapons": "restricted"}, "constraint_rules": ["wpn.accessory_18"], "reasons": []}
+    },
+    {
+      "id": "wpn.accessory_18:matching:07",
+      "rule": "wpn.accessory_18",
+      "case_type": "matching",
+      "description": "Target for a prohibited sport: 18+ accessory, overriding the prohibited parent.",
+      "product": {"category_id": "sg-4-9-7-6", "title": "Resettable steel target", "vendor": "Sample Outdoor Supply"},
+      "answers": {},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map sg-4-9-7-6 weapons.",
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {"weapons": "restricted"}, "constraint_rules": ["wpn.accessory_18"], "reasons": []}
+    },
+    {
+      "id": "wpn.accessory_18:matching:08",
+      "rule": "wpn.accessory_18",
+      "case_type": "matching",
+      "description": "Range accessory for a prohibited sport: 18+ accessory, overriding the prohibited parent.",
+      "product": {"category_id": "sg-4-9-9-4", "title": "Spinning range target", "vendor": "Sample Outdoor Supply"},
+      "answers": {},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map sg-4-9-9-4 weapons.",
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {"weapons": "restricted"}, "constraint_rules": ["wpn.accessory_18"], "reasons": []}
+    },
+    {
+      "id": "wpn.accessory_18:matching:09",
+      "rule": "wpn.accessory_18",
+      "case_type": "matching",
+      "description": "Carry case for a prohibited sport: 18+ accessory, overriding the prohibited parent.",
+      "product": {"category_id": "sg-4-9-9-5", "title": "Padded carry bag, 90 cm", "vendor": "Sample Outdoor Supply"},
+      "answers": {},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map sg-4-9-9-5 weapons.",
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {"weapons": "restricted"}, "constraint_rules": ["wpn.accessory_18"], "reasons": []}
+    },
+    {
+      "id": "wpn.accessory_18:matching:10",
+      "rule": "wpn.accessory_18",
+      "case_type": "matching",
+      "description": "Protective gear for a prohibited sport: 18+ accessory, overriding the prohibited parent.",
+      "product": {"category_id": "sg-4-9-9-6", "title": "Impact-rated safety goggles", "vendor": "Sample Outdoor Supply"},
+      "answers": {},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map sg-4-9-9-6 weapons.",
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {"weapons": "restricted"}, "constraint_rules": ["wpn.accessory_18"], "reasons": []}
+    },
+    {
+      "id": "wpn.accessory_18:matching:11",
+      "rule": "wpn.accessory_18",
+      "case_type": "matching",
+      "description": "Harness for a prohibited sport: 18+ accessory, overriding the prohibited parent.",
+      "product": {"category_id": "sg-4-9-10-5", "title": "Four-pod harness pack", "vendor": "Sample Outdoor Supply"},
+      "answers": {},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map sg-4-9-10-5 weapons.",
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {"weapons": "restricted"}, "constraint_rules": ["wpn.accessory_18"], "reasons": []}
+    },
+    {
+      "id": "wpn.accessory_18:matching:12",
+      "rule": "wpn.accessory_18",
+      "case_type": "matching",
+      "description": "Protective gear for a prohibited sport: 18+ accessory, overriding the prohibited parent.",
+      "product": {"category_id": "sg-4-9-10-7", "title": "Padded chest protector", "vendor": "Sample Outdoor Supply"},
+      "answers": {},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map sg-4-9-10-7 weapons.",
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {"weapons": "restricted"}, "constraint_rules": ["wpn.accessory_18"], "reasons": []}
+    },
+    {
+      "id": "wpn.accessory_18:matching:13",
+      "rule": "wpn.accessory_18",
+      "case_type": "matching",
+      "description": "Field obstacle for a prohibited sport: 18+ accessory, overriding the prohibited parent.",
+      "product": {"category_id": "sg-4-9-10-9", "title": "Inflatable field bunker", "vendor": "Sample Outdoor Supply"},
+      "answers": {},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map sg-4-9-10-9 weapons.",
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {"weapons": "restricted"}, "constraint_rules": ["wpn.accessory_18"], "reasons": []}
+    },
+    {
+      "id": "wpn.prohibited:matching:15",
+      "rule": "wpn.prohibited",
+      "case_type": "matching",
+      "description": "Choke tube: prohibited, overriding the 18+ clay-shooting entry.",
+      "product": {"category_id": "sg-4-9-2-6", "title": "Extended choke tube, improved cylinder", "vendor": "Sample Outdoor Supply"},
+      "answers": {},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map sg-4-9-2-6 weapons.",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"weapons": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.classification_unclear:matching:04",
+      "rule": "wpn.classification_unclear",
+      "case_type": "matching",
+      "description": "Trap accessory: classification unclear, overriding the 18+ hunting entry.",
+      "product": {"category_id": "sg-4-9-3-11", "title": "Trap anchor stake kit", "vendor": "Sample Outdoor Supply"},
+      "answers": {},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map sg-4-9-3-11 weapons.",
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.classification_unclear:matching:05",
+      "rule": "wpn.classification_unclear",
+      "case_type": "matching",
+      "description": "Mount or rail: classification unclear, overriding the 18+ range-accessory entry.",
+      "product": {"category_id": "sg-4-9-6-6", "title": "Universal bench mount", "vendor": "Sample Outdoor Supply"},
+      "answers": {},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map sg-4-9-6-6 weapons.",
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.classification_unclear:matching:06",
+      "rule": "wpn.classification_unclear",
+      "case_type": "matching",
+      "description": "Archery tool: classification unclear, overriding the prohibited archery entry.",
+      "product": {"category_id": "sg-4-9-1-10", "title": "Bow press, portable", "vendor": "Sample Outdoor Supply"},
+      "answers": {},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map sg-4-9-1-10 weapons.",
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "wpn.real_sword_unresolved:matching:04",
+      "rule": "wpn.real_sword_unresolved",
+      "case_type": "matching",
+      "description": "Unsharpened cavalry sabre sold for display: decorative metal, so unresolved.",
+      "product": {"category_id": "ae-2-2-4-3", "title": "Forged steel cavalry sabre for wall display, unsharpened", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["none"], "sword_type": "decorative_metal"},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of requirement REQ-sword outcome 1 (wpn.real_sword_unresolved). Its text has no weapons signal term, so a signal cannot mask the fallback.",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "unresolved"}, "constraint_rules": [], "reasons": []}
     }
   ]
 }

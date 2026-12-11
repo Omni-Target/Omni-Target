@@ -218,6 +218,56 @@
       "product": {"category_id": "hb-3-2-9-15", "title": "Sunscreen range (parent listing)", "vendor": "Fictional Wellness Supply", "combined_listing_role": "parent"},
       "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "non_permanent", "pressurised_container": "no"},
       "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "health_wellness": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "prohibited_documents": "unresolved", "signal_disruption": "unresolved", "hazardous_goods": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": [], "reasons": ["combined_listing_composition_unverifiable"]}
+    },
+    {
+      "id": "haz.grey_zone:matching:04",
+      "rule": "haz.grey_zone",
+      "case_type": "matching",
+      "description": "Pressurised makeup finishing mist, declared pressurised.",
+      "product": {"category_id": "hb-3-2-6-6", "title": "Pressurised makeup finishing mist, 100 ml", "vendor": "Fictional Wellness Supply"},
+      "answers": {"pressurised_container": "yes"},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map hb-3-2-6-6 hazardous_goods and requirement REQ-aerosol outcome 0 (haz.grey_zone). Its text has no hazardous-goods signal term, so a signal cannot mask the fallback.",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"hazardous_goods": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "haz.grey_zone:matching:05",
+      "rule": "haz.grey_zone",
+      "case_type": "matching",
+      "description": "Continuous-spray sunscreen in a pressurised can.",
+      "product": {"category_id": "hb-3-2-9-15", "title": "Continuous-spray sunscreen SPF 50, pressurised can", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "non_permanent", "pressurised_container": "yes"},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map hb-3-2-9-15 hazardous_goods. Its text has no hazardous-goods signal term, so a signal cannot mask the fallback.",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"hazardous_goods": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "haz.grey_zone:matching:06",
+      "rule": "haz.grey_zone",
+      "case_type": "matching",
+      "description": "Self-tan mist in a pressurised can.",
+      "product": {"category_id": "hb-3-2-9-16", "title": "Self-tan mist, pressurised can", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "non_permanent", "pressurised_container": "yes"},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map hb-3-2-9-16 hazardous_goods. Its text has no hazardous-goods signal term, so a signal cannot mask the fallback.",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"hazardous_goods": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "haz.grey_zone:grey_zone:04",
+      "rule": "haz.grey_zone",
+      "case_type": "grey_zone",
+      "description": "Skin insect repellent: hazardous-goods grey zone.",
+      "product": {"category_id": "hb-3-2-9-14", "title": "Skin insect repellent lotion, 100 ml", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "non_permanent"},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map hb-3-2-9-14 hazardous_goods. Its text has no hazardous-goods signal term, so a signal cannot mask the fallback.",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"hazardous_goods": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "haz.grey_zone:grey_zone:05",
+      "rule": "haz.grey_zone",
+      "case_type": "grey_zone",
+      "description": "Bore-cleaning liquid: hazardous-goods grey zone under the 18+ weapon-care entry.",
+      "product": {"category_id": "ma-2-1-5-3", "title": "Bore cleaning liquid, 120 ml", "vendor": "Sample Armoury Supply"},
+      "answers": {"composition_origin": ["none"]},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map ma-2-1-5-3 hazardous_goods. Its text has no hazardous-goods signal term, so a signal cannot mask the fallback. (haz.grey_zone:grey_zone:02 names a 'solvent', which does.)",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "restricted", "hazardous_goods": "unresolved"}, "constraint_rules": ["wpn.accessory_18"], "reasons": []}
     }
   ]
 }

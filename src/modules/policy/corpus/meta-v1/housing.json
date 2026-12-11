@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "ruleset": "meta/v1",
+  "area": "housing",
+  "synthetic": true,
+  "note": "Synthetic cases written from scratch. No real product, shop or customer data. Expected results are expected V1 outcomes, not authoritative statements of Meta policy (product owner, G1, 2026-12-08); v1_deliberate marks a deliberate V1 choice, and over-restriction is measured separately (P15). This file holds regression cases for the P21 outcome entries of a v1_disallowed area (PR #100 review): each exercises one requirement outcome so that removing it cannot go unnoticed.",
+  "product_defaults": {
+    "category_id": null,
+    "title": "",
+    "description": "",
+    "description_truncated": false,
+    "product_type": "",
+    "vendor": "",
+    "tags": [],
+    "option_names": [
+      "Title"
+    ],
+    "variants": [
+      {
+        "title": "Default Title",
+        "selected_options": [
+          {
+            "name": "Title",
+            "value": "Default Title"
+          }
+        ],
+        "requires_components": false
+      }
+    ],
+    "is_bundle": false,
+    "combined_listing_role": null
+  },
+  "cases": [
+    {
+      "id": "hou.p21_disallowed:matching:01",
+      "rule": "hou.p21_disallowed",
+      "case_type": "matching",
+      "description": "Residential letting and listing service: P21 housing, prohibited, with the housing candidate recorded.",
+      "product": {"category_id": "se-7-6", "title": "Residential letting and listing service", "vendor": "Sample Property Co"},
+      "answers": {"housing_offer": "sells_rents_or_lists"},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of requirement REQ-housing-offer outcome 0 (hou.p21_disallowed) and outcome 1 (sac.housing).",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"housing": "prohibited"}, "constraint_rules": ["sac.housing"], "reasons": ["sac_candidate:housing"]}
+    },
+    {
+      "id": "sac.housing:matching:01",
+      "rule": "sac.housing",
+      "case_type": "matching",
+      "description": "Property maintenance service: other property service, withheld as a housing candidate.",
+      "product": {"category_id": "se-7-8", "title": "Property maintenance plan for landlords", "vendor": "Sample Property Co"},
+      "answers": {"housing_offer": "other_property_service"},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of requirement REQ-housing-offer outcome 1 (sac.housing).",
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {"housing": "restricted"}, "constraint_rules": ["sac.housing"], "reasons": ["sac_candidate:housing"]}
+    }
+  ]
+}

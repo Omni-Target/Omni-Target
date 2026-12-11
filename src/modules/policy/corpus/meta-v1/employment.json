@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "ruleset": "meta/v1",
+  "area": "employment",
+  "synthetic": true,
+  "note": "Synthetic cases written from scratch. No real product, shop or customer data. Expected results are expected V1 outcomes, not authoritative statements of Meta policy (product owner, G1, 2026-12-08); v1_deliberate marks a deliberate V1 choice, and over-restriction is measured separately (P15). This file holds regression cases for the P21 outcome entries of a v1_disallowed area (PR #100 review): each exercises one requirement outcome so that removing it cannot go unnoticed.",
+  "product_defaults": {
+    "category_id": null,
+    "title": "",
+    "description": "",
+    "description_truncated": false,
+    "product_type": "",
+    "vendor": "",
+    "tags": [],
+    "option_names": [
+      "Title"
+    ],
+    "variants": [
+      {
+        "title": "Default Title",
+        "selected_options": [
+          {
+            "name": "Title",
+            "value": "Default Title"
+          }
+        ],
+        "requires_components": false
+      }
+    ],
+    "is_bundle": false,
+    "combined_listing_role": null
+  },
+  "cases": [
+    {
+      "id": "emp.p21_disallowed:matching:01",
+      "rule": "emp.p21_disallowed",
+      "case_type": "matching",
+      "description": "Recruitment service: P21 employment, prohibited, with the employment candidate recorded.",
+      "product": {"category_id": "se-3-1", "title": "Retail staff recruitment service", "vendor": "Sample People Co"},
+      "answers": {"employment_offer": "jobs_or_recruitment"},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of requirement REQ-employment-offer outcome 0 (emp.p21_disallowed) and outcome 1 (sac.employment).",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"employment": "prohibited"}, "constraint_rules": ["sac.employment"], "reasons": ["sac_candidate:employment"]}
+    },
+    {
+      "id": "sac.employment:matching:01",
+      "rule": "sac.employment",
+      "case_type": "matching",
+      "description": "Payroll processing service: other HR service, withheld as an employment candidate.",
+      "product": {"category_id": "se-3-1", "title": "Payroll processing for small teams", "vendor": "Sample People Co"},
+      "answers": {"employment_offer": "other_hr"},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of requirement REQ-employment-offer outcome 1 (sac.employment).",
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {"employment": "restricted"}, "constraint_rules": ["sac.employment"], "reasons": ["sac_candidate:employment"]}
+    }
+  ]
+}

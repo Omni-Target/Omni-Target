@@ -238,3 +238,30 @@ describe("the brief's product comes from the server, and its package is sealed a
     }
   });
 });
+
+describe("the policy engine is deterministic and offline (Phase 6.5, task 2; FR1, FR2)", () => {
+  // The engine, decision procedure and corpus harness decide from their inputs alone: no AI SDK, model factory, network
+  // client, database or filesystem, and no clock, randomness or environment. Task 4's canonical JSON (node:crypto only)
+  // is the one shared module it uses.
+  const policyFiles = files.filter((file) => file.path.startsWith("modules/policy/"));
+  const imports = (text: string) => [...text.matchAll(/(?:from\s+|import\s*\(\s*|require\(\s*|^import\s+)["']([^"']+)["']/gm)].map((m) => m[1]);
+  const ALLOWED = (specifier: string) => specifier === "zod" || specifier === "@/modules/briefs/evidence-package/canonical" || /^\.\.?\//.test(specifier);
+
+  it("imports only zod, Task 4's canonical JSON and its own modules", () => {
+    expect(policyFiles.map((file) => file.path).sort()).toEqual(expect.arrayContaining(["modules/policy/decision.ts", "modules/policy/engine.ts", "modules/policy/corpus/harness.ts"]));
+    const offenders = policyFiles.flatMap((file) => imports(file.text).filter((specifier) => !ALLOWED(specifier)).map((specifier) => `${file.path}: ${specifier}`));
+    expect(offenders).toEqual([]);
+    expect(imports(files.find((file) => file.path === "modules/briefs/evidence-package/canonical.ts")?.text ?? "")).toEqual(["node:crypto"]);
+  });
+
+  it("reads no clock, randomness, environment or network, and starts no timer", () => {
+    const IMPURE = /\bDate\.now\(|new Date\(\s*\)|\bperformance\.now\(|\bMath\.random\(|\brandomUUID\(|\bgetRandomValues\(|\bprocess\.env\b|\bfetch\(|\bXMLHttpRequest\b|\bWebSocket\b|\bset(?:Timeout|Interval|Immediate)\(/;
+    const offenders = policyFiles.filter((file) => IMPURE.test(file.text.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ""))).map((file) => file.path);
+    expect(offenders).toEqual([]);
+  });
+
+  it("is reached by no route, page or job yet (the service and the brief route are later tasks)", () => {
+    const users = files.filter((file) => !file.path.startsWith("modules/policy/") && /@\/modules\/policy\//.test(file.text)).map((file) => file.path);
+    expect(users).toEqual([]);
+  });
+});
