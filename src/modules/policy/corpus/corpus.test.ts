@@ -63,10 +63,12 @@ const PRODUCT_DEFAULTS: Product = {
 };
 
 /**
- * Regression files for v1_disallowed areas (PR #99 close-out): gambling holds the P21-2 signal regressions and the physical
- * gaming-equipment exclusion. They carry no minimums; the minimum tables apply to covered areas only.
+ * Regression files for v1_disallowed areas. gambling (PR #99 close-out) holds the P21-2 signal regressions and the physical
+ * gaming-equipment exclusion. financial_insurance, cryptocurrency, housing and employment (PR #100 review, FR5) witness
+ * the P21 and withheld outcome entries of their requirements, so that removing a taxonomy-map fallback or an outcome
+ * entry changes a labelled case. They carry no minimums; the minimum tables apply to covered areas only.
  */
-const P21_REGRESSION_AREAS = ["gambling"];
+const P21_REGRESSION_AREAS = ["gambling", "financial_insurance", "cryptocurrency", "housing", "employment"];
 const corpusAreas = [...coveredAreas, ...P21_REGRESSION_AREAS];
 const files = new Map<string, CorpusFile>();
 for (const area of corpusAreas) {
@@ -85,7 +87,7 @@ const requiredFacts = (ruleId: string): string[] => {
 const verticalOf = (c: Case) => (c.product.category_id ?? "").split("-")[0];
 
 describe("corpus files", () => {
-  it("has one file for each of the covered areas plus the P21-2 regression file, and no others", () => {
+  it("has one file for each of the covered areas plus the P21 regression files, and no others", () => {
     expect(coveredAreas).toHaveLength(11);
     for (const area of P21_REGRESSION_AREAS) expect(ruleset.coverage_inventory.areas.find((a) => a.id === area)?.class).toBe("v1_disallowed");
     const present = readdirSync(join(root, CORPUS_DIR)).filter((f) => f.endsWith(".json")).map((f) => f.replace(/\.json$/, "")).sort();

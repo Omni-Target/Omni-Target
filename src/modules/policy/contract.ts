@@ -118,6 +118,10 @@ export interface AreaAssessment {
   signals: string[];
 }
 
+/**
+ * Shown to the merchant; never satisfies a requirement in V1. Records are matched by template and holder type only:
+ * this is not typed-scope verification (FR11), which must exist before any version accepts a verified authorisation.
+ */
 export type AuthorisationStatus = "required" | "attested" | "verified_not_accepted_v1" | "missing" | "expired" | "revoked";
 
 export type OutstandingRequirement =

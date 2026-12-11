@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "ruleset": "meta/v1",
+  "area": "cryptocurrency",
+  "synthetic": true,
+  "note": "Synthetic cases written from scratch. No real product, shop or customer data. Expected results are expected V1 outcomes, not authoritative statements of Meta policy (product owner, G1, 2026-12-08); v1_deliberate marks a deliberate V1 choice, and over-restriction is measured separately (P15). This file holds regression cases for the P21 outcome entries of a v1_disallowed area (PR #100 review): each exercises one requirement outcome so that removing it cannot go unnoticed.",
+  "product_defaults": {
+    "category_id": null,
+    "title": "",
+    "description": "",
+    "description_truncated": false,
+    "product_type": "",
+    "vendor": "",
+    "tags": [],
+    "option_names": [
+      "Title"
+    ],
+    "variants": [
+      {
+        "title": "Default Title",
+        "selected_options": [
+          {
+            "name": "Title",
+            "value": "Default Title"
+          }
+        ],
+        "requires_components": false
+      }
+    ],
+    "is_bundle": false,
+    "combined_listing_role": null
+  },
+  "cases": [
+    {
+      "id": "cry.trading_platform_withheld:matching:01",
+      "rule": "cry.trading_platform_withheld",
+      "case_type": "matching",
+      "description": "Digital-asset exchange onboarding: crypto trading, withheld pending permission and licence.",
+      "product": {"category_id": "se-7-2", "title": "Digital asset exchange onboarding service", "vendor": "Sample Advisory Co"},
+      "answers": {"financial_offer": ["crypto_trading"]},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of requirement REQ-financial-offer outcome 2 (cry.trading_platform_withheld).",
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {"financial_insurance": "restricted", "cryptocurrency": "restricted"}, "constraint_rules": ["cry.trading_platform_withheld", "fin.withheld"], "reasons": ["sac_candidate:financial_products_services"]}
+    },
+    {
+      "id": "cry.p21_non_trading_disallowed:matching:01",
+      "rule": "cry.p21_non_trading_disallowed",
+      "case_type": "matching",
+      "description": "Digital-asset service other than trading: P21 non-trading cryptocurrency, prohibited.",
+      "product": {"category_id": "se-7-2", "title": "Token launch advisory service", "vendor": "Sample Advisory Co"},
+      "answers": {"financial_offer": ["crypto_other"]},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of requirement REQ-financial-offer outcome 3 (cry.p21_non_trading_disallowed).",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"cryptocurrency": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "cry.p21_non_trading_disallowed:matching:02",
+      "rule": "cry.p21_non_trading_disallowed",
+      "case_type": "matching",
+      "description": "Mining hardware: the miners category maps to the non-trading prohibition.",
+      "product": {"category_id": "el-7-9-18", "title": "ASIC miner, 110 TH/s", "vendor": "Sample Electronics"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"cryptocurrency": "prohibited"}, "constraint_rules": [], "reasons": []}
+    }
+  ]
+}

@@ -7,7 +7,8 @@ import { prepareTaxonomy } from "../taxonomy";
 import { evaluateCorpus, type CorpusFile } from "./harness";
 
 /**
- * Phase 6.5, task 2: the synthetic reference corpus (633 cases in 12 files, 6.5-1) runs through the real decision
+ * Phase 6.5, task 2: the synthetic reference corpus (682 cases in 16 files: 633 from 6.5-1, 49 added by the PR #100
+ * review for FR5 mutation witnesses and finding 1) runs through the real decision
  * procedure with the draft Meta ruleset and the pinned taxonomy. The labels are the expected V1 outcomes and are never
  * changed by this test: every mismatch is listed with its case, the expected and actual fields and the area outcomes.
  * Only committed files are read: no staging data, network or clock.
@@ -25,9 +26,9 @@ const files = readdirSync(join(root, POLICY, "corpus/meta-v1")).filter((name) =>
 const report = evaluateCorpus(state.ruleset, { registry, ruleset: state }, files);
 
 describe("reference corpus (meta v1)", () => {
-  it("evaluates all 633 cases in 12 files", () => {
-    expect(files).toHaveLength(12);
-    expect(report.total).toBe(633);
+  it("evaluates all 682 cases in 16 files", () => {
+    expect(files).toHaveLength(16);
+    expect(report.total).toBe(682);
     expect(report.results.every((r) => r.actual.kind === "assessed")).toBe(true);
   });
 
@@ -48,10 +49,10 @@ describe("reference corpus (meta v1)", () => {
   });
 
   it("reproduces the labelled decision distribution", () => {
-    expect(report.decisions.expected).toEqual({ allow: 174, allow_with_constraints: 105, withhold: 354 });
+    expect(report.decisions.expected).toEqual({ allow: 178, allow_with_constraints: 105, withhold: 399 });
     expect(report.decisions.actual).toEqual(report.decisions.expected);
     expect(report.classes).toEqual({
-      correctly_cleared: 174, correctly_constrained: 105, correctly_withheld: 354,
+      correctly_cleared: 178, correctly_constrained: 105, correctly_withheld: 399,
       false_clearance: 0, missing_constraint: 0, over_restriction: 0, excess_constraint: 0,
     });
     expect(report.reason_differs).toBe(0);
@@ -72,6 +73,11 @@ describe("reference corpus (meta v1)", () => {
     expect(result.mismatches).toEqual(expect.arrayContaining([expect.stringMatching(/^decision: expected allow, actual allow_with_constraints/)]));
     const unsafe = { ...wine, content: { ...wine.content, cases: [{ ...one, expected: { ...one.expected, decision: "withhold" as const, primary_reason: "unresolved" } }] } };
     expect(evaluateCorpus(state.ruleset, { registry, ruleset: state }, [unsafe]).results[0].outcome_class).toBe("false_clearance");
+    // Still allow_with_constraints, but one expected constraint rule is not applied: unsafe (FR5, PR #100 review).
+    const lost = { ...wine, content: { ...wine.content, cases: [{ ...one, expected: { ...one.expected, constraint_rules: ["alc.restricted", "drg.otc_18"] } }] } };
+    const lostResult = evaluateCorpus(state.ruleset, { registry, ruleset: state }, [lost]).results[0];
+    expect(lostResult.actual.decision).toBe("allow_with_constraints");
+    expect(lostResult.outcome_class).toBe("missing_constraint");
     expect(one.expected.decision).toBe("allow_with_constraints");
   });
 });

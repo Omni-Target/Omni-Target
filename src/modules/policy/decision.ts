@@ -19,6 +19,12 @@ import type { RulesetLifecycle, RulesetPurpose, RulesetState } from "./ruleset";
  *   9. any area restricted: allow_with_constraints;
  *  10. otherwise: allow.
  * Steps 4 to 8 keep the full assessment, so restrictions found under a stale ruleset stay visible.
+ *
+ * Open integration decision for Task 6.5-4 (PR #100 review, finding 4; unchanged here): when the ruleset is stale and
+ * a product-level step (4 to 7) withholds first, route_code is policy_withheld and policy_ruleset_stale is among the
+ * decision_reasons, while the ruleset's freshness section says Meta generation "is refused with policy_ruleset_stale".
+ * Which code the brief route returns to the caller is a 6.5-4 service decision; this module's precedence stays as is.
+ *
  * A not_advertising channel gets no policy decision (registry: "no policy decision applies").
  *
  * Pure: no I/O, no clock (assessed_at is an input), no randomness. A request that does not match the typed contract,

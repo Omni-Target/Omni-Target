@@ -99,6 +99,50 @@ describe("evidence requirements", () => {
     expect(stale.assessment.answers).toContainEqual({ question_id: "composition_origin", valid: false, reason: "fingerprint_mismatch" });
   });
 
+  it("keeps an independently established prohibition when the primary question is unanswered, unsure or invalid", () => {
+    // PR #100 review finding 1. REQ-live-animal's primary question is live_animal_seller; its listed-species entry does
+    // not depend on it. The unanswered primary is one unresolved component, never a reason to drop the prohibition.
+    const tortoise: CorpusProduct = { category_id: "ap-1", title: "Juvenile radiated tortoise", vendor: "Sample Reptile House" };
+    const listed: Answers = { live_animal_seller: "business", species_listing: "listed" };
+    const stale = assessed(decide({ ...request(product(tortoise), listed), answers: corpusAnswers(ruleset, product(tortoise), listed, ["live_animal_seller"]) }, context));
+    expect(stale.assessment.answers).toContainEqual({ question_id: "live_animal_seller", valid: false, reason: "fingerprint_mismatch" });
+    const cases: Array<[string, Assessed]> = [
+      ["seller missing", run(tortoise, { species_listing: "listed" })],
+      ["seller unsure", run(tortoise, { live_animal_seller: "unsure", species_listing: "listed" })],
+      ["seller invalid", stale],
+    ];
+    for (const [label, r] of cases) {
+      expect(r, label).toMatchObject({ step: 4, decision: "withhold", primary_reason: "prohibited" });
+      expect(outcomes(r), label).toEqual({ animals: "prohibited" });
+      expect(r.assessment.areas.animals.rules, label).toEqual(["ani.endangered_prohibited"]);
+    }
+    // Every applied rule is kept: a private seller of a listed species records both prohibitions.
+    expect(run(tortoise, { live_animal_seller: "private", species_listing: "listed" }).assessment.areas.animals.rules).toEqual(["ani.endangered_prohibited", "ani.p2p_prohibited"]);
+    // Nothing independently restrictive: the unanswered or unsure primary question still leaves the area unresolved.
+    const rabbits: CorpusProduct = { category_id: "ap-1", title: "Rabbits looking for a home", vendor: "Synthetic Pet Rescue" };
+    for (const answers of [{}, { species_listing: "not_listed" }, { live_animal_seller: "unsure" }, { live_animal_seller: "unsure", species_listing: "not_listed" }, { live_animal_seller: "unsure", species_listing: "unsure" }] as Answers[]) {
+      const r = run(rabbits, answers);
+      expect(r, JSON.stringify(answers)).toMatchObject({ step: 6, decision: "withhold", primary_reason: "unresolved" });
+      expect(r.assessment.areas.animals, JSON.stringify(answers)).toMatchObject({ outcome: "unresolved", evidence: "missing", rules: [] });
+    }
+  });
+
+  it("keeps every entry the other selected values establish when a multi-select primary answer includes 'unsure'", () => {
+    // Finding 1 for the multi-select primaries (composition_origin, design_depiction, financial_offer): 'unsure' adds the
+    // unresolved component; the other selected values still apply their entries, with their rules and constraints.
+    const remains = run(TEE, { composition_origin: ["human_remains", "unsure"], design_depiction: ["none"] });
+    expect(remains).toMatchObject({ step: 4, decision: "withhold", primary_reason: "prohibited" });
+    expect(remains.assessment.areas.body_parts).toMatchObject({ outcome: "prohibited", rules: ["bod.prohibited"] });
+    expect(remains.assessment.areas.animals).toMatchObject({ outcome: "unresolved", evidence: "missing", rules: [] });
+    const hemp = run(TEE, { composition_origin: ["hemp", "unsure"], design_depiction: ["none"] });
+    expect(hemp).toMatchObject({ step: 6, decision: "withhold", primary_reason: "unresolved" });
+    expect(hemp.assessment.areas.drugs).toMatchObject({ outcome: "unresolved", evidence: "missing", rules: ["drg.hemp_allowed_countries"] });
+    expect(hemp.assessment.constraint_rules).toEqual(["drg.hemp_allowed_countries"]);
+    const unsure = run(TEE, { composition_origin: ["unsure"], design_depiction: ["none"] });
+    expect(unsure.assessment.areas.drugs).toMatchObject({ outcome: "unresolved", evidence: "missing", rules: [] });
+    expect(unsure.assessment.constraint_rules).toEqual([]);
+  });
+
   it("matches an unanswered secondary question through null, and any selected value of a multi-select answer", () => {
     const noSpecies = run(CLUTCH, { composition_origin: ["wild_animal_skin"], design_depiction: ["none"] });
     expect(noSpecies.assessment.areas.animals).toMatchObject({ outcome: "unresolved", evidence: "missing" });
@@ -263,6 +307,15 @@ describe("authorisations", () => {
     expect(status([record("verified", { template: "meta_authorisation" })])).toBe("required");
     expect(status([record("verified", { holder_type: "advertiser_entity" })])).toBe("required");
     expect(status([record("revoked"), record("attested")])).toBe("attested");
+  });
+
+  it("matches records by template and holder type only, which is not scope verification (FR11 is not implemented)", () => {
+    // The helper reads no scope and no valid_from: a verified record for another activity, product and country, valid only
+    // from 2027, is reported all the same, and the product still withholds. Its status is display only and must never
+    // be taken to show that a record covers this product (PR #100 review, finding 4).
+    const elsewhere = { activity: ["online_gambling:sports_betting"], products: ["999"], jurisdictions: ["BR"], campaign: null };
+    expect(status([record("verified", { scope: elsewhere, valid_from: "2027-01-01T00:00:00Z" })])).toBe("verified_not_accepted_v1");
+    expect(status([record("attested", { scope: { activity: [], products: [], jurisdictions: [], campaign: null } })])).toBe("attested");
   });
 });
 

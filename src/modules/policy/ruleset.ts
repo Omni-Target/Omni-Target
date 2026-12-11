@@ -13,6 +13,8 @@ import type { PreparedTaxonomy, TaxonomyLoad } from "./taxonomy";
  *  - content whose canonical SHA-256 differs from the recorded hash;
  *  - for guidance, a ruleset that is not active, or whose author approved it;
  *  - a taxonomy snapshot that does not load or does not hash to the value the ruleset records;
+ *  - a rule that is not sourced (FR24): no requirement ID, no https source URL, no retrieval time, or a basis other than
+ *    verified, v1_restriction or assumption;
  *  - a broken cross-reference: a rule, register entry, question, option, requirement, area or taxonomy node that does
  *    not exist; a fact key outside the typed contract; a known constraint type in the wrong shape.
  * A constraint of a type the engine does not know is kept and withholds its product (an outstanding requirement).
@@ -115,6 +117,15 @@ const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((s) => !Number.is
 const outcomeSchema = z.enum(["does_not_apply", "restricted", "prohibited", "unresolved"]);
 const evidenceSchema = z.enum(["sufficient", "missing", "contradictory", "undefined_term"]);
 const country = z.string().regex(/^[A-Z]{2}$/);
+const httpsUrl = z.string().refine((s) => {
+  try {
+    return new URL(s).protocol === "https:";
+  } catch {
+    return false;
+  }
+}, "not an https URL");
+/** FR24: the basis of a rule. */
+export const RULE_BASES = ["verified", "v1_restriction", "assumption"] as const;
 
 const rulesetSchema = z.looseObject({
   schema_version: z.literal(SUPPORTED_SCHEMA_VERSION),
@@ -128,6 +139,11 @@ const rulesetSchema = z.looseObject({
   }),
   rules: z.array(z.looseObject({
     id,
+    // FR24: every rule is sourced. Loading fails without a requirement ID, source URL, retrieval time or basis.
+    requirement_id: id,
+    url: httpsUrl,
+    retrieved_at: isoInstant,
+    basis: z.enum(RULE_BASES),
     area: id,
     outcome: outcomeSchema,
     register: id.nullable(),

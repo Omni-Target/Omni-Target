@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { loadRuleset, rulesetContentSha256, type RulesetSource } from "./ruleset";
+import { decide } from "./decision";
+import { prepareRegistry } from "./registry";
+import { loadRuleset, RULE_BASES, rulesetContentSha256, type RulesetSource } from "./ruleset";
 import { prepareTaxonomy, taxonomySnapshotSha256 } from "./taxonomy";
 
 /**
@@ -120,5 +122,55 @@ describe("loading the Meta ruleset", () => {
 
   it("keeps a constraint of a type it does not know (the engine withholds its product)", () => {
     expect(changed((c) => { c.rules.find((r: Json) => r.id === "alc.restricted").constraints.push({ type: "daypart_only", hours: "21-06" }); }).kind).toBe("ready");
+  });
+});
+
+describe("FR24: every rule is sourced", () => {
+  const registry = prepareRegistry(read("rulesets/channels.json"));
+  const product = {
+    product_id: 1, category_id: "aa-1-13-8", category_name: null, title: "Plain cotton crew-neck tee", description_excerpt: "", description_truncated: false,
+    product_type: "", tags: [], vendor: "", option_names: ["Title"], shopify_updated_at: "2026-12-01T00:00:00.000Z", is_bundle: false,
+    combined_listing_role: null, variants: [], metaobjects: [],
+  };
+  /** A changed copy recorded under its own hash (a re-approved version), run through the decision procedure. */
+  const decideWith = (mutate: (c: Json) => void) => {
+    const copy = structuredClone(content);
+    mutate(copy);
+    const state = loadRuleset(source(copy), taxonomy);
+    return { state, result: decide({ channel: "meta", assessed_at: "2026-12-10T00:00:00.000Z", evidence: product, answers: [], authorisations: [] }, { registry, ruleset: state }) };
+  };
+
+  it("records a requirement ID, https source URL, retrieval time and basis for every rule of meta v1", () => {
+    expect(content.rules).toHaveLength(51);
+    for (const rule of content.rules as Json[]) expect(RULE_BASES, rule.id).toContain(rule.basis);
+    expect(loadRuleset(source(), taxonomy).kind).toBe("ready");
+  });
+
+  it("refuses the ruleset (policy_ruleset_invalid) when any rule lacks any of the four, re-hashed", () => {
+    let refused = 0;
+    for (const [index, rule] of (content.rules as Json[]).entries()) {
+      for (const field of ["requirement_id", "url", "retrieved_at", "basis"]) {
+        const { state, result } = decideWith((c) => { delete c.rules[index][field]; });
+        expect(problems(state), `${rule.id} without ${field}`).toContain(`schema: rules.${index}.${field}`);
+        expect(result, `${rule.id} without ${field}`).toMatchObject({ kind: "refused", step: 3, code: "policy_ruleset_invalid" });
+        refused++;
+      }
+    }
+    expect(refused).toBe(51 * 4);
+  });
+
+  it("refuses an empty, malformed or unknown value for each of them", () => {
+    const at = (content.rules as Json[]).findIndex((r) => r.id === "alc.restricted");
+    const cases: Array<[string, unknown]> = [
+      ["requirement_id", ""], ["requirement_id", null],
+      ["url", ""], ["url", "not a url"], ["url", "http://transparency.meta.com/policies/ad-standards/"], ["url", "ftp://example.com/policy"],
+      ["retrieved_at", ""], ["retrieved_at", "2026-12-07"], ["retrieved_at", "yesterday"], ["retrieved_at", "2026-13-45T00:00:00Z"],
+      ["basis", ""], ["basis", "guess"], ["basis", "Verified"], ["basis", "V1 restriction"],
+    ];
+    for (const [field, value] of cases) {
+      const { state, result } = decideWith((c) => { c.rules[at][field] = value; });
+      expect(problems(state), `${field} = ${JSON.stringify(value)}`).toContain(`schema: rules.${at}.${field}`);
+      expect(result, `${field} = ${JSON.stringify(value)}`).toMatchObject({ kind: "refused", step: 3, code: "policy_ruleset_invalid" });
+    }
   });
 });

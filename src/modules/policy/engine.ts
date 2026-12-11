@@ -16,8 +16,12 @@ import { signalHits, signalTexts } from "./signals";
  *    and no area is computed for it.
  *  - Components: excluded (does_not_apply), grey_zone (unresolved, undefined_term), match (the rule's outcome) and each
  *    evidence requirement. The area takes the most restrictive (prohibited > unresolved > restricted > does_not_apply).
- *  - A requirement whose primary question is unanswered, invalid or 'unsure' is unresolved (missing). Otherwise every
- *    outcome entry for the area whose conditions hold applies and the most restrictive wins; none applies: does_not_apply.
+ *  - A requirement: every outcome entry for the area whose conditions hold applies. A primary question that is
+ *    unanswered, invalid or 'unsure' adds an unresolved (missing) component; it never suppresses an entry that holds on
+ *    its own (a listed species is prohibited whoever sells it). The most restrictive component wins, and every applied
+ *    rule is kept; with no component: does_not_apply. This follows the PR #100 review (finding 1) and REQ-live-animal's
+ *    note ("either prohibition applies on its own"). It departs from the "Otherwise" in the ruleset's
+ *    evaluation.requirement text, which is left unchanged because it is part of the G1-approved ruleset.
  *  - A signal hit makes an area that would resolve to does_not_apply unresolved (contradictory), unless every hit term
  *    is expected by a rule that cleared the area. It never clears or softens an outcome.
  *  - Variants: the category and answers cover every variant, and signals read every variant's text, so each area is
@@ -63,21 +67,24 @@ function mostRestrictive(components: readonly Component[]): Component {
 function evaluateRequirement(ruleset: PreparedRuleset, requirementId: string, area: string, answers: AnswerSnapshot): Component {
   const requirement = ruleset.requirements.get(requirementId);
   if (!requirement) throw new Error(`requirement ${requirementId} is not in the ruleset`);
+  const components: Component[] = [];
+  // An unanswered, invalid or unsure primary question leaves the requirement unresolved. It is one component among the
+  // others: an outcome entry whose own conditions hold (one that does not depend on the primary answer, such as a listed
+  // species) still applies, so an independently established prohibition or restriction is never suppressed.
   const primary = answers.values.get(requirement.primary);
-  if (primary === undefined || primary.includes("unsure")) return { outcome: "unresolved", evidence: "missing", rules: [] };
+  if (primary === undefined || primary.includes("unsure")) components.push({ outcome: "unresolved", evidence: "missing", rules: [] });
 
   const applies = (when: (typeof requirement.outcomes)[number]["when"]) =>
     when.every(([question, allowed]) => {
       const answer = answers.values.get(question);
       return answer === undefined ? allowed.includes(null) : answer.some((value) => allowed.includes(value));
     });
-  const matched = requirement.outcomes.filter((entry) => entry.areas.includes(area) && applies(entry.when));
-  if (matched.length === 0) return { outcome: "does_not_apply", evidence: "sufficient", rules: [] };
-
-  const components = matched.map((entry): Component => {
+  for (const entry of requirement.outcomes) {
+    if (!entry.areas.includes(area) || !applies(entry.when)) continue;
     const outcome = entry.rule !== null ? rule(ruleset, entry.rule).outcome : (entry.outcome as AreaOutcome);
-    return { outcome, evidence: entry.evidence ?? defaultEvidence(outcome), rules: entry.rule !== null ? [entry.rule] : [] };
-  });
+    components.push({ outcome, evidence: entry.evidence ?? defaultEvidence(outcome), rules: entry.rule !== null ? [entry.rule] : [] });
+  }
+  if (components.length === 0) return { outcome: "does_not_apply", evidence: "sufficient", rules: [] };
   return { ...mostRestrictive(components), rules: components.flatMap((c) => c.rules) };
 }
 

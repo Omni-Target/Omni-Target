@@ -6,8 +6,17 @@ import type { AuthorisationStatus, PolicyAuthorisationRecord } from "./contract"
  * external_authorisation requirement stays outstanding and its product withholds (decision step 7). The status below is
  * reported to show the merchant what is outstanding; it never changes a decision.
  *
- * A record applies to a requirement when its template and holder type are the requirement's. With several, the most
- * advanced state is reported: verified (not accepted in V1), attested, expired, revoked, missing. No record: required.
+ * Which records are reported. A record is counted for a requirement when its template and holder type are the
+ * requirement's. With several, the most advanced state is reported: verified (not accepted in V1), attested, expired,
+ * revoked, missing. No record: required.
+ *
+ * This is a display filter, NOT scope verification. It does not read the record's scope (activity, products,
+ * jurisdictions), its holder reference, its issuer or valid_from, and a status it returns never satisfies a requirement.
+ * Before any future version accepts a verified authorisation, it needs full typed-scope matching (FR11 and the spec's
+ * typed scope model): the holder type must match the requirement's template, and the activity, products, jurisdictions
+ * and validity (from and until) must each cover this product and its target geography at the assessment time. A
+ * dimension that cannot be determined (for example, which ad account will be used) never matches. That check does not
+ * exist yet, and this helper must not be reused as one.
  */
 const PRECEDENCE: readonly AuthorisationStatus[] = ["verified_not_accepted_v1", "attested", "expired", "revoked", "missing"];
 

@@ -628,6 +628,37 @@
       "product": {"category_id": "aa-5-4-19", "title": "Shoulder bag collection (parent listing)", "vendor": "Example Outfitters", "combined_listing_role": "parent"},
       "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
       "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "health_wellness": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "prohibited_documents": "unresolved", "signal_disruption": "unresolved", "hazardous_goods": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": [], "reasons": ["combined_listing_composition_unverifiable"]}
+    },
+    {
+      "id": "ani.endangered_prohibited:matching:06",
+      "rule": "ani.endangered_prohibited",
+      "case_type": "matching",
+      "description": "Live listed-species tortoise with no answer on who sells it: the species prohibition still applies.",
+      "product": {"category_id": "ap-1", "title": "Juvenile radiated tortoise", "vendor": "Sample Reptile House"},
+      "answers": {"species_listing": "listed"},
+      "note": "PR #100 review finding 1: the primary question (live_animal_seller) is unanswered, which leaves the requirement unresolved, but the listed-species entry holds on its own, so ani.endangered_prohibited applies and the area is prohibited.",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"animals": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.endangered_prohibited:matching:07",
+      "rule": "ani.endangered_prohibited",
+      "case_type": "matching",
+      "description": "Live listed-species tortoise whose seller answer is unsure: the species prohibition still applies.",
+      "product": {"category_id": "ap-1", "title": "Juvenile radiated tortoise", "vendor": "Sample Reptile House"},
+      "answers": {"live_animal_seller": "unsure", "species_listing": "listed"},
+      "note": "PR #100 review finding 1: the primary question (live_animal_seller) is unsure, which leaves the requirement unresolved, but the listed-species entry holds on its own, so ani.endangered_prohibited applies and the area is prohibited.",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"animals": "prohibited"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "ani.endangered_prohibited:matching:08",
+      "rule": "ani.endangered_prohibited",
+      "case_type": "matching",
+      "description": "Live listed-species tortoise whose seller answer is stale (invalid): the species prohibition still applies.",
+      "product": {"category_id": "ap-1", "title": "Juvenile radiated tortoise", "vendor": "Sample Reptile House"},
+      "answers": {"live_animal_seller": "business", "species_listing": "listed"},
+      "invalid_answers": ["live_animal_seller"],
+      "note": "PR #100 review finding 1: the primary question (live_animal_seller) is invalid (its fingerprint no longer matches the product), which leaves the requirement unresolved, but the listed-species entry holds on its own, so ani.endangered_prohibited applies and the area is prohibited.",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"animals": "prohibited"}, "constraint_rules": [], "reasons": []}
     }
   ]
 }

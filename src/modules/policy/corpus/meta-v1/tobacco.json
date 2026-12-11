@@ -411,6 +411,16 @@
       "answers": {"composition_origin": ["none"], "cannabinoid_content": "none"},
       "signal_regression": {"id": "SR-7", "checks": [{"area": "tobacco", "term": "with or without nicotine", "expect": "hit"}, {"area": "tobacco", "term": "nicotine", "expect": "no_hit", "excluded_by": "without nicotine"}]},
       "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"tobacco": "unresolved", "health_wellness": "restricted"}, "constraint_rules": ["hw.dietary_health_18"], "reasons": []}
+    },
+    {
+      "id": "tob.prohibited:matching:06",
+      "rule": "tob.prohibited",
+      "case_type": "matching",
+      "description": "Dry herb vaporiser accessory: tobacco and drugs both prohibited at this entry.",
+      "product": {"category_id": "hg-19-12", "title": "Replacement glass mouthpiece for a dry herb vaporiser", "vendor": "Sample Smoke Shop"},
+      "answers": {},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map hg-19-12 (the whole entry: tobacco falls back to hg-19, drugs has no ancestor resolution and becomes unmapped).",
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"tobacco": "prohibited", "drugs": "prohibited"}, "constraint_rules": [], "reasons": []}
     }
   ]
 }

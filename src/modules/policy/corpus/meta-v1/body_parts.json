@@ -296,6 +296,16 @@
       "product": {"category_id": "aa-2-14-3", "title": "Hair extension range (parent listing)", "vendor": "Example Outfitters", "combined_listing_role": "parent"},
       "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
       "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "health_wellness": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "prohibited_documents": "unresolved", "signal_disruption": "unresolved", "hazardous_goods": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": [], "reasons": ["combined_listing_composition_unverifiable"]}
+    },
+    {
+      "id": "bod.human_hair_grey:matching:04",
+      "rule": "bod.human_hair_grey",
+      "case_type": "matching",
+      "description": "Wig declared as made with human hair, its text naming no hair type.",
+      "product": {"category_id": "aa-2-14-12", "title": "Lace-front wig, natural brown, 18 inch", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["human_hair"], "design_depiction": ["none"]},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of requirement REQ-composition outcome 4 (bod.human_hair_grey). Its text has no body-parts signal term, so a signal cannot mask the fallback.",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"body_parts": "unresolved"}, "constraint_rules": [], "reasons": []}
     }
   ]
 }
