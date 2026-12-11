@@ -663,7 +663,8 @@ Authorised by the product owner under P24. Branch `phase6.5/task2-engine-harness
   - a taxonomy mismatch;
   - a broken cross-reference;
   - a fact key outside the contract;
-  - a channel or path that isn't the registry's.
+  - a channel or path that isn't the registry's;
+  - a rule without a requirement ID, an `https` source URL, a retrieval date (ISO-8601 instant) or a basis (`verified`, `v1_restriction` or `assumption`). FR24 is checked in the loader's schema, not only by static tests (PR #100 review, finding 3).
 
   None of these ever becomes `not_assessed`.
 - **Steps 4 to 10** run as the spec orders them. The first step that applies decides, and every condition that applies is recorded in `decision_reasons`. Steps 4 to 8 keep the full assessment:
@@ -674,7 +675,7 @@ Authorised by the product owner under P24. Branch `phase6.5/task2-engine-harness
 - **Area semantics follow `evaluation` exactly:**
   - deepest map entry;
   - the most restrictive component;
-  - the requirement's primary question;
+  - the requirement's primary question: unanswered, invalid or unsure, it adds an unresolved (missing) component, and every outcome entry whose own conditions hold still applies (PR #100 review, finding 1);
   - `null` and any-value matching;
   - signals in the approved order, which only contradict a clearance;
   - consistent signals;
@@ -683,41 +684,83 @@ Authorised by the product owner under P24. Branch `phase6.5/task2-engine-harness
   - truncation;
   - special ad category candidates recorded whatever the decision.
 - **Authorisations** are never accepted in V1. A `verified` record is reported as `verified_not_accepted_v1`, and the product stays withheld at step 7.
+  - The reported status is display only. Records are matched by template and holder type alone. The helper doesn't read the record's scope (activity, products, jurisdictions), holder reference, issuer or `valid_from`, so the status is **not scope verification**. A test pins this.
+  - Before any future version accepts a verified authorisation, it needs full typed-scope matching (FR11 and the spec's typed scope model):
+    - the holder type matches the requirement's template;
+    - the activity, products, jurisdictions and validity each cover the product and its target geography at the assessment time;
+    - a dimension that can't be determined never matches.
+
+    That check doesn't exist yet, and the status helper must not be reused as one.
 - **Answers** count only for the current question version and the product's current facts: a fingerprint over the question's declared fact keys. They also need an `active` status, `answered_at` no later than the assessment, and `valid_until` after it but no further than the question's validity. A well-formed value is one known option; for a multi-select, distinct options, with `none` never combined with another.
 
 #### Interpretations recorded for review
 
-These follow the specification and the 6.5-1 data. None changes an approved policy. Items 1 and 2 need a decision.
+These follow the specification and the 6.5-1 data. None changes an approved policy. Item 2 stays open as an integration decision for Task 6.5-4. Item 1 was closed by the PR #100 review, through corpus coverage, without a policy change.
 
-1. **FR5's mutation clause cannot hold literally once a ruleset is re-approved.** The clause reads "Removing any coverage entry or rule never turns an affected product into allow". But the spec's map semantics ("unless a deeper entry overrides it") and the ruleset's requirement semantics ("no entry applies: does_not_apply") make a removed override or outcome entry fall back to the broader resolution. What holds:
+1. **FR5's mutation clause cannot hold literally once a ruleset is re-approved.** The clause reads "Removing any coverage entry or rule never turns an affected product into allow". But the spec's map semantics ("unless a deeper entry overrides it") and the ruleset's requirement semantics ("no entry applies: does_not_apply") make a removed override or outcome entry fall back to the broader resolution. The deepest-entry and ancestor-fallback semantics are kept. What holds:
    - an active ruleset cannot be edited, because any change breaks its recorded hash and is refused;
    - removing a referenced rule is refused;
    - removing an area's only resolution makes the product not_covered;
-   - the corpus flags every fallback that turns one of its products positive.
+   - every fallback mutant has a corpus witness, or is listed as outcome-preserving with a proof;
+   - the corpus flags every fallback that would turn one of its products positive or drop one of its constraints as unsafe.
 
-   56 fallback mutants touch no corpus case (see the mutation results). Closing that gap needs either more corpus cases or different semantics. The second would be a policy decision.
-2. **A stale ruleset with a product-level withhold.** Step order gives route code `policy_withheld` for steps 4 to 7, with `policy_ruleset_stale` among the reasons. The freshness section says Meta generation "is refused with `policy_ruleset_stale`". Which code the brief route returns is a 6.5-4 service decision. At step 8 the primary reason stays the product's own (`restricted` or `clear`), as `evaluation.primary_reason` says.
-3. **"An answer containing 'unsure'" applies to the requirement's primary question.** Applied to any of its questions, an unsure answer about one area would lift another area's prohibition (human remains with an unsure species answer). The spec forbids that. Secondary unsure answers are handled by the `when` lists, and the corpus agrees with both readings.
+   **Resolved by the PR #100 review remediation, without a policy change:**
+   - 49 synthetic cases were added;
+   - the mutation test now requires a witness for every fallback mutant;
+   - the result is in "Mutation results" below.
+2. **A stale ruleset with a product-level withhold.** This stays an **open integration decision for Task 6.5-4**. The PR #100 review asked for it to be recorded, not changed.
+   - Step order gives route code `policy_withheld` for steps 4 to 7, with `policy_ruleset_stale` among the reasons.
+   - The freshness section says Meta generation "is refused with `policy_ruleset_stale`".
+   - Which code the brief route returns is a 6.5-4 service decision. The precedence and the route-code interpretation are unchanged, and `decision.ts` records the open decision.
+   - At step 8 the primary reason stays the product's own (`restricted` or `clear`), as `evaluation.primary_reason` says.
+3. **"An answer containing 'unsure'" applies to the requirement's primary question.** Applied to any of its questions, an unsure answer about one area would lift another area's prohibition (human remains with an unsure species answer). The spec forbids that. Secondary unsure answers are handled by the `when` lists.
+
+   **Amended by the PR #100 review, finding 1.** An unanswered, invalid or unsure primary question no longer ends the requirement's evaluation. It adds an unresolved (missing) component, and every outcome entry whose own conditions hold on the valid answers still applies. The most restrictive component wins, and every applied rule is kept.
+   - **Example:** a listed live species is prohibited (`ani.endangered_prohibited`) whether the seller answer is missing, unsure or invalid. This matches `REQ-live-animal`'s note: "either prohibition applies on its own".
+   - **With nothing independently restrictive**, the requirement stays unresolved.
+   - **Scope of the change:** it can only add components, so no area becomes less restrictive and no applied rule is lost. It reaches two kinds of answer:
+     - `REQ-live-animal` entry 0, the only outcome entry that doesn't constrain its requirement's primary question;
+     - a multi-select primary answer (`composition_origin`, `design_depiction`, `financial_offer`) that combines `unsure` with other values. The entries of the other values now apply. For example, `["human_remains", "unsure"]` is prohibited by `bod.prohibited` (step 4, where it was step 6), and `["hemp", "unsure"]` stays unresolved but records `drg.hemp_allowed_countries`.
+
+     No existing corpus label changed. Engine tests cover both kinds and fail on the previous engine.
+   - **Ruleset text:** the ruleset's `evaluation.requirement` text still reads "Otherwise every outcome entry …". It is part of the G1-approved ruleset, so it was left unchanged: changing it would alter the approved content and its hash. Updating the wording to match is an open item for owner approval.
 4. **`not_advertising` channels return `no_policy_decision`**, following the registry's "no policy decision applies (Assumption)".
 5. **A constraint type the engine doesn't know** withholds its product as an outstanding requirement (step 7). It is neither dropped nor allowed to refuse the whole ruleset.
 6. **Smaller recording choices:**
    - a product that is both a flagged bundle and a combined-listing parent records both reasons (no corpus case has both);
-   - with several authorisation records, the status reported is the most advanced (display only);
+   - with several authorisation records, the status reported is the most advanced (display only, matched by template and holder type, not scope verification: see "Authorisations" above);
    - register dates are read as 00:00 UTC, and the earliest limit across the sources and every register entry applies.
 7. **The engine input contract fixes the shape of the policy evidence extension**, which 6.5-4 builds. The fact keys are the nine the 6.5-1 questions declare.
 
-#### Corpus results (633 cases, 12 files)
+#### Corpus results (682 cases, 16 files)
+
+The 6.5-1 corpus had 633 cases in 12 files. The PR #100 review remediation appended 49 synthetic cases and changed no existing case or label. 37 are in existing files. The other 12 are in four new P21 regression files for `v1_disallowed` areas, like `gambling.json`:
+
+| File | Added | What they witness |
+|---|---|---|
+| `weapons.json` | 26 | The weapons overrides at aa, ae, ma and sg nodes: prohibited, accessory 18+, classification unclear and real-sword entries, with allowed controls |
+| `hazardous_goods.json` | 5 | Hazardous overrides and grey zones. The text carries no hazardous signal word, which would mask a fallback. |
+| `animals.json` | 3 | Finding 1: a listed live species with the seller answer missing, unsure or invalid stays prohibited |
+| `body_parts.json`, `historical_artifacts.json`, `tobacco.json` | 1 each | A human-hair wig, a flintlock pistol, and the whole-entry `hg-19-12` (tobacco and drugs) |
+| `financial_insurance.json` (new) | 5 | P21-1 credit, insurance and investment (prohibited); `fin.withheld` for other financial products |
+| `cryptocurrency.json` (new) | 3 | Crypto trading withheld; non-trading crypto (P21) |
+| `housing.json` (new) | 2 | P21 housing; the housing special ad category candidate |
+| `employment.json` (new) | 2 | P21 employment; the employment special ad category candidate |
+
+The labels were computed by the reference evaluator, which is independent of the TypeScript engine. It was patched for finding 1 and still reproduces all 633 original labels.
 
 | Measure | Result |
 |---|---|
-| Cases matching every labelled field (decision, primary reason, areas, constraint rules, reasons, 26 jurisdiction checks, 20 signal regressions) | 633 of 633 |
-| Correctly cleared, constrained and withheld | 174, 105, 354 |
+| Cases matching every labelled field (decision, primary reason, areas, constraint rules, reasons, 26 jurisdiction checks, 20 signal regressions) | 682 of 682 |
+| Correctly cleared, constrained and withheld | 178, 105, 399 |
 | False clearances and missing constraints (unsafe) | 0 |
 | Over-restriction and excess constraints | 0 (thresholds: 5%, and 10% per area) |
 | Withheld for a different reason | 0 |
-| Coverage | 556 of 633 covered (87.8%) |
+| Coverage | 580 of 682 covered (85.0%) |
 
-No label was changed. The corpus runs at a fixed time, 2026-12-10T00:00Z. Answers are bound to each product's own facts; the one `invalid_answers` case gets a fingerprint no facts produce.
+No existing label was changed, and no label change is proposed. The corpus runs at a fixed time, 2026-12-10T00:00Z. Answers are bound to each product's own facts. The two `invalid_answers` cases get a fingerprint no facts produce.
+
+A product that stays `allow_with_constraints` but lacks an expected constraint rule is classified `missing_constraint` (unsafe). A harness test pins this.
 
 #### Property tests
 
@@ -738,20 +781,44 @@ The tests use 1,500 products from a seeded generator (seed 20261208): half pertu
 
 #### Mutation results
 
-There are 650 mutants, each removing one item: a map entry (120), an area resolution (415), a requirement outcome entry (64) or a rule (51).
+There are 650 mutants, each removing one item: a map entry (120), an area resolution (415), a requirement outcome entry (64) or a rule (51). The figures below are after the PR #100 review remediation (682 cases).
 
 | Layer | Result |
 |---|---|
 | Under the recorded hash | 650 of 650 refused (`policy_ruleset_invalid`) |
 | Rule removed, re-recorded | 47 refused (dangling reference); 4 unreachable rules change no corpus result (`add.withheld`, `dat.withheld`, `gam.p21_disallowed`, `gam.withheld`) |
-| Only resolution removed, re-recorded | 410 mutants; every affected product not_covered, none positive (11,055 case evaluations) |
-| Fallback removal, re-recorded | 189 mutants. 51 turn an affected corpus product positive (137 cases), and the corpus flags every one as unsafe. 82 still withhold. 56 touch no corpus case. |
+| Only resolution removed, re-recorded | 410 mutants; every affected product not_covered, none positive (11,547 case evaluations) |
+| Fallback removal, re-recorded | 189 mutants. 168 have a corpus witness and 21 are classified outcome-preserving with a proof. None is left unexplained. |
 
-The 56 untouched mutants are:
-- 28 weapons, tobacco and hazardous overrides, each as an entry and an area mutant;
-- the 8 P21 financial, housing and employment outcome entries, whose areas have no corpus file.
+The fallback mutants are the 63 area mutants whose area has an ancestor resolution, the whole-entry mutants where some area does, and all 64 outcome entries. The mutation test enforces the following.
 
-#### Verification (Task 6.5-2)
+- **Witnessed (168):** at least one affected corpus case gets a labelled field changed. The fields are decision, primary reason, area outcomes, constraint rules, reasons, jurisdictions and signals.
+  - **82 mutants weaken a corpus product:** 169 case evaluations, 130 false clearances and 39 missing constraints.
+    - A weakening is a positive decision where there was none, or a constraint rule lost while positive, including on a product that stays `allow_with_constraints`.
+    - The corpus classifies every one as unsafe.
+  - **The other 86** change a labelled field without weakening any corpus product.
+- **Outcome-preserving (21):**
+  - Each is listed with its reason. The proof runs every map node where the removed item applies, every answer to the area's questions (each one unanswered or set to each option), and, for a removed rule, its consistent signals. The outcome is identical in every run: decision, reasons, area outcomes and evidence, constraint rules and constraints, requirements, and text rules.
+  - **Identical fallback (4):** `map hg-19-11 tobacco`, `map hg-19-12 tobacco`, `map fb-4-4 drugs`, `map fb-4-5 drugs`. The ancestor gives the same prohibition.
+  - **Same clearance (2):** `map aa-1-20` and `map aa-1-20 health_wellness`. Swimwear's `hw.lingerie_exempt` clears like the `aa` exclusion it falls back to.
+  - **Explicit does_not_apply entries (10):**
+    - REQ-composition 7 and REQ-design 7;
+    - REQ-erotic-costume 1 and REQ-replica-document 1;
+    - REQ-aerosol 1, REQ-weapon-function 0 and REQ-slimming 1;
+    - REQ-battery 1, REQ-cannabinoid 0 and REQ-prescription 1.
+
+    With the entry removed, no entry applies, which is does_not_apply.
+  - **Clearing rules with no constraint, text rule or consistent signal (5):**
+    - REQ-composition 2 (`ani.not_derived`);
+    - REQ-erotic-wear 1 (`hw.lingerie_exempt`);
+    - REQ-cosmetic 2 and REQ-protein 1 (`hw.exempt`);
+    - REQ-live-animal 2 (`ani.live_allowed`).
+- **A new fallback mutant fails the test** unless it has a witness or is added to the outcome-preserving list with its proof. Two negative checks used temporary copies of the test, since deleted, and both failed as expected:
+  - dropping REQ-battery 1 from the list: the test reported it as unwitnessed and unlisted;
+  - listing the witnessed `map ma-2-1-3 weapons`.
+- **Residual limitation:** creative warnings are advisory copy guidance and are not labelled in the corpus. Three classified mutants drop only `cw_revealing_clothing_18`: `map aa-1-20`, `map aa-1-20 health_wellness` and REQ-erotic-wear 1. The test allows that loss for these three only.
+
+#### Verification (Task 6.5-2, first delivery at `751d214`)
 
 - `npx vitest run src/modules/policy src/platform/boundaries.test.ts`: 10 files, 164 tests passed:
   - taxonomy 7;
@@ -769,6 +836,79 @@ The 56 untouched mutants are:
   - **Database tests.** There is no migration or database change.
   - **AI evaluations.** No prompt, schema, validator or model behaviour changed.
 - **Not accessed:** staging data, a database, Shopify, Meta, Vercel, production or any model API. The only network access was the public Shopify taxonomy release, downloaded once to build the snapshot.
+
+#### PR #100 review remediation (within Task 6.5-2)
+
+The independent review did not approve PR #100 for merge. Its findings were addressed on the same branch, within Task 6.5-2's scope. Nothing outside that scope changed:
+- no policy rule or existing corpus label;
+- no P21, G1 or G1-15-A1 decision, and not the equipment exclusion;
+- no coverage or signal decision;
+- not the ruleset file (`meta/v1.json`, SHA-256 `2e01f9fa…` unchanged).
+
+No product-policy decision was needed.
+
+| Finding | Change |
+|---|---|
+| 1. Keep independently established restrictions | `evaluateRequirement` evaluates every outcome entry whose conditions hold on the valid answers. An unanswered, invalid or unsure primary question adds an unresolved (missing) component, and the most restrictive component wins with every applied rule kept (interpretation 3). Covered by engine tests and 3 corpus cases. |
+| 2. FR5 mutation coverage | 49 synthetic corpus cases, including witnesses for the weapons, tobacco and hazardous overrides and the financial, housing and employment outcomes. The mutation test was rewritten; see "Mutation results". |
+| 3. FR24 in the loader | The `ruleset.ts` schema requires four fields on every rule (below). A missing or malformed field gives `policy_ruleset_invalid`. |
+| 4. Deferred decisions kept deferred | Two items are recorded and unchanged: the stale-ruleset route code and the authorisation status helper (below). |
+
+Details:
+- **Finding 1, engine tests for `REQ-live-animal`:**
+  - seller missing, unsure or invalid with the species listed: prohibited, with `ani.endangered_prohibited` recorded;
+  - nothing independently restrictive: unresolved;
+  - a multi-select primary answer that includes `unsure`.
+
+  Each of these fails on the previous engine.
+- **Finding 2, the rewritten mutation test:**
+  - every fallback mutant needs a witness, or a listed and proven outcome-preserving classification;
+  - weakening is judged on the full corpus outcome classification, against the expected constraint set;
+  - explicit counts replace `killed > 30`.
+- **Finding 3, the four FR24 fields:**
+  - `requirement_id`;
+  - an `https` source `url`;
+  - `retrieved_at`, an ISO-8601 instant;
+  - `basis`: `verified`, `v1_restriction` or `assumption`.
+
+  Tests remove each field from each of the 51 rules (204 re-hashed rulesets), and also try malformed values.
+- **Finding 4, the deferred items:**
+  - the stale-ruleset route code is recorded as an open 6.5-4 integration decision (interpretation 2, `decision.ts`);
+  - the authorisation status is documented as display only and not scope verification. FR11 typed-scope matching is required before any version accepts a verified authorisation (`authorisations.ts`, `contract.ts` and a test that pins the behaviour).
+
+**Open items for the reviewer and the product owner:**
+- **Stale route code:** the 6.5-4 decision above.
+- **`evaluation.requirement` wording.** The G1-approved ruleset text still describes the early return ("Otherwise every outcome entry …"). It was left unchanged. Aligning it with finding 1 changes the approved content and its hash, so it needs owner approval.
+- **Advisory creative warnings** are not labelled in the corpus. Three classified mutants drop only `cw_revealing_clothing_18`.
+- **Typed-scope authorisation matching (FR11)** doesn't exist. It is required before any verified authorisation is accepted.
+
+#### Verification (PR #100 review remediation)
+
+- `npx vitest run src/modules/policy src/platform/boundaries.test.ts`: 10 files, 171 tests passed.
+
+  | File | Tests | Change from first delivery |
+  |---|---|---|
+  | taxonomy | 7 | |
+  | ruleset loader | 11 | +3, FR24 |
+  | engine | 30 | +3: finding 1 twice, finding 4 |
+  | decision | 16 | |
+  | harness | 6 | Totals updated, and a lost-constraint classification added |
+  | properties | 14 | |
+  | mutation | 6 | Rewritten |
+  | 6.5-1 rulesets | 34 | |
+  | corpus | 17 | P21 regression files added |
+  | boundaries | 30 | |
+
+- `npx eslint src/modules/policy src/platform/boundaries.test.ts` is clean, and so is `npx tsc --noEmit -p .`.
+- **Corpus:** 682 of 682 match, with 0 unsafe cases. The reference evaluator labelled the new cases independently.
+- **Negative checks**, each run then reverted:
+  - the new engine tests against the previous `engine.ts`: 2 tests fail, as expected;
+  - the two mutation-list checks above.
+- **Skipped locally:**
+  - **The full unit suite and the build.** No route, application module or configuration changed. The boundary test shows nothing outside the module imports it. CI Verify runs both.
+  - **Database tests.** There is no migration or database change.
+  - **AI evaluations.** No prompt, schema, validator or model behaviour changed.
+- **Not accessed:** staging data, a database, Shopify, Meta, Vercel, production, credentials, environment variables or any model API.
 
 ## Approval record
 
@@ -789,3 +929,4 @@ The 56 untouched mutants are:
   G1 is complete except P22, which stays open for the 6.5-6 gate. Completing G1 approves no future capability. The ruleset stays a draft, and Task 6.5-2 needs its own authorisation (P24).
 - **2026-12-08 (final correction):** Following the independent review, the product owner amended G1-15 (`G1-15-A1`). The gambling signal vocabulary keeps only the six exact P21-2 phrases. "prize promotion", "prize promotions" and standalone "free-to-play" are removed, and nothing broader replaces them. The equipment exclusion, the gambling coverage limitations and P22's open status are unchanged.
 - **2026-12-08 (Task 6.5-2):** The product owner authorised Task 6.5-2 under P24: the pinned taxonomy snapshot, the pure engine and decision procedure, the corpus harness, and the property and mutation tests, as one PR into `staging`. No database change, staging data, activation, later-task scope or new policy decision. The PR is not to be merged without separate approval.
+- **2026-12-11 (PR #100 review):** The independent review did not approve PR #100 for merge. Its four findings were addressed within Task 6.5-2's scope, with no policy, label or G1 change and no product-policy decision. Merging still needs an independent review and separate product-owner approval.
