@@ -1,12 +1,13 @@
 # Phase 6.5: advertising policy eligibility and intelligence
 
-**Status: Revision 3.2 approved on 2026-12-07, with P21 and P25 as recorded. Task 6.5-1 is complete (PR #99, merged into `staging`). Task 6.5-2's review findings are addressed, and the product owner has authorised its merge (PR #100), subject to this final documentation correction and CI. Task 6.5-3 is authorised (2026-12-11) and begins only after Task 6.5-2 merges. Tasks 6.5-4, 6.5-5 and 6.5-6 are not authorised. The product owner's G1 decisions of 2026-12-08 are recorded below, including the close-out: G1 is complete except P22, which stays open for the 6.5-6 gate. Physical gaming equipment is excluded from P21-2, and the gambling signal vocabulary keeps only the six exact P21-2 phrases (G1-15-A1). G2 has not taken place: the Meta ruleset is a draft and nothing activates it. Completing G1 approves no future capability, and each task needs its own authorisation (P24).**
+**Status: Revision 3.2 approved on 2026-12-07, with P21 and P25 as recorded. Task 6.5-1 is complete (PR #99, merged into `staging`). Task 6.5-2 is complete (PR #100, merged into `staging` as `c2d7885`). Task 6.5-3 is implemented (migration 0067, applied to the staging database) and in review; it is not merged. Tasks 6.5-4, 6.5-5 and 6.5-6 are not authorised. The product owner's G1 decisions of 2026-12-08 are recorded below, including the close-out: G1 is complete except P22, which stays open for the 6.5-6 gate. Physical gaming equipment is excluded from P21-2, and the gambling signal vocabulary keeps only the six exact P21-2 phrases (G1-15-A1). G2 has not taken place: the Meta ruleset is a draft, no database holds it, and nothing activates it. Completing G1 approves no future capability, and each task needs its own authorisation (P24).**
 
 - **Authoritative specification:** the Revision 3.2 proposal (71 pages). This document records task results and decisions; it does not restate the specification.
 - **Task 6.5-1** (sources, census, coverage inventory, interpretation register, map, questions, evidence requirements, manifest, channel registry and corpus): branch `phase6.5/task1-sources-coverage`, from `staging` at `4bccd87`. No migration.
-- **Task 6.5-2** (pinned taxonomy, engine, decision procedure, corpus harness, property and mutation tests): branch `phase6.5/task2-engine-harness`, from `staging` at `c5923c5`. No migration.
-- **The Meta ruleset is a draft.** Nothing activates it, and no `rulesets/activated.json` exists. The 6.5-2 engine reads it only in tests and the corpus harness; no route, service or job calls the engine.
-- Task 6.5-3 is authorised (2026-12-11) and starts only after Task 6.5-2 merges. Tasks 6.5-4, 6.5-5 and 6.5-6 each need their own authorisation.
+- **Task 6.5-2** (pinned taxonomy, engine, decision procedure, corpus harness, property and mutation tests): branch `phase6.5/task2-engine-harness`, from `staging` at `c5923c5`. No migration. Merged into `staging` as `c2d7885` (PR #100).
+- **Task 6.5-3** (the six policy tables, their write functions, permissions, append-only triggers and compliance deletion): branch `phase6.5/task3-policy-tables`, from `staging` at `c2d7885`. Migration `0067_policy_tables`.
+- **The Meta ruleset is a draft.** Nothing activates it, and no `rulesets/activated.json` exists. The 6.5-2 engine reads it only in tests and the corpus harness; no route, service or job calls the engine. Migration 0067 creates the ruleset tables but registers no ruleset.
+- Tasks 6.5-4, 6.5-5 and 6.5-6 each need their own authorisation.
 
 ## Task results
 
@@ -1024,6 +1025,144 @@ The change touched comments only, and no executable engine behaviour changed. Th
   - **Database tests.** There is no migration or database change.
   - **AI evaluations.** No prompt, schema, validator or model behaviour changed.
 - **CI on the pushed head** is recorded in PR #100.
+
+### Task 6.5-3: policy tables, write functions, permissions and compliance deletion (migration 0067)
+
+- **Branch:** `phase6.5/task3-policy-tables`, from `staging` at `c2d7885` (the PR #100 merge).
+- **Migration:** `0067_policy_tables.sql`, with `0067_policy_tables.down.sql`. The number was read from the staging ledger before writing: 66 applied, latest `0066_brief_evidence_packages`, none pending.
+- **Nothing calls the tables yet.** The extension builder and the assessment service are 6.5-4, the owner endpoints are 6.5-5, and activation is 6.5-6 (G2). No ruleset is registered, approved or activated.
+
+#### Tables
+
+| Table | Scope | Integrity | On shop deletion |
+|---|---|---|---|
+| `policy_rulesets` | Global | The stored SHA-256 is the hash of the stored canonical text. The content's own `channel`, `version` and `taxonomy.snapshot_sha256` equal the columns. `channel` and `version` are unique together, and at most one ruleset is `active` per channel. The approver is not the author, and each status carries exactly its lifecycle fields. | Kept |
+| `policy_ruleset_reviews` | Global | Names its ruleset by ID and content hash together. One entry per source, and the approver is not the reviewer. | Kept |
+| `policy_evidence_extensions` | Shop | Keyed by the SHA-256 of its canonical text. The envelope's `schema_version`, `evidence_package_sha256`, `ruleset_sha256`, `shop.shop_key`, `product.shopify_id`, `product.synced_at` and `product.shopify_updated_at` equal the columns. Names a registered ruleset. 1 MiB cap. | Deleted |
+| `product_policy_assessments` | Shop | `assessment_key` is unique per shop. The extension must be this shop's, for this product. The decision checks below apply. `inputs` and `output` are capped as in 0064. | Deleted |
+| `policy_review_answers` | Shop | One chain per product and question, each row superseded at most once and only within its shop, product and question. An answer is a non-empty array of option values (strings), with fact keys, a fingerprint, a package and a `valid_until` after `answered_at`. A revocation carries none of these. | Deleted |
+| `policy_authorisation_records` | Shop | The seven holder types. `verified` is refused (`policy_authorisation_records_no_verified_v1`), and `campaign_scope` must be null. An attestation needs an issuer, holder reference, reference and expiry, and a revocation must supersede a record. Scope formats are checked. Each record is superseded at most once, and only within its shop. | Deleted |
+
+#### Database checks on decisions
+
+- `allow` and `allow_with_constraints` need:
+  - coverage `covered`;
+  - at least one area, none `prohibited` or `unresolved`;
+  - no outstanding requirement;
+  - ruleset freshness `fresh` or `review_due`.
+- `allow` needs `primary_reason` `clear` and no restricted area. `allow_with_constraints` needs `restricted` and at least one restricted area.
+- `not_assessed` applies exactly when the recorded channel mode is `unsupported_v1`, with coverage `not_assessed`. Such a row has no extension, ruleset, area, requirement, constraint or reason code.
+- Every other decision records every input hash, the engine version and the freshness.
+- Every area has a known outcome and evidence status.
+
+#### Functions and permissions
+
+- **Tables:** RLS is on for all six, with no policies. Every table and sequence privilege is revoked from `public`, `anon`, `authenticated` and `service_role`. `service_role` is then granted SELECT on the six tables.
+- **Writes:** every write is a security-definer function owned by the migration role, with `search_path` set to `public, pg_temp`.
+- **Runtime functions (EXECUTE for `service_role` only):**
+  - `policy_record_evidence_extension`;
+  - `policy_record_assessment`;
+  - `policy_record_answer` and `policy_revoke_answer`;
+  - `policy_record_authorisation`;
+  - the read-only `policy_ruleset_oldest_source_review`.
+
+  Each takes the workspace and actor from the server's session, never a shop key. It resolves the actor's own active workspace and that workspace's bound shop, as `brief_evidence_source` does; otherwise it raises `workspace_access_denied`. It then checks:
+  - the product against that shop;
+  - the evidence package against the workspace, shop and product;
+  - the extension and ruleset against the shop and the active ruleset.
+
+  Answers and authorisation records are therefore owner-only, a second check after the route's.
+- **Operator-only functions (EXECUTE for no application role):** `policy_register_ruleset`, `policy_approve_ruleset`, `policy_activate_ruleset`, `policy_retire_ruleset` and `policy_record_ruleset_review`.
+  - Each recomputes the stored hash and requires the expected one.
+  - Approval and activation refuse self-approval.
+  - Activation requires the recorded approver, the reviewed commit, a limitations statement, and sources within the content's hard limit. It retires the channel's previously active ruleset in the same transaction.
+- **Internal functions:** `policy_owner_shop`, `policy_check_package`, `policy_ruleset_for_operation`, `erase_policy_shop_records` and the two trigger functions.
+- **Idempotency:**
+  - An extension is stored once per hash.
+  - An assessment is stored once per shop and key. A retry or a concurrent request returns the first row's ID and `assessed_at`, and a different decision under the same key is refused (`policy_assessment_key_conflict`).
+  - Answers and revocations take an advisory lock per product and question.
+
+#### Append-only rules and compliance deletion
+
+- **`policy_rulesets`:**
+  - content and identity never change;
+  - status moves only draft → approved → active → retired, or approved → retired;
+  - a recorded approver, reference, approval time, activation time or limitations statement never changes;
+  - no row is deleted, and TRUNCATE is refused.
+- **`policy_ruleset_reviews`:** no update, delete or truncate.
+- **The four shop tables:** no update or truncate. DELETE happens only inside `erase_policy_shop_records`, which:
+  - refuses unless a `shop/redact` request for the shop, or a deletion of the workspace bound to it, is open (`policy_erasure_without_compliance_deletion`);
+  - then sets Phase 6 Task 4's transaction-local erasure scope, `shop:<key>`, and deletes that shop's rows.
+
+  This is the mechanism Task 4 uses, with no new session variable. Anyone can set the setting, but it opens nothing to a role without DELETE, and no application role has DELETE.
+- **`delete_shop_synced_data`** calls it after the shop's evidence packages and before its products.
+- **`shop_synced_row_count`** counts the four tables, so `process_workspace_deletion`'s verification covers them. Both functions are otherwise 0066's, unchanged.
+- **`supabase/tests/commerce.db.test.mjs`** lists the four shop tables in its deletion guard and seeds one row in each. A new test proves that both global tables survive a shop's deletion unchanged.
+
+#### Interpretations and decisions for review
+
+1. **Operator-only functions.** The specification grants function EXECUTE "only to the service role". It also says activation and freshness review run "only from an operator command used by the rule owner, never from an app route".
+   - This migration gives the ruleset lifecycle and review functions to no application role at all, including `service_role`, so no route can reach them.
+   - The 6.5-6 operator command must therefore connect as the migration role, as `supabase/migrate.mjs` does.
+   - If the product owner wants it to run as `service_role`, 6.5-6 can grant that.
+2. **Positive decisions.** "allow requires … a fresh time state" is applied to both positive decisions. This matches the decision procedure: steps 4 to 8 withhold before step 9.
+   - "Fresh" means not past the hard limit. `review_due` still allows, as the engine does.
+   - `stale` withholds at step 8 with the product's own reason, and the checks accept that.
+3. **`not_assessed` in both directions.** The specification allows `not_assessed` only for `unsupported_v1`. The check also requires every `unsupported_v1` row to be `not_assessed`, the V1 behaviour for Google, TikTok and Pinterest. `not_advertising` channels are not recorded.
+4. **No foreign key to `products` or `brief_evidence_packages`.** Policy history stays until the shop's own compliance deletion, but:
+   - incremental sync deletes a product's mirror row when Shopify deletes the product;
+   - a workspace deletion erases that workspace's packages.
+
+   The functions check both when a row is written.
+5. **Left to 6.5-4:**
+   - the extension's field content beyond its envelope;
+   - how `assessment_key` is composed;
+   - checking that the package and the extension describe the same product sync.
+6. **Left to 6.5-5:**
+   - checking an answer's question and version against the active ruleset;
+   - setting `valid_until` from the question (P16);
+   - Omnitarget-initiated revocation of an authorisation record.
+7. **Actor IDs.** `answered_by` and `recorded_by` hold the acting Clerk user ID until the shop's compliance deletion, as `entered_by` (0052), `created_by` (0055) and `reviewed_by` (0058) do. Account deletion (0016) is unchanged.
+
+#### Staging application (2026-12-11)
+
+- **Target:** verified before each operation:
+  - the session pooler `aws-0-eu-west-1.pooler.supabase.com`;
+  - TLS verified against Supabase's root CA bundle (`evals/brief/net/supabase-root-cas.pem`);
+  - pooler user `postgres.eraycbxedmufsdvhtrvk`, the staging project.
+
+  The local configuration names no other project.
+- **Before:** 66 applied, latest `0066_brief_evidence_packages`. 0067 was the only pending migration.
+- **Applied:** `supabase/migrate.mjs up --only 0067`, from commit `1b281b3` (migration blob `d8b6d6f8`).
+- **After:** 67 applied, latest `0067_policy_tables`.
+- **Checked read-only** (catalog metadata and the new tables' row counts; no merchant data):
+  - six tables, RLS on, no policies;
+  - `service_role` has SELECT only, and `anon`, `authenticated` and `PUBLIC` have nothing;
+  - no sequence privilege for any of those roles;
+  - 19 functions with the expected security-definer setting, `search_path`, owner and EXECUTE grants. `service_role` can execute exactly the six runtime functions;
+  - 108 constraints and 12 triggers;
+  - all four deletion-guard entries are erased and counted, and the erasure runs after the packages and before the products;
+  - all six tables are empty.
+- **Matches the local database:** every function body, constraint, trigger and grant is the same as in the locally tested database.
+- **No rollback or other destructive operation** ran on staging.
+
+#### Verification
+
+All tests ran on a local disposable Postgres 17 database, `127.0.0.1:55433`. The baseline was provisioned, `catalog-0017` matched, and all migrations were applied.
+- **Targeted tests:** `TEST_DATABASE_URL=… npx vitest run --config vitest.db.config.mjs supabase/tests/policy.db.test.mjs supabase/tests/commerce.db.test.mjs supabase/tests/evidence-packages.db.test.mjs`: 3 files, 42 tests passed (policy 18 new, commerce 11 including 1 new, evidence packages 13).
+- **The deletion path:** the 11 DB test files that exercise it, 135 tests passed.
+- **The full DB suite** ran once before the staging application, because 0067 changes the compliance-deletion path: 41 files and 339 tests passed. One release-verification test is skipped by design.
+- **Rollback:** `migrate.mjs down`, then `schema-catalog.mjs --compare` against the catalog saved at 0066: identical. That covers tables, columns, constraints, indexes, function bodies and grants, triggers and RLS. The migration was re-applied afterwards.
+- **Negative checks:**
+  - with 0067 rolled back, 24 of the 29 policy and commerce tests fail;
+  - with 0066's `delete_shop_synced_data` restored over 0067, all 6 deletion tests fail.
+- **The reviewed `meta/v1.json`** registers locally as a draft (rolled back). The database's recomputed hash equals the engine's, `177f37a1…6144`.
+- **Lint and diff:** `npx eslint` on the two test files is clean, and so is `git diff --check`.
+- **Skipped:**
+  - **the unit suite, the build and the type check:** no TypeScript or application code changed, and CI Verify runs them;
+  - **AI evaluations:** no prompt, schema or model behaviour changed;
+  - **live integration tests:** none apply.
+- **CI on the pushed head** is recorded in the PR.
 
 ## Approval record
 
