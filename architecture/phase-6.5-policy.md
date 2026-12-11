@@ -967,7 +967,10 @@ The second independent review found one remaining P2 gap. For a multi-select que
 - `npx vitest run src/modules/policy src/platform/boundaries.test.ts`: 10 files, 172 tests passed.
   - mutation 7: the generator test is new and the proof was rewritten;
   - the other files are unchanged: taxonomy 7, ruleset 11, engine 30, decision 16, harness 6, properties 14, rulesets 34, corpus 17, boundaries 30.
-- The mutation test file takes about 40 seconds, up from 18.
+- The mutation test file takes about 40 seconds locally, up from 18. On the CI runner it took 86 seconds, within its 180-second limit.
+- **CI on the first push of this correction (`9d8f808`, run 48813028086):** Database passed and Verify failed.
+  - **Cause:** the only failure was a timeout. The FR24 re-hash test in `ruleset.test.ts`, added in the first remediation, took longer than Vitest's default 5 seconds per test on the busy runner. It loads 204 rulesets, which takes about 2 seconds on its own.
+  - **Fix:** the FR24 block now has an explicit 60-second timeout, like the property tests. No assertion changed.
 - `npx eslint src/modules/policy src/platform/boundaries.test.ts` is clean, and so is `npx tsc --noEmit -p .`.
 - **Skipped locally:** the full unit suite and the build (no application code changed; CI Verify runs both); database tests (no migration or database change); AI evaluations (no prompt, schema or model behaviour changed).
 
