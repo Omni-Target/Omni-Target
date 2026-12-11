@@ -695,7 +695,7 @@ Authorised by the product owner under P24. Branch `phase6.5/task2-engine-harness
 
 #### Interpretations recorded for review
 
-These follow the specification and the 6.5-1 data. None changes an approved policy. Item 2 stays open as an integration decision for Task 6.5-4. Item 1 was closed by the PR #100 review, through corpus coverage, without a policy change.
+These follow the specification and the 6.5-1 data. None changes an approved policy. Item 2 stays open as an integration decision for Task 6.5-4. Item 1 was closed by the PR #100 review, through corpus coverage, without a policy change. Item 3's ruleset wording was aligned with the engine after the product owner approved it (2026-12-11).
 
 1. **FR5's mutation clause cannot hold literally once a ruleset is re-approved.** The clause reads "Removing any coverage entry or rule never turns an affected product into allow". But the spec's map semantics ("unless a deeper entry overrides it") and the ruleset's requirement semantics ("no entry applies: does_not_apply") make a removed override or outcome entry fall back to the broader resolution. The deepest-entry and ancestor-fallback semantics are kept. What holds:
    - an active ruleset cannot be edited, because any change breaks its recorded hash and is refused;
@@ -723,7 +723,7 @@ These follow the specification and the 6.5-1 data. None changes an approved poli
      - a multi-select primary answer (`composition_origin`, `design_depiction`, `financial_offer`) that combines `unsure` with other values. The entries of the other values now apply. For example, `["human_remains", "unsure"]` is prohibited by `bod.prohibited` (step 4, where it was step 6), and `["hemp", "unsure"]` stays unresolved but records `drg.hemp_allowed_countries`.
 
      No existing corpus label changed. Engine tests cover both kinds and fail on the previous engine.
-   - **Ruleset text:** the ruleset's `evaluation.requirement` text still reads "Otherwise every outcome entry …". It is part of the G1-approved ruleset, so it was left unchanged: changing it would alter the approved content and its hash. Updating the wording to match is an open item for owner approval.
+   - **Ruleset text, approved and aligned (2026-12-11):** at the remediation, the ruleset's `evaluation.requirement` text still described the early return ("Otherwise every outcome entry …"). It was left unchanged then, because changing it alters the G1-approved content and its hash. The product owner has since approved this interpretation and its wording, and `meta/v1.json` now carries that text. The engine is unchanged. See "`evaluation.requirement` wording approved" below.
 4. **`not_advertising` channels return `no_policy_decision`**, following the registry's "no policy decision applies (Assumption)".
 5. **A constraint type the engine doesn't know** withholds its product as an outstanding requirement (step 7). It is neither dropped nor allowed to refuse the whole ruleset.
 6. **Smaller recording choices:**
@@ -846,7 +846,7 @@ The independent review did not approve PR #100 for merge. Its findings were addr
 - no policy rule or existing corpus label;
 - no P21, G1 or G1-15-A1 decision, and not the equipment exclusion;
 - no coverage or signal decision;
-- not the ruleset file (`meta/v1.json`, SHA-256 `2e01f9fa…` unchanged).
+- not the ruleset file (`meta/v1.json`, SHA-256 `2e01f9fa…` unchanged at this remediation; its `evaluation.requirement` wording was changed later, with owner approval, giving `177f37a1…`: see "`evaluation.requirement` wording approved" below).
 
 No product-policy decision was needed.
 
@@ -881,7 +881,6 @@ Details:
 
 **Open items for the reviewer and the product owner:**
 - **Stale route code:** the 6.5-4 decision above.
-- **`evaluation.requirement` wording.** The G1-approved ruleset text still describes the early return ("Otherwise every outcome entry …"). It was left unchanged. Aligning it with finding 1 changes the approved content and its hash, so it needs owner approval.
 - **Advisory creative warnings** are not labelled in the corpus. Three classified mutants drop only `cw_revealing_clothing_18`.
 - **Typed-scope authorisation matching (FR11)** doesn't exist. It is required before any verified authorisation is accepted.
 
@@ -974,6 +973,53 @@ The second independent review found one remaining P2 gap. For a multi-select que
 - `npx eslint src/modules/policy src/platform/boundaries.test.ts` is clean, and so is `npx tsc --noEmit -p .`.
 - **Skipped locally:** the full unit suite and the build (no application code changed; CI Verify runs both); database tests (no migration or database change); AI evaluations (no prompt, schema or model behaviour changed).
 
+#### `evaluation.requirement` wording approved (PR #100)
+
+On 2026-12-11 the product owner explicitly approved interpretation 3, as amended by finding 1, and the wording of the ruleset's `evaluation.requirement`. The approved text replaces the previous value in `meta/v1.json` verbatim, including its backticks:
+
+> The first question listed is the requirement's primary question. If the primary answer is unanswered, invalid or contains 'unsure', an unresolved component with missing evidence is added. Every outcome entry for the area whose own `when` conditions hold is still evaluated. The most restrictive component wins, and every applied rule is retained. A null in a `when` list matches a question with no valid answer; a multi-select answer matches when any selected value is listed. If neither an unresolved primary component nor an outcome entry applies, the requirement is `does_not_apply`. An answer of 'none' never combines with another value.
+
+**This aligns the wording only.** It is not a new policy interpretation, and the engine is unchanged.
+- In `meta/v1.json`, only that one string changed.
+- Nothing else changed: not `engine.ts` or `answers.ts`, and no outcome entry, rule, question, taxonomy, corpus label or coverage. No P21, G1, G1-15-A1 or equipment-exclusion decision changed.
+
+**Hashes:**
+- **Ruleset content:** SHA-256 changed from `2e01f9fa…4e8a` to `177f37a1…6144`, as any content change must. Nothing pins the old value: the tests compute the recorded hash from the file, and no ruleset is active.
+- **Taxonomy snapshot:** unchanged, `73581d70…7d26` (`taxonomy.snapshot_sha256`).
+
+**How the text matches the engine** (`evaluateRequirement` in `engine.ts`):
+
+| Clause | Engine |
+|---|---|
+| Primary answer unanswered, invalid or containing 'unsure' | Adds an unresolved component with missing evidence. The answer snapshot holds only valid answers, so an invalid answer counts as no answer. |
+| Every entry whose own `when` conditions hold is still evaluated | Every entry for the area is checked, whatever the primary answer |
+| Most restrictive component wins; every applied rule retained | `mostRestrictive`, and the union of the components' rules |
+| A null matches a question with no valid answer | `null` matches when the snapshot has no value, which covers unanswered and invalid answers |
+| Multi-select: any selected value | `answer.some(…)` |
+| Neither applies: `does_not_apply` | No component gives does_not_apply, with sufficient evidence |
+| 'none' never combines | `answers.ts` refuses 'none' with another value |
+
+**One focused test change.** The old text said a null matches "an unanswered question". The approved text says "a question with no valid answer", which also covers an invalid one. The engine already behaved that way, but only the unanswered case was tested.
+- The existing engine test for null matching now also checks an invalid answer. A stale `species_listing: "listed"` answer is matched by null exactly as a missing one (unresolved, missing evidence, no rule), never by its stale value.
+- With the same answer valid, the area is prohibited (`ani.endangered_prohibited`). So a regression that read stale values fails the test.
+- No test was added, so the engine still has 30 tests.
+
+**Left unchanged, and open:** a comment in `engine.ts` (its header, lines 22 to 24) still says the ruleset text "is left unchanged because it is part of the G1-approved ruleset". That is now stale. This approval excluded changes to `engine.ts`, so the comment needs separate approval. No code is affected.
+
+**Verification:**
+- `npx vitest run src/modules/policy src/platform/boundaries.test.ts`: 10 files, 172 tests passed. Each file's count is unchanged. This covers:
+  - ruleset loading;
+  - engine semantics;
+  - the mutation proof: 650 of 650 mutants refused under the recorded hash, and every classification and pinned proof count unchanged;
+  - the properties;
+  - the corpus: 682 of 682 match, with 0 unsafe.
+- `npx eslint src/modules/policy src/platform/boundaries.test.ts` is clean, and so is `npx tsc --noEmit -p .`.
+- **Skipped locally:**
+  - **The full unit suite and the build.** No application code or configuration changed. CI Verify runs both.
+  - **Database tests.** There is no migration or database change.
+  - **AI evaluations.** No prompt, schema, validator or model behaviour changed.
+- **CI on the pushed head** is recorded in PR #100.
+
 ## Approval record
 
 - **2026-12-07:** Revision 3.2 approved, with P21 and P25 as recorded. Task 6.5-1 authorised: research, census, coverage inventory and the G1 deliverables, with one PR into `staging`. Tasks 6.5-2 to 6.5-6 each need separate authorisation.
@@ -995,3 +1041,4 @@ The second independent review found one remaining P2 gap. For a multi-select que
 - **2026-12-08 (Task 6.5-2):** The product owner authorised Task 6.5-2 under P24: the pinned taxonomy snapshot, the pure engine and decision procedure, the corpus harness, and the property and mutation tests, as one PR into `staging`. No database change, staging data, activation, later-task scope or new policy decision. The PR is not to be merged without separate approval.
 - **2026-12-11 (PR #100 review):** The independent review did not approve PR #100 for merge. Its four findings were addressed within Task 6.5-2's scope, with no policy, label or G1 change and no product-policy decision. Merging still needs an independent review and separate product-owner approval.
 - **2026-12-11 (PR #100, second review):** The second independent review found one remaining P2 gap: the outcome-preserving proof didn't enumerate multi-select combinations. It was corrected in the mutation test only. No counterexample was found, nothing was reclassified, and no policy content changed. Merging still needs an independent review and separate product-owner approval.
+- **2026-12-11 (PR #100, `evaluation.requirement` wording):** The product owner explicitly approved interpretation 3, as amended by finding 1, and the wording of the ruleset's `evaluation.requirement`. `meta/v1.json` now carries that text, and its content hash changed from `2e01f9fa…` to `177f37a1…`. The taxonomy snapshot hash is unchanged. This aligns the wording only: no change to the engine, a rule, an outcome entry, a question, the taxonomy, a corpus label or coverage, and none to P21, G1, G1-15-A1 or the equipment exclusion. Merging still needs an independent review and separate product-owner approval.
