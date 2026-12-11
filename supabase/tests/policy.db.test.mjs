@@ -68,13 +68,14 @@ const SOURCES = ["meta_advertising_standards", "meta_alcohol"];
 
 // ── Rulesets, as the operator registers, approves and activates them ─────────
 
+const rulesetContent = ({ channel, version = 1, retrievedAt = daysFromNow(-10), taxonomy = TAXONOMY }) => canonicalJson({
+  schema_version: 1, channel, version, status: "draft",
+  taxonomy: { release: "2026-08", snapshot_sha256: taxonomy },
+  freshness: { hard_limit_days: 90, review_warning_days: 60 },
+  sources: SOURCES.map((id) => ({ id, retrieved_at: retrievedAt, dated_version: "2026-12-01" })),
+});
 async function register({ channel = `t_${tag()}`, version = 1, author = "author_a", retrievedAt = daysFromNow(-10), taxonomy = TAXONOMY } = {}) {
-  const content = canonicalJson({
-    schema_version: 1, channel, version, status: "draft",
-    taxonomy: { release: "2026-08", snapshot_sha256: taxonomy },
-    freshness: { hard_limit_days: 90, review_warning_days: 60 },
-    sources: SOURCES.map((id) => ({ id, retrieved_at: retrievedAt, dated_version: "2026-12-01" })),
-  });
+  const content = rulesetContent({ channel, version, retrievedAt, taxonomy });
   const id = await asOwner("policy_register_ruleset", channel, version, content, sha(content), COMMIT, `${channel}/v${version}.json`, taxonomy, author);
   return { id: String(id), channel, version, content, sha256: sha(content), author };
 }
@@ -122,7 +123,10 @@ function extensionOf(s, { pkg, rules, product = 1, shopKey = s.key }) {
 }
 const recordExtension = (s, product, ext, actor = s.actor) => call("policy_record_evidence_extension", s.workspace, actor, product, ext);
 
-/** A required-channel assessment: a withhold for an unresolved area unless the fields say otherwise. */
+/**
+ * A required-channel assessment: a withhold for an unresolved area unless the fields say otherwise. As the engine's own
+ * request and result do, `inputs` and `output` carry the assessment time as their `assessed_at` member.
+ */
 function assessment({ key = sha(tag()), ext, pkg, rules, channel = rules.channel, decision = "withhold", primary = "unresolved", coverage = "covered",
   areas = { alcohol: { outcome: "unresolved", evidence: "missing" } }, requirements = [], constraints = [], freshness = "fresh", taxonomy = TAXONOMY,
   assessedAt = new Date().toISOString(), mode = "required" }) {
@@ -130,9 +134,12 @@ function assessment({ key = sha(tag()), ext, pkg, rules, channel = rules.channel
     assessment_key: key, channel, channel_mode: mode, evidence_package_sha256: pkg, extension_sha256: ext.sha256, ruleset_sha256: rules.sha256,
     registry_sha256: hex("1"), taxonomy_sha256: taxonomy, answers_sha256: hex("2"), authorisations_sha256: hex("3"), engine_version: 1,
     ruleset_freshness: freshness, time_state: { ruleset: freshness }, coverage, areas, requirements, constraints, decision, primary_reason: primary,
-    reasons: [], inputs: { product: 1 }, output: { decision }, assessed_at: assessedAt,
+    reasons: [], inputs: { channel, assessed_at: assessedAt, product: 1 }, output: { kind: "assessed", decision, primary_reason: primary, assessed_at: assessedAt },
+    assessed_at: assessedAt,
   };
 }
+/** The same request recomputed at another instant: only the assessment time differs, in the row, `inputs` and `output`. */
+const atInstant = (a, instant) => ({ ...a, assessed_at: instant, inputs: { ...a.inputs, assessed_at: instant }, output: { ...a.output, assessed_at: instant } });
 /** An unsupported_v1 channel: recorded as not_assessed, without running the engine. */
 const notAssessed = (channel = "google") => ({
   assessment_key: sha(tag()), channel, channel_mode: "unsupported_v1", evidence_package_sha256: null, extension_sha256: null, ruleset_sha256: null,
@@ -200,11 +207,12 @@ describe("schema and access", () => {
       .rejects.toThrow(/permission denied/);
   });
 
-  it("makes every write a security-definer function owned by the migration role, and lets service_role call only the runtime functions", async () => {
+  it("makes every write a security-definer function owned by the migration role; service_role may call the runtime and operator functions, and no role the internal ones", async () => {
     const runtime = ["policy_record_evidence_extension", "policy_record_assessment", "policy_record_answer", "policy_revoke_answer",
       "policy_record_authorisation", "policy_ruleset_oldest_source_review"];
-    const internal = ["erase_policy_shop_records", "policy_owner_shop", "policy_check_package", "policy_register_ruleset", "policy_ruleset_for_operation",
-      "policy_approve_ruleset", "policy_activate_ruleset", "policy_retire_ruleset", "policy_record_ruleset_review"];
+    // The ruleset lifecycle and freshness review (0068): service_role only, for the operator command, never an app route.
+    const operator = ["policy_register_ruleset", "policy_approve_ruleset", "policy_activate_ruleset", "policy_retire_ruleset", "policy_record_ruleset_review"];
+    const internal = ["erase_policy_shop_records", "policy_owner_shop", "policy_check_package", "policy_ruleset_for_operation"];
     const triggers = ["guard_policy_ruleset", "guard_policy_shop_record"];
     const rows = await q(
       `select p.proname as name, p.prosecdef as definer, p.proconfig as config,
@@ -212,16 +220,40 @@ describe("schema and access", () => {
               has_function_privilege('service_role', p.oid, 'execute') as service, has_function_privilege('anon', p.oid, 'execute') as anon,
               has_function_privilege('authenticated', p.oid, 'execute') as authenticated,
               exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0) as public
-         from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = any($1)`, [[...runtime, ...internal, ...triggers]]);
-    expect(rows.map((r) => r.name).sort()).toEqual([...runtime, ...internal, ...triggers].sort());
+         from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = any($1)`, [[...runtime, ...operator, ...internal, ...triggers]]);
+    expect(rows.map((r) => r.name).sort()).toEqual([...runtime, ...operator, ...internal, ...triggers].sort());
     for (const row of rows) {
       expect(row, row.name).toEqual({ name: row.name, definer: !triggers.includes(row.name), config: ["search_path=public, pg_temp"], owned: true,
-        service: runtime.includes(row.name), anon: false, authenticated: false, public: false });
+        service: runtime.includes(row.name) || operator.includes(row.name), anon: false, authenticated: false, public: false });
     }
-    // The ruleset lifecycle is an operator command, never a route: service_role may not run it.
-    const r = await register();
-    await expect(call("policy_approve_ruleset", r.channel, r.version, r.sha256, "approver_b", "APPROVAL-1")).rejects.toThrow(/permission denied/);
-    await expect(call("policy_register_ruleset", "x", 1, "{}", hex("0"), COMMIT, "x/v1.json", TAXONOMY, "a")).rejects.toThrow(/permission denied/);
+  });
+
+  it("runs the whole ruleset lifecycle as service_role, with the same refusals, while browser roles and the internal helpers stay out of reach", async () => {
+    const channel = `t_${tag()}`;
+    const content = rulesetContent({ channel });
+    const r = { channel, version: 1, sha256: sha(content) };
+    const sources = JSON.stringify(SOURCES.map((id) => ({ source_id: id, retrieved_at: daysFromNow(-1), version_label: "2026-12-10" })));
+    const registered = await call("policy_register_ruleset", channel, 1, content, r.sha256, COMMIT, `${channel}/v1.json`, TAXONOMY, "author_a");
+    await expect(call("policy_approve_ruleset", channel, 1, r.sha256, "author_a", "APPROVAL-1")).rejects.toThrow(/policy_ruleset_self_approval/);
+    await expect(call("policy_approve_ruleset", channel, 1, hex("0"), "approver_b", "APPROVAL-1")).rejects.toThrow(/policy_ruleset_hash_mismatch/);
+    expect(await call("policy_approve_ruleset", channel, 1, r.sha256, "approver_b", "APPROVAL-1")).toMatchObject({ id: Number(registered), status: "approved" });
+    await expect(call("policy_record_ruleset_review", channel, 1, r.sha256, "approver_b", "approver_b", "REVIEW-1", sources, "no_change"))
+      .rejects.toThrow(/policy_review_self_approval/);
+    expect(await call("policy_record_ruleset_review", channel, 1, r.sha256, "reviewer_c", "approver_b", "REVIEW-1", sources, "no_change")).toBeTruthy();
+    expect(await call("policy_activate_ruleset", channel, 1, r.sha256, COMMIT, "approver_b", "V1 assesses Meta only.")).toMatchObject({ status: "active" });
+    expect(await call("policy_retire_ruleset", channel, 1, r.sha256, "approver_b")).toMatchObject({ status: "retired" });
+    expect(await rulesetState({ id: registered })).toMatchObject({ status: "retired", approver: "approver_b" });
+
+    await expect(call("policy_ruleset_for_operation", channel, 1, r.sha256)).rejects.toThrow(/permission denied/);
+    await expect(call("policy_owner_shop", randomUUID(), "user_x")).rejects.toThrow(/permission denied/);
+    await expect(call("policy_check_package", randomUUID(), 1, 1, hex("0"))).rejects.toThrow(/permission denied/);
+    await expect(call("erase_policy_shop_records", 1)).rejects.toThrow(/permission denied/);
+    for (const role of ["anon", "authenticated"]) {
+      const args = [channel, 1, r.sha256, "approver_b"];
+      await expect(tx(role, [[invocation("policy_retire_ruleset", args), args]]), role).rejects.toThrow(/permission denied/);
+      const registration = [`${channel}x`, 1, content, r.sha256, COMMIT, `${channel}x/v1.json`, TAXONOMY, "author_a"];
+      await expect(tx(role, [[invocation("policy_register_ruleset", registration), registration]]), role).rejects.toThrow(/permission denied/);
+    }
   });
 });
 
@@ -329,24 +361,90 @@ describe("evidence extensions and assessments (shop)", () => {
       .toEqual({ shop_key: s.key, product_shopify_id: "1", evidence_package_sha256: pkg, ruleset_sha256: rules.sha256 });
   });
 
-  it("records an assessment once per shop and key: a retry or a race returns the first row, another shop may hold the key, a different result is refused", async () => {
+  it("records one row per shop and key: concurrent identical requests give one row and one ID, and another shop may hold the same key", async () => {
     const a = await ready();
     const b = await ready();
     const key = sha(tag());
     const first = await recordAssessment(a.s, 1, assessment({ ...a, key }));
     expect(first).toMatchObject({ assessment_key: key, created: true });
-    expect(await recordAssessment(a.s, 1, assessment({ ...a, key, assessedAt: new Date(Date.now() + 60_000).toISOString() }))).toEqual({ ...first, created: false });
     const elsewhere = await recordAssessment(b.s, 1, assessment({ ...b, key }));
     expect(elsewhere.created).toBe(true);
     expect(elsewhere.id).not.toBe(first.id);
-    await expect(recordAssessment(a.s, 1, assessment({ ...a, key, decision: "allow", primary: "clear", areas: { alcohol: { outcome: "does_not_apply", evidence: "sufficient" } } })))
-      .rejects.toThrow(/policy_assessment_key_conflict/);
+    expect(await recordAssessment(a.s, 1, assessment({ ...a, key, assessedAt: first.assessed_at }))).toEqual({ ...first, created: false });
 
-    const raced = sha(tag());
-    const results = await Promise.all(Array.from({ length: 8 }, () => recordAssessment(a.s, 1, assessment({ ...a, key: raced }))));
+    const raced = assessment({ ...a, key: sha(tag()) });
+    const results = await Promise.all(Array.from({ length: 8 }, () => recordAssessment(a.s, 1, raced)));
     expect(new Set(results.map((r) => r.id)).size).toBe(1);
+    expect(new Set(results.map((r) => r.assessed_at)).size).toBe(1);
     expect(results.filter((r) => r.created)).toHaveLength(1);
-    expect((await one("select count(*)::int as n from public.product_policy_assessments where shop_key = $1 and assessment_key = $2", [a.s.key, raced])).n).toBe(1);
+    expect((await one("select count(*)::int as n from public.product_policy_assessments where shop_key = $1 and assessment_key = $2", [a.s.key, raced.assessment_key])).n).toBe(1);
+  });
+
+  // Idempotency (0068): a repeated key is a genuine retry only when its recorded inputs and result agree.
+  /** A recorded allow_with_constraints, and the stored row to compare against after each refusal. */
+  async function recorded() {
+    const r = await ready();
+    const base = assessment({ ...r, key: sha(tag()), decision: "allow_with_constraints", primary: "restricted",
+      areas: { alcohol: { outcome: "restricted", evidence: "sufficient" } }, constraints: [{ rule: "alc.min_age", kind: "minimum_age", value: 18 }] });
+    const first = await recordAssessment(r.s, 1, base);
+    expect(first.created).toBe(true);
+    const row = () => one("select * from public.product_policy_assessments where id = $1", [first.id]);
+    return { ...r, base, first, stored: await row(), row };
+  }
+  async function refused(r, payload, label) {
+    await expect(recordAssessment(r.s, 1, payload), label).rejects.toThrow(/policy_assessment_key_conflict/);
+    expect(await r.row(), label).toEqual(r.stored);
+    expect((await one("select count(*)::int as n from public.product_policy_assessments where shop_key = $1 and assessment_key = $2", [r.s.key, r.base.assessment_key])).n, label).toBe(1);
+  }
+
+  it("returns the first row's ID and assessed_at to an identical retry, and to one recomputed at another instant", async () => {
+    const r = await recorded();
+    expect(await recordAssessment(r.s, 1, r.base)).toEqual({ ...r.first, created: false });
+    // A concurrent first request computes with its own clock: only assessed_at differs, in the row, inputs and output.
+    expect(await recordAssessment(r.s, 1, atInstant(r.base, daysFromNow(-0.001)))).toEqual({ ...r.first, created: false });
+    expect(await r.row()).toEqual(r.stored);
+  });
+
+  it("refuses the same key with different constraints, though the product, channel, decision and primary reason agree", async () => {
+    const r = await recorded();
+    await refused(r, { ...r.base, constraints: [{ rule: "alc.min_age", kind: "minimum_age", value: 21 }] }, "a changed constraint");
+    await refused(r, { ...r.base, constraints: [...r.base.constraints, { rule: "alc.geo", kind: "country_exclusion", value: ["NO"] }] }, "an added constraint");
+  });
+
+  it("refuses the same key with a different material input: package and extension, answers, authorisations, registry, engine version or time state", async () => {
+    const r = await recorded();
+    const pkg = await evidencePackage(r.s);
+    const ext = extensionOf(r.s, { pkg, rules: r.rules });
+    await recordExtension(r.s, 1, ext);
+    const changes = {
+      "another package and extension": { evidence_package_sha256: pkg, extension_sha256: ext.sha256 },
+      "another answer snapshot": { answers_sha256: hex("4") },
+      "another authorisation snapshot": { authorisations_sha256: hex("5") },
+      "another channel registry": { registry_sha256: hex("6") },
+      "another engine version": { engine_version: 2 },
+      "another ruleset freshness": { ruleset_freshness: "review_due", time_state: { ruleset: "review_due" } },
+      "another answer validity": { time_state: { ruleset: "fresh", answers: { alcohol_content: "expired" } } },
+      "other inputs read": { inputs: { ...r.base.inputs, product: 2 } },
+    };
+    for (const [label, change] of Object.entries(changes)) await refused(r, { ...r.base, ...change }, label);
+  });
+
+  it("refuses the same key with a different result: area outcomes or evidence, reasons, requirements or the recorded output", async () => {
+    const r = await recorded();
+    const changes = {
+      "another area evidence status": { areas: { alcohol: { outcome: "restricted", evidence: "contradictory" } } },
+      "an added area": { areas: { ...r.base.areas, tobacco: { outcome: "does_not_apply", evidence: "sufficient" } } },
+      "other reasons": { reasons: ["restricted"] },
+      "another output": { output: { ...r.base.output, route_code: "policy_withheld" } },
+      "the output of another product": { output: { ...r.base.output, product: 2 } },
+    };
+    for (const [label, change] of Object.entries(changes)) await refused(r, { ...r.base, ...change }, label);
+    // A withhold for an outstanding requirement, then the same key with another requirement.
+    const withheld = assessment({ ...r, key: sha(tag()), primary: "requirement_outstanding", areas: { alcohol: { outcome: "restricted", evidence: "sufficient" } },
+      requirements: [{ kind: "answer", question_id: "alcohol_content" }] });
+    const held = await recordAssessment(r.s, 1, withheld);
+    await expect(recordAssessment(r.s, 1, { ...withheld, requirements: [{ kind: "answer", question_id: "alcohol_abv" }] })).rejects.toThrow(/policy_assessment_key_conflict/);
+    expect(await recordAssessment(r.s, 1, withheld)).toEqual({ ...held, created: false });
   });
 
   it("checks the product, package, extension, ruleset and taxonomy against the owner's shop and the active ruleset", async () => {
