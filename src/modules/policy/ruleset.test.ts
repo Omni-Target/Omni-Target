@@ -125,7 +125,9 @@ describe("loading the Meta ruleset", () => {
   });
 });
 
-describe("FR24: every rule is sourced", () => {
+// The re-hash test clones, hashes and loads 204 rulesets: about 2 s alone, several times that on a busy CI runner, so the
+// default 5 s per test is too tight (it timed out on CI run 48813028086).
+describe("FR24: every rule is sourced", { timeout: 60_000 }, () => {
   const registry = prepareRegistry(read("rulesets/channels.json"));
   const product = {
     product_id: 1, category_id: "aa-1-13-8", category_name: null, title: "Plain cotton crew-neck tee", description_excerpt: "", description_truncated: false,
