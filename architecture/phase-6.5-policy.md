@@ -798,7 +798,10 @@ The fallback mutants are the 63 area mutants whose area has an ancestor resoluti
     - The corpus classifies every one as unsafe.
   - **The other 86** change a labelled field without weakening any corpus product.
 - **Outcome-preserving (21):**
-  - Each is listed with its reason. The proof runs every map node where the removed item applies, every answer to the area's questions (each one unanswered or set to each option), and, for a removed rule, its consistent signals. The outcome is identical in every run: decision, reasons, area outcomes and evidence, constraint rules and constraints, requirements, and text rules.
+  - Each is listed with its reason. The proof covers every map node and area where the removed item applies (79 probes), with every valid answer to the area's questions. It also runs a removed rule's consistent signals, but none of the 21 removes a rule that has any. Full detail is in "Multi-select proof correction" below.
+    - **What counts as a valid answer:** unanswered; each option of a single-select question; and every non-empty combination of a multi-select question's options that `answers.ts` accepts, including `unsure` alongside other values. Only `none` combined with another value is excluded, because `answers.ts` rejects it.
+    - **What must be identical in every run:** decision, reasons, area outcomes and evidence, each area's rules other than those the removed item applied, constraint rules and constraints, requirements, and text rules.
+    - **Coverage:** 77 probes are enumerated in full, 77,420 joint answers. The other 2 probes are drugs at `aa`, for REQ-composition 7 and REQ-design 7, with 527,364 joint answers each. The suite proves those 2 by an exact factorisation with its preconditions asserted. A separate run of the full product for both found no difference.
   - **Identical fallback (4):** `map hg-19-11 tobacco`, `map hg-19-12 tobacco`, `map fb-4-4 drugs`, `map fb-4-5 drugs`. The ancestor gives the same prohibition.
   - **Same clearance (2):** `map aa-1-20` and `map aa-1-20 health_wellness`. Swimwear's `hw.lingerie_exempt` clears like the `aa` exclusion it falls back to.
   - **Explicit does_not_apply entries (10):**
@@ -910,6 +913,64 @@ Details:
   - **AI evaluations.** No prompt, schema, validator or model behaviour changed.
 - **Not accessed:** staging data, a database, Shopify, Meta, Vercel, production, credentials, environment variables or any model API.
 
+#### Multi-select proof correction (PR #100, second review)
+
+The second independent review found one remaining P2 gap. For a multi-select question, the outcome-preserving proof tested each option on its own, never a combination of selected values. So the claim that every answer was proven was too strong, notably for REQ-composition 2 and 7 and REQ-design 7. This correction is a test change only: `src/modules/policy/mutation.test.ts`. No engine, ruleset, corpus, label, taxonomy or policy content changed, and no product-policy decision was needed.
+
+**The answer generator:**
+- A question's answers are: unanswered, then every candidate that `answers.ts` accepts.
+- For a single-select question, the candidates are its options.
+- For a multi-select question, the candidates are every non-empty subset of its options, in a fixed bitmask order. Validity is decided by `answerSnapshot` itself, not by a test-only rule.
+- `answers.ts` rejects exactly the subsets that combine `none` with another value. No duplicate or unknown value can be generated.
+- The valid answers per multi-select question, counting unanswered:
+
+  | Question | Valid answers | Mixed with `unsure` |
+  |---|---|---|
+  | `composition_origin` | 513 | 255 |
+  | `design_depiction` | 257 | 127 |
+  | `financial_offer` | 257 | 127 |
+
+- Joint answers for an area are the product of its questions' spaces, in a fixed order.
+
+**A new test pins the generator.** It checks every question:
+- unanswered comes first, and recomputing gives the same order;
+- every generated answer is accepted and none is repeated;
+- a single-select space is exactly its options;
+- for a multi-select question, every subset not generated combines `none` with another value. There are 2^(n−1) answers, of which 2^(n−2) − 1 mix `unsure` with other values, and `none` appears alone;
+- malformed answers (`none` with another value, duplicates, unknown values, an empty answer, two values for a single-select question) are refused by `answers.ts`;
+- the joint product for composition × species has 2,052 distinct answers in a fixed order.
+
+**The proof:**
+- **Every probe:** each of the 21 mutants is checked at all 79 probes (map node and area) where its removed item applies, with the full decision compared.
+- **A stronger comparison:** it now includes each area's rules, apart from the rules the removed item applied. Every independently applicable rule must therefore stay.
+- **Direct enumeration:** 77 probes have joint spaces of at most 2,052 answers. They are enumerated in full: 77,420 joint answers, each decided under the base ruleset and the mutant.
+- **Factorised probes:** the 2 remaining probes are drugs at `aa`, resolved by REQ-design and REQ-composition. Each has 257 × 513 × 4 = 527,364 joint answers. They are proven by an exact factorisation that follows from the engine's composition (`evaluateResolution`):
+  - **How the engine combines components:** the area takes the most restrictive of a fixed, ordered list of components, the first keeping its evidence on a tie, and the union of their rules.
+  - **One component per requirement:** each requirement gives one component. It reads only its own questions, because the loader refuses a condition on any other question.
+  - **One requirement changed:** a removed outcome entry changes one requirement, R.
+  - **Reading R's component:** R is checked over every valid answer to its own questions: 2,052 for REQ-composition, 257 for REQ-design. Every other requirement is held at a neutral answer (`none`), whose component is the bottom of the order, so the area shows R's component unchanged.
+  - **Asserted preconditions:** the mutant changes one requirement; the requirements share no question; every does_not_apply entry has sufficient evidence; and the neutral answer gives does_not_apply, sufficient evidence and no rule in both rulesets. A probe that fails any of these fails the test.
+- **Independent confirmation:** a one-off run outside the suite decided all 527,364 joint answers at drugs at `aa` for both mutants with the full decision. It compared every field, including all rules and creative warnings, and found 0 differences. The run took 263 seconds, so it is not part of the suite.
+- **Pinned coverage:** 79 probes; 77 direct with 77,420 answers; 2 factorised with 2,309 answers covering 1,054,728 joint answers. The per-mutant counts are pinned too, for example REQ-composition 2: 12,312, REQ-composition 7: 36,936 and REQ-design 7: 16,448.
+
+**Result:** no counterexample. All 21 outcome-preserving classifications hold under the expanded enumeration, so no mutant was reclassified and no witness was needed. The final classification of the 189 fallback mutants is unchanged:
+- 168 witnessed, 82 of them weakening and all flagged unsafe;
+- 21 outcome-preserving with a proof;
+- 0 unexplained.
+
+**Negative checks**, each in a temporary copy of the test, since deleted. All three failed as expected:
+- The generator reverted to one option per question: the generator test reported the skipped valid answer `["hemp","real_fur"]`, and the pinned coverage failed.
+- The witnessed REQ-design 3 (`drg.prohibited`) listed as outcome-preserving: the factorised proof caught it at drugs at `aa` with `design_depiction: ["high_risk_drugs"]`, where the mutant allows the product.
+- The earlier check, dropping REQ-battery 1 from the list, still applies.
+
+**Verification:**
+- `npx vitest run src/modules/policy src/platform/boundaries.test.ts`: 10 files, 172 tests passed.
+  - mutation 7: the generator test is new and the proof was rewritten;
+  - the other files are unchanged: taxonomy 7, ruleset 11, engine 30, decision 16, harness 6, properties 14, rulesets 34, corpus 17, boundaries 30.
+- The mutation test file takes about 40 seconds, up from 18.
+- `npx eslint src/modules/policy src/platform/boundaries.test.ts` is clean, and so is `npx tsc --noEmit -p .`.
+- **Skipped locally:** the full unit suite and the build (no application code changed; CI Verify runs both); database tests (no migration or database change); AI evaluations (no prompt, schema or model behaviour changed).
+
 ## Approval record
 
 - **2026-12-07:** Revision 3.2 approved, with P21 and P25 as recorded. Task 6.5-1 authorised: research, census, coverage inventory and the G1 deliverables, with one PR into `staging`. Tasks 6.5-2 to 6.5-6 each need separate authorisation.
@@ -930,3 +991,4 @@ Details:
 - **2026-12-08 (final correction):** Following the independent review, the product owner amended G1-15 (`G1-15-A1`). The gambling signal vocabulary keeps only the six exact P21-2 phrases. "prize promotion", "prize promotions" and standalone "free-to-play" are removed, and nothing broader replaces them. The equipment exclusion, the gambling coverage limitations and P22's open status are unchanged.
 - **2026-12-08 (Task 6.5-2):** The product owner authorised Task 6.5-2 under P24: the pinned taxonomy snapshot, the pure engine and decision procedure, the corpus harness, and the property and mutation tests, as one PR into `staging`. No database change, staging data, activation, later-task scope or new policy decision. The PR is not to be merged without separate approval.
 - **2026-12-11 (PR #100 review):** The independent review did not approve PR #100 for merge. Its four findings were addressed within Task 6.5-2's scope, with no policy, label or G1 change and no product-policy decision. Merging still needs an independent review and separate product-owner approval.
+- **2026-12-11 (PR #100, second review):** The second independent review found one remaining P2 gap: the outcome-preserving proof didn't enumerate multi-select combinations. It was corrected in the mutation test only. No counterexample was found, nothing was reclassified, and no policy content changed. Merging still needs an independent review and separate product-owner approval.
