@@ -29,7 +29,17 @@ export type RulesetPurpose = "guidance" | "corpus_evaluation";
 export type RulesetSource =
   | { kind: "missing" }
   | { kind: "unavailable"; detail: string }
-  | { kind: "loaded"; path: string; content: unknown; recorded_sha256: string; lifecycle: RulesetLifecycle; purpose: RulesetPurpose };
+  | {
+    kind: "loaded"; path: string; content: unknown; recorded_sha256: string; lifecycle: RulesetLifecycle; purpose: RulesetPurpose;
+    /**
+     * The oldest source review recorded for the ruleset (policy_ruleset_oldest_source_review, migration 0067): each
+     * source's latest no-change review, or its retrieval date in the content when none has covered it. When given (the
+     * assessment service; task 6.5-4), the sources' warning and hard limit are measured from it with the content's
+     * review_warning_days and hard_limit_days (P6), so a no-change review restores freshness without changing content.
+     * The register's own dates still apply. Absent: the content's source dates, as before.
+     */
+    oldest_source_review_at?: string;
+  };
 
 export type AreaClass = "covered" | "covered_conservative" | "v1_disallowed" | "known_always_withheld";
 
@@ -133,7 +143,10 @@ const rulesetSchema = z.looseObject({
   version: z.number().int().positive(),
   approval: z.looseObject({ author_is_approver: z.boolean() }),
   taxonomy: z.looseObject({ release: id, snapshot: id, snapshot_sha256: z.string().regex(/^[0-9a-f]{64}$/) }),
-  freshness: z.looseObject({ source_review_warning_at: isoInstant, source_hard_limit_at: isoInstant, register_next_review: isoDate, register_hard_limit: isoDate }),
+  freshness: z.looseObject({
+    source_review_warning_at: isoInstant, source_hard_limit_at: isoInstant, register_next_review: isoDate, register_hard_limit: isoDate,
+    review_warning_days: z.number().int().positive().optional(), hard_limit_days: z.number().int().positive().optional(),
+  }),
   coverage_inventory: z.looseObject({
     areas: z.array(z.looseObject({ id, class: z.enum(["covered", "covered_conservative", "v1_disallowed", "known_always_withheld"]) })).min(1),
   }),
@@ -207,6 +220,7 @@ export function rulesetContentSha256(content: unknown): string {
 }
 
 const dayStart = (date: string) => Date.parse(`${date}T00:00:00.000Z`);
+const DAY_MS = 86_400_000;
 
 // ------------------------------------------------------------------------------------------------------------ load
 
@@ -377,9 +391,22 @@ function prepare(source: Extract<RulesetSource, { kind: "loaded" }>, taxonomyLoa
     map.set(entry.node, resolutions);
   }
 
-  // Freshness: the earliest date wins, so no source or register entry is ever past its limit unnoticed.
-  const hardLimits = [Date.parse(raw.freshness.source_hard_limit_at), dayStart(raw.freshness.register_hard_limit)];
-  const warnings = [Date.parse(raw.freshness.source_review_warning_at), dayStart(raw.freshness.register_next_review)];
+  // Freshness: the earliest date wins, so no source or register entry is ever past its limit unnoticed. The sources'
+  // limits are measured from the recorded oldest source review when the caller supplies it.
+  let sourceWarning = Date.parse(raw.freshness.source_review_warning_at);
+  let sourceHardLimit = Date.parse(raw.freshness.source_hard_limit_at);
+  if (source.oldest_source_review_at !== undefined) {
+    const oldest = Date.parse(source.oldest_source_review_at);
+    const { review_warning_days: warningDays, hard_limit_days: hardLimitDays } = raw.freshness;
+    if (Number.isNaN(oldest)) problems.push("freshness: the oldest source review is not a time");
+    else if (warningDays === undefined || hardLimitDays === undefined) problems.push("freshness: review_warning_days and hard_limit_days are needed to measure from the source reviews");
+    else {
+      sourceWarning = oldest + warningDays * DAY_MS;
+      sourceHardLimit = oldest + hardLimitDays * DAY_MS;
+    }
+  }
+  const hardLimits = [sourceHardLimit, dayStart(raw.freshness.register_hard_limit)];
+  const warnings = [sourceWarning, dayStart(raw.freshness.register_next_review)];
   for (const entry of register.values()) {
     if (entry.hard_limit !== undefined) hardLimits.push(dayStart(entry.hard_limit));
     if (entry.next_review !== null) warnings.push(dayStart(entry.next_review));

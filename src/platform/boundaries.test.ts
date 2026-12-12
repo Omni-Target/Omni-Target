@@ -239,30 +239,85 @@ describe("the brief's product comes from the server, and its package is sealed a
   });
 });
 
+// Phase 6.5: the policy module's pure engine files, and the three files of task 6.5-4's I/O layer.
+const POLICY_IO_LAYER = ["modules/policy/extension.ts", "modules/policy/repository.ts", "modules/policy/service.ts"];
+const imports = (text: string) => [...text.matchAll(/(?:from\s+|import\s*\(\s*|require\(\s*|^import\s+)["']([^"']+)["']/gm)].map((m) => m[1]);
+const PURE_ALLOWED = (specifier: string) => specifier === "zod" || specifier === "@/modules/briefs/evidence-package/canonical" || /^\.\.?\//.test(specifier);
+const withoutComments = (text: string) => text.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
+
 describe("the policy engine is deterministic and offline (Phase 6.5, task 2; FR1, FR2)", () => {
   // The engine, decision procedure and corpus harness decide from their inputs alone: no AI SDK, model factory, network
   // client, database or filesystem, and no clock, randomness or environment. Task 4's canonical JSON (node:crypto only)
-  // is the one shared module it uses.
+  // is the one shared module it uses. Task 6.5-4's I/O layer (extension.ts, repository.ts, service.ts) is checked below.
   const policyFiles = files.filter((file) => file.path.startsWith("modules/policy/"));
-  const imports = (text: string) => [...text.matchAll(/(?:from\s+|import\s*\(\s*|require\(\s*|^import\s+)["']([^"']+)["']/gm)].map((m) => m[1]);
-  const ALLOWED = (specifier: string) => specifier === "zod" || specifier === "@/modules/briefs/evidence-package/canonical" || /^\.\.?\//.test(specifier);
+  const pureFiles = policyFiles.filter((file) => !POLICY_IO_LAYER.includes(file.path));
 
   it("imports only zod, Task 4's canonical JSON and its own modules", () => {
-    expect(policyFiles.map((file) => file.path).sort()).toEqual(expect.arrayContaining(["modules/policy/decision.ts", "modules/policy/engine.ts", "modules/policy/corpus/harness.ts"]));
-    const offenders = policyFiles.flatMap((file) => imports(file.text).filter((specifier) => !ALLOWED(specifier)).map((specifier) => `${file.path}: ${specifier}`));
+    expect(pureFiles.map((file) => file.path).sort()).toEqual(expect.arrayContaining(["modules/policy/decision.ts", "modules/policy/engine.ts", "modules/policy/corpus/harness.ts"]));
+    const offenders = pureFiles.flatMap((file) => imports(file.text).filter((specifier) => !PURE_ALLOWED(specifier)).map((specifier) => `${file.path}: ${specifier}`));
     expect(offenders).toEqual([]);
     expect(imports(files.find((file) => file.path === "modules/briefs/evidence-package/canonical.ts")?.text ?? "")).toEqual(["node:crypto"]);
   });
 
   it("reads no clock, randomness, environment or network, and starts no timer", () => {
     const IMPURE = /\bDate\.now\(|new Date\(\s*\)|\bperformance\.now\(|\bMath\.random\(|\brandomUUID\(|\bgetRandomValues\(|\bprocess\.env\b|\bfetch\(|\bXMLHttpRequest\b|\bWebSocket\b|\bset(?:Timeout|Interval|Immediate)\(/;
-    const offenders = policyFiles.filter((file) => IMPURE.test(file.text.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ""))).map((file) => file.path);
+    const offenders = pureFiles.filter((file) => IMPURE.test(withoutComments(file.text))).map((file) => file.path);
     expect(offenders).toEqual([]);
   });
 
-  it("is reached by no route, page or job yet (the service and the brief route are later tasks)", () => {
+  it("is reached by no route, page or job yet (the brief-route gate is amendment A1, pending owner approval)", () => {
     const users = files.filter((file) => !file.path.startsWith("modules/policy/") && /@\/modules\/policy\//.test(file.text)).map((file) => file.path);
     expect(users).toEqual([]);
+  });
+});
+
+describe("the policy service's I/O layer (Phase 6.5, task 6.5-4)", () => {
+  // Three files may do I/O: extension.ts (the only mirror reader), repository.ts (database operations) and service.ts (the
+  // single entry point). They reach the database only through the platform client, read the clock only in the
+  // repository, call no AI SDK, model factory or network client, and write only through the 0067/0068 record functions.
+  const io = files.filter((file) => POLICY_IO_LAYER.includes(file.path));
+  const policyFiles = files.filter((file) => file.path.startsWith("modules/policy/"));
+  const IO_ALLOWED = (specifier: string) => PURE_ALLOWED(specifier) || [
+    "server-only", "@/platform/supabase", "@/platform/logger", "@/modules/briefs/evidence-package/build", "@/modules/briefs/evidence-package/types",
+    "@/modules/ingestion/mappers",
+  ].includes(specifier);
+  const tables = (text: string) => [...text.matchAll(/\.from\(\s*["']([a-z_]+)["']/g)].map((m) => m[1]);
+  const rpcs = (text: string) => [...text.matchAll(/\.rpc\(\s*["']([a-z_]+)["']/g)].map((m) => m[1]);
+  const MIRROR = ["products", "product_variants", "metafields", "metaobjects"];
+
+  it("is exactly extension.ts, repository.ts and service.ts, each server-only", () => {
+    expect(io.map((file) => file.path).sort()).toEqual([...POLICY_IO_LAYER].sort());
+    for (const file of io) expect(file.text, file.path).toMatch(/^import ["']server-only["'];/m);
+  });
+
+  it("imports only the platform database client and logger, Task 4's package types and reader, and the mirror's reference parser", () => {
+    const offenders = io.flatMap((file) => imports(file.text).filter((specifier) => !IO_ALLOWED(specifier)).map((specifier) => `${file.path}: ${specifier}`));
+    expect(offenders).toEqual([]);
+  });
+
+  it("uses no randomness, environment, network or timer, and reads the clock only in the repository", () => {
+    const IMPURE = /\bperformance\.now\(|\bMath\.random\(|\brandomUUID\(|\bgetRandomValues\(|\bprocess\.env\b|\bfetch\(|\bXMLHttpRequest\b|\bWebSocket\b|\bset(?:Timeout|Interval|Immediate)\(/;
+    expect(io.filter((file) => IMPURE.test(withoutComments(file.text))).map((file) => file.path)).toEqual([]);
+    const CLOCK = /\bDate\.now\(|new Date\(\s*\)/;
+    expect(io.filter((file) => CLOCK.test(withoutComments(file.text))).map((file) => file.path)).toEqual(["modules/policy/repository.ts"]);
+  });
+
+  it("reads the mirror tables only in extension.ts, which reads nothing else", () => {
+    const extension = io.find((file) => file.path === "modules/policy/extension.ts")!;
+    expect([...new Set(tables(extension.text))].sort()).toEqual([...MIRROR].sort());
+    expect(rpcs(extension.text)).toEqual([]);
+    const elsewhere = policyFiles.filter((file) => file.path !== extension.path && tables(file.text).some((table) => MIRROR.includes(table)));
+    expect(elsewhere.map((file) => file.path)).toEqual([]);
+  });
+
+  it("reads only its own tables and writes only through the two record functions, never the brief source RPC with sibling titles", () => {
+    const repository = io.find((file) => file.path === "modules/policy/repository.ts")!;
+    expect([...new Set(tables(repository.text))].sort()).toEqual([
+      "brief_evidence_packages", "policy_authorisation_records", "policy_review_answers", "policy_rulesets", "shop_bindings", "shops", "workspaces",
+    ]);
+    expect([...new Set(rpcs(repository.text))].sort()).toEqual(["policy_record_assessment", "policy_record_evidence_extension", "policy_ruleset_oldest_source_review"]);
+    expect(policyFiles.filter((file) => /\.(?:insert|update|upsert|delete)\(/.test(withoutComments(file.text))).map((file) => file.path)).toEqual([]);
+    expect(policyFiles.filter((file) => /brief_evidence_source/.test(file.text)).map((file) => file.path)).toEqual([]);
   });
 });
 

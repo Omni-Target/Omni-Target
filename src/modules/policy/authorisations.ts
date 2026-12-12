@@ -20,7 +20,8 @@ import type { AuthorisationStatus, PolicyAuthorisationRecord } from "./contract"
  */
 const PRECEDENCE: readonly AuthorisationStatus[] = ["verified_not_accepted_v1", "attested", "expired", "revoked", "missing"];
 
-function recordStatus(record: PolicyAuthorisationRecord, assessedAt: number): AuthorisationStatus {
+/** One record's state at the assessment time (the service records it in the time state; task 6.5-4). */
+export function recordStatus(record: PolicyAuthorisationRecord, assessedAt: number): AuthorisationStatus {
   if (record.state === "revoked") return "revoked";
   if (record.state === "missing") return "missing";
   const validUntil = record.valid_until === null ? Number.NaN : Date.parse(record.valid_until);
