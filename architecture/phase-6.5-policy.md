@@ -1,13 +1,14 @@
 # Phase 6.5: advertising policy eligibility and intelligence
 
-**Status: Revision 3.2 approved on 2026-12-07, with P21 and P25 as recorded. Task 6.5-1 is complete (PR #99, merged into `staging`). Task 6.5-2 is complete (PR #100, merged into `staging` as `c2d7885`). Task 6.5-3 is implemented (migration 0067 and its corrective follow-up 0068, both applied to the staging database) and in review; it is not merged. Tasks 6.5-4, 6.5-5 and 6.5-6 are not authorised. The product owner's G1 decisions of 2026-12-08 are recorded below, including the close-out: G1 is complete except P22, which stays open for the 6.5-6 gate. Physical gaming equipment is excluded from P21-2, and the gambling signal vocabulary keeps only the six exact P21-2 phrases (G1-15-A1). G2 has not taken place: the Meta ruleset is a draft, no database holds it, and nothing activates it. Completing G1 approves no future capability, and each task needs its own authorisation (P24).**
+**Status: Revision 3.2 approved on 2026-12-07, with P21 and P25 as recorded. Task 6.5-1 is complete (PR #99, merged into `staging`). Task 6.5-2 is complete (PR #100, merged into `staging` as `c2d7885`). Task 6.5-3 is complete (migrations 0067 and 0068, both applied to the staging database; PR #101, merged into `staging` as `71ed724`). Task 6.5-4 is implemented and in review (no migration); it is not merged. Tasks 6.5-5 and 6.5-6 are not authorised. The product owner's G1 decisions of 2026-12-08 are recorded below, including the close-out: G1 is complete except P22, which stays open for the 6.5-6 gate. Physical gaming equipment is excluded from P21-2, and the gambling signal vocabulary keeps only the six exact P21-2 phrases (G1-15-A1). G2 has not taken place: the Meta ruleset is a draft, no database holds it, and nothing activates it. Completing G1 approves no future capability, and each task needs its own authorisation (P24).**
 
 - **Authoritative specification:** the Revision 3.2 proposal (71 pages). This document records task results and decisions; it does not restate the specification.
 - **Task 6.5-1** (sources, census, coverage inventory, interpretation register, map, questions, evidence requirements, manifest, channel registry and corpus): branch `phase6.5/task1-sources-coverage`, from `staging` at `4bccd87`. No migration.
 - **Task 6.5-2** (pinned taxonomy, engine, decision procedure, corpus harness, property and mutation tests): branch `phase6.5/task2-engine-harness`, from `staging` at `c5923c5`. No migration. Merged into `staging` as `c2d7885` (PR #100).
-- **Task 6.5-3** (the six policy tables, their write functions, permissions, append-only triggers and compliance deletion): branch `phase6.5/task3-policy-tables`, from `staging` at `c2d7885`. Migration `0067_policy_tables`, corrected forward by `0068_policy_corrections` after the independent audit of PR #101.
-- **The Meta ruleset is a draft.** Nothing activates it, and no `rulesets/activated.json` exists. The 6.5-2 engine reads it only in tests and the corpus harness; no route, service or job calls the engine. Migration 0067 creates the ruleset tables but registers no ruleset.
-- Tasks 6.5-4, 6.5-5 and 6.5-6 each need their own authorisation.
+- **Task 6.5-3** (the six policy tables, their write functions, permissions, append-only triggers and compliance deletion): branch `phase6.5/task3-policy-tables`, from `staging` at `c2d7885`. Migration `0067_policy_tables`, corrected forward by `0068_policy_corrections` after the independent audit of PR #101. Merged into `staging` as `71ed724` (PR #101).
+- **Task 6.5-4** (the policy evidence extension and the on-demand assessment service): branch `phase6.5/task4-service-extension`, from `staging` at `71ed724`. No migration.
+- **The Meta ruleset is a draft.** Nothing activates it, and no `rulesets/activated.json` exists. The 6.5-4 service calls the engine on demand, but no route, page or job calls the service, and it refuses every database ruleset while no lock is committed. Migration 0067 creates the ruleset tables but registers no ruleset.
+- Tasks 6.5-5 and 6.5-6 each need their own authorisation.
 
 ## Task results
 
@@ -1258,6 +1259,282 @@ This is a corrective follow-up within Task 6.5-3, not new scope. 0067 is applied
 
   CI on the final head, which adds only this documentation, is recorded in the PR.
 
+### Task 6.5-4: policy evidence extension and on-demand assessment service (no migration)
+
+- **Branch:** `phase6.5/task4-service-extension`, from `staging` at `71ed724` (the PR #101 merge).
+- **No migration.** The service uses 0067/0068's tables and functions as they are. Task 4's package format, the engine, the decision procedure, the ruleset content, the taxonomy and the corpus are unchanged.
+- **Nothing calls the service yet.** No route, page or job imports `src/modules/policy/`, and a boundary test keeps it so. The brief-route gate is amendment A1, pending owner approval (see "A1 and A2" below).
+- **No ruleset is registered, approved or activated anywhere.** Unit tests hold the committed v1 file as an in-memory fixture. DB tests register derived rulesets for isolated `t_<tag>` channels in a throwaway local database only.
+
+#### Module layout
+
+| File | Role |
+|---|---|
+| `extension.ts` | The policy module's only mirror reader, and the extension builder: `namedEvidenceFields`, `readExtensionMirror`, `buildPolicyEvidenceExtension`, `extensionMatchesPackage`, `engineEvidence` |
+| `repository.ts` | Database operations as service_role: the workspace's shop, the stored packages, the active ruleset and its oldest source review, the answer and authorisation records, and the two record functions. Also the service's only clock |
+| `service.ts` | The single on-demand entry point, `assessProductPolicy`, with the ruleset chain, the snapshots, the time state, the key, refusals and recording |
+| `ruleset.ts` (changed) | Optional `oldest_source_review_at`: when given, the sources' warning and hard limit are measured from it (see "Freshness") |
+| `authorisations.ts` (changed) | `recordStatus` exported, unchanged, for the time state |
+
+#### Service order
+
+0. **Ownership.** The shop bound to the actor's own active workspace (`workspaces.owner_clerk_user_id`, `status = 'active'`, the unreleased `shop_bindings` row), as in `policy_owner_shop`. Then the product's row in that shop. The workspace and actor come from the caller's session, never from the browser. A workspace or product the actor does not own gives `product_not_found`, as in Task 4. The record functions check ownership again.
+1. **Registry.** An unknown channel is refused (`policy_channel_unknown`) and nothing is recorded.
+2. **`not_advertising`:** no policy decision, nothing recorded.
+3. **`unsupported_v1`:** a `not_assessed` row is recorded, with no package, extension, ruleset, answers or authorisations. The engine does not run.
+4. **The ruleset chain** (below).
+5. **The latest stored package and an extension built now,** which must describe the same product sync. Nothing is rebuilt: a mismatch refuses (see "The specification's one rebuild (E1)" below).
+6. **The snapshots, the time state and the key.**
+7. **`decide()` (decision.ts, unchanged).** Then the extension is recorded and the assessment recorded (`policy_record_evidence_extension`, then `policy_record_assessment`). The stored row is returned with its first `assessed_at` and its provenance.
+
+No background, bulk or scheduled reassessment exists.
+
+#### The policy evidence extension
+
+- **Envelope:**
+  - `schema_version` (`POLICY_EVIDENCE_EXTENSION_VERSION = 1`);
+  - the package SHA-256 and the ruleset SHA-256;
+  - the taxonomy release and snapshot SHA-256;
+  - the shop key;
+  - the product's Shopify ID, `synced_at` and `shopify_updated_at`. These are the fields 0067's identity check reads.
+- **Product:**
+  - title and vendor;
+  - category ID, and category name (for messages only);
+  - description excerpt and truncation flag;
+  - option names;
+  - `is_bundle` and `combined_listing_role`;
+  - `provenance: "catalogue"` and both timestamps.
+- **Variants:** every variant, sorted by ID, with:
+  - its identity and title;
+  - its selected options as name and value;
+  - `requires_components`;
+  - both timestamps.
+- **Named metafields:** only those the ruleset names. Each carries:
+  - the owner type and owner ID;
+  - the namespace, key and type;
+  - the value excerpt and its truncation flag;
+  - `managed_by` (shopify, app or merchant, from the namespace);
+  - provenance and both timestamps.
+- **Named metaobject fields: refused while the mirror records no field type** (see "Metaobject field types" below). Ruleset validation rejects any ruleset that names one. The builder still handles them, failing closed, if it is ever given one: only for metaobjects a named metafield references, and only the field keys the ruleset names, each confirmed for its type in `metaobject_fields.confirmed`. Each metaobject carries:
+  - the referencing metafield (`via`);
+  - type, handle, ID and display name, for traceability only;
+  - the named field values, each with `type: null`;
+  - the named keys the mirror lacks (`absent_fields`);
+  - its truncation flag and timestamps.
+- **Completeness:** a sorted list of gaps. The gap kinds are:
+  - a missing or truncated metafield;
+  - a missing metaobject;
+  - a type mismatch;
+  - truncated fields;
+  - an absent named field;
+  - a field without a recorded type (`metaobject_field_type_unavailable`).
+
+  A gap is recorded and hashed, and it never clears anything.
+- **Canonical form:** Task 4's canonical JSON (keys sorted, NFC, stable order). The same rows give the same text in any order. Stored append-only in `policy_evidence_extensions`, keyed by its SHA-256.
+- **Reads:** only `products`, `product_variants`, `metafields` and `metaobjects`, each filtered by shop key and the named product (or its variants, or the referenced metaobject IDs). Rows a read returns outside the request are dropped. Metafields and metaobjects are not read at all when the ruleset names none. The extension never reads sibling titles, bundle components, combined-listing members, aggregates, another table, Shopify or Meta. A boundary test fixes the tables each I/O file may read.
+- **Ruleset v1 names no metafield or metaobject.** Its extensions carry the product and variants, with empty metafield and metaobject lists. The naming format, `evidence_requirements[].metafields: [{owner, namespace, key, metaobject?: {type, fields}}]`, is an E2 engineering default. v1 does not use it, and its hash is unchanged.
+- **The engine's evidence** takes from the package: the title, description excerpt, product type, tags, the product's `shopify_updated_at`, and each variant's title, options and `updated_at`. It takes from the extension: the category, vendor, truncation flag, option names, each variant's bundle flag, the combined-listing role, and the named metaobject field values that carry a type. None do while types are not mirrored: a value without a type reaches the engine exactly as an absent field does.
+- **Consistency (restricted: the specification's rebuild is not implemented).** The package and the extension must agree on:
+  - the package SHA-256;
+  - the shop and product;
+  - the product's `synced_at` and `shopify_updated_at`;
+  - the variant set and each variant's timestamps.
+
+  The service reads the latest stored package and the mirror once each. On a mismatch it returns `policy_unavailable` (`evidence_inconsistent`, with the fields that differ) and records nothing. It does not rebuild, and it does not reread the package table: that table changes only when a brief is generated, so rereading it would rebuild nothing. A brief generated after the sync stores a package that matches again.
+
+#### The specification's one rebuild (E1): not possible within Task 6.5-4
+
+The specification says: "If a sync landed in between, the route rebuilds both once. A second mismatch refuses with `policy_unavailable`" (test E1). The rebuild belongs to the brief route, which builds the package itself. The PR #102 independent review (2026-12-12) found that the first implementation only read the package table again, while its test said it rebuilt. The investigation below shows a real rebuild cannot be built with the interfaces and permissions Task 6.5-4 is approved to use.
+
+- **Storage.** Only `commit_brief_generation` (0066) writes `brief_evidence_packages`. It runs after the model call and:
+  - locks the workspace's credit account;
+  - creates the campaign and charges one credit, or uses up a regeneration attempt;
+  - writes the brief version and the request receipt.
+
+  `service_role` has SELECT only on the table. The DB test shows its insert is refused with `permission denied`.
+- **Recording.** `policy_record_evidence_extension` and `policy_record_assessment` both call `policy_check_package`, which requires the package to be stored for this workspace, shop and product. A package built only in memory cannot be recorded against.
+- **Inputs.** `buildEvidencePackage` needs inputs that belong to the brief request, and the policy module may not read or does not have them:
+  - `brief_evidence_source`, including the other products' titles, which Phase 6.5 must not use;
+  - the shop's snapshot;
+  - the merchant's description;
+  - the prompt and routing versions.
+- **Every route to a real rebuild is outside Task 6.5-4.** Each needs owner approval:
+  - calling `commit_brief_generation`, which would change charging and brief commits;
+  - a new storage function, which needs a migration;
+  - the brief-route integration (A1).
+
+What the service does instead, and what the tests show:
+
+- `service.test.ts`:
+  - after a sync, the package is read once, one extension is built, and the service refuses with nothing recorded;
+  - a changed variant set or variant timestamps refuse the same way;
+  - the product is assessed again only once a later brief's package matches, and that package is the one recorded.
+- `service.db.test.ts` shows the same on Postgres. Neither a package nor an extension is stored on the refusal, and `service_role` cannot insert a package.
+- A boundary test keeps the policy module from building, sealing, redrafting or storing a package, and from calling the brief commit.
+
+None of this satisfies E1. Nothing calls the service yet, so no merchant flow is affected. E1 is to be built with A1: see "Unresolved prerequisites for A1" below.
+
+#### Snapshots
+
+- **Answers** come from the product's answer chains. Each question's head decides:
+  - an `answer` head is the current answer (`active`);
+  - a `revocation` head reports the answer it revoked as `revoked`;
+  - superseded answers are not in the snapshot.
+
+  Whether an answer counts is the engine's unchanged `answerSnapshot`. It drops an answer for an unknown question or retired version, a revoked one, one answered after the assessment, an expired one, a validity beyond the question's, a fingerprint mismatch, a malformed or free-text value, or a duplicate. Truncation and `updated_at` are fact keys, so a change to either invalidates the answer. No answer endpoint exists (Task 6.5-5).
+- **Authorisations** are the shop's current records (chain heads) that cover the product. Coverage means:
+  - an empty product scope: an entity-level record such as the advertiser, a Meta business, an ad account or a Page;
+  - or the product's ID or a node on its category's path.
+
+  A revoked head stays, as `revoked`. `campaign` is always null. Nothing is checked with an issuer or with Meta. No state satisfies a requirement: `attested` and `missing` don't, `expired` and `revoked` don't, and `verified` is refused by the table. The status is reported only.
+- **`answers_sha256` and `authorisations_sha256`** are the SHA-256 of each snapshot's canonical JSON.
+
+#### Time state, assessment key and idempotency
+
+- **Time state:**
+  - the ruleset's freshness status, its warning and hard-limit instants, and the oldest source review it was measured from;
+  - each answer's validity (`question_id`, `valid`, `reason`);
+  - each covering authorisation's status at the assessment time.
+
+  Freshness uses `freshnessAt` from `decision.ts`, so the time state cannot disagree with the decision.
+- **`assessment_key`:** SHA-256 of the canonical JSON of:
+  - `key_version` (1);
+  - shop key, product ID and channel;
+  - the package, extension, ruleset, registry and taxonomy SHA-256;
+  - the answer and authorisation snapshot SHA-256;
+  - the engine version;
+  - the time state.
+
+  One format. For `not_assessed`, everything but the shop, product, channel and registry is null and the time state is empty.
+- **Idempotency.** Two times with the same inputs and time state give the same key. 0068 then returns the first row, its ID and its `assessed_at`. A different result under the same key is `policy_assessment_key_conflict`, which the service returns as `policy_unavailable`.
+- **History.** Any changed input or time state gives a new key and a new row. Earlier rows are never rewritten.
+- **Concurrency.** Concurrent requests give one row and one ID. The DB test runs four requests concurrently.
+- **Recomputation.** `recomputeAssessment` recomputes from the stored `inputs` (the engine request, with its original `assessed_at`), the stored time state's oldest source review and the ruleset content the row names. The DB test checks this against the stored `output` after the jsonb round trip.
+
+#### The ruleset chain and freshness
+
+- **File, lock and database must agree.** The database's single active ruleset for the channel must be:
+  - at the registry's path;
+  - hashed to its recorded SHA-256;
+  - named by the lock with the same channel, version, SHA-256, path and commit;
+  - equal to the committed file's canonical JSON;
+  - pinned to the same taxonomy as the snapshot.
+
+  It must also:
+  - name no metaobject field, since field types are not mirrored (see "Metaobject field types");
+  - record a source review time;
+  - load for guidance: active, and not approved by its author.
+- **The lock file is not committed.** The specification creates `rulesets/activated.json` at activation. The accepted 6.5-1 tests and this document treat its absence as "nothing is activated" while the ruleset is a draft. Task 4 therefore commits no lock. The service's committed governance has an empty lock (`NO_ACTIVATED_RULESETS`), so any active database ruleset is refused as `policy_ruleset_invalid`. Task 6.5-6 commits the lock at activation and loads it in `committedGovernance`. A Verify test checks that every entry of a committed lock hashes to its file.
+- **Freshness (P6, FR22).**
+  - The sources' warning and hard limit are measured from the database's oldest source review (`policy_ruleset_oldest_source_review`, 0067), using the content's `review_warning_days` (60) and `hard_limit_days` (90).
+  - A no-change review restores freshness without changing content.
+  - The register's own dates still apply, and the earliest date wins.
+- **Refusals.** A refusal records no assessment. It is logged through the structured logger: `warn` for an unknown channel or product, `error` for the rest, with IDs only.
+
+| Condition | Code |
+|---|---|
+| Channel not in the registry | `policy_channel_unknown` |
+| No active ruleset (none, a draft or an approved one) | `policy_ruleset_missing` |
+| Lock, file, hash, path, taxonomy, named fields, review time or lifecycle disagree | `policy_ruleset_invalid` |
+| A read fails, no stored package, the stored package and the mirror disagree (no rebuild), a key conflict, an invalid registry | `policy_unavailable` |
+| Not the actor's workspace, shop or product | `product_not_found` |
+
+#### Stale rulesets and the open precedence decision
+
+- **When the ruleset is past its hard limit:**
+  - the assessment is recorded with its stale time state;
+  - its restrictions and requirements stay recorded and returned;
+  - the decision is never positive (decision step 8);
+  - the service returns `ruleset_stale: true` and `stale_code: "policy_ruleset_stale"`;
+  - the decision's own `route_code` is unchanged.
+- **The ambiguity, unchanged in `decision.ts`.** When a product step (4 to 7) withholds first, `route_code` is `policy_withheld` and `policy_ruleset_stale` is among `decision_reasons`. The ruleset's freshness section says Meta generation "is refused with `policy_ruleset_stale`". Both facts are returned, and the service does not choose between them.
+- **The smallest decision needed (for A1):** when the ruleset is stale and a product step also withholds, which code does the brief route return?
+  - `policy_ruleset_stale` (staleness first);
+  - or `policy_withheld` (the product reason first).
+
+#### A1 and A2: pending owner approval
+
+Not implemented in 6.5-4: no brief-route gate, no charging change, no brief schema change, no route code and no validator change. `decision.ts` is unchanged, and no caller-facing precedence is invented.
+
+**Unresolved prerequisites for A1.** Each needs an owner decision before A1 can be built.
+
+1. **Package persistence before the policy gate.** The current service needs a stored evidence package, but a never-briefed product has none (`policy_unavailable`, `evidence_package_missing`). Task 4 stores a package only in `commit_brief_generation`, after the model call and the credit charge, and the record functions require a stored package (`policy_check_package`). A1 requires a separately approved solution to create and persist the package before assessment, without calling the model or charging credits. The specification's one rebuild on a mismatch (E1) depends on the same solution: the route rebuilds the package and the extension once, then assesses against the rebuilt, stored package.
+2. **Stale-rule precedence.** The service returns both the product decision (`route_code`, which is `policy_withheld` when a product step withholds first) and `ruleset_stale` / `stale_code: "policy_ruleset_stale"`. The brief route's final precedence stays deferred until A1 is approved (see above).
+
+- **A2** stays as specified, pending approval.
+
+#### Interpretations and decisions for review
+
+1. **The latest stored package.** The service reads the product's most recent `brief_evidence_packages` row for the workspace and shop (`captured_at` descending, then SHA-256). With none, it returns `policy_unavailable` (`evidence_package_missing`). After a sync newer than the last brief, the package and the mirror disagree, and the service refuses until a newer package is stored (no rebuild: see E1 above). A1 decides how the gate gets a current package.
+2. **Metaobject field types: the extension fails closed.** See "Metaobject field types" below.
+3. **Ownership before the registry.** The product is checked before the channel. An unknown product is `product_not_found` whatever the channel.
+4. **Entity-level authorisations.** A record with an empty product scope covers every product of the shop. Its status is reported only.
+5. **Answer binding.** `policy_record_answer` checks the answer's package binding when the answer is written, and the rows are append-only. Validity at assessment time is the fingerprint (the specification's invalidation list), not equality with the current package.
+
+#### Metaobject field types
+
+**The schema discrepancy.**
+- The specification's field-value contract says the extension captures each named field "as stored in the mirror's `metaobjects.fields` (`key`, `type`, `value`)".
+- The mirror does not store types. The ingestion mapper (`mapMetaobject`) stores `metaobjects.fields` as key and value strings only: each value at most 500 characters, 6 KB in all. Field types exist only in `metaobject_definitions.field_definitions`.
+- The 6.5-1 note above proposed that the builder take the type from the definition. Task 6.5-4 may read only four mirror tables, and the PR #102 review (2026-12-12) ruled out adding `metaobject_definitions` as a fifth read, or changing ingestion schemas or migrations, without a separately approved design.
+- v1's `metaobject_fields.confirmed` records the documented `field_type` of `shopify--size.taxonomy_reference` (`product_taxonomy_value_reference`). That is documentation, not an observation of the mirrored value, so it is never used as the field's type.
+
+**What fails closed:**
+- **Ruleset validation.** `namedEvidenceFields` refuses any ruleset that names a metaobject field, even a confirmed key, so the service returns `policy_ruleset_invalid` and records nothing. A Verify test also checks that the committed v1 names no metaobject field and that no rule uses a confirmed one.
+- **The builder.** If it is given such a naming, it records each present value with `type: null` and a `metaobject_field_type_unavailable` gap, so the extension is incomplete.
+- **The engine's evidence.** `engineEvidence` passes the engine no metaobject value without a type, so a typeless value is identical, as engine input, to an absent field, and can never clear anything. The engine contract (`contract.ts`) is unchanged, and no engine logic reads metaobject fields.
+- v1 names no metaobject field, so no v1 decision changes.
+
+**What must be true before a metaobject-dependent rule can be enabled:**
+1. A separately approved design records each metaobject field's actual type alongside its value. Either ingestion and the mirror schema change, with their migration and a re-sync, or a read of `metaobject_definitions` is approved as an extension input.
+2. The builder records the observed type. A field whose type is not recorded stays a gap.
+3. The validation guard is lifted only for fields whose type is recorded.
+4. An engine change reads the metaobject values, with a new `POLICY_ENGINE_VERSION`, and its tests prove that a typeless or absent field stays unresolved.
+5. The ruleset change naming the field is approved by the product owner like any other ruleset change.
+
+#### Verification
+
+- **Unit tests** (`npx vitest run src/platform/boundaries.test.ts src/modules/policy`): 12 files, 240 tests passed, the corpus included. The new tests:
+  - `extension.test.ts`, 14;
+  - `service.test.ts`, 43;
+  - `ruleset.test.ts`, 4 freshness-from-review cases (15 in the file);
+  - `rulesets.test.ts`, 1 lock check (35);
+  - `boundaries.test.ts`, 5 I/O-layer checks (36).
+- **DB tests** on a throwaway local Postgres 17 (`127.0.0.1:55433`), built from the baseline through 0068 (`provision.mjs --baseline-only`, then `migrate.mjs up` with both database URLs set to the local one):
+  - `service.db.test.ts`, 9 tests, alone;
+  - with `supabase/tests/policy.db.test.mjs` and `commerce.db.test.mjs`, 43 tests, the files that share the policy tables.
+- **Types, lint and diff:** `npx tsc --noEmit -p .`, `npx eslint` on the changed files and `git diff --check` are clean.
+- **Skipped:**
+  - **the full unit suite, the full DB suite and the build:** no route, shared type, migration or configuration changed. CI Verify and Database run them;
+  - **AI evaluations and live tests:** no prompt, model or external integration changed.
+- **CI on the final head** is recorded in the PR.
+
+#### PR #102 independent review follow-up (2026-12-12)
+
+The review at `083b9af` raised three matters.
+
+1. **The consistency retry did not rebuild.** It read the package table and the mirror again and called that a rebuild, and its test simulated a newer package appearing on the second read.
+   - The service now reads each once and refuses on a mismatch.
+   - The comments and this document no longer claim a rebuild.
+   - The simulated test is replaced by tests of the restricted behaviour, in unit and DB.
+   - A real rebuild is not possible within Task 6.5-4 (see E1 above). It is an A1 prerequisite.
+2. **Metaobject field types fail closed.** Ruleset validation refuses any named metaobject field, the builder records the missing type as a gap, and the engine never receives a typeless value (see "Metaobject field types"). No ingestion schema, migration or fifth mirror read was added.
+3. **Deferred decisions are preserved.** Package persistence before the gate and stale-rule precedence are recorded as unresolved A1 prerequisites. `decision.ts` is unchanged, and A1 and A2 are not implemented.
+
+Verification of the follow-up:
+
+- **Unit tests:** `npx vitest run src/modules/policy/extension.test.ts src/modules/policy/service.test.ts src/modules/policy/ruleset.test.ts src/modules/policy/rulesets/rulesets.test.ts src/platform/boundaries.test.ts` gave 5 files and 149 tests passed:
+  - `extension.test.ts`, 16;
+  - `service.test.ts`, 45;
+  - `ruleset.test.ts` (freshness), 15;
+  - `rulesets.test.ts`, 36;
+  - `boundaries.test.ts`, 37.
+- **DB tests** on a throwaway local Postgres 17 built from the baseline through 0068:
+  - `service.db.test.ts`, 10 tests;
+  - with `policy.db.test.mjs` and `commerce.db.test.mjs`, 44.
+- **Types, lint and diff:** `npx tsc --noEmit -p .`, `npx eslint` on the changed files and `git diff --check` are clean.
+- **Skipped:** the other policy test files (corpus, engine, decision, mutation, properties, taxonomy, harness), because none imports a changed file. Also skipped: the full suites and the build, which CI Verify and Database run on the final head.
+
 ## Approval record
 
 - **2026-12-07:** Revision 3.2 approved, with P21 and P25 as recorded. Task 6.5-1 authorised: research, census, coverage inventory and the G1 deliverables, with one PR into `staging`. Tasks 6.5-2 to 6.5-6 each need separate authorisation.
@@ -1287,3 +1564,17 @@ This is a corrective follow-up within Task 6.5-3, not new scope. 0067 is applied
   - an assessment-key conflict whenever a repeated key records a different assessment.
 
   Both were made forward in migration 0068 and applied to staging. 0067 is unchanged, and no policy decision, scope or later task changed. PR #101 is not merged; merging needs the product owner's final review and separate approval.
+- **2026-12-12 (PR #101 review):** The independent review of PR #101 at `2f37b51` resolved both findings, with CI passing. No further code change or migration was made. Carried forward:
+  - Task 6.5-6 must implement a genuinely restricted operator-command path, and must not expose ruleset operations through application routes or merchant-facing interfaces;
+  - the migration runner's missing TLS certificate verification is a separate infrastructure hardening task.
+- **2026-12-12 (PR #101 merge; Task 6.5-4):** The product owner authorised merging PR #101 and implementing Task 6.5-4. PR #101 was merged into `staging` with a merge commit, `71ed724`; post-merge CI was green.
+
+  Task 6.5-4 scope: the extension builder, the on-demand assessment service, the `assessment_key` composition, idempotent recording, freshness, the service contract and refusal codes, as one PR into `staging`, with no migration.
+
+  Not authorised:
+  - activating, registering or approving the Meta ruleset;
+  - A1 and A2 (pending owner approval);
+  - Tasks 6.5-5 and 6.5-6.
+- **2026-12-12 (PR #102 review follow-up):** The independent review of PR #102 at `083b9af` required three things: an honest consistency path, metaobject field types that fail closed, and the deferred decisions preserved (see "PR #102 independent review follow-up").
+  - The real one-time rebuild (E1) cannot be built within Task 6.5-4's approved interfaces and permissions. It is reported for an owner decision, together with package persistence before the gate (A1).
+  - PR #102 stays open and unmerged, for independent review.

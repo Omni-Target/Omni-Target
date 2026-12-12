@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { canonicalJson, sha256Hex } from "@/modules/briefs/evidence-package/canonical";
 import { CHANNEL_LABELS } from "@/modules/intelligence/channels";
 
 /**
@@ -439,6 +440,15 @@ describe("Meta ruleset v1 evidence requirements", () => {
     }
     expect(problems).toEqual([]);
   });
+
+  it("names no metaobject field and uses no confirmed one while the mirror records no metaobject field type (task 6.5-4)", () => {
+    // The mirror stores metaobjects.fields as key and value only, so no rule may rely on a metaobject field until a
+    // separately approved design mirrors field types. The service also refuses such a ruleset (policy_ruleset_invalid).
+    const requirements = ruleset.evidence_requirements as Array<Requirement & { metafields?: Array<{ metaobject?: unknown }> }>;
+    expect(requirements.flatMap((rq) => (rq.metafields ?? []).filter((m) => m.metaobject !== undefined).map(() => rq.id))).toEqual([]);
+    const confirmed = (ruleset as unknown as { metaobject_fields: { confirmed: Array<{ used_by_rules: string[] }> } }).metaobject_fields.confirmed;
+    expect(confirmed.flatMap((c) => c.used_by_rules)).toEqual([]);
+  });
 });
 
 describe("Meta ruleset v1 questions", () => {
@@ -483,5 +493,24 @@ describe("channel registry (channels.json)", () => {
     expect(meta?.ruleset).toBe("meta/v1.json");
     expect(existsSync(join(root, "src/modules/policy/rulesets", meta?.ruleset ?? "missing"))).toBe(true);
     expect(registry.unknown).toMatchObject({ mode: "refused", code: "policy_channel_unknown" });
+  });
+});
+
+// Task 6.5-4: the lock of activated rulesets (spec "One chain from review to runtime"). The assessment service refuses a
+// database ruleset the lock does not name with the same hash, path and commit. The lock is committed only at activation
+// (task 6.5-6, G2), so none exists yet (asserted above); once it does, every locked file must still hash to its entry.
+describe("activated rulesets lock (activated.json)", () => {
+  interface Lock { schema_version: number; activated: Array<{ channel: string; version: number; path: string; commit_sha: string; sha256: string }> }
+  const lockPath = "src/modules/policy/rulesets/activated.json";
+
+  it("names, for every entry of a committed lock, a file of that channel and version whose canonical SHA-256 is the entry's", () => {
+    const lock: Lock = existsSync(join(root, lockPath)) ? (read(lockPath) as Lock) : { schema_version: 1, activated: [] };
+    expect(lock.schema_version).toBe(1);
+    for (const entry of lock.activated) {
+      const file = read(join("src/modules/policy/rulesets", entry.path)) as { channel: string; version: number };
+      expect(sha256Hex(canonicalJson(file)), entry.path).toBe(entry.sha256);
+      expect([file.channel, file.version], entry.path).toEqual([entry.channel, entry.version]);
+      expect(entry.commit_sha, entry.path).toMatch(/^[0-9a-f]{40}$/);
+    }
   });
 });

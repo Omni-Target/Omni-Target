@@ -125,6 +125,45 @@ describe("loading the Meta ruleset", () => {
   });
 });
 
+// Task 6.5-4: the assessment service measures the sources' freshness from the recorded oldest source review (0067's
+// policy_ruleset_oldest_source_review), so a no-change review restores freshness without changing content (P6).
+describe("freshness measured from the oldest source review", () => {
+  const DAY = 86_400_000;
+  const at = (oldest: string, c: unknown = content) => {
+    const state = loadRuleset(source(c, { oldest_source_review_at: oldest }), taxonomy);
+    if (state.kind !== "ready") throw new Error(problems(state));
+    return state.ruleset.freshness;
+  };
+
+  it("keeps the content's source dates when no review time is given", () => {
+    expect(loadRuleset(source(), taxonomy)).toMatchObject({ ruleset: { freshness: { review_warning_at: content.freshness.source_review_warning_at, hard_limit_at: content.freshness.source_hard_limit_at } } });
+  });
+
+  it("measures 60 days to the warning and 90 to the hard limit from the oldest review", () => {
+    expect(at(content.freshness.oldest_source_retrieved_at)).toEqual({
+      review_warning_at: content.freshness.source_review_warning_at, hard_limit_at: content.freshness.source_hard_limit_at,
+    });
+    const earlier = "2026-11-01T00:00:00.000Z";
+    expect(at(earlier)).toEqual({ review_warning_at: new Date(Date.parse(earlier) + 60 * DAY).toISOString(), hard_limit_at: new Date(Date.parse(earlier) + 90 * DAY).toISOString() });
+  });
+
+  it("restores the sources' freshness after a later review, while the register's own dates still apply", () => {
+    const later = "2027-01-20T00:00:00.000Z";
+    expect(at(later)).toEqual({
+      review_warning_at: new Date(`${content.freshness.register_next_review}T00:00:00.000Z`).toISOString(),
+      hard_limit_at: new Date(`${content.freshness.register_hard_limit}T00:00:00.000Z`).toISOString(),
+    });
+  });
+
+  it("refuses a review time that is not a time, or content without the day counts", () => {
+    expect(problems(loadRuleset(source(content, { oldest_source_review_at: "yesterday" }), taxonomy))).toMatch(/oldest source review is not a time/);
+    const noDays = structuredClone(content);
+    delete noDays.freshness.hard_limit_days;
+    expect(problems(loadRuleset(source(noDays, { oldest_source_review_at: "2026-12-07T00:00:00.000Z" }), taxonomy))).toMatch(/review_warning_days and hard_limit_days/);
+    expect(loadRuleset(source(noDays), taxonomy).kind).toBe("ready");
+  });
+});
+
 // The re-hash test clones, hashes and loads 204 rulesets: about 2 s alone, several times that on a busy CI runner, so the
 // default 5 s per test is too tight (it timed out on CI run 48813028086).
 describe("FR24: every rule is sourced", { timeout: 60_000 }, () => {
