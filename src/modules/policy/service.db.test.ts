@@ -130,24 +130,29 @@ async function product(s: Shop, id: number, p: { title: string; category_id: str
            values ($1, $2, $3, 'active', $4, $5, '{Title}', false, false, $6, $7)`, [s.shopKey, id, p.title, p.vendor, p.category_id, UPDATED, SYNCED]);
   await q(`insert into public.product_variants (shop_key, shopify_id, product_shopify_id, title, price, selected_options, requires_components, shopify_updated_at, synced_at)
            values ($1, $2, $3, 'Default Title', 20, '[{"name":"Title","value":"Default Title"}]', false, $4, $5)`, [s.shopKey, id * 10 + 1, id, UPDATED, SYNCED]);
+  return { id, ...(await storePackage(s, id, p, { productSyncedAt: SYNCED, capturedAt: iso(Date.now() - DAY) })) };
+}
+
+/** A brief's stored Task 4 package for the product, as commit_brief_generation stores it (written here as the test's owner role). */
+async function storePackage(s: Shop, id: number, p: { title: string; category_id: string; vendor: string }, at: { productSyncedAt: string; capturedAt: string }) {
   const source: EvidenceSource = {
     workspace_id: s.workspaceId,
     shop: { shop_key: s.shopKey, shopify_shop_id: null, myshopify_domain: s.domain },
     product: {
       shopify_id: id, title: p.title, handle: null, status: "active", product_type: null, vendor: p.vendor, category: null, category_id: p.category_id, tags: [],
       description_excerpt: null, description_truncated: false, is_gift_card: false, published_at: null, shopify_created_at: null, shopify_updated_at: UPDATED,
-      synced_at: SYNCED, fields_version: null, online_store_url: null,
+      synced_at: at.productSyncedAt, fields_version: null, online_store_url: null,
     },
     variants: [{ shopify_id: id * 10 + 1, title: "Default Title", position: 1, selected_options: [{ name: "Title", value: "Default Title" }], price: "20",
       compare_at_price: null, available_for_sale: true, country_of_origin: null, province_of_origin: null, shopify_updated_at: UPDATED, synced_at: SYNCED }],
     metafields: [], metaobjects: [], settings: null, context: null, sibling_titles: [],
   };
-  const pkg = buildEvidencePackage({ source, snapshot: null, capturedAt: iso(Date.now() - DAY), merchantDescription: null, versions: { copySystemPrompt: "test", modelRouting: "test" } });
+  const pkg = buildEvidencePackage({ source, snapshot: null, capturedAt: at.capturedAt, merchantDescription: null, versions: { copySystemPrompt: "test", modelRouting: "test" } });
   const canonical = canonicalJson(pkg);
   const sha256 = sha256Hex(canonical);
   await q(`insert into public.brief_evidence_packages (sha256, workspace_id, shop_key, product_shopify_id, schema_version, captured_at, canonical)
            values ($1, $2, $3, $4, $5, $6, $7)`, [sha256, s.workspaceId, s.shopKey, id, pkg.schema_version, pkg.captured_at, canonical]);
-  return { id, sha256, pkg: parseStoredPackage(canonical) };
+  return { sha256, pkg: parseStoredPackage(canonical) };
 }
 
 // --------------------------------------------------------------------------------------------------- the ports
@@ -327,6 +332,30 @@ describe("freshness at the database", () => {
       "select ruleset_freshness, decision, constraints from public.product_policy_assessments where id = $1", [stale.assessment.id]);
     expect(row).toMatchObject({ ruleset_freshness: "stale", decision: "withhold" });
     expect(row.constraints.length).toBeGreaterThan(0);
+  });
+});
+
+describe("evidence consistency at the database (restricted: no rebuild before the brief-route gate, A1)", () => {
+  it("refuses a product synced after its stored package and stores nothing; service_role cannot store a package; a later brief's package assesses", async () => {
+    const r = await testRuleset("active");
+    const g = governanceFor([r]);
+    const s = await shop();
+    await product(s, 1001, WINE);
+    const resynced = "2026-12-03T08:00:00.000Z";
+    await q("update public.products set synced_at = $3 where shop_key = $1 and shopify_id = $2", [s.shopKey, 1001, resynced]);
+    expect(await assess(s, 1001, r.channel, g)).toEqual({ kind: "refused", channel: r.channel, code: "policy_unavailable", problems: ["evidence_inconsistent", "product synced_at"] });
+    const counts = async () => (await q<{ packages: string; extensions: string }>(`select
+        (select count(*) from public.brief_evidence_packages where shop_key = $1) as packages,
+        (select count(*) from public.policy_evidence_extensions where shop_key = $1) as extensions`, [s.shopKey]))[0];
+    expect(await counts()).toEqual({ packages: "1", extensions: "0" });
+    expect(await rows(s)).toEqual([]);
+    // Why the service cannot rebuild: the role it runs as may only read the package table (0066).
+    await expect(asService("insert into public.brief_evidence_packages (sha256) values ('0')")).rejects.toThrow(/permission denied/);
+
+    const later = await storePackage(s, 1001, WINE, { productSyncedAt: resynced, capturedAt: iso(Date.now()) });
+    const result = assessed(await assess(s, 1001, r.channel, g));
+    expect(result.assessment.provenance.evidence_package_sha256).toBe(later.sha256);
+    expect(await counts()).toEqual({ packages: "2", extensions: "1" });
   });
 });
 

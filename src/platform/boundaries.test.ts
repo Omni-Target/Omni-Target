@@ -319,6 +319,11 @@ describe("the policy service's I/O layer (Phase 6.5, task 6.5-4)", () => {
     expect(policyFiles.filter((file) => /\.(?:insert|update|upsert|delete)\(/.test(withoutComments(file.text))).map((file) => file.path)).toEqual([]);
     expect(policyFiles.filter((file) => /brief_evidence_source/.test(file.text)).map((file) => file.path)).toEqual([]);
   });
+
+  it("never builds, seals or stores a Task 4 package: it reads the stored one, and the specification's rebuild waits for the brief-route gate (A1)", () => {
+    const PACKAGE_MAKING = /\b(buildEvidencePackage|sealEvidencePackage|redraftEvidencePackage|loadEvidenceSource|commit_brief_generation)\b/;
+    expect(policyFiles.filter((file) => PACKAGE_MAKING.test(withoutComments(file.text))).map((file) => file.path)).toEqual([]);
+  });
 });
 
 describe("the ruleset lifecycle is an operator command, never an app route (Phase 6.5, task 3; 0068)", () => {

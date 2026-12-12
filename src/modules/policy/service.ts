@@ -29,8 +29,9 @@ import { prepareTaxonomy, type TaxonomyLoad } from "./taxonomy";
  *  4. the ruleset chain for a required channel: the database's active ruleset must be the one the lock file names with
  *     the same hash, path and commit, the committed file must be its content, the taxonomy must be the pinned snapshot,
  *     and the freshness is measured from the database's oldest source review (60-day warning, 90-day hard limit);
- *  5. the product's stored Task 4 package and its policy evidence extension; they must describe the same product
- *     sync. On a mismatch both are read and built again once; a second mismatch is policy_unavailable;
+ *  5. the product's latest stored Task 4 package and its policy evidence extension; they must describe the same product
+ *     sync. There is no rebuild: a mismatch (a sync since the last brief) is policy_unavailable. The specification's
+ *     one rebuild belongs to the brief route (amendment A1); see consistentEvidence;
  *  6. the answer and authorisation snapshots, the time state and the assessment key;
  *  7. the decision procedure (decision.ts, unchanged), then the extension and the assessment are recorded through
  *     the 0067/0068 functions, which keep one row per shop and key; the stored row (its first assessed_at) is returned.
@@ -425,7 +426,7 @@ async function assess(input: AssessProductPolicyInput, channel: string, deps: Po
   }
   const ruleset = resolved.state.ruleset;
 
-  // 5. The package and its extension, consistent with each other (one rebuild).
+  // 5. The stored package and an extension built now, describing the same product sync. No rebuild: see consistentEvidence.
   const { stored, built } = await consistentEvidence(input, shopKey, productId, resolved, ruleset, repository, mirror);
   const evidence = engineEvidence(stored.pkg, built.extension);
 
@@ -533,36 +534,49 @@ async function assess(input: AssessProductPolicyInput, channel: string, deps: Po
   };
 }
 
-/** The stored package and its extension, describing the same product sync. One rebuild on a mismatch (spec E1). */
+/**
+ * The product's latest stored Task 4 package and an extension built now from the mirror, which must describe the same
+ * product sync (`extensionMatchesPackage`). Each is read once, and nothing is rebuilt.
+ *
+ * The specification rebuilds both once on a mismatch ("If a sync landed in between, the route rebuilds both once";
+ * test E1). That rebuild belongs to the brief route, which builds the package itself, and waits for the brief-route
+ * gate (amendment A1, pending owner approval). This service cannot rebuild a package:
+ *  - a package is stored only by commit_brief_generation (0066), after the model call and the credit charge, and
+ *    service_role may only read brief_evidence_packages;
+ *  - the record functions accept only a stored package (policy_check_package), so a package built in memory could not
+ *    be recorded against;
+ *  - building one needs inputs the policy module may not read or does not have: the other products' titles, the shop's
+ *    snapshot, the merchant's description, and the prompt and routing versions.
+ * Reading the package table again would rebuild nothing, since it changes only when a brief is generated. So a
+ * mismatch, which means a sync since the last brief, refuses with policy_unavailable (`evidence_inconsistent`, with
+ * what differs), and nothing is recorded. A brief generated after the sync stores a package that matches again.
+ */
 async function consistentEvidence(
   input: AssessProductPolicyInput, shopKey: number, productId: number, resolved: Extract<ResolvedRuleset, { row: ActiveRulesetRow }>, ruleset: PreparedRuleset,
   repository: PolicyRepository, mirror: MirrorReads,
 ): Promise<{ stored: StoredPackage; built: BuiltExtension }> {
-  let problems: string[] = [];
-  for (let attempt = 0; attempt < 2; attempt++) {
-    let stored: StoredPackage | null;
-    let rows;
-    try {
-      stored = await repository.latestPackage(input.workspaceId, shopKey, productId);
-      rows = await readExtensionMirror(mirror, shopKey, productId, resolved.named);
-    } catch {
-      throw new Refusal("policy_unavailable", ["the evidence package or the product's mirror rows could not be read"]);
-    }
-    if (!stored) throw new Refusal("policy_unavailable", ["evidence_package_missing"]);
-    if (!rows) throw new Refusal("product_not_found", []);
-    let built: BuiltExtension;
-    try {
-      built = buildPolicyEvidenceExtension({
-        packageSha256: stored.sha256, rulesetSha256: ruleset.sha256, taxonomy: { release: ruleset.taxonomy.release, sha256: ruleset.taxonomy.sha256 },
-        shopKey, mirror: rows, named: resolved.named,
-      });
-    } catch {
-      throw new Refusal("policy_unavailable", ["the policy evidence extension could not be built"]);
-    }
-    problems = extensionMatchesPackage(stored.pkg, stored.sha256, built.extension);
-    if (problems.length === 0) return { stored, built };
+  let stored: StoredPackage | null;
+  let rows;
+  try {
+    stored = await repository.latestPackage(input.workspaceId, shopKey, productId);
+    rows = await readExtensionMirror(mirror, shopKey, productId, resolved.named);
+  } catch {
+    throw new Refusal("policy_unavailable", ["the evidence package or the product's mirror rows could not be read"]);
   }
-  throw new Refusal("policy_unavailable", ["evidence_inconsistent", ...problems]);
+  if (!stored) throw new Refusal("policy_unavailable", ["evidence_package_missing"]);
+  if (!rows) throw new Refusal("product_not_found", []);
+  let built: BuiltExtension;
+  try {
+    built = buildPolicyEvidenceExtension({
+      packageSha256: stored.sha256, rulesetSha256: ruleset.sha256, taxonomy: { release: ruleset.taxonomy.release, sha256: ruleset.taxonomy.sha256 },
+      shopKey, mirror: rows, named: resolved.named,
+    });
+  } catch {
+    throw new Refusal("policy_unavailable", ["the policy evidence extension could not be built"]);
+  }
+  const problems = extensionMatchesPackage(stored.pkg, stored.sha256, built.extension);
+  if (problems.length > 0) throw new Refusal("policy_unavailable", ["evidence_inconsistent", ...problems]);
+  return { stored, built };
 }
 
 async function recordNotAssessed(input: AssessProductPolicyInput, channel: string, shopKey: number, registryLoad: RegistryLoad, repository: PolicyRepository): Promise<PolicyServiceResult> {

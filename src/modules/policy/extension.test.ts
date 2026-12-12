@@ -33,11 +33,15 @@ const NAMING = {
   ],
   metaobject_fields: { confirmed: [{ metaobject_type: "shopify--size", field: "taxonomy_reference" }] },
 };
-const named = (): NamedMetafield[] => {
-  const load = namedEvidenceFields(NAMING);
-  if (!load.ok) throw new Error(load.problems.join("; "));
-  return [...load.fields];
-};
+/**
+ * The builder's input for NAMING, written by hand: ruleset validation refuses NAMING while the mirror records no
+ * metaobject field type, and the builder must still fail closed if it is ever given such a naming.
+ */
+const named = (): NamedMetafield[] => [
+  { owner_type: "product", namespace: "shopify", key: "size", metaobject: { type: "shopify--size", fields: ["taxonomy_reference"] } },
+  { owner_type: "variant", namespace: "custom", key: "material", metaobject: null },
+];
+const TYPE_UNAVAILABLE = { kind: "metaobject_field_type_unavailable", metaobject_id: 501, field: "taxonomy_reference" } as const;
 
 const product = (over: Partial<MirrorProduct> = {}): MirrorProduct => ({
   shopify_id: PRODUCT, title: "Plain cotton crew-neck tee", vendor: "Example Outfitters", category: "Apparel & Accessories > Clothing > Shirts & Tops > T-Shirts",
@@ -113,18 +117,38 @@ describe("the fields a ruleset names", () => {
     expect(namedEvidenceFields(V1)).toEqual({ ok: true, fields: [] });
   });
 
-  it("merges named metafields across requirements and keeps only confirmed metaobject field keys", () => {
-    expect(named()).toEqual([
-      { owner_type: "product", namespace: "shopify", key: "size", metaobject: { type: "shopify--size", fields: ["taxonomy_reference"] } },
+  it("merges named metafields across requirements, sorted", () => {
+    const metafieldsOnly = {
+      evidence_requirements: [
+        { id: "REQ-material", metafields: [{ owner: "variant", namespace: "custom", key: "material" }] },
+        { id: "REQ-care", metafields: [{ owner: "product", namespace: "custom", key: "care" }, { owner: "variant", namespace: "custom", key: "material" }] },
+      ],
+    };
+    expect(namedEvidenceFields(metafieldsOnly)).toEqual({ ok: true, fields: [
+      { owner_type: "product", namespace: "custom", key: "care", metaobject: null },
       { owner_type: "variant", namespace: "custom", key: "material", metaobject: null },
-    ]);
+    ] });
+    expect(namedEvidenceFields({ evidence_requirements: [{ id: "x", metafields: [{ owner: "shop", namespace: "a", key: "b" }] }] }).ok).toBe(false);
+  });
+
+  it("refuses any named metaobject field, even a confirmed key, because the mirror records no field type", () => {
+    const typeProblem = "named fields: requirement REQ-size: shopify--size.taxonomy_reference: no rule may rely on a metaobject field while the mirror records no field type (metaobjects.fields holds key and value only)";
+    expect(namedEvidenceFields(NAMING)).toEqual({ ok: false, problems: [typeProblem] });
+    // v1's own confirmed key, with v1's own confirmation (which documents the field type but cannot observe it).
+    const v1 = V1 as { evidence_requirements: Array<Record<string, unknown>>; metaobject_fields: { confirmed: Array<{ field_type: string }> } };
+    expect(v1.metaobject_fields.confirmed[0].field_type).toBe("product_taxonomy_value_reference");
+    const reliant = { ...v1, evidence_requirements: [{ ...v1.evidence_requirements[0], id: "REQ-size", metafields: NAMING.evidence_requirements[0].metafields }] };
+    expect(namedEvidenceFields(reliant)).toEqual({ ok: false, problems: [typeProblem] });
     const unconfirmed = structuredClone(NAMING);
     (unconfirmed.evidence_requirements[0].metafields[0] as { metaobject: { fields: string[] } }).metaobject.fields = ["taxonomy_reference", "label"];
-    expect(namedEvidenceFields(unconfirmed)).toMatchObject({ ok: false, problems: [expect.stringContaining("shopify--size.label is not a confirmed metaobject field")] });
+    const load = namedEvidenceFields(unconfirmed);
+    expect(load.ok).toBe(false);
+    expect(!load.ok && load.problems).toEqual(expect.arrayContaining([
+      expect.stringContaining("shopify--size.label is not a confirmed metaobject field"), expect.stringContaining("shopify--size.label: no rule may rely"),
+    ]));
     const twoTypes = structuredClone(NAMING);
     twoTypes.evidence_requirements.push({ id: "REQ-other", metafields: [{ owner: "product", namespace: "shopify", key: "size", metaobject: { type: "shopify--color-pattern", fields: ["taxonomy_reference"] } }] });
     expect(namedEvidenceFields(twoTypes).ok).toBe(false);
-    expect(namedEvidenceFields({ evidence_requirements: [{ id: "x", metafields: [{ owner: "shop", namespace: "a", key: "b" }] }] }).ok).toBe(false);
   });
 });
 
@@ -235,14 +259,30 @@ describe("the extension document", () => {
       shopify_updated_at: UPDATED, synced_at: SYNCED,
     }]);
     expect(JSON.stringify(ext)).not.toContain("Medium");
-    expect(ext.completeness).toEqual({ complete: true, gaps: [] });
+    expect(ext.completeness).toEqual({ complete: false, gaps: [TYPE_UNAVAILABLE] });
+  });
+
+  it("records a confirmed field key whose type the mirror does not record as incomplete, and gives the engine no value for it", () => {
+    // shopify--size.taxonomy_reference is v1's confirmed key; its value is present, its actual type is not recorded.
+    const world = rows();
+    const pkg = stored(world);
+    const typeless = build(world, named(), pkg.sha256).extension;
+    expect(typeless.metaobjects[0].fields).toEqual([{ key: "taxonomy_reference", type: null, value: "gid://shopify/TaxonomyValue/1" }]);
+    expect(typeless.completeness).toEqual({ complete: false, gaps: [TYPE_UNAVAILABLE] });
+    // The engine sees the typeless value exactly as it sees the field absent: it cannot clear anything.
+    const absent = build({ ...world, metaobjects: [metaobject({ fields: { label: "Medium" } })] }, named(), pkg.sha256).extension;
+    expect(absent.completeness.gaps).toEqual([{ kind: "metaobject_field_absent", metaobject_id: 501, field: "taxonomy_reference" }]);
+    const evidence = engineEvidence(pkg.pkg, typeless);
+    expect(evidence.metaobjects).toEqual([expect.objectContaining({ metaobject_id: 501, fields: [] })]);
+    expect(evidence).toEqual(engineEvidence(pkg.pkg, absent));
+    expect(JSON.stringify(evidence)).not.toContain("TaxonomyValue");
   });
 
   it("records missing, truncated and incomplete evidence as gaps, never as evidence", () => {
     const gaps = (mirror: MirrorRows) => build(mirror).extension.completeness;
     const world = rows();
     expect(gaps({ ...world, metafields: world.metafields.filter((m) => m.owner_shopify_id !== 12) })).toEqual({
-      complete: false, gaps: [{ kind: "metafield_missing", owner_type: "variant", owner_id: 12, namespace: "custom", key: "material" }],
+      complete: false, gaps: [TYPE_UNAVAILABLE, { kind: "metafield_missing", owner_type: "variant", owner_id: 12, namespace: "custom", key: "material" }],
     });
     expect(gaps({ ...world, metafields: [metafield({ value_truncated: true }), ...world.metafields.slice(1)] }).gaps).toContainEqual(
       { kind: "metafield_truncated", owner_type: "product", owner_id: PRODUCT, namespace: "shopify", key: "size" });
@@ -286,7 +326,7 @@ describe("the engine's evidence", () => {
       product_type: "T-Shirts", tags: ["cotton"], vendor: "Example Outfitters", option_names: ["Size"], shopify_updated_at: UPDATED, is_bundle: true,
       combined_listing_role: "child",
       variants: [{ variant_id: 11, title: "S", selected_options: [{ name: "Size", value: "S" }], requires_components: true, shopify_updated_at: UPDATED }],
-      metaobjects: [{ metaobject_id: 501, fields: [{ key: "taxonomy_reference", type: "unrecorded", value: "gid://shopify/TaxonomyValue/1" }] }],
+      metaobjects: [{ metaobject_id: 501, fields: [] }],
     });
     expect(JSON.stringify(evidence)).not.toContain(SIBLING);
   });

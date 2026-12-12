@@ -87,8 +87,6 @@ class World {
   calls: string[] = [];
   mirrorCalls: Array<[string, number, unknown]> = [];
   packageReads = 0;
-  /** Replaces the package a read returns (the read number, starting at 1). */
-  packageOnRead?: (read: number) => StoredPackage | null | undefined;
   failing = new Set<string>();
   private serial = 0;
 
@@ -143,8 +141,6 @@ class World {
       latestPackage: async (_workspaceId, shopKey, productId) => {
         fail("latestPackage");
         this.packageReads += 1;
-        const replaced = this.packageOnRead?.(this.packageReads);
-        if (replaced !== undefined) return replaced;
         return shopKey === SHOP ? (this.packages.get(productId) ?? null) : null;
       },
       activeRulesets: async () => (fail("activeRulesets"), this.rulesets.map((row) => ({ ...row }))),
@@ -347,6 +343,35 @@ describe("the ruleset chain (decision step 3)", () => {
     const result = await assessProductPolicy({ workspaceId: WORKSPACE, actorId: ACTOR, productId: 1001, channel: "meta" },
       { repository: world.repository(), mirror: world.mirror(), governance: async () => custom, logger: quietLogger().logger });
     expect(result).toMatchObject({ kind: "refused", code: "policy_ruleset_invalid", problems: ["not approved: the author approved it"] });
+  });
+
+  it("refuses a ruleset that relies on a metaobject field, even v1's confirmed key, because the mirror records no field type", async () => {
+    // shopify--size.taxonomy_reference is confirmed in v1 (metaobject_fields.confirmed, with its documented field_type),
+    // but the mirror stores metaobject fields as key and value only: its actual type is unavailable.
+    const requirements = CONTENT.evidence_requirements as Array<Record<string, unknown>>;
+    const reliant = {
+      ...CONTENT,
+      evidence_requirements: [
+        { ...requirements[0], metafields: [{ owner: "product", namespace: "shopify", key: "size", metaobject: { type: "shopify--size", fields: ["taxonomy_reference"] } }] },
+        ...requirements.slice(1),
+      ],
+    };
+    const text = canonicalJson(reliant);
+    const sha = sha256Hex(text);
+    const world = new World();
+    world.add(2001, TEE);
+    world.rulesets = [activeRow({ content: text, content_sha256: sha })];
+    const custom = governance({ lock: prepareLock({ ...LOCK, activated: [{ ...LOCK.activated[0], sha256: sha }] }), rulesetFile: () => reliant });
+    const result = await assessProductPolicy({ workspaceId: WORKSPACE, actorId: ACTOR, productId: 2001, channel: "meta" },
+      { repository: world.repository(), mirror: world.mirror(), governance: async () => custom, logger: quietLogger().logger });
+    expect(result).toMatchObject({
+      kind: "refused", code: "policy_ruleset_invalid",
+      problems: [expect.stringMatching(/shopify--size\.taxonomy_reference: no rule may rely on a metaobject field while the mirror records no field type/)],
+    });
+    expect(world.mirrorCalls.filter(([kind]) => kind === "metafields" || kind === "metaobjects")).toEqual([]);
+    expect(world.calls).not.toContain("latestPackage");
+    expect(world.assessments).toEqual([]);
+    expect(world.extensions.size).toBe(0);
   });
 
   it("commits no lock while nothing is activated: with the committed governance, an active Meta ruleset in the database is still refused", async () => {
@@ -647,26 +672,50 @@ describe("the authorisation snapshot", () => {
 
 // ---------------------------------------------------------------------------------- evidence consistency and access
 
-describe("evidence consistency", () => {
-  it("reads the package and the mirror again once on a mismatch, and assesses when they then agree", async () => {
-    const { world, assess } = setup();
-    world.add(1001, WINE);
-    const current = world.packages.get(1001)!;
-    const older = packageOf({ ...world.items.get(1001)!, product: { ...world.items.get(1001)!.product, synced_at: "2026-12-01T00:00:00.000Z" } });
-    world.packageOnRead = (n) => (n === 1 ? older : current);
-    expect(assessed(await assess(1001)).assessment.provenance.evidence_package_sha256).toBe(current.sha256);
-    expect(world.packageReads).toBe(2);
-  });
-
-  it("refuses with policy_unavailable when they still disagree after one rebuild, recording nothing", async () => {
+// No rebuild: the specification's one rebuild on a mismatch (E1) belongs to the brief route, which builds the package
+// itself (amendment A1, pending owner approval). These tests state the restricted behaviour; they do not satisfy E1.
+describe("evidence consistency (restricted: no rebuild before the brief-route gate, A1)", () => {
+  it("refuses with policy_unavailable when a sync landed after the stored package, reading each once and recording nothing", async () => {
     const { world, assess } = setup();
     world.add(1001, WINE);
     const item = world.items.get(1001)!;
-    world.packages.set(1001, packageOf({ ...item, product: { ...item.product, synced_at: "2026-12-01T00:00:00.000Z" } }));
+    const stored = world.packages.get(1001)!;
+    world.items.set(1001, { ...item, product: { ...item.product, synced_at: "2026-12-11T08:00:00.000Z" } });
     expect(await assess(1001)).toEqual({ kind: "refused", channel: "meta", code: "policy_unavailable", problems: ["evidence_inconsistent", "product synced_at"] });
-    expect(world.packageReads).toBe(2);
+    expect(world.packageReads).toBe(1);
+    expect(world.mirrorCalls.filter(([kind]) => kind === "variants")).toHaveLength(1);
+    expect(world.calls.filter((c) => c === "recordExtension" || c === "recordAssessment")).toEqual([]);
+    expect(world.packages.get(1001)).toBe(stored);
     expect(world.assessments).toEqual([]);
     expect(world.extensions.size).toBe(0);
+  });
+
+  it("refuses a changed variant set or variant timestamps the same way", async () => {
+    for (const change of ["variants", "timestamps"] as const) {
+      const { world, assess } = setup();
+      world.add(1001, WINE);
+      const item = world.items.get(1001)!;
+      const variants = change === "variants"
+        ? [...item.variants, { ...item.variants[0], shopify_id: 10_012, title: "Magnum" }]
+        : [{ ...item.variants[0], synced_at: "2026-12-11T08:00:00.000Z" }];
+      world.items.set(1001, { ...item, variants });
+      const expected = change === "variants" ? "variants" : "variant 10011 timestamps";
+      expect(await assess(1001), change).toEqual({ kind: "refused", channel: "meta", code: "policy_unavailable", problems: ["evidence_inconsistent", expected] });
+      expect(world.assessments).toEqual([]);
+    }
+  });
+
+  it("assesses again only once a later brief has stored a package of the current sync, and that package is the one recorded", async () => {
+    const { world, assess } = setup();
+    world.add(1001, WINE);
+    const item = world.items.get(1001)!;
+    const synced = { ...item, product: { ...item.product, synced_at: "2026-12-11T08:00:00.000Z" } };
+    world.items.set(1001, synced);
+    expect(await assess(1001)).toMatchObject({ kind: "refused", code: "policy_unavailable" });
+    const later = packageOf(synced, "2026-12-11T09:00:00.000Z");
+    world.packages.set(1001, later);
+    expect(assessed(await assess(1001)).assessment.provenance.evidence_package_sha256).toBe(later.sha256);
+    expect(world.packageReads).toBe(2);
   });
 
   it("refuses with policy_unavailable when the product has no stored Task 4 package", async () => {

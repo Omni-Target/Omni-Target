@@ -18,10 +18,18 @@ import type { MetaobjectEvidence, PolicyProductEvidence, PolicyVariantEvidence }
  *    and metaobject field keys only once `metaobject_fields.confirmed` confirms them for their type. A metaobject's type,
  *    handle, ID or display name is kept for traceability and never proves a fact. Ruleset v1 names none, so its
  *    extensions carry no metafield or metaobject.
+ *  - Metaobject field types are not mirrored. The field-value contract records each value as key, type and value, but
+ *    the ingestion mapper stores `metaobjects.fields` as key and value only; the type is in `metaobject_definitions`,
+ *    which this file does not read. So no rule may rely on a metaobject field yet, and both boundaries fail closed:
+ *    ruleset validation (`namedEvidenceFields`) refuses a ruleset that names one, even a confirmed key; and the builder,
+ *    if given one, records the value with `type: null` and a `metaobject_field_type_unavailable` gap, and
+ *    `engineEvidence` passes the engine no value without a type. Lifting this needs a separately approved design that
+ *    mirrors each field's type (see architecture/phase-6.5-policy.md, Task 6.5-4, "Metaobject field types").
  *  - Canonical JSON by Task 4's rules (keys sorted, Unicode NFC, stable order), with its own schema version, stored
  *    append-only in policy_evidence_extensions and keyed by its SHA-256.
  *  - Completeness is recorded, never assumed: a truncated referencing metafield, a missing metaobject, an absent named
- *    field, truncated fields or a missing named metafield is a recorded gap, and a gap never clears anything.
+ *    field, truncated fields, a field without a recorded type or a missing named metafield is a recorded gap, and a gap
+ *    never clears anything.
  *  - The package and the extension must describe the same product sync (`extensionMatchesPackage`).
  */
 
@@ -55,10 +63,19 @@ const namingSchema = z.looseObject({
 const fieldKey = (owner: string, namespace: string, key: string) => `${owner}\u0000${namespace}\u0000${key}`;
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
+/** Why no ruleset may name a metaobject field yet (see the file header). */
+const METAOBJECT_FIELD_TYPE_UNAVAILABLE =
+  "no rule may rely on a metaobject field while the mirror records no field type (metaobjects.fields holds key and value only)";
+
 /**
  * The metafields and metaobject fields a ruleset's evidence requirements name, merged across requirements. A metaobject
  * field key must be confirmed for its type (the spec: "Until it is confirmed, no rule relies on it"); a malformed
  * naming, an unconfirmed key or one metafield named with two metaobject types makes the ruleset invalid.
+ *
+ * Any named metaobject field, confirmed or not, also makes the ruleset invalid while the mirror records no metaobject
+ * field type: a value whose type is unknown cannot be evidence under the field-value contract (key, type, value), so the
+ * service refuses such a ruleset (`policy_ruleset_invalid`) rather than let a rule rely on it. Metafields themselves
+ * carry their type in the mirror and may be named.
  */
 export function namedEvidenceFields(content: unknown): NamedFieldsLoad {
   const parsed = namingSchema.safeParse(content);
@@ -75,6 +92,7 @@ export function namedEvidenceFields(content: unknown): NamedFieldsLoad {
         entry.type = named.metaobject.type;
         for (const field of named.metaobject.fields) {
           if (!confirmed.has(`${named.metaobject.type}\u0000${field}`)) problems.push(`named fields: requirement ${requirement.id}: ${named.metaobject.type}.${field} is not a confirmed metaobject field`);
+          problems.push(`named fields: requirement ${requirement.id}: ${named.metaobject.type}.${field}: ${METAOBJECT_FIELD_TYPE_UNAVAILABLE}`);
           entry.fields.add(field);
         }
       }
@@ -209,8 +227,11 @@ export interface ExtensionMetaobject {
   managed_by: Managed;
   provenance: "catalogue";
   fields_truncated: boolean;
-  /** Exactly the named field keys present in the mirror. The mirror records no field type. */
-  fields: Array<{ key: string; type: null; value: string | null }>;
+  /**
+   * Exactly the named field keys present in the mirror, with their values. `type` is null because the mirror records no
+   * field type, so each such field is also a `metaobject_field_type_unavailable` gap and never reaches the engine.
+   */
+  fields: Array<{ key: string; type: string | null; value: string | null }>;
   /** Named field keys the mirror does not hold for this metaobject. */
   absent_fields: string[];
   shopify_updated_at: Instant;
@@ -223,7 +244,8 @@ export type ExtensionGap =
   | { kind: "metaobject_missing"; owner_type: "product" | "variant"; owner_id: number; namespace: string; key: string; metaobject_id: number }
   | { kind: "metaobject_type_mismatch"; owner_type: "product" | "variant"; owner_id: number; namespace: string; key: string; metaobject_id: number }
   | { kind: "metaobject_fields_truncated"; metaobject_id: number }
-  | { kind: "metaobject_field_absent"; metaobject_id: number; field: string };
+  | { kind: "metaobject_field_absent"; metaobject_id: number; field: string }
+  | { kind: "metaobject_field_type_unavailable"; metaobject_id: number; field: string };
 
 export interface PolicyEvidenceExtension {
   schema_version: typeof POLICY_EVIDENCE_EXTENSION_VERSION;
@@ -294,7 +316,9 @@ const gapKey = (gap: ExtensionGap) => canonicalJson(gap);
 
 /**
  * The extension for one product, from its mirror rows. Pure and deterministic: the same rows give the same text,
- * whatever order they arrive in.
+ * whatever order they arrive in. A named metaobject field present in the mirror is recorded with its value and
+ * `type: null`, plus a `metaobject_field_type_unavailable` gap, because the mirror records no field type: the
+ * extension is then incomplete, and the value is never evidence (ruleset validation already refuses such a naming).
  */
 export function buildPolicyEvidenceExtension(params: {
   packageSha256: string;
@@ -349,11 +373,13 @@ export function buildPolicyEvidenceExtension(params: {
         continue;
       }
       const stored = o.fields && typeof o.fields === "object" ? o.fields : {};
+      // The mirror stores each field as key and value only, so no field's type is known (null).
       const fields = n.metaobject.fields.filter((f) => Object.prototype.hasOwnProperty.call(stored, f))
         .map((f) => ({ key: f, type: null, value: typeof stored[f] === "string" ? (stored[f] as string) : null }));
       const absent = n.metaobject.fields.filter((f) => !Object.prototype.hasOwnProperty.call(stored, f));
       if (o.fields_truncated) gaps.push({ kind: "metaobject_fields_truncated", metaobject_id: id });
       for (const field of absent) gaps.push({ kind: "metaobject_field_absent", metaobject_id: id, field });
+      for (const field of fields) gaps.push({ kind: "metaobject_field_type_unavailable", metaobject_id: id, field: field.key });
       metaobjects.push({
         via, metaobject_id: id, type: o.type, handle: o.handle, display_name: o.display_name, managed_by: managedByType(o.type),
         provenance: "catalogue", fields_truncated: o.fields_truncated === true, fields, absent_fields: absent,
@@ -425,7 +451,12 @@ export function extensionMatchesPackage(pkg: EvidencePackage, packageSha256: str
  * The engine's typed evidence (contract.ts) for a consistent package and extension. From the package: the title, the
  * description excerpt, product type, tags, the product's Shopify updated_at and each variant's title, options and
  * updated_at. From the extension: the category, vendor, the description's truncation flag, option names, each variant's
- * bundle flag, the combined-listing role and the named metaobject field values. Sibling titles are never read.
+ * bundle flag, the combined-listing role and the named metaobject field values that carry a type. Sibling titles are
+ * never read.
+ *
+ * A metaobject field reaches the engine only with its type (key, type, value). A value whose type the mirror does not
+ * record (all of them, today) is left out, so the engine sees it exactly as it sees an absent field: it can never clear
+ * anything. The engine's contract (contract.ts) is unchanged and no engine logic reads metaobject fields yet.
  */
 export function engineEvidence(pkg: EvidencePackage, extension: PolicyEvidenceExtension): PolicyProductEvidence {
   const description = pkg.facts.find((f) => f.id === "product.description" && f.kind === "description");
@@ -440,7 +471,7 @@ export function engineEvidence(pkg: EvidencePackage, extension: PolicyEvidenceEx
   const metaobjects: MetaobjectEvidence[] = extension.metaobjects.map((o) => ({
     via: { owner_type: o.via.owner_type, owner_id: o.via.owner_id, namespace: o.via.namespace, key: o.via.key, value_truncated: o.via.value_truncated },
     metaobject_id: o.metaobject_id, type: o.type, handle: o.handle, display_name: o.display_name, fields_truncated: o.fields_truncated,
-    fields: o.fields.map((f) => ({ key: f.key, type: "unrecorded", value: f.value })),
+    fields: o.fields.flatMap((f) => (f.type === null ? [] : [{ key: f.key, type: f.type, value: f.value }])),
   }));
   return {
     product_id: extension.product.shopify_id,

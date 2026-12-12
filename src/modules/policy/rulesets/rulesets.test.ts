@@ -440,6 +440,15 @@ describe("Meta ruleset v1 evidence requirements", () => {
     }
     expect(problems).toEqual([]);
   });
+
+  it("names no metaobject field and uses no confirmed one while the mirror records no metaobject field type (task 6.5-4)", () => {
+    // The mirror stores metaobjects.fields as key and value only, so no rule may rely on a metaobject field until a
+    // separately approved design mirrors field types. The service also refuses such a ruleset (policy_ruleset_invalid).
+    const requirements = ruleset.evidence_requirements as Array<Requirement & { metafields?: Array<{ metaobject?: unknown }> }>;
+    expect(requirements.flatMap((rq) => (rq.metafields ?? []).filter((m) => m.metaobject !== undefined).map(() => rq.id))).toEqual([]);
+    const confirmed = (ruleset as unknown as { metaobject_fields: { confirmed: Array<{ used_by_rules: string[] }> } }).metaobject_fields.confirmed;
+    expect(confirmed.flatMap((c) => c.used_by_rules)).toEqual([]);
+  });
 });
 
 describe("Meta ruleset v1 questions", () => {
