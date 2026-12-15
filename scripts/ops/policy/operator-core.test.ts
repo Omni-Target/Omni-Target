@@ -5,10 +5,10 @@ import { canonicalJson, sha256Hex } from "@/modules/briefs/evidence-package/cano
 import { prepareLock } from "@/modules/policy/service";
 import { NAMESPACES, parseTrustRoot, sshKeygenVerifier, TRUST_ROOT_PATH, type Namespace } from "./authority";
 import {
-  AUTHORITY_SCHEMA, authenticateOperator, CHALLENGE_WINDOW_MS, checkAuthority, COMMAND_FLAGS, CommandRefused, corpusGate, FUNCTION_SQL, freshnessProblem, G2_GATES,
-  g1Problems, grantProblems, lockContent, OPERATIONS, OPERATOR_FUNCTIONS, OPERATOR_STATEMENT_SCHEMA, operatorStatement, operatorStatementText, parseCommand,
-  parseRecordRef, parseVersion, planOperation, samePerson, sha256Text, signaturePaths,
-  type CorpusGate, type Operation, type PlanInput, type RecordRef, type ReviewedRuleset, type RulesetRow,
+  API_ROLES, AUTHORITY_SCHEMA, authenticateOperator, CHALLENGE_WINDOW_MS, checkAuthority, COMMAND_FLAGS, CommandRefused, corpusGate, FUNCTION_SQL, freshnessProblem, G2_GATES,
+  g1Problems, GRANT_ROLES, grantProblems, lockContent, OPERATIONS, OPERATOR_FUNCTIONS, OPERATOR_ROLE, OPERATOR_STATEMENT_SCHEMA, operatorStatement, operatorStatementText, parseCommand,
+  parseRecordRef, parseVersion, planOperation, PUBLIC_GRANTEE, samePerson, sha256Text, signaturePaths,
+  type AclEntry, type CorpusGate, type GrantRow, type Grants, type Operation, type PlanInput, type RecordRef, type ReviewedRuleset, type RulesetRow,
 } from "./operator-core";
 import { signedReport, signerEntry, syntheticBody, testKeys, trustRootJson } from "./test-kit";
 
@@ -542,11 +542,74 @@ describe("the lock and the grants", () => {
     expect(prepareLock(lockContent([]))).toEqual({ ok: true, entries: [] });
   });
 
-  it("accepts only service_role EXECUTE on the five functions", () => {
-    const rows = OPERATOR_FUNCTIONS.flatMap((fn) => ["anon", "authenticated", "service_role"].map((role) => ({ fn, role, execute: role === "service_role" })));
-    expect(grantProblems(rows)).toEqual([]);
-    expect(grantProblems(rows.map((r) => (r.role === "authenticated" && r.fn === "policy_activate_ruleset" ? { ...r, execute: true } : r))))
-      .toEqual(["policy_activate_ruleset: authenticated may execute"]);
-    expect(grantProblems(rows.filter((r) => r.role !== "anon"))).toHaveLength(5);
+  describe("the grants: exactly 0069's matrix (policy_operator only)", () => {
+    /** 0069's state on Supabase: every role exists, only policy_operator executes, and the ACLs name only it besides the owner. */
+    const exact = (o: { authenticator?: boolean } = {}): Grants => ({
+      roles: OPERATOR_FUNCTIONS.flatMap((fn) => GRANT_ROLES.map((role) => ({
+        fn, role, exists: role !== "authenticator" || o.authenticator !== false, execute: role === OPERATOR_ROLE, becomes_operator: false,
+      }))),
+      acl: OPERATOR_FUNCTIONS.map((fn) => ({ fn, grantee: OPERATOR_ROLE, privilege: "EXECUTE", grantable: false })),
+    });
+    const change = (grants: Grants, fn: string, role: string, edit: Partial<GrantRow>): Grants =>
+      ({ ...grants, roles: grants.roles.map((r) => (r.fn === fn && r.role === role ? { ...r, ...edit } : r)) });
+
+    it("accepts the exact matrix, with or without authenticator (CI's plain Postgres has none)", () => {
+      expect(GRANT_ROLES).toEqual(["policy_operator", "service_role", "anon", "authenticated", "authenticator"]);
+      expect(API_ROLES).toEqual(["service_role", "anon", "authenticated", "authenticator"]);
+      expect(grantProblems(exact())).toEqual([]);
+      expect(grantProblems(exact({ authenticator: false }))).toEqual([]);
+    });
+
+    it("refuses service_role, anon, authenticated or authenticator executing, and policy_operator not executing", () => {
+      for (const role of API_ROLES) {
+        expect(grantProblems(change(exact(), "policy_activate_ruleset", role, { execute: true })), role).toEqual([`policy_activate_ruleset: ${role} may execute`]);
+      }
+      expect(grantProblems(change(exact(), "policy_retire_ruleset", OPERATOR_ROLE, { execute: false }))).toEqual(["policy_retire_ruleset: policy_operator may not execute"]);
+    });
+
+    it("refuses the 0068 state that a rollback restores: service_role executes and policy_operator is gone", () => {
+      const rolledBack: Grants = {
+        roles: OPERATOR_FUNCTIONS.flatMap((fn) => GRANT_ROLES.map((role) => ({
+          fn, role, exists: role !== OPERATOR_ROLE, execute: role === "service_role", becomes_operator: false,
+        }))),
+        acl: OPERATOR_FUNCTIONS.map((fn) => ({ fn, grantee: "service_role", privilege: "EXECUTE", grantable: false })),
+      };
+      const problems = grantProblems(rolledBack);
+      for (const fn of OPERATOR_FUNCTIONS) {
+        expect(problems).toEqual(expect.arrayContaining([
+          `${fn}: the role policy_operator does not exist (0069 is not applied)`,
+          `${fn}: service_role may execute`,
+          `${fn}: no ACL entry for policy_operator`,
+          `${fn}: service_role holds EXECUTE; only the owner and policy_operator may`,
+        ]));
+      }
+      expect(problems).toHaveLength(OPERATOR_FUNCTIONS.length * 4);
+    });
+
+    it("refuses PUBLIC, any other grantee, a grant option or another privilege in a function's ACL", () => {
+      const fn = "policy_register_ruleset";
+      const withAcl = (...entries: AclEntry[]): Grants => ({ ...exact(), acl: [...exact().acl, ...entries] });
+      expect(grantProblems(withAcl({ fn, grantee: PUBLIC_GRANTEE, privilege: "EXECUTE", grantable: false })))
+        .toEqual([`${fn}: PUBLIC holds EXECUTE; only the owner and policy_operator may`]);
+      expect(grantProblems(withAcl({ fn, grantee: "reporting_user", privilege: "EXECUTE", grantable: false })))
+        .toEqual([`${fn}: reporting_user holds EXECUTE; only the owner and policy_operator may`]);
+      const grantable: Grants = { ...exact(), acl: exact().acl.map((e) => (e.fn === fn ? { ...e, grantable: true } : e)) };
+      expect(grantProblems(grantable)).toEqual([`${fn}: policy_operator holds EXECUTE with grant option; EXECUTE only`]);
+      const noOperatorEntry: Grants = { ...exact(), acl: exact().acl.filter((e) => e.fn !== fn) };
+      expect(grantProblems(noOperatorEntry)).toEqual([`${fn}: no ACL entry for policy_operator`]);
+    });
+
+    it("refuses an API role that can become policy_operator, even without executing the functions itself", () => {
+      for (const role of API_ROLES) {
+        const grants: Grants = { ...exact(), roles: exact().roles.map((r) => (r.role === role ? { ...r, becomes_operator: true } : r)) };
+        expect(grantProblems(grants), role).toEqual([`${role} can become policy_operator`]);
+      }
+    });
+
+    it("treats a missing row, or a required role the database lacks, as a problem, never as a pass", () => {
+      expect(grantProblems({ ...exact(), roles: exact().roles.filter((r) => r.role !== "anon") })).toEqual(OPERATOR_FUNCTIONS.map((fn) => `${fn}: no grant row for anon`));
+      expect(grantProblems(change(exact(), "policy_approve_ruleset", "service_role", { exists: false }))).toEqual(["policy_approve_ruleset: the role service_role does not exist"]);
+      expect(grantProblems({ roles: [], acl: [] })).toHaveLength(OPERATOR_FUNCTIONS.length * (GRANT_ROLES.length + 1));
+    });
   });
 });

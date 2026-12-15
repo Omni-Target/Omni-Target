@@ -21,10 +21,11 @@
  * reason it may not. Only with --execute, and only from a fully clean checkout whose HEAD is exactly the remote staging
  * tip (checkout.ts), does it ask the operator to sign an execution challenge with the rule owner's key (ssh-keygen: the
  * passphrase or the security key's touch), verify that signature under the trust root, and then make that one call as
- * service_role in its own transaction, after staging.ts has verified the target, re-checking the checkout immediately
- * before the call. The operator fetches origin first. Nothing prints a credential or the ruleset content. lock prints
- * rulesets/activated.json for the rule owner to commit in a PR; until it is committed the assessment service refuses the
- * active ruleset (fail closed).
+ * policy_operator (migration 0069) in its own transaction, after staging.ts has verified the target, re-checking the
+ * checkout and the grants immediately before the call. The grants must be exactly 0069's (operator-core.ts
+ * grantProblems): the plan is refused otherwise, before the operator signs anything. The operator fetches origin first.
+ * Nothing prints a credential or the ruleset content. lock prints rulesets/activated.json for the rule owner to commit
+ * in a PR; until it is committed the assessment service refuses the active ruleset (fail closed).
  */
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -42,12 +43,13 @@ import { prepareTaxonomy } from "@/modules/policy/taxonomy";
 import { NAMESPACES, parseTrustRoot, sshKeygenSign, sshKeygenVerifier, TRUST_ROOT_PATH, trustSummary } from "./authority";
 import { checkoutProblems, readCheckout } from "./checkout";
 import {
-  APPLICATION_ROLES, authenticateOperator, checkAuthority, CommandRefused, corpusGate, grantProblems, lockContent, OPERATOR_FUNCTIONS, operatorStatement,
+  authenticateOperator, checkAuthority, CommandRefused, corpusGate, GRANT_ROLES, grantProblems, lockContent, OPERATOR_FUNCTIONS, OPERATOR_ROLE, operatorStatement,
   operatorStatementText, parseCommand, parseRecordRef, parseVersion, planOperation, sha256Text, SIGNING_KEY_FLAG, signaturePaths, trustedSigners,
-  type ActivationEvidence, type ActiveRow, type AuthorityInput, type AuthorityRecord, type CorpusGate, type Operation, type PlannedCall,
+  PUBLIC_GRANTEE, type AclEntry, type ActivationEvidence, type ActiveRow, type AuthorityInput, type AuthorityRecord, type CorpusGate, type GrantRow,
+  type Grants, type Operation, type PlannedCall,
   type ReviewedRuleset, type RulesetRow,
 } from "./operator-core";
-import { connectStaging, readEnvFile, stagingTarget, withReadOnly, withServiceRole, type Query } from "./staging";
+import { connectStaging, readEnvFile, stagingTarget, withOperatorRole, withReadOnly, type Query } from "./staging";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const POLICY = "src/modules/policy";
@@ -187,14 +189,29 @@ export async function readActive(query: Query): Promise<ActiveRow[]> {
     .map((r) => ({ ...r, version: Number(r.version) }));
 }
 
-/** Who may execute each of the five functions. */
-export async function readGrants(query: Query): Promise<Array<{ fn: string; role: string; execute: boolean }>> {
-  return query(`select p.proname as fn, r.role, has_function_privilege(r.role, p.oid, 'execute') as execute
+/**
+ * Who may execute each of the five functions, and who can become policy_operator, for every role in GRANT_ROLES (a role
+ * the database lacks is reported as absent, never skipped); and every ACL entry on them other than the owner's, with
+ * PUBLIC named. Catalog reads only, so it runs in the read-only transaction and as policy_operator alike.
+ */
+export async function readGrants(query: Query): Promise<Grants> {
+  const roles = await query<GrantRow>(`select p.proname as fn, r.name as role, x.oid is not null as exists,
+        coalesce(has_function_privilege(x.oid, p.oid, 'execute'), false) as execute,
+        coalesce(x.oid <> op.oid and pg_has_role(x.oid, op.oid, 'member'), false) as becomes_operator
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace and n.nspname = 'public'
-      cross join unnest($2::text[]) as r(role) where p.proname = any($1::text[]) order by 1, 2`, [OPERATOR_FUNCTIONS, [...APPLICATION_ROLES, "service_role"]]);
+      cross join unnest($2::text[]) as r(name)
+      left join pg_roles x on x.rolname = r.name
+      left join pg_roles op on op.rolname = $3
+      where p.proname = any($1::text[]) order by 1, 2`, [OPERATOR_FUNCTIONS, GRANT_ROLES, OPERATOR_ROLE]);
+  const acl = await query<AclEntry>(`select p.proname as fn, case when a.grantee = 0 then $2 else pg_get_userbyid(a.grantee) end as grantee,
+        a.privilege_type as privilege, a.is_grantable as grantable
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace and n.nspname = 'public'
+      cross join lateral aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+      where p.proname = any($1::text[]) and a.grantee <> p.proowner order by 1, 2, 3`, [OPERATOR_FUNCTIONS, PUBLIC_GRANTEE]);
+  return { roles, acl };
 }
 
-/** The one planned call; the caller runs it inside a service_role transaction. A refusal names the database's code only. */
+/** The one planned call; the caller runs it inside the policy_operator transaction. A refusal names the database's code only. */
 export async function executePlan(query: Query, call: PlannedCall): Promise<unknown> {
   try {
     return (await query<{ result: unknown }>(call.sql, [...call.params]))[0]?.result;
@@ -256,7 +273,7 @@ async function status(flags: ReadonlyMap<string, string>) {
     const grants = await readGrants(query);
     const trust = parseTrustRoot(trustRootAt(stagingTip()));
     return {
-      identity, rulesets, grants: { rows: grants, problems: grantProblems(grants) },
+      identity, rulesets, grants: { ...grants, problems: grantProblems(grants) },
       trust_root: trust.ok ? { path: TRUST_ROOT_PATH, signers: trustSummary(trust.root) } : { path: TRUST_ROOT_PATH, problems: trust.problems },
     };
   }));
@@ -314,12 +331,15 @@ async function operate(operation: Operation, flags: ReadonlyMap<string, string>,
       identity,
       row: channel && version ? await readRulesetRow(query, channel, version) : null,
       taken: ruleset ? await hashTaken(query, ruleset.sha256) : false,
+      grants: grantProblems(await readGrants(query)),
     }));
     const plan = planOperation({
       ...authorityInput, actor: flags.get("--actor"), confirm: flags.get("--confirm"), channel, version,
       ruleset, rulesetMerged: ruleset ? merged(ruleset.commit) : false, row: read.row, hashTaken: read.taken, corpus, evidence, now: new Date(),
     });
-    if (!plan.ok) return { refused: true, operation, problems: plan.problems };
+    // Not 0069's grants: nothing is planned, and the operator signs nothing.
+    const grantIssues = read.grants.map((problem) => `grants: ${problem}`);
+    if (!plan.ok || grantIssues.length > 0) return { refused: true, operation, problems: [...(plan.ok ? [] : plan.problems), ...grantIssues] };
     if (!execute) {
       return {
         dry_run: true, identity: read.identity, would_call: plan.call.summary, corpus: corpus?.measured ?? null, trusted_signers: trustedSigners(plan.trust),
@@ -347,8 +367,8 @@ async function operate(operation: Operation, flags: ReadonlyMap<string, string>,
     }
     const operator = authenticateOperator({ trust: plan.trust, record: plan.record, statement, signature, verify: sshKeygenVerifier, now: new Date() });
     if (!operator.ok) return { refused: true, operation, problems: operator.problems };
-    const result = await withServiceRole(client, async (query) => {
-      const problems = checkoutProblems(readCheckout(ROOT), statement.staging_head);
+    const result = await withOperatorRole(client, async (query) => {
+      const problems = [...checkoutProblems(readCheckout(ROOT), statement.staging_head), ...grantProblems(await readGrants(query)).map((p) => `grants: ${p}`)];
       if (problems.length > 0) throw new CommandRefused(`refused before the call: ${problems.join("; ")}`);
       return executePlan(query, plan.call);
     });

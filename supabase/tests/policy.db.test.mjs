@@ -4,11 +4,15 @@
  * never changes and whose lifecycle only moves forward under a second person's approval, with one active per channel;
  * append-only freshness reviews; shop records (evidence extensions, assessments, owner answers, authorisation records)
  * that each function checks against the actor's own workspace and bound shop, that are never updated, and that are
- * deleted only by compliance deletion, while the global tables stay. Synthetic rows only.
+ * deleted only by compliance deletion, while the global tables stay. Since 0069 (decision D1) the five ruleset lifecycle
+ * functions are policy_operator's alone: service_role and every other API role are refused them by permission, cannot
+ * become policy_operator, and keep the runtime functions; rolling 0069 back reopens B-1. Synthetic rows only.
  *
  *   TEST_DATABASE_URL=postgresql://...@127.0.0.1:5432/postgres pnpm test:db
  */
 import { createHash, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import pg from "pg";
 
@@ -41,6 +45,17 @@ async function tx(role, statements) {
 }
 const invocation = (fn, args) => `select public.${fn}(${args.map((_, i) => `$${i + 1}`).join(", ")}) as result`;
 const call = async (fn, ...args) => (await tx("service_role", [[invocation(fn, args), args]]))[0].result;
+/** A ruleset lifecycle call as the operator command makes it: as policy_operator (0069). */
+const operate = async (fn, ...args) => (await tx("policy_operator", [[invocation(fn, args), args]]))[0].result;
+/** The SQLSTATE `work` fails with, or "ok"; its transaction is always rolled back. */
+async function sqlstate(work) {
+  try {
+    await work;
+    return "ok";
+  } catch (error) {
+    return error.code;
+  }
+}
 const asOwner = async (fn, ...args) => (await q(invocation(fn, args), args))[0].result;
 
 let counter = 0;
@@ -207,53 +222,194 @@ describe("schema and access", () => {
       .rejects.toThrow(/permission denied/);
   });
 
-  it("makes every write a security-definer function owned by the migration role; service_role may call the runtime and operator functions, and no role the internal ones", async () => {
+  it("makes every write a security-definer function owned by the migration role; service_role may call the runtime functions, policy_operator only the operator functions, and no role the internal ones", async () => {
     const runtime = ["policy_record_evidence_extension", "policy_record_assessment", "policy_record_answer", "policy_revoke_answer",
       "policy_record_authorisation", "policy_ruleset_oldest_source_review"];
-    // The ruleset lifecycle and freshness review (0068): service_role only, for the operator command, never an app route.
+    // The ruleset lifecycle and freshness review: policy_operator only since 0069 (0068 gave them to service_role), for
+    // the operator command, never an app route.
     const operator = ["policy_register_ruleset", "policy_approve_ruleset", "policy_activate_ruleset", "policy_retire_ruleset", "policy_record_ruleset_review"];
     const internal = ["erase_policy_shop_records", "policy_owner_shop", "policy_check_package", "policy_ruleset_for_operation"];
     const triggers = ["guard_policy_ruleset", "guard_policy_shop_record"];
     const rows = await q(
       `select p.proname as name, p.prosecdef as definer, p.proconfig as config,
               p.proowner = (select relowner from pg_class where oid = 'public.policy_rulesets'::regclass) as owned,
-              has_function_privilege('service_role', p.oid, 'execute') as service, has_function_privilege('anon', p.oid, 'execute') as anon,
-              has_function_privilege('authenticated', p.oid, 'execute') as authenticated,
-              exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0) as public
+              has_function_privilege('service_role', p.oid, 'execute') as service, has_function_privilege('policy_operator', p.oid, 'execute') as operator,
+              has_function_privilege('anon', p.oid, 'execute') as anon, has_function_privilege('authenticated', p.oid, 'execute') as authenticated,
+              exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0) as public,
+              (select coalesce(array_agg(pg_get_userbyid(a.grantee)::text order by 1), '{}') from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+                where a.grantee <> p.proowner) as grantees
          from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = any($1)`, [[...runtime, ...operator, ...internal, ...triggers]]);
     expect(rows.map((r) => r.name).sort()).toEqual([...runtime, ...operator, ...internal, ...triggers].sort());
     for (const row of rows) {
       expect(row, row.name).toEqual({ name: row.name, definer: !triggers.includes(row.name), config: ["search_path=public, pg_temp"], owned: true,
-        service: runtime.includes(row.name) || operator.includes(row.name), anon: false, authenticated: false, public: false });
+        service: runtime.includes(row.name), operator: operator.includes(row.name), anon: false, authenticated: false, public: false,
+        grantees: runtime.includes(row.name) ? ["service_role"] : operator.includes(row.name) ? ["policy_operator"] : [] });
     }
   });
 
-  it("runs the whole ruleset lifecycle as service_role, with the same refusals, while browser roles and the internal helpers stay out of reach", async () => {
+  it("runs the whole ruleset lifecycle as policy_operator, with the same refusals, while service_role, the browser roles and the internal helpers stay out of reach", async () => {
     const channel = `t_${tag()}`;
     const content = rulesetContent({ channel });
     const r = { channel, version: 1, sha256: sha(content) };
     const sources = JSON.stringify(SOURCES.map((id) => ({ source_id: id, retrieved_at: daysFromNow(-1), version_label: "2026-12-10" })));
-    const registered = await call("policy_register_ruleset", channel, 1, content, r.sha256, COMMIT, `${channel}/v1.json`, TAXONOMY, "author_a");
-    await expect(call("policy_approve_ruleset", channel, 1, r.sha256, "author_a", "APPROVAL-1")).rejects.toThrow(/policy_ruleset_self_approval/);
-    await expect(call("policy_approve_ruleset", channel, 1, hex("0"), "approver_b", "APPROVAL-1")).rejects.toThrow(/policy_ruleset_hash_mismatch/);
-    expect(await call("policy_approve_ruleset", channel, 1, r.sha256, "approver_b", "APPROVAL-1")).toMatchObject({ id: Number(registered), status: "approved" });
-    await expect(call("policy_record_ruleset_review", channel, 1, r.sha256, "approver_b", "approver_b", "REVIEW-1", sources, "no_change"))
+    const registration = [channel, 1, content, r.sha256, COMMIT, `${channel}/v1.json`, TAXONOMY, "author_a"];
+    // service_role (the application's key) is refused every lifecycle function by permission (SQLSTATE 42501), before
+    // any policy check runs: the 0068 grant is gone.
+    expect(await sqlstate(call("policy_register_ruleset", ...registration))).toBe("42501");
+    const registered = await operate("policy_register_ruleset", ...registration);
+    for (const [fn, args] of [["policy_approve_ruleset", [channel, 1, r.sha256, "approver_b", "APPROVAL-1"]],
+      ["policy_record_ruleset_review", [channel, 1, r.sha256, "reviewer_c", "approver_b", "REVIEW-1", sources, "no_change"]],
+      ["policy_activate_ruleset", [channel, 1, r.sha256, COMMIT, "approver_b", "V1 assesses Meta only."]],
+      ["policy_retire_ruleset", [channel, 1, r.sha256, "approver_b"]]]) {
+      expect(await sqlstate(call(fn, ...args)), fn).toBe("42501");
+    }
+    await expect(operate("policy_approve_ruleset", channel, 1, r.sha256, "author_a", "APPROVAL-1")).rejects.toThrow(/policy_ruleset_self_approval/);
+    await expect(operate("policy_approve_ruleset", channel, 1, hex("0"), "approver_b", "APPROVAL-1")).rejects.toThrow(/policy_ruleset_hash_mismatch/);
+    expect(await operate("policy_approve_ruleset", channel, 1, r.sha256, "approver_b", "APPROVAL-1")).toMatchObject({ id: Number(registered), status: "approved" });
+    await expect(operate("policy_record_ruleset_review", channel, 1, r.sha256, "approver_b", "approver_b", "REVIEW-1", sources, "no_change"))
       .rejects.toThrow(/policy_review_self_approval/);
-    expect(await call("policy_record_ruleset_review", channel, 1, r.sha256, "reviewer_c", "approver_b", "REVIEW-1", sources, "no_change")).toBeTruthy();
-    expect(await call("policy_activate_ruleset", channel, 1, r.sha256, COMMIT, "approver_b", "V1 assesses Meta only.")).toMatchObject({ status: "active" });
-    expect(await call("policy_retire_ruleset", channel, 1, r.sha256, "approver_b")).toMatchObject({ status: "retired" });
+    expect(await operate("policy_record_ruleset_review", channel, 1, r.sha256, "reviewer_c", "approver_b", "REVIEW-1", sources, "no_change")).toBeTruthy();
+    expect(await operate("policy_activate_ruleset", channel, 1, r.sha256, COMMIT, "approver_b", "V1 assesses Meta only.")).toMatchObject({ status: "active" });
+    expect(await operate("policy_retire_ruleset", channel, 1, r.sha256, "approver_b")).toMatchObject({ status: "retired" });
     expect(await rulesetState({ id: registered })).toMatchObject({ status: "retired", approver: "approver_b" });
 
-    await expect(call("policy_ruleset_for_operation", channel, 1, r.sha256)).rejects.toThrow(/permission denied/);
-    await expect(call("policy_owner_shop", randomUUID(), "user_x")).rejects.toThrow(/permission denied/);
-    await expect(call("policy_check_package", randomUUID(), 1, 1, hex("0"))).rejects.toThrow(/permission denied/);
-    await expect(call("erase_policy_shop_records", 1)).rejects.toThrow(/permission denied/);
+    for (const role of ["service_role", "policy_operator"]) {
+      for (const [fn, args] of [["policy_ruleset_for_operation", [channel, 1, r.sha256]], ["policy_owner_shop", [randomUUID(), "user_x"]],
+        ["policy_check_package", [randomUUID(), 1, 1, hex("0")]], ["erase_policy_shop_records", [1]]]) {
+        await expect(tx(role, [[invocation(fn, args), args]]), `${role} ${fn}`).rejects.toThrow(/permission denied/);
+      }
+    }
     for (const role of ["anon", "authenticated"]) {
       const args = [channel, 1, r.sha256, "approver_b"];
       await expect(tx(role, [[invocation("policy_retire_ruleset", args), args]]), role).rejects.toThrow(/permission denied/);
-      const registration = [`${channel}x`, 1, content, r.sha256, COMMIT, `${channel}x/v1.json`, TAXONOMY, "author_a"];
-      await expect(tx(role, [[invocation("policy_register_ruleset", registration), registration]]), role).rejects.toThrow(/permission denied/);
+      const other = [`${channel}x`, 1, content, r.sha256, COMMIT, `${channel}x/v1.json`, TAXONOMY, "author_a"];
+      await expect(tx(role, [[invocation("policy_register_ruleset", other), other]]), role).rejects.toThrow(/permission denied/);
     }
+  });
+});
+
+describe("0069: the policy_operator role (decision D1)", () => {
+  const LIFECYCLE = ["policy_activate_ruleset", "policy_approve_ruleset", "policy_record_ruleset_review", "policy_register_ruleset", "policy_retire_ruleset"];
+  const VERIFY = join(process.cwd(), "supabase/tests/sql/0069_policy_operator_role.verify.sql");
+  const DOWN = join(process.cwd(), "supabase/migrations/0069_policy_operator_role.down.sql");
+  /** One call of each lifecycle function, naming no ruleset: each is either refused or reaches the function's own checks. */
+  const CALLS = {
+    policy_register_ruleset: ["t_nothing", 1, "{}", hex("0"), COMMIT, "t_nothing/v1.json", TAXONOMY, "nobody"],
+    policy_approve_ruleset: ["t_nothing", 1, hex("0"), "nobody", "x"],
+    policy_activate_ruleset: ["t_nothing", 1, hex("0"), COMMIT, "nobody", "x"],
+    policy_retire_ruleset: ["t_nothing", 1, hex("0"), "nobody"],
+    policy_record_ruleset_review: ["t_nothing", 1, hex("0"), "a", "b", "x", "[]", "no_change"],
+  };
+  const retireNothing = ["policy_retire_ruleset", CALLS.policy_retire_ruleset];
+
+  /**
+   * `work` in one transaction whose session is `session` (SET LOCAL SESSION AUTHORIZATION: CI's owner is a superuser),
+   * always rolled back. `attempt` runs statements in a savepoint and returns their SQLSTATE, or "ok".
+   */
+  async function asSession(session, work) {
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      if (session === "authenticator") {
+        // Supabase's REST gateway role: NOINHERIT, able to SET ROLE to anon, authenticated and service_role only. CI's
+        // plain Postgres has none, so it is emulated here, inside this transaction only.
+        const { rows: [{ present }] } = await client.query("select exists (select 1 from pg_roles where rolname = 'authenticator') as present");
+        if (!present) {
+          await client.query("create role authenticator noinherit nologin");
+          await client.query("grant anon, authenticated, service_role to authenticator");
+        }
+      }
+      await client.query(`set local session authorization ${session}`);
+      let n = 0;
+      const attempt = async (...statements) => {
+        const name = `attempt_${n++}`;
+        await client.query(`savepoint ${name}`);
+        try {
+          for (const [sql, params] of statements) await client.query(sql, params);
+          await client.query(`rollback to savepoint ${name}`);
+          return "ok";
+        } catch (error) {
+          await client.query(`rollback to savepoint ${name}`);
+          return error.code;
+        }
+      };
+      return await work(attempt, client);
+    } finally {
+      await client.query("rollback").catch(() => {});
+      client.release();
+    }
+  }
+
+  it("passes every check of the tracked verification SQL", async () => {
+    const rows = await q(readFileSync(VERIFY, "utf8"));
+    // 41 checks without authenticator (CI); 47 where it exists.
+    expect(rows.length).toBeGreaterThanOrEqual(41);
+    expect(rows.filter((row) => row.ok !== true)).toEqual([]);
+  });
+
+  it("refuses every API role's switch into policy_operator, and its calls, by permission (SQLSTATE 42501)", async () => {
+    for (const session of ["service_role", "anon", "authenticated"]) {
+      await asSession(session, async (attempt) => {
+        expect(await attempt(["set local role policy_operator"]), session).toBe("42501");
+        for (const [fn, args] of Object.entries(CALLS)) expect(await attempt([invocation(fn, args), args]), `${session} ${fn}`).toBe("42501");
+      });
+    }
+  });
+
+  it("refuses the REST API's own path: authenticator, switched to service_role, can call no lifecycle function and cannot become policy_operator", async () => {
+    await asSession("authenticator", async (attempt) => {
+      expect(await attempt(["set local role policy_operator"])).toBe("42501");
+      for (const [fn, args] of Object.entries(CALLS)) {
+        expect(await attempt(["set local role service_role"], [invocation(fn, args), args]), fn).toBe("42501");
+        expect(await attempt(["set local role service_role"], ["set local role policy_operator"]), fn).toBe("42501");
+      }
+      // The runtime read the service makes is untouched.
+      expect(await attempt(["set local role service_role"], ["select public.policy_ruleset_oldest_source_review(0)"])).toBe("ok");
+    });
+  });
+
+  it("keeps service_role's runtime freshness read, and gives policy_operator nothing beyond the five functions", async () => {
+    expect(await tx("service_role", [["select public.policy_ruleset_oldest_source_review(0) as oldest"]])).toEqual([{ oldest: null }]);
+    expect(await sqlstate(tx("policy_operator", [["select public.policy_ruleset_oldest_source_review(0)"]]))).toBe("42501");
+    expect(await sqlstate(tx("policy_operator", [["select count(*) from public.policy_rulesets"]]))).toBe("42501");
+    expect(await sqlstate(tx("policy_operator", [["select count(*) from public.product_policy_assessments"]]))).toBe("42501");
+    const authorisation = [randomUUID(), "user_x", "{}", randomUUID()];
+    expect(await sqlstate(tx("policy_operator", [["select public.policy_record_authorisation($1::uuid, $2, $3::jsonb, $4::uuid)", authorisation]]))).toBe("42501");
+    // The role switch is SET LOCAL: it ends with the transaction.
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      await client.query("set local role policy_operator");
+      expect((await client.query("select current_user as role")).rows[0].role).toBe("policy_operator");
+      await client.query("commit");
+      expect((await client.query("select current_user as role")).rows[0].role).not.toBe("policy_operator");
+    } finally {
+      client.release();
+    }
+  });
+
+  it("rolling 0069 back (its down script, run here in a transaction that is undone) gives service_role the five functions again: B-1 reopens", async () => {
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      await client.query(readFileSync(DOWN, "utf8"));
+      const { rows } = await client.query(
+        `select p.proname as fn, has_function_privilege('service_role', p.oid, 'execute') as service, array_to_string(p.proacl, ' ') as acl,
+                (select count(*) from pg_roles where rolname = 'policy_operator')::int as operator_roles
+           from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = any($1) order by 1`, [LIFECYCLE]);
+      expect(rows).toEqual(LIFECYCLE.map((fn) => ({ fn, service: true, acl: "postgres=X/postgres service_role=X/postgres", operator_roles: 0 })));
+      // B-1: the application's role reaches the lifecycle again. The call below is refused only by the function's own
+      // check (a raised policy code, SQLSTATE P0001), not by permission.
+      await client.query("savepoint b1");
+      await client.query("set local role service_role");
+      await expect(client.query(invocation(...retireNothing), retireNothing[1])).rejects.toMatchObject({ code: "P0001", message: expect.stringMatching(/^policy_/) });
+      await client.query("rollback to savepoint b1");
+    } finally {
+      await client.query("rollback").catch(() => {});
+      client.release();
+    }
+    // Undone: 0069's matrix holds again.
+    expect((await q(readFileSync(VERIFY, "utf8"))).filter((row) => row.ok !== true)).toEqual([]);
   });
 });
 

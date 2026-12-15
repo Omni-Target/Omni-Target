@@ -32,11 +32,12 @@ const pool = new pg.Pool({ connectionString: url, max: 6 });
 afterAll(() => pool.end());
 const q = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) => (await pool.query(sql, params)).rows as T[];
 
-async function asService<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> {
+/** One statement in its own transaction as `role`: service_role as the app runs, or policy_operator as the operator command does (0069). */
+async function asRole<T = Record<string, unknown>>(role: "service_role" | "policy_operator", sql: string, params: unknown[] = []): Promise<T[]> {
   const client = await pool.connect();
   try {
     await client.query("begin");
-    await client.query("set local role service_role");
+    await client.query(`set local role ${role}`);
     const { rows } = await client.query(sql, params);
     await client.query("commit");
     return rows as T[];
@@ -47,8 +48,13 @@ async function asService<T = Record<string, unknown>>(sql: string, params: unkno
     client.release();
   }
 }
-const call = async <T>(fn: string, ...args: unknown[]): Promise<T> =>
-  (await asService<{ result: T }>(`select public.${fn}(${args.map((_, i) => `$${i + 1}`).join(", ")}) as result`, args))[0].result;
+const asService = <T = Record<string, unknown>>(sql: string, params: unknown[] = []) => asRole<T>("service_role", sql, params);
+const invoke = async <T>(role: "service_role" | "policy_operator", fn: string, args: unknown[]): Promise<T> =>
+  (await asRole<{ result: T }>(role, `select public.${fn}(${args.map((_, i) => `$${i + 1}`).join(", ")}) as result`, args))[0].result;
+/** A runtime function, as the app calls it. */
+const call = async <T>(fn: string, ...args: unknown[]): Promise<T> => invoke<T>("service_role", fn, args);
+/** A ruleset lifecycle function, as the operator command calls it: policy_operator alone may execute them since 0069. */
+const operate = async <T>(fn: string, ...args: unknown[]): Promise<T> => invoke<T>("policy_operator", fn, args);
 const RAISED = /\b(workspace_access_denied|policy_[a-z_]+)\b/;
 const through = async <T>(work: () => Promise<T>): Promise<T> => {
   try {
@@ -94,9 +100,9 @@ async function testRuleset(): Promise<TestRuleset> {
   const text = canonicalJson(content);
   const sha256 = sha256Hex(text);
   const path = `${channel}/v1.json`;
-  await call("policy_register_ruleset", channel, 1, text, sha256, COMMIT, path, TAXONOMY_SHA, "test author");
-  await call("policy_approve_ruleset", channel, 1, sha256, "test approver", "TEST-APPROVAL-1");
-  await call("policy_activate_ruleset", channel, 1, sha256, COMMIT, "test approver", "Test limitations statement.");
+  await operate("policy_register_ruleset", channel, 1, text, sha256, COMMIT, path, TAXONOMY_SHA, "test author");
+  await operate("policy_approve_ruleset", channel, 1, sha256, "test approver", "TEST-APPROVAL-1");
+  await operate("policy_activate_ruleset", channel, 1, sha256, COMMIT, "test approver", "Test limitations statement.");
   return { channel, path, content, sha256 };
 }
 
