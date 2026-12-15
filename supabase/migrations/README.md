@@ -30,6 +30,49 @@ string**. Use the **Session pooler** (port `5432`, IPv4-friendly) or the
 doesn't support the migration transactions. `DATABASE_URL` / `POSTGRES_URL` are
 also accepted.
 
+## Connections and TLS
+
+**Local databases** (host `localhost` or `127.0.0.1`: development, CI and
+`provision.mjs` throwaways) work as before. There is no TLS, and the connection
+string goes to `pg` exactly as written.
+
+**Any other host gets verified TLS, or no connection at all**
+([`supabase/migrate-connection.mjs`](../migrate-connection.mjs)):
+
+- The server's certificate must chain to the pinned Supabase root CAs in
+  [`evals/brief/net/supabase-root-cas.pem`](../../evals/brief/net/supabase-root-cas.pem)
+  and nothing else, not the system trust store. The bundle's fingerprints are
+  checked when it loads (`evals/brief/stages/pooler-tls.mjs`).
+- The certificate must match the host name in the connection string, which is
+  also sent for SNI.
+- If either check fails, or the server offers no TLS, the run stops before the
+  user name or password is sent.
+
+The dashboard connection string above needs no change. You may add
+`?sslmode=verify-full`: it asks for exactly what is enforced.
+
+These are refused before connecting, with a message and exit code 1:
+
+| Refused | Why, and what to do |
+|---|---|
+| Any other `sslmode` (`disable`, `allow`, `prefer`, `require`, `verify-ca`, `no-verify`) | It asks for weaker checks. Remove it. |
+| Any other query parameter, including `sslrootcert`, `sslcert`, `sslkey`, `ssl`, `uselibpqcompat`, `sslnegotiation`, `host`, `port`, `user`, `password`, `options` and `application_name` | `pg` would let it replace the enforced settings. Remove it. |
+| An IP address as the host (IPv4, IPv6, or a loopback address other than `127.0.0.1`) | The certificate is verified against a name. Use the DNS host name. |
+| Anything other than a `postgres://` or `postgresql://` URL with a host (key=value strings, Unix socket paths) | Use the URL form. |
+
+Local or remote is decided from the parsed host, never from the text. So
+`user:pass@localhost:5432@db.example.com`, or a `?host=` parameter, is treated
+as remote.
+
+The trusted roots change only by changing the pinned bundle and its
+fingerprints, through review. No setting or environment variable replaces them,
+and `PGSSLMODE` and `NODE_TLS_REJECT_UNAUTHORIZED` have no effect on these
+connections.
+
+This covers `migrate.mjs` (`pnpm migrate*`) only. `provision.mjs` and
+`schema-catalog.mjs` still connect to a hosted database without certificate
+verification, until they are hardened separately.
+
 ## Commands
 
 ```bash

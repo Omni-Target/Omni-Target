@@ -15,6 +15,10 @@
  * Requires a direct Postgres connection string (the Supabase service-role key
  * cannot run DDL). Set SUPABASE_DB_URL (or DATABASE_URL / POSTGRES_URL) in
  * .env.local — see supabase/migrations/README.md.
+ *
+ * A remote database is reached only over TLS verified against the pinned
+ * Supabase root CAs and the host name (supabase/migrate-connection.mjs); a
+ * local one (localhost, 127.0.0.1) without TLS, as before.
  */
 import {
   readFileSync,
@@ -25,6 +29,7 @@ import {
 import { fileURLToPath } from "node:url";
 import { dirname, join, basename } from "node:path";
 import pg from "pg";
+import { migrationClientConfig } from "./migrate-connection.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, "..");
@@ -101,12 +106,18 @@ async function withClient(fn) {
     );
     process.exit(1);
   }
-  const client = new pg.Client({
-    connectionString,
-    // Local and CI databases have no TLS; hosted ones do.
-    ssl: /@(127\.0\.0\.1|localhost)[:/]/.test(connectionString) ? false : { rejectUnauthorized: false },
-    connectionTimeoutMillis: 10_000,
-  });
+  // Local and CI databases have no TLS; a hosted one gets verified TLS or no connection at all.
+  let config;
+  try {
+    config = migrationClientConfig(connectionString);
+  } catch (err) {
+    console.error(
+      `\n✗ Refusing to connect: ${err.message}\n` +
+        "  See supabase/migrations/README.md, \"Connections and TLS\".\n",
+    );
+    process.exit(1);
+  }
+  const client = new pg.Client(config);
   await client.connect();
   try {
     return await fn(client);
