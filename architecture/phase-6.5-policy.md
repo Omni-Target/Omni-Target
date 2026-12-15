@@ -1,15 +1,15 @@
 # Phase 6.5: advertising policy eligibility and intelligence
 
-**Status: Revision 3.2 approved on 2026-12-07, with P21 and P25 as recorded. Task 6.5-1 is complete (PR #99, merged into `staging`). Task 6.5-2 is complete (PR #100, merged into `staging` as `c2d7885`). Task 6.5-3 is complete (migrations 0067 and 0068, both applied to the staging database; PR #101, merged into `staging` as `71ed724`). Task 6.5-4 is complete (no migration; PR #102, merged into `staging` as `96f583e`). Task 6.5-5 is implemented and in review (no migration); it is not merged. Task 6.5-6 is not authorised. The product owner's G1 decisions of 2026-12-08 are recorded below, including the close-out: G1 is complete except P22, which stays open for the 6.5-6 gate. Physical gaming equipment is excluded from P21-2, and the gambling signal vocabulary keeps only the six exact P21-2 phrases (G1-15-A1). G2 has not taken place: the Meta ruleset is a draft, no database holds it, and nothing activates it. Completing G1 approves no future capability, and each task needs its own authorisation (P24).**
+**Status: Revision 3.2 approved on 2026-12-07, with P21 and P25 as recorded. Task 6.5-1 is complete (PR #99, merged into `staging`). Task 6.5-2 is complete (PR #100, merged into `staging` as `c2d7885`). Task 6.5-3 is complete (migrations 0067 and 0068, both applied to the staging database; PR #101, merged into `staging` as `71ed724`). Task 6.5-4 is complete (no migration; PR #102, merged into `staging` as `96f583e`). Task 6.5-5 is complete (no migration; PR #103, merged into `staging` as `44f699f`). Task 6.5-6 is implemented and in review (no migration); it is not merged. Its G2 is held at the pre-activation state, because staging has no product the sample could draw. The product owner's G1 decisions of 2026-12-08 are recorded below, including the close-out: G1 is complete except P22, which stays open for the 6.5-6 gate. Physical gaming equipment is excluded from P21-2, and the gambling signal vocabulary keeps only the six exact P21-2 phrases (G1-15-A1). G2 has not taken place: the Meta ruleset is a draft, no database holds it, and nothing activates it. Completing G1 approves no future capability, and each task needs its own authorisation (P24).**
 
 - **Authoritative specification:** the Revision 3.2 proposal (71 pages). This document records task results and decisions; it does not restate the specification.
 - **Task 6.5-1** (sources, census, coverage inventory, interpretation register, map, questions, evidence requirements, manifest, channel registry and corpus): branch `phase6.5/task1-sources-coverage`, from `staging` at `4bccd87`. No migration.
 - **Task 6.5-2** (pinned taxonomy, engine, decision procedure, corpus harness, property and mutation tests): branch `phase6.5/task2-engine-harness`, from `staging` at `c5923c5`. No migration. Merged into `staging` as `c2d7885` (PR #100).
 - **Task 6.5-3** (the six policy tables, their write functions, permissions, append-only triggers and compliance deletion): branch `phase6.5/task3-policy-tables`, from `staging` at `c2d7885`. Migration `0067_policy_tables`, corrected forward by `0068_policy_corrections` after the independent audit of PR #101. Merged into `staging` as `71ed724` (PR #101).
 - **Task 6.5-4** (the policy evidence extension and the on-demand assessment service): branch `phase6.5/task4-service-extension`, from `staging` at `71ed724`. No migration. Merged into `staging` as `96f583e` (PR #102).
-- **Task 6.5-5** (the owner's backend endpoints for policy questions, answers and typed authorisation records): branch `phase6.5/task5-owner-endpoints`, from `staging` at `96f583e`. No migration.
-- **The Meta ruleset is a draft.** Nothing activates it, and no `rulesets/activated.json` exists. The 6.5-4 service calls the engine on demand, but no route, page or job calls the service, and it refuses every database ruleset while no lock is committed. The 6.5-5 owner endpoints resolve the same chain, so until 6.5-6 activates a ruleset they show no questions and record no answer or authorisation record. Migration 0067 creates the ruleset tables but registers no ruleset.
-- Task 6.5-6 needs its own authorisation.
+- **Task 6.5-5** (the owner's backend endpoints for policy questions, answers and typed authorisation records): branch `phase6.5/task5-owner-endpoints`, from `staging` at `96f583e`. No migration. Merged into `staging` as `44f699f` (PR #103).
+- **Task 6.5-6** (the rule owner's operator command, the read-only staging census and sample, the blind review tooling, the corpus measurement and the coverage report; G2): branch `phase6.5/task6-sample-activation`, from `staging` at `44f699f`. No migration. G2 is held: see "Task 6.5-6" and [the coverage report](phase-6.5-coverage-report.md).
+- **The Meta ruleset is a draft.** Nothing activates it, and no `rulesets/activated.json` exists. The 6.5-4 service calls the engine on demand, but no route, page or job calls the service, and it refuses every database ruleset while no lock is committed. The 6.5-5 owner endpoints resolve the same chain, so until G2 activates a ruleset they show no questions and record no answer or authorisation record. No ruleset is registered in the staging database.
 
 ## Task results
 
@@ -1704,6 +1704,380 @@ Messages are client-safe. A validation refusal names the field at fault, and not
   - AI evaluations and live tests: no prompt, model or external integration changed.
 - **No staging database operation.**
 
+### Task 6.5-6: operator command, staging census and sample, coverage report; G2 held (no migration)
+
+Authorised on 2026-12-15, together with the PR #103 merge. In brief:
+
+- **Built.** The rule owner's operator command for the five ruleset lifecycle functions. The read-only staging census and seeded sample. The blind review, reconciliation and acceptance files and their checks. The sample measurement.
+- **Staging has no eligible product.** The census found 2 covered products on the two shops and no stored Task 4 evidence package, so the draw selected 0 of 150 products.
+- **The corpus passes P15.** No human review was possible, and P22 stays open.
+- **G2 is held.** Nothing is registered, approved or activated, and no lock exists.
+
+The numbers are in [the coverage report](phase-6.5-coverage-report.md).
+
+#### Module layout
+
+| File | Role |
+|---|---|
+| `scripts/ops/policy/staging.ts` | The one database target, and how the commands reach it: target refusal, the verified-TLS session pooler, the database's identity check, and the read-only or `service_role` transaction. |
+| `scripts/ops/policy/operator-core.ts` | The operator command's rules, pure: the command allowlist, the authority record and its signatures, who may act, preconditions, the single planned call, the corpus gate, the operator's execution challenge, the lock and the grants. |
+| `scripts/ops/policy/authority.ts` | The trust root and the OpenSSH signature checks (PR #104 remediation). |
+| `scripts/ops/policy/checkout.ts` | The `--execute` checkout guard (PR #104 remediation). |
+| `scripts/ops/policy/ruleset.ts` | The command: git reads of the record, its signatures, the trust root and the reviewed file, read-only database reads, the plan, and `--execute`. |
+| `scripts/ops/policy/sample-core.ts` | The sample's rules, pure: pools, the seeded draw, review files, label, reconciliation and acceptance checks, measurement and the sample gate. |
+| `scripts/ops/policy/sample-report.ts` | The committed sample report, the reviewers' label attestations, and the report's independent validation at activation (PR #104 remediation). |
+| `scripts/ops/policy/sample.ts` | `census`, `draw`, `attest`, `measure`, `sign-report` and `report`. |
+| `scripts/ops/policy/test-kit.ts` | Test-only: throwaway keys and a synthetic sample, for the tests beside it. |
+| `src/modules/policy/engine.ts` | Adds `categoryCoverage`, a category's coverage and engaged areas from the map alone; `evaluatePolicy` is unchanged. |
+| `src/modules/policy/corpus/harness.ts` | Exports `classify`, which the sample measurement reuses; no logic change. |
+| `architecture/policy-approvals/README.md` | The authority record, the signatures, the trust root and its provisioning. |
+| `architecture/policy-approvals/trusted-signers.json` | The trust root: no key yet, so every operation is refused. |
+| `architecture/phase-6.5-coverage-report.md` | The coverage and limitations report. |
+
+`.gitignore` adds `/evals/policy/.local/`. `vitest.config.ts` and `vitest.db.config.mjs` run `scripts/ops/policy/**/*.test.ts` in Verify and `*.db.test.ts` in Database.
+
+#### The operator command
+
+Run from a checkout: `pnpm exec tsx --tsconfig scripts/ops/policy/tsconfig.json scripts/ops/policy/ruleset.ts <command> …`.
+
+| Command | What it does |
+|---|---|
+| `status` | Read-only: the rulesets, their reviews, and who may execute the five functions |
+| `lock` | Read-only: prints `rulesets/activated.json` for the active rulesets, validated by the service's `prepareLock`; writes nothing |
+| `verify` | Read-only: resolves a channel through the assessment service's own `resolveRuleset` (database row, committed lock and committed file) |
+| `register`, `approve`, `activate`, `retire`, `review` | Plans one call; makes it only with `--execute` |
+
+**Target.** Credentials come only from the env file the operator names. The operator names the expected project, which must be staging. Every reference in the database and Supabase URLs must be staging, and the production reference is refused by name. The connection uses the session pooler, with TLS verified against the pinned roots. Before any work, the database must identify itself: exactly the two test shops, with 0067 and 0068 applied. Nothing prints a credential.
+
+**Who may act (the rule owner and the approval reference).** A service-role credential only proves that the caller can reach the database. So every operation needs an authority record and the rule owner's signatures, as the PR #104 remediation made them (see [the README](policy-approvals/README.md) and "PR #104 remediation" below):
+
+- **Where it lives.** A JSON file under `architecture/policy-approvals/`, merged into `origin/staging` and still there unchanged on the tip. A merge makes it visible; it authorises nothing.
+- **How it is named.** As `<path>@<commit>`, which the database records as the approval reference.
+- **The author and rule owner.** It names them exactly as the reviewed file's `approval` block does (`author_is_approver: false`).
+- **The rule owner's signature.** An OpenSSH signature over the record's exact bytes, verified under the trust root's `rule_owner` key for that person.
+- **The operator.** At `--execute`, the operator signs an execution challenge with the rule owner's key. `--actor` must name the rule owner, but only states intent, and `--confirm` must repeat the content SHA-256.
+
+**Checked before any call:**
+
+- the arguments, against a per-command allowlist;
+- the record's schema, its merge, and its operation, channel, version, path, commit and hash;
+- the reviewed file at the ruleset commit: merged, the same hash, channel and version, and canonical text that hashes to it;
+- self-approval, including a respelled name;
+- the row's state for the transition, and its hash, commit, path, author and approver.
+
+Each operation adds its own conditions:
+
+- **Approval** needs the corpus gate (P15), computed entirely at the ruleset commit.
+- **Activation** needs the G2 sign-off:
+  - the nine gates;
+  - the second reviewer, who is the trust root's P22 person and neither the rule owner nor the author;
+  - the limitations statement and its hash;
+  - G1 approved by the reviewed file's approver, with no unreviewed coverage area;
+  - the committed coverage report and sample report, each matching its hash, with the sample report validated from its counts and both reviewers' signatures, and its derived gate passed;
+  - the corpus gate, with no corpus over-restriction or excess constraint (the command cannot verify their acceptance);
+  - fresh sources.
+- **A review** needs a reviewer who is not the approver, the source reviewer's co-signature, and every source once.
+
+`--execute` needs `--signing-key`, a fully clean checkout (untracked files included), and `HEAD` exactly `origin/staging`, which must equal the remote's `staging` branch now and the tip the authority was read at. The operator signs the execution challenge, the signature is verified, and the command makes the one fixed statement, as `service_role`, after the identity check, with the checkout checked again inside that transaction. A database refusal is reported by its policy code (raised exceptions only), and anything else by SQLSTATE.
+
+**The database keeps its own checks.** 0067 and 0068 are unchanged, and the DB test bypasses the command to show that each check still refuses:
+
+- hash recomputation (`policy_ruleset_hash_mismatch`);
+- self-approval;
+- approver and commit match;
+- transitions;
+- `policy_ruleset_not_reviewable`;
+- review self-approval and sources;
+- `policy_ruleset_stale`;
+- immutable content and no deletion;
+- EXECUTE for `service_role` only. `authenticated` and `anon` get SQLSTATE 42501.
+
+**Never reachable from the application** (`boundaries.test.ts`):
+
+- no file under `src/` imports `scripts/ops`;
+- outside migrations and database tests, only `operator-core.ts` names the five functions;
+- each operation is one fixed statement, executed only through `withServiceRole` after the identity check;
+- only `--execute` writes;
+- the authority is checked before any connection, and the operator authenticated before `withServiceRole`, with the checkout checked again inside it (PR #104 remediation).
+
+There is no UI, route, page or job. Subagents may not run `scripts/ops` (the guard hook).
+
+**Read-only on staging, 2026-12-15:**
+
+- `status`: no ruleset registered, and the grants are as 0068 sets them: `service_role` may execute the five functions, `anon` and `authenticated` may not, with no grant problem;
+- `verify --channel meta`: `missing`;
+- `lock`: `activated: []`.
+
+No operation was planned or executed against staging.
+
+#### The staging census and sample
+
+**What is assessed.**
+- The draft ruleset is evaluated in memory, for corpus evaluation, as the corpus is. It is not registered.
+- A product is assessed only with its own latest stored Task 4 package and a policy evidence extension, built in memory from the mirror, that describes the same product sync. Nothing is rebuilt or invented; E1 stays deferred to A1.
+- No owner answers or authorisation records exist on staging (checked), so a product that needs one withholds as `unresolved`.
+- The census and draw run in one read-only transaction (`transaction_read_only = on` is asserted) and write nothing to staging.
+
+**The pools** (spec "Staging sample"):
+- **A:** a positive decision in a category whose map path engages exactly one high-risk area: tobacco, weapons, drugs, health and wellness, alcohol or hazardous goods. At least 5 per area.
+- **B:** other `allow_with_constraints`, at least 5 per primary restricted area.
+- **C:** other `allow`, one per vertical, largest first.
+- **D:** withheld, in proportion to the primary reason, excluding `not_covered` and the stale step.
+- **Order and seed.** A, B, C and D fill in that order; spare slots pass to A, B, C, D; there is one recorded seed. No product is in two pools or selected twice.
+
+**Result.** 2 covered products on staging, 0 assessed (no stored package), 0 eligible in every pool. The draw used seed `p656-2026-12-15-s1` (run `p656-20261215T094734Z`), selected 0 and wrote nothing.
+
+#### Blind review, reconciliation and acceptance (tooling; not used)
+
+- **The draw's files.** `draw` writes three files, only inside `evals/policy/.local/<run>/` and only after `git check-ignore` confirms the path, each with mode 600, never overwriting:
+  - `sample.json`, with the engine's results, for measurement only;
+  - `review-rule_owner.json`;
+  - `review-second_reviewer.json`.
+- **What a review file holds.** The product's facts and the ruleset's reference: areas, constraint rules, questions. It has no engine result, pool, group or other reviewer's label, and each reviewer gets their own seeded order. Each label records:
+  - the expected decision and primary reason;
+  - the expected constraint rules;
+  - the reasoning;
+  - whether it is ambiguous, with a note.
+- **What `measure` requires.**
+  - Two completed reviews, by two different reviewers, covering exactly the sample, every label complete, each attested with its reviewer's own key before the reconciliation exists (PR #104 remediation).
+  - Disagreements go to a reconciliation file. The command writes the template only after both reviews are complete. Both reviewers' names must match their reviews; each original label stays unchanged beside the reconciled one; every item needs a note.
+  - Every over-restriction and excess constraint needs the rule owner's explanation and decision.
+  - Nothing is resolved silently, and only an aggregate report leaves the local folder: `omnitarget.policy.sample-report.v2` since the PR #104 remediation, signed by both reviewers.
+
+No review file was written, because the sample was empty.
+
+#### Data handling
+
+- `/evals/policy/.local/` is ignored by git. This was verified with `git check-ignore` before any staging read.
+- The folder is empty at closure: no sample, review or label file was created.
+- The scratch census check ran outside the repository and has been deleted.
+- Only aggregates are committed (the coverage report).
+- No regression arose, so no synthetic corpus case was added.
+
+#### Thresholds and G2
+
+- **Corpus (P15):** passed. 682 cases, 0 unsafe, 0% over-restriction overall and in every area, 0% excess, 105 of 105 correctly constrained.
+- **Sample:** not measurable, with 0 sampled. No unsafe rate, over-restriction, excess, disagreement or statistical bound can be reported.
+- **G2:** gates 1, 3, 4, 5 and 8 are unmet and gate 6 is only partly met; see the coverage report, section 7. G2 is held at the pre-activation state: there is no partial activation, no registration and no lock.
+
+#### What G2 needs from the owner
+
+- **Products the sample can draw.** One of these, each needing its own authorisation:
+  1. **A bounded, categorised dev-store sample on omni-dev, with brief generation for those products.** Generating briefs stores Task 4 packages. This was the owner's stated preference on 2026-12-08. It needs Shopify writes to the dev store, and model calls and credits under the Phase 6 Task 2 billing restriction.
+  2. **A1 (package persistence before the brief gate).** It removes the need to generate briefs, but still needs categorised products.
+  3. **A specification amendment (P15, P26)** to activate V1 on corpus evidence alone and measure staging later. This changes what G2 means.
+
+  Recommended: option 1, with or without option 2.
+- **In every case:**
+  - the trust root provisioned with the rule owner's and the P22 second reviewer's keys (see the README's "Provisioning the trust root");
+  - the rule owner's and the second reviewer's (P22) blind reviews;
+  - reconciliation and acceptance;
+  - the signed limitations statement;
+  - the authority records, each signed with the rule owner's key and merged through a PR before the command runs.
+
+#### Interpretations and decisions for review
+
+1. **Pool A.** "A vertical the ruleset maps to exactly one high-risk area" is read as the product's category path engaging exactly one of the six areas through the map: a rule, a requirement or a grey zone, not a plain exclusion.
+   - It is category-only. Product evidence (a bundle, a weak signal) can raise more areas in the assessment without moving a product into A.
+   - A category engaging two or more high-risk areas goes to B, C or D. Apparel engages four.
+2. **Pool B's "primary restricted area"** is the first restricted area in the ruleset's area order.
+3. **Reviewers label the state at sampling time**, with no owner answers: where V1 needs an answer, the expected outcome is withhold `unresolved`.
+4. **Every operation needs a record signed by the rule owner, not only activation and freshness review.** Registration, approval and retirement need one too. Approval also needs the corpus gate.
+5. **The lock is committed by a PR after activation.** Between activation and that merge, the service refuses the active ruleset (fail closed).
+   - That PR also changes `committedGovernance`, which still uses `NO_ACTIVATED_RULESETS`, to import the committed `rulesets/activated.json`.
+   - This task does not make that change: a build cannot import a lock file that does not exist yet, and committing an empty lock would contradict the 6.5-1 tests, which treat its absence as "nothing activated".
+6. **The rule owner's identity** is the name the reviewed file's `approval.approver` gives ("product owner"). As first delivered, the command only compared that name with `--actor` and the record, and could not authenticate a person. **Superseded by the PR #104 remediation:** the rule owner is now authenticated by signature, under the key the trust root assigns to that name.
+
+#### Verification
+
+As first delivered (`ecd8a12`). The remediation's verification is under "PR #104 remediation".
+
+- **Unit tests:**
+  - `pnpm exec vitest run scripts/ops/policy/`: 3 files, 45 tests passed (`operator-core.test.ts` 20, `sample-core.test.ts` 16, `staging.test.ts` 9);
+  - `pnpm exec vitest run src/modules/policy`: 12 files, 244 passed, because `engine.ts` and `harness.ts` changed. This includes `engine.test.ts` (32), which checks `categoryCoverage` against `evaluatePolicy` on every corpus case;
+  - `pnpm exec vitest run src/platform/boundaries.test.ts`: 41 passed.
+- **DB test** on a throwaway local Postgres 17 (`127.0.0.1:55434`), built with `provision.mjs --baseline-only` and then `migrate.mjs up` through 0068: `ruleset.db.test.ts`, 4 passed. It covers the full lifecycle through the planned calls, the lock and `resolveRuleset` reaching `ready`, the database's own refusals and the grants.
+- **Types and lint:** `npx tsc --noEmit -p .` and `pnpm exec eslint` on the changed files are clean.
+- **Staging (read-only only):** `sample.ts census`, `sample.ts draw`, and `ruleset.ts status`, `verify` and `lock`. Every refused target (`--expect-ref` naming production) was refused before connecting. No staging write.
+- **Skipped:**
+  - the full unit and DB suites, which CI Verify and Database run on the final head;
+  - `service.db.test.ts` and `owner.db.test.ts`: the service, repository and owner modules did not change;
+  - `pnpm build`: no route, page or Next.js configuration changed; CI runs it;
+  - AI evaluations and live tests: no prompt, model or external integration changed.
+
+#### PR #104 remediation: operator authority and G2 evidence
+
+The independent review of PR #104 found four gaps, remediated on the same branch. The mechanism is described in full in [the policy-approvals README](policy-approvals/README.md).
+
+| Finding | What was wrong | What it is now |
+|---|---|---|
+| **A. Authority** | The record carried the rule owner's name in `signed_by`, and the operator supplied a name with `--actor`. Neither authenticated anyone. | **Record v2** (`omnitarget.policy.ruleset-authority.v2`): `signed_by` is gone, and the record has an `expires_at` at most 30 days after `signed_at`.<br><br>**The rule owner's signature.** An OpenSSH signature over the record's exact committed bytes, in `<record>.sig`, verified under the key the trust root assigns to the named rule owner.<br><br>**The trust root**, `architecture/policy-approvals/trusted-signers.json`, is read from the `origin/staging` tip. The record must still be there unchanged.<br><br>**The operator** signs an execution challenge with the rule owner's key at `--execute`. The challenge binds the call, the record and its SHA-256, the ruleset, the staging head, the database, the time and a fresh nonce.<br><br>**What is not authority:** a merge, a GitHub approval, a name or the credential. |
+| **B. G2 evidence** | Activation accepted a sample report whose `gate.passed` was `true`, with only its ruleset hash and reconciliation counts checked. | **Report v2** (`omnitarget.policy.sample-report.v2`): aggregate counts only, signed by both reviewers.<br><br>**The validator** (`sample-report.ts`) recomputes, rather than reads:<br>- the selection, from the eligible counts;<br>- every measure, rate, denominator and bound, from the cells;<br>- every pool's, group's and vertical's results, from the same cross-tab, matched key for key (PR #104 follow-up, below);<br>- the count withheld for another reason, from the cross-tab's primary-reason flag, exactly (PR #104 final remediation, below);<br>- the reconciliation and acceptance accounting;<br>- the gate.<br><br>A report whose gate disagrees with its counts is refused. An empty sample, an empty pool D, or no reviewed positive product fails. |
+| **C. P22** | The second reviewer was a name in the record. | **The second reviewer** is the trust root's one `p22_second_reviewer`. Each reviewer attests their own completed blind review with their own key before any reconciliation exists, bound to the run, seed, ruleset, population digest, sample record and their review file's digest. Both sign the final report body.<br><br>**Separation.** The rule owner may hold no other role, so one key cannot sign both reviews. |
+| **D. Checkout guard** | `--execute` needed only a clean tracked tree and `HEAD` on `origin/staging`. | **The guard** (`checkout.ts`) needs:<br>- no modified, staged or untracked path;<br>- `HEAD` exactly `origin/staging`;<br>- `origin/staging` equal to the remote branch now (`git ls-remote`);<br>- `HEAD` equal to the tip the authority and trust root were read at.<br><br>**The recheck.** It is checked again inside the `service_role` transaction, against the head the operator signed, immediately before the one call. A failure rolls back. |
+
+**Related weaknesses found by the audit, and fixed within this scope:**
+
+- **G1 and the coverage inventory** are derived from the reviewed file (G1 approved by its approver, and no unreviewed area), not taken from the record's boolean.
+- **P22** is derived from the trust root.
+- **Corpus over-restriction and excess constraints.** Each needs the rule owner's explained acceptance, and the command cannot verify that. So activation is refused while the corpus has any. It has none today.
+- **Files are compared as committed.** The command reads files from git as exact bytes, refusing invalid UTF-8, so the bytes verified are the bytes signed.
+- **Evidence paths** refuse `..` and hidden segments.
+- **The measurement** refuses a product sampled twice, and an engine decision that its pool cannot hold.
+
+**Unchanged:**
+
+- the staging-only target, verified TLS and the database identity check before `service_role`;
+- one fixed statement per operation, with rollback on any failure;
+- every database check (0067 and 0068 are untouched);
+- the gitignored local folder and its deletion;
+- P15 and P26;
+- the Meta V1 policy content.
+
+**Outstanding owner action.** The trust root lists no key, so every operation is refused (fail closed). The owner must provision:
+
+- the rule owner's key;
+- the P22 second reviewer's key;
+- source reviewers' keys, when a freshness review is due.
+
+Each person generates their own key. The owner confirms each fingerprint directly with its holder, and merges the entries through a PR (README, "Provisioning the trust root"). Protecting `architecture/policy-approvals/**` and `scripts/ops/policy/**` with a code owner's required review is recommended, and is the owner's to configure.
+
+**What this does not prevent:**
+
+- the holder of the `service_role` credential calling the functions directly, where only the database's checks apply;
+- anyone who can merge into `staging` changing the trust root or the verifier;
+- a compromised operator machine.
+
+**Verification:**
+
+- **Unit tests:** `pnpm exec vitest run scripts/ops/policy/ src/platform/boundaries.test.ts`: 7 files, 131 tests passed. By file:
+  - `authority.test.ts` 7 and `checkout.test.ts` 6 (both new);
+  - `operator-core.test.ts` 34;
+  - `sample-core.test.ts` 17;
+  - `sample-report.test.ts` 16 (new);
+  - `staging.test.ts` 9;
+  - `boundaries.test.ts` 42.
+
+  Every signature in these tests is real (`ssh-keygen`), made with throwaway keys generated for the run. The checkout tests use temporary git repositories.
+- **DB test** on a throwaway local Postgres 17 (`127.0.0.1:55434`), built with `provision.mjs --baseline-only` and `migrate.mjs up` through 0068, then removed: `ruleset.db.test.ts`, 4 passed. It runs the full lifecycle with signed records and a signed, validated sample report.
+- **Types, lint and whitespace:** `npx tsc --noEmit -p .`, `pnpm exec eslint` on the changed files, and `git diff --check` are clean.
+- **Skipped:**
+  - the full unit and DB suites, which CI runs;
+  - `src/modules/policy`: unchanged;
+  - `pnpm build`: no route, page or configuration changed;
+  - AI evaluations: no prompt or model change.
+- **Not touched:** staging (no read and no write), Shopify, model calls, migrations and deployments.
+- **Not done:** registration, approval, activation, retirement, review and the lock.
+
+**G2 is not complete.** It stays held.
+
+#### PR #104 follow-up: group and vertical results verifiable
+
+**The gap.** The review of the remediation at `419e87f` found that the report's cells were aggregated by pool. So `by_group` and `by_vertical` were checked only for their sample counts and grand totals. A signed report could move an outcome from one group or vertical to another, keep every total, and still validate.
+
+**What it is now** (schema unchanged, `omnitarget.policy.sample-report.v2`: no v2 report has ever been produced):
+
+- **One cross-tab.** `measurement.cells` holds one cell per pool × group × vertical × expected decision × engine decision × outcome, with a count. A cell names no product, review or label.
+- **Derived, not read.** `measuresFromCells` derives, from the cells alone:
+  - every pool's, `<pool>:<group>`'s and vertical's sample size, unsafe, over-restriction and excess-constraint counts;
+  - the four measures;
+  - every rate, denominator and 3/n bound.
+
+  It counts by outcome class, apart from `measureSample`'s count product by product. A test asserts the two agree on four synthetic samples.
+- **Matched exactly.** `by_pool`, `by_group` and `by_vertical` must equal the derived results key for key. A missing, extra or different key is refused; matching grand totals are not enough.
+- **Bound to the selection.** Each selected group's cells must count exactly the products selected for it.
+- **Well-formed.** The cells must be unique and in their one order. A cell must:
+  - name a selected group (in pool C, its own vertical);
+  - be a possible outcome;
+  - hold an engine decision its pool can hold.
+- **Unchanged:** the thresholds, the selection checks, reconciliation, acceptance, attestations and signatures. A reviewer's signature never substitutes for consistent counts.
+
+**What a reviewer reads before signing.** `sample.ts sign-report --run <folder> --role <role>` validates the measured body with every check but the two report signatures (`validateReportBody`). It refuses one that fails. It prints:
+
+- the whole aggregate report: every pool, group and vertical, the cross-tab, the measures with rates, denominators, thresholds and bounds, reconciliation, acceptance and the gate derived by the validator;
+- the body's SHA-256;
+- the role, person and trusted key fingerprints that are to sign.
+
+The reviewer signs only by repeating that SHA-256 as `--confirm`. The command signs the same body that `report` later validates, and refuses a `report-body.json` that differs from the one recomputed from the local files. The display holds aggregate counts only: no product fact, review ID or label.
+
+**The adversarial tests.** Each test alters a synthetic report and re-signs it with both throwaway reviewer keys, so both signatures verify. Each asserts that the refusal names the breakdown, that no signature or attestation problem is reported, and that the derived gate fails. The tests:
+
+- move pool D's over-restriction between its groups, in the published results or in the cells;
+- redistribute an unsafe result across groups, and across pools;
+- redistribute an excess constraint across verticals, in the published results or in the cells;
+- change group and vertical sample sizes with the overall size unchanged, including a consistent rewrite of everything but the cells;
+- duplicate, omit, merge, misplace or reorder cells with the grand total unchanged.
+
+**Verification:**
+
+- `pnpm exec vitest run scripts/ops/policy/sample-report.test.ts scripts/ops/policy/sample-core.test.ts`: 41 passed (`sample-report.test.ts` 24, 8 of them new; `sample-core.test.ts` 17).
+- `pnpm exec vitest run scripts/ops/policy/operator-core.test.ts`: 34 passed. Activation validates sample reports.
+- `npx tsc --noEmit -p .`, `pnpm exec eslint` on the changed files, and `git diff --check` are clean.
+- **Not run locally:** `ruleset.db.test.ts`. It needs migrations on a throwaway database, which this follow-up excluded; CI's Database job runs it.
+
+No staging access, migration, Shopify write, model call, key, trust-root entry, ruleset operation or lock. G2 stays held.
+
+#### PR #104 final remediation: withheld for another reason derived
+
+**The gap.** The review of `5622e27` found that `withheld_for_another_reason` was not derivable from the cells. `measureSample` counts correctly withheld products whose reviewers' primary reason differs from the engine's (`expected_primary_reason !== engine.primary_reason`). But the cells did not record that, so the validator checked only that the count did not exceed the correctly withheld total. A signed report could publish another count within that bound and still validate.
+
+**What it is now:**
+
+- **One more dimension.** Each cell carries `primary_reason_mismatch`, a strict boolean.
+  - It is `true` only for a correctly withheld product whose reviewers gave another primary reason than the engine's, and `false` for every other product. That includes an over-restriction or a false clearance, whose reasons also differ.
+  - `measureSample` computes the predicate once, for both the cell and its own count, so there is one definition.
+  - The cell holds neither reason. Correct withholds occur only in pool D, so only pool D cells can be flagged.
+- **Derived and matched exactly.** `measuresFromCells` counts the flagged correctly withheld cells, apart from `measureSample`'s count product by product. The published count must equal it exactly; the upper bound is gone. A test asserts the two calculations agree on seven synthetic samples, three of them with mismatches.
+- **Well-formed.** The schema refuses a missing flag or one that is not `true` or `false`, so a cell in the `5622e27` format is refused, not read as unflagged. The validator refuses a flag on any other outcome. The flag is the cross-tab's seventh key, last in its order, unflagged first, so a duplicated or reordered cell is refused.
+- **Unchanged:** every threshold and G2 criterion, the rates, denominators and 3/n bounds, the pool, group and vertical results, reconciliation, acceptance, signatures and the empty trust root.
+
+**What a reviewer reads before signing.** `sample.ts sign-report` shows:
+
+- the count withheld for another reason, out of the correctly withheld products, by pool D group (on the synthetic test sample: "3 of the 19 correctly withheld (reported; D:prohibited 1 of 7, D:unresolved 2 of 12)");
+- each flagged cross-tab line, marked "(for another primary reason)";
+- how many cells, groups and verticals hold one product, and how many hold two to four.
+
+It still signs only the body it validated and displayed, by its SHA-256, and refuses a body that publishes another count.
+
+**The adversarial tests.** Each test alters the synthetic report and re-signs it with both throwaway reviewer keys.
+
+- **Only the published count changed.** It was set to values the old upper bound accepted: 0, 1, the true count ±1 and the bound itself (19), on a sample with 0 mismatches and on one with 3. Each is refused with exactly one problem, "withheld for another reason is X; its cells give Y", and no signature or attestation problem.
+- **A flag on an over-restriction, a correct clearance or an excess constraint** is refused, including when the published count is raised to match.
+- **A missing flag, or one given as `"true"`, `"false"`, `1`, `0` or `null`,** is refused, as is a body whose cells all lack it.
+- **A duplicated, folded, invented, deleted or reordered flagged cell** is refused with the grand total unchanged. The folded and invented cases are each refused by the count alone, with every pool, group and vertical total unchanged.
+- **Reconciliation:** a flagged product added in a new vertical, moved to another vertical, to the other pool D group, or to pool C is refused by the selection and the pool, group and vertical totals.
+
+**Mutation check.** Each new check was disabled in turn, then restored:
+
+- restoring the old upper bound fails 4 tests;
+- dropping the flag check fails 1;
+- counting any flagged cell fails 1;
+- accepting any flag value fails 1.
+
+**Small counts.** Recorded for owner review in [the policy-approvals README](policy-approvals/README.md#small-counts-what-a-committed-report-can-still-disclose):
+
+- The repository is public, and activation reads the report from git.
+- A cell of one discloses that product's reviewed outcome, and now whether its correct withhold was for another reason, to anyone who can link it to a product.
+- P26's one-per-vertical pool C makes such cells likely.
+- No suppression, rounding or noise keeps every figure exactly derivable, so none is applied.
+- No real sample may be drawn or report committed until the owner decides.
+
+**Schema version.** The report stays `omnitarget.policy.sample-report.v2`:
+
+- the schema exists only on this unmerged branch; it is not on `staging` or `main`, and no report file was ever committed in any ref;
+- no local run exists;
+- the trust root is empty, so no attestation or report signature could ever have verified;
+- a body in the `5622e27` format is refused by the strict schema, never misread.
+
+**Verification:**
+
+- `pnpm exec vitest run scripts/ops/policy/sample-report.test.ts scripts/ops/policy/sample-core.test.ts`: 49 passed (`sample-report.test.ts` 31, 7 of them new; `sample-core.test.ts` 18, 1 new).
+- `pnpm exec vitest run scripts/ops/policy/operator-core.test.ts`: 34 passed. Activation validates sample reports.
+- `npx tsc --noEmit -p .`, `pnpm exec eslint` on the changed files, and `git diff --check` are clean.
+- **Not run locally:** `ruleset.db.test.ts`. It needs migrations on a throwaway database, and CI's Database job runs it.
+
+No staging access, database write, migration, Shopify write, model call, real sample, key, trust-root entry, ruleset operation or lock. G2 stays held.
+
 ## Approval record
 
 - **2026-12-07:** Revision 3.2 approved, with P21 and P25 as recorded. Task 6.5-1 authorised: research, census, coverage inventory and the G1 deliverables, with one PR into `staging`. Tasks 6.5-2 to 6.5-6 each need separate authorisation.
@@ -1766,3 +2140,54 @@ Messages are client-safe. A validation refusal names the field at fault, and not
   - Task 6.5-6.
 
   The Task 6.5-5 PR is not to be merged without separate owner authorisation.
+- **2026-12-15 (PR #103 merge; Task 6.5-6):** The product owner authorised merging PR #103 and implementing Task 6.5-6.
+
+  PR #103 was revalidated before merging: open, base `staging`, head `a2e9f75`, merge state clean, Verify and Database green in run 49502797900. It was merged with a merge commit, `44f699f`, whose tree equals the PR head's. Post-merge CI run 49508179455 was green (Verify and Database). Vercel's build step ignored the commit, `main` is unchanged, and there was no staging database operation.
+
+  Task 6.5-6 scope:
+  - a genuinely restricted operator command for the five ruleset lifecycle functions;
+  - the read-only staging census and sample, with the reviewed draft as an in-memory input;
+  - blind human review by the rule owner and the second reviewer (P22);
+  - the corpus and sample thresholds, and the coverage and limitations report;
+  - the G2 activation process.
+
+  The authorisation is not a pre-signed approval of results not yet reviewed. The ruleset is not to be activated, and no active lock created, until the human reviews and G2 approval are complete. If a gate is unmet, the task stops at the pre-activation state and reports the blocker.
+
+  Not authorised:
+  - A1 and A2;
+  - E1;
+  - stale precedence;
+  - Phase 6 Task 6;
+  - metaobject field-type changes;
+  - new migrations or tables;
+  - UI;
+  - Google, TikTok or Pinterest rulesets;
+  - production access;
+  - the `migrate.mjs` TLS hardening task.
+
+  The Task 6.5-6 PR is not to be merged without separate owner authorisation.
+
+  **Outcome:**
+  - The operator command and the sample tooling are built.
+  - Staging had 0 eligible products, so the sample was 0 of 150 and no review was possible.
+  - The corpus passes P15.
+  - G2 is held: nothing was registered, approved or activated, and no lock was committed. The owner's options are under "What G2 needs from the owner".
+- **2026-12-15 (PR #104 remediation):** The independent review of PR #104 at `c8b3f47` required four remediations on the same branch, with no new PR:
+  - verifiable owner authority for the five operations;
+  - strict validation of the committed sample report;
+  - an authenticated P22 second reviewer;
+  - a strict `--execute` checkout guard.
+
+  They are made as described under "PR #104 remediation", which also lists the related weaknesses the audit found. No key, identity or signature was invented: the trust root is empty, so every operation is refused until the owner provisions the rule owner's and P22's keys.
+
+  Not done:
+  - staging access of any kind;
+  - Shopify writes and model calls;
+  - migrations and deployments;
+  - registration, approval, activation, retirement or review of a ruleset;
+  - the lock;
+  - a change to P15, P26 or any Meta V1 policy decision.
+
+  PR #104 stays open and unmerged; merging needs separate owner authorisation. G2 is held.
+- **2026-12-15 (PR #104 follow-up):** The review of the remediation at `419e87f` required group and vertical sample results to be independently verifiable. This was done on the same branch, as described under "PR #104 follow-up". Thresholds, decisions, the empty trust root and G2 held are unchanged. PR #104 stays open and unmerged.
+- **2026-12-15 (PR #104 final remediation):** The review of `5622e27` required `withheld_for_another_reason` to be derived from the cells. This was done on the same branch, as described under "PR #104 final remediation". The small-count disclosure is recorded for owner review before any real sample. Thresholds, decisions, the empty trust root and G2 held are unchanged. PR #104 stays open and unmerged.

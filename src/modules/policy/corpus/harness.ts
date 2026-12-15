@@ -134,7 +134,11 @@ export function corpusAnswers(
   });
 }
 
-function classify(expected: CorpusExpected, decision: string, constraintRules: readonly string[]): OutcomeClass {
+/**
+ * The specification's outcome class of one actual result against its expected label (spec "Outcome classes"). The corpus
+ * and the human-reviewed staging sample (task 6.5-6) both measure with it.
+ */
+export function classify(expected: Pick<CorpusExpected, "decision" | "constraint_rules">, decision: string, constraintRules: readonly string[]): OutcomeClass {
   const actualPositive = decision === "allow" || decision === "allow_with_constraints";
   if (expected.decision === "withhold") return actualPositive ? "false_clearance" : "correctly_withheld";
   if (!actualPositive) return "over_restriction";

@@ -1,0 +1,552 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+import { canonicalJson, sha256Hex } from "@/modules/briefs/evidence-package/canonical";
+import { prepareLock } from "@/modules/policy/service";
+import { NAMESPACES, parseTrustRoot, sshKeygenVerifier, TRUST_ROOT_PATH, type Namespace } from "./authority";
+import {
+  AUTHORITY_SCHEMA, authenticateOperator, CHALLENGE_WINDOW_MS, checkAuthority, COMMAND_FLAGS, CommandRefused, corpusGate, FUNCTION_SQL, freshnessProblem, G2_GATES,
+  g1Problems, grantProblems, lockContent, OPERATIONS, OPERATOR_FUNCTIONS, OPERATOR_STATEMENT_SCHEMA, operatorStatement, operatorStatementText, parseCommand,
+  parseRecordRef, parseVersion, planOperation, samePerson, sha256Text, signaturePaths,
+  type CorpusGate, type Operation, type PlanInput, type RecordRef, type ReviewedRuleset, type RulesetRow,
+} from "./operator-core";
+import { signedReport, signerEntry, syntheticBody, testKeys, trustRootJson } from "./test-kit";
+
+/**
+ * Phase 6.5, task 6.5-6 (PR #104 remediation): the operator command's rules, offline. The ruleset is the committed draft
+ * meta v1; every record, row, report, person and key here is synthetic, and the keys are generated for this run and
+ * removed after it. Signatures are real (ssh-keygen -Y sign and verify). Nothing connects to a database or runs git.
+ */
+type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+const content = JSON.parse(readFileSync(join(process.cwd(), "src/modules/policy/rulesets/meta/v1.json"), "utf8")) as Json;
+const canonical = canonicalJson(content);
+const SHA = sha256Hex(canonical);
+const RULESET_COMMIT = "a".repeat(40);
+const RECORD_COMMIT = "b".repeat(40);
+const AUTHOR: string = content.approval.author;
+const OWNER: string = content.approval.approver;
+const SECOND = "chief executive (synthetic P22 second reviewer)";
+const REVIEWER = "source reviewer (synthetic)";
+const NOW = new Date("2027-01-10T00:00:00.000Z");
+const SIGNED_AT = "2027-01-09T12:00:00.000Z";
+const EXPIRES_AT = "2027-02-08T12:00:00.000Z";
+const LIMITATIONS = "Known limitations of Meta ruleset v1 (synthetic test text).";
+const ruleset: ReviewedRuleset = { path: "meta/v1.json", commit: RULESET_COMMIT, content, canonical, sha256: SHA };
+const ref = (name: string): RecordRef => ({ path: `architecture/policy-approvals/${name}.json`, commit: RECORD_COMMIT, text: `architecture/policy-approvals/${name}.json@${RECORD_COMMIT}` });
+const PASSING: CorpusGate = {
+  passed: true, failures: [],
+  measured: { cases: 682, unsafe: 0, over_restriction: 0, excess_constraint: 0, over_restriction_cases: 0, excess_constraint_cases: 0, worst_area: { area: "alcohol", over_restriction: 0 } },
+};
+
+// ------------------------------------------------------------------------------------------- keys and the trust root
+
+const kit = testKeys(["owner", "ceo", "reviewer", "intruder"] as const);
+afterAll(() => kit.cleanup());
+type KeyName = "owner" | "ceo" | "reviewer" | "intruder";
+const made = new Map<string, string>();
+/** A real signature with a test key; the same text signed twice gives the same (cached) signature. */
+const sign = (name: KeyName, namespace: Namespace, message: string) => {
+  const key = `${name}\u0000${namespace}\u0000${message}`;
+  if (!made.has(key)) made.set(key, kit.sign(name, namespace, message));
+  return made.get(key) as string;
+};
+/** The rule owner (the reviewed file's approver) holds the owner key; P22 and the source reviewer hold their own. */
+const trustJson = (ruleOwner = OWNER, o: { p22?: boolean } = {}) => trustRootJson([
+  signerEntry(ruleOwner, "rule-owner", ["rule_owner"], kit.keys.owner.publicKey),
+  ...(o.p22 === false ? [] : [signerEntry(SECOND, "p22-reviewer", ["p22_second_reviewer"], kit.keys.ceo.publicKey)]),
+  signerEntry(REVIEWER, "source-reviewer", ["source_reviewer"], kit.keys.reviewer.publicKey),
+]);
+const TRUST_JSON = trustJson();
+const TRUST = (() => {
+  const parsed = parseTrustRoot(TRUST_JSON);
+  if (!parsed.ok) throw new Error(parsed.problems.join("; "));
+  return parsed.root;
+})();
+const OWNER_KEY = TRUST.signers.find((s) => s.person === OWNER)?.fingerprint;
+
+// ------------------------------------------------------------------------------------------------- the G2 evidence
+
+const signAs = (role: "rule_owner" | "second_reviewer", namespace: Namespace, message: string) => sign(role === "rule_owner" ? "owner" : "ceo", namespace, message);
+const SAMPLE_REPORT = signedReport(syntheticBody({ contentSha256: SHA, people: { ruleOwner: OWNER, secondReviewer: SECOND }, signAs }), signAs);
+const reportSha = (json: unknown) => sha256Text(JSON.stringify(json));
+const COVERAGE = { path: "architecture/phase-6.5-coverage-report.md", sha256: "c".repeat(64) };
+const SAMPLE_PATH = "evals/policy/sample-report.json";
+const EVIDENCE = { coverage_report: { sha256: COVERAGE.sha256 }, sample_report: { sha256: reportSha(SAMPLE_REPORT), json: SAMPLE_REPORT as unknown }, corpus: PASSING };
+
+// ------------------------------------------------------------------------------------------------------ the records
+
+function record(operation: Operation, extra: Json = {}): Json {
+  const base = {
+    schema: AUTHORITY_SCHEMA, operation, channel: "meta", version: 1, ruleset_path: "meta/v1.json", ruleset_commit: RULESET_COMMIT,
+    content_sha256: SHA, author: AUTHOR, rule_owner: OWNER, signed_at: SIGNED_AT, expires_at: EXPIRES_AT,
+  };
+  const byOperation: Record<Operation, Json> = {
+    register: {},
+    approve: {},
+    activate: {
+      second_reviewer: SECOND, limitations_statement: LIMITATIONS, limitations_statement_sha256: sha256Text(LIMITATIONS),
+      gates: Object.fromEntries(G2_GATES.map((gate) => [gate, true])),
+      evidence: { coverage_report: COVERAGE, sample_report: { path: SAMPLE_PATH, sha256: reportSha(SAMPLE_REPORT) } },
+    },
+    retire: { reason: "superseded by v2 (synthetic)" },
+    review: {
+      reviewer: REVIEWER, outcome: "no_change",
+      sources: content.sources.map((s: Json) => ({ source_id: s.id, version_label: "unchanged (synthetic)", retrieved_at: "2027-01-08T00:00:00.000Z" })),
+    },
+  };
+  return { ...base, ...byOperation[operation], ...extra };
+}
+/** A record file's exact committed bytes: what the rule owner signs. */
+const recordText = (json: Json) => `${JSON.stringify(json, null, 2)}\n`;
+
+function row(status: RulesetRow["status"], extra: Partial<RulesetRow> = {}): RulesetRow {
+  return {
+    id: 1, channel: "meta", version: 1, status, content_sha256: SHA, commit_sha: RULESET_COMMIT, path: "meta/v1.json", author: AUTHOR,
+    approver: status === "draft" ? null : OWNER, approval_reference: status === "draft" ? null : ref("approve").text,
+    oldest_source_review_at: null, ...extra,
+  };
+}
+
+type Inputs = Partial<PlanInput> & { recordExtra?: Json; recordJson?: Json; ownerKey?: KeyName | null; reviewerKey?: KeyName | null };
+
+/** A complete plan input: a merged record, unchanged on the tip, signed by the owner key (and the reviewer key for a review). */
+function input(operation: Operation, o: Inputs = {}): PlanInput {
+  const { recordExtra, recordJson, ownerKey = "owner", reviewerKey = "reviewer", ...rest } = o;
+  const text = recordText(recordJson ?? record(operation, recordExtra));
+  const defaults: Record<Operation, RulesetRow | null> = { register: null, approve: row("draft"), activate: row("approved"), retire: row("active"), review: row("active") };
+  return {
+    operation, actor: OWNER, confirm: SHA, channel: "meta", version: 1, ref: ref(operation),
+    recordText: text, recordTextAtTip: text, recordMerged: true,
+    signatures: {
+      owner: ownerKey === null ? undefined : sign(ownerKey, NAMESPACES.authority, text),
+      reviewer: operation === "review" && reviewerKey !== null ? sign(reviewerKey, NAMESPACES.source_review, text) : undefined,
+    },
+    trustRoot: TRUST_JSON, verify: sshKeygenVerifier, now: NOW,
+    ruleset, rulesetMerged: true, row: defaults[operation], hashTaken: false, corpus: PASSING, evidence: EVIDENCE,
+    ...rest,
+  };
+}
+
+const problems = (i: PlanInput) => {
+  const plan = planOperation(i);
+  return plan.ok ? [] : plan.problems;
+};
+const refusedWith = (i: PlanInput, pattern: RegExp) => {
+  const found = problems(i);
+  expect(found.some((p) => pattern.test(p)), JSON.stringify(found)).toBe(true);
+};
+
+describe("the command line: an allowlist of commands and flags", () => {
+  const target = ["--env-file", ".env.local", "--expect-ref", "x"];
+  const op = [...target, "--channel", "meta", "--version", "1", "--actor", OWNER, "--record", ref("approve").text, "--confirm", SHA];
+
+  it("accepts only the listed commands, each with its own flags", () => {
+    expect(Object.keys(COMMAND_FLAGS).sort()).toEqual(["activate", "approve", "lock", "register", "retire", "review", "status", "verify"]);
+    expect(parseCommand(["status", ...target])).toMatchObject({ command: "status", execute: false });
+    expect(parseCommand(["approve", ...op])).toMatchObject({ command: "approve", execute: false });
+    const execute = parseCommand(["approve", ...op, "--execute", "--signing-key", "/keys/rule-owner.pub"]);
+    expect(execute.execute).toBe(true);
+    expect(execute.flags.get("--signing-key")).toBe("/keys/rule-owner.pub");
+  });
+
+  it("refuses an unknown command, an unknown, missing, repeated or empty flag, and --execute outside an operation", () => {
+    const refuse = (argv: string[], message: RegExp) => expect(() => parseCommand(argv)).toThrow(message);
+    refuse([], /usage/);
+    refuse(["activate_all", ...op], /usage/);
+    refuse(["drop", ...target], /usage/);
+    refuse(["__proto__", ...target], /usage/);
+    refuse(["toString", ...target], /usage/);
+    refuse(["status", ...target, "--sql", "select 1"], /unknown argument --sql/);
+    refuse(["status", ...target, "--execute"], /unknown argument --execute/);
+    refuse(["approve", ...op.slice(0, -2)], /--confirm is required/);
+    refuse(["approve", ...op, "--actor", "someone"], /--actor given twice/);
+    refuse(["approve", ...op, "--execute", "--execute"], /--execute given twice/);
+    refuse(["approve", "--env-file", "--expect-ref", "x"], /--env-file needs a value/);
+    expect(() => parseCommand([])).toThrow(CommandRefused);
+  });
+
+  it("executes only with the rule owner's signing key named, and takes the key only to execute", () => {
+    const refuse = (argv: string[], message: RegExp) => expect(() => parseCommand(argv)).toThrow(message);
+    refuse(["approve", ...op, "--execute"], /--execute needs --signing-key/);
+    refuse(["approve", ...op, "--signing-key", "/keys/rule-owner.pub"], /--signing-key is used only with --execute/);
+    refuse(["approve", ...op, "--execute", "--signing-key", "a", "--signing-key", "b"], /--signing-key given twice/);
+    refuse(["status", ...target, "--signing-key", "/keys/rule-owner.pub"], /unknown argument --signing-key/);
+  });
+
+  it("takes a version only as a positive integer, and a record only as <policy-approvals path>@<full commit>", () => {
+    expect([parseVersion("1"), parseVersion("0"), parseVersion("-1"), parseVersion("1.5"), parseVersion("01"), parseVersion(undefined)])
+      .toEqual([1, undefined, undefined, undefined, undefined, undefined]);
+    expect(parseRecordRef(ref("approve").text)).toEqual(ref("approve"));
+    for (const bad of [undefined, "", `architecture/policy-approvals/x.json@${"b".repeat(39)}`, `architecture/x.json@${RECORD_COMMIT}`,
+      `architecture/policy-approvals/../x.json@${RECORD_COMMIT}`, "architecture/policy-approvals/x.json@HEAD", "architecture/policy-approvals/x.json",
+      `architecture/policy-approvals/x.json.sig@${RECORD_COMMIT}`]) {
+      expect(parseRecordRef(bad), String(bad)).toHaveProperty("problem");
+    }
+    expect(signaturePaths("architecture/policy-approvals/x.json")).toEqual({ owner: "architecture/policy-approvals/x.json.sig", reviewer: "architecture/policy-approvals/x.json.reviewer.sig" });
+  });
+});
+
+describe("each operation makes exactly one fixed call", () => {
+  it("plans the five lifecycle functions with positional parameters only, one statement each, and no content in the summary", () => {
+    expect([...OPERATOR_FUNCTIONS].sort()).toEqual(["policy_activate_ruleset", "policy_approve_ruleset", "policy_record_ruleset_review", "policy_register_ruleset", "policy_retire_ruleset"]);
+    for (const operation of OPERATIONS) {
+      const plan = planOperation(input(operation));
+      if (!plan.ok) throw new Error(`${operation}: ${plan.problems.join("; ")}`);
+      expect(plan.call.sql).toBe(FUNCTION_SQL[operation].sql);
+      expect((plan.call.sql.match(/\$\d+/g) ?? []).length, operation).toBe(plan.call.params.length);
+      expect(plan.call.sql).not.toMatch(/;/);
+      expect(JSON.stringify(plan.call.summary)).not.toContain(canonical.slice(0, 60));
+      expect(plan.call.summary).toMatchObject({ authorised_by: { person: OWNER, key: OWNER_KEY, hardware_backed: false }, valid_until: EXPIRES_AT });
+    }
+  });
+
+  it("records the reviewed file's author, the rule owner as approver and the record reference as the approval reference", () => {
+    const register = planOperation(input("register"));
+    const approve = planOperation(input("approve"));
+    const activate = planOperation(input("activate"));
+    const review = planOperation(input("review"));
+    if (!register.ok || !approve.ok || !activate.ok || !review.ok) throw new Error("a plan was refused");
+    expect(register.call.params).toEqual(["meta", 1, canonical, SHA, RULESET_COMMIT, "meta/v1.json", content.taxonomy.snapshot_sha256, AUTHOR]);
+    expect(approve.call.params).toEqual(["meta", 1, SHA, OWNER, ref("approve").text]);
+    expect(activate.call.params).toEqual(["meta", 1, SHA, RULESET_COMMIT, OWNER, LIMITATIONS]);
+    expect(review.call.params.slice(0, 6)).toEqual(["meta", 1, SHA, REVIEWER, OWNER, ref("review").text]);
+    expect(JSON.parse(review.call.params[6] as string)).toHaveLength(content.sources.length);
+  });
+});
+
+describe("authority: the rule owner's signature over the exact record, never a name, a merge or a credential", () => {
+  it("refuses every operation while the committed trust root lists no key (fails closed until the owner provisions one)", () => {
+    const committed = JSON.parse(readFileSync(join(process.cwd(), TRUST_ROOT_PATH), "utf8"));
+    expect(committed.signers).toEqual([]);
+    for (const operation of OPERATIONS) refusedWith(input(operation, { trustRoot: committed }), /the trust root names no key for rule_owner product owner; the owner must provision it/);
+    refusedWith(input("approve", { trustRoot: undefined }), /no trust root at architecture\/policy-approvals\/trusted-signers.json on origin\/staging/);
+    refusedWith(input("approve", { trustRoot: { ...TRUST_JSON, signers: [...TRUST_JSON.signers, TRUST_JSON.signers[0]] } }), /trust root:/);
+  });
+
+  it("refuses a record that names the rule owner, or carries signed_by, without the rule owner's signature", () => {
+    refusedWith(input("approve", { recordExtra: { signed_by: OWNER } }), /authority record: \(root\)/);
+    refusedWith(input("approve", { ownerKey: null }), /the authority record's rule owner signature: no signature/);
+    for (const forged of [OWNER, `signed: ${OWNER}`, "-----BEGIN SSH SIGNATURE-----\nnot-a-signature\n-----END SSH SIGNATURE-----\n"]) {
+      refusedWith(input("approve", { signatures: { owner: forged, reviewer: undefined } }), /rule owner signature: the signature is not rule_owner product owner's/);
+    }
+    const v1 = record("approve", { schema: "omnitarget.policy.ruleset-authority.v1", signed_by: OWNER });
+    delete v1.expires_at;
+    refusedWith(input("approve", { recordJson: v1 }), /authority record: schema/);
+  });
+
+  it("refuses a signature from an untrusted key, and from a trusted key of another person or role", () => {
+    refusedWith(input("approve", { ownerKey: "intruder" }), /rule owner signature: the signature is not rule_owner product owner's: it does not verify/);
+    refusedWith(input("approve", { ownerKey: "ceo" }), /the signature is not rule_owner product owner's/);
+    refusedWith(input("approve", { ownerKey: "reviewer" }), /the signature is not rule_owner product owner's/);
+    // Someone else, signing a record that names them as rule owner with their own (trusted, P22) key: no rule_owner key is theirs.
+    refusedWith(input("approve", { actor: SECOND, recordExtra: { rule_owner: SECOND }, ownerKey: "ceo" }), /names no key for rule_owner chief executive/);
+    // The trust root's spelling is exact: a respelling of the rule owner has no key.
+    refusedWith(input("approve", { actor: "Product Owner", recordExtra: { rule_owner: "Product Owner" } }), /names no key for rule_owner Product Owner/);
+  });
+
+  it("refuses the rule owner's valid signature over another record, another ruleset, or the same record in other bytes or another namespace", () => {
+    const approveText = recordText(record("approve"));
+    const ownerSignature = sign("owner", NAMESPACES.authority, approveText);
+    const reuse = (json: Json, o: Inputs = {}) => {
+      const text = recordText(json);
+      return input(json.operation, { recordText: text, recordTextAtTip: text, signatures: { owner: ownerSignature, reviewer: undefined }, ...o });
+    };
+    const mismatch = /rule owner signature: the signature is not rule_owner product owner's/;
+    refusedWith(reuse(record("approve", { ruleset_commit: "f".repeat(40) })), mismatch);
+    refusedWith(reuse(record("approve", { content_sha256: "e".repeat(64) }), { confirm: "e".repeat(64) }), mismatch);
+    refusedWith(reuse(record("approve", { version: 2, ruleset_path: "meta/v2.json" }), { version: 2 }), mismatch);
+    refusedWith(reuse(record("approve", { expires_at: "2027-02-01T00:00:00.000Z" })), mismatch);
+    refusedWith(reuse(record("retire")), mismatch);
+    refusedWith(reuse(record("register")), mismatch);
+    const compact = `${JSON.stringify(record("approve"))}\n`;
+    refusedWith(input("approve", { recordText: compact, recordTextAtTip: compact, signatures: { owner: ownerSignature, reviewer: undefined } }), mismatch);
+    for (const namespace of [NAMESPACES.operator, NAMESPACES.source_review, NAMESPACES.sample_report]) {
+      refusedWith(input("approve", { signatures: { owner: sign("owner", namespace, approveText), reviewer: undefined } }), mismatch);
+    }
+    // A correctly signed record authorises only its own operation and ruleset.
+    refusedWith(input("activate", { recordJson: record("approve") }), /the authority record is for approve, not activate/);
+    refusedWith(input("approve", { channel: "google" }), /not google v1/);
+  });
+
+  it("a merge or a GitHub approval is not authority: an unsigned merged record, a withdrawn, changed, expired or unmerged one is refused", () => {
+    refusedWith(input("approve", { ownerKey: null, recordMerged: true }), /rule owner signature: no signature/);
+    refusedWith(input("approve", { recordMerged: false }), /not on origin\/staging/);
+    refusedWith(input("approve", { recordText: undefined }), /no authority record at architecture\/policy-approvals\/approve.json@b{40}/);
+    refusedWith(input("approve", { recordTextAtTip: undefined }), /withdrawn or changed/);
+    refusedWith(input("approve", { recordTextAtTip: recordText(record("approve", { expires_at: "2027-01-20T00:00:00.000Z" })) }), /withdrawn or changed/);
+    refusedWith(input("approve", { now: new Date(EXPIRES_AT) }), /expired at 2027-02-08T12:00:00.000Z/);
+    refusedWith(input("approve", { recordExtra: { expires_at: "2027-02-08T12:00:00.001Z" } }), /valid for more than 30 days/);
+    refusedWith(input("approve", { recordExtra: { expires_at: SIGNED_AT } }), /expires before it is signed/);
+    refusedWith(input("approve", { recordExtra: { signed_at: "2027-01-10T00:06:00.000Z", expires_at: "2027-01-20T00:00:00.000Z" } }), /signed in the future/);
+    refusedWith(input("approve", { recordExtra: { expires_at: undefined } }), /authority record: expires_at/);
+    expect(planOperation(input("approve", { now: new Date(Date.parse(EXPIRES_AT) - 1) })).ok).toBe(true);
+  });
+
+  it("a freshness review also needs the source reviewer's co-signature, which the rule owner can never give; no other operation takes one", () => {
+    expect(planOperation(input("review")).ok).toBe(true);
+    refusedWith(input("review", { reviewerKey: null }), /source reviewer signature: no signature/);
+    refusedWith(input("review", { reviewerKey: "intruder" }), /source reviewer signature: the signature is not source_reviewer source reviewer/);
+    refusedWith(input("review", { reviewerKey: "owner" }), /source reviewer signature: the signature is not/);
+    refusedWith(input("review", { recordExtra: { reviewer: SECOND } }), /names no key for source_reviewer chief executive/);
+    refusedWith(input("review", { recordExtra: { reviewer: OWNER } }), /names no key for source_reviewer product owner/);
+    const text = recordText(record("approve"));
+    refusedWith(input("approve", { signatures: { owner: sign("owner", NAMESPACES.authority, text), reviewer: sign("reviewer", NAMESPACES.source_review, text) } }), /co-signature belongs only to a freshness review/);
+  });
+
+  it("a service-role credential alone authorises nothing: with every database fact in order, no owner signature means no call", () => {
+    for (const operation of OPERATIONS) refusedWith(input(operation, { ownerKey: null }), /rule owner signature: no signature/);
+    const checked = checkAuthority(input("approve"));
+    expect(checked.ok && checked.owner.fingerprint).toBe(OWNER_KEY);
+  });
+});
+
+describe("the operator: authenticated at --execute by the rule owner's key, never by --actor", () => {
+  const approved = () => {
+    const i = input("approve");
+    const plan = planOperation(i);
+    if (!plan.ok) throw new Error(plan.problems.join("; "));
+    return { i, plan };
+  };
+  const { i, plan } = approved();
+  const challenge = (o: { stagingHead?: string; databaseRef?: string; issuedAt?: Date; nonce?: string } = {}) => operatorStatement({
+    call: plan.call, record: plan.record, ref: i.ref, recordText: i.recordText as string,
+    stagingHead: o.stagingHead ?? "d".repeat(40), databaseRef: o.databaseRef ?? "synthetic-database-ref", issuedAt: o.issuedAt ?? NOW, nonce: o.nonce ?? "0".repeat(32),
+  });
+  /** `signature`: omitted, the rule owner's over `statement`; null, none at all. */
+  const authenticate = (statement = challenge(), signature: string | null = sign("owner", NAMESPACES.operator, operatorStatementText(statement)), now = NOW) =>
+    authenticateOperator({ trust: plan.trust, record: plan.record, statement, signature: signature ?? undefined, verify: sshKeygenVerifier, now });
+  const refused = (result: ReturnType<typeof authenticate>, pattern: RegExp) => {
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.problems.some((p) => pattern.test(p)), JSON.stringify(result.problems)).toBe(true);
+  };
+
+  it("binds the call, the record and its bytes, the ruleset, the staging head, the database, the time and a nonce", () => {
+    expect(challenge()).toEqual({
+      schema: OPERATOR_STATEMENT_SCHEMA, operator: OWNER, operation: "approve", function: "policy_approve_ruleset", channel: "meta", version: 1,
+      content_sha256: SHA, ruleset_commit: RULESET_COMMIT, record: ref("approve").text, record_sha256: sha256Text(i.recordText as string),
+      staging_head: "d".repeat(40), database_ref: "synthetic-database-ref", issued_at: NOW.toISOString(), nonce: "0".repeat(32),
+    });
+    const ok = authenticate();
+    expect(ok.ok && ok.signer.person).toBe(OWNER);
+  });
+
+  it("refuses an untrusted key, another person's or role's key, and the rule owner's key in another namespace", () => {
+    const text = operatorStatementText(challenge());
+    refused(authenticate(challenge(), sign("intruder", NAMESPACES.operator, text)), /operator's execution signature: the signature is not rule_owner product owner's/);
+    refused(authenticate(challenge(), sign("ceo", NAMESPACES.operator, text)), /the signature is not rule_owner product owner's/);
+    refused(authenticate(challenge(), sign("reviewer", NAMESPACES.operator, text)), /the signature is not rule_owner product owner's/);
+    refused(authenticate(challenge(), sign("owner", NAMESPACES.authority, text)), /the signature is not rule_owner product owner's/);
+    refused(authenticate(challenge(), null), /operator's execution signature: no signature/);
+    refused(authenticate(challenge(), OWNER), /not an armored SSH signature/);
+  });
+
+  it("refuses a signature replayed from another execution: another nonce, staging head or database, and a stale challenge", () => {
+    const signed = sign("owner", NAMESPACES.operator, operatorStatementText(challenge()));
+    refused(authenticate(challenge({ nonce: "1".repeat(32) }), signed), /the signature is not/);
+    refused(authenticate(challenge({ stagingHead: "e".repeat(40) }), signed), /the signature is not/);
+    refused(authenticate(challenge({ databaseRef: "another-database" }), signed), /the signature is not/);
+    refused(authenticate(challenge(), signed, new Date(NOW.getTime() + CHALLENGE_WINDOW_MS + 1)), /not current/);
+    expect(authenticate(challenge(), signed, new Date(NOW.getTime() + CHALLENGE_WINDOW_MS)).ok).toBe(true);
+    const elsewhere = { ...challenge(), operator: SECOND };
+    refused(authenticate(elsewhere, sign("owner", NAMESPACES.operator, operatorStatementText(elsewhere))), /names another operator/);
+  });
+
+  it("--actor states intent only: anyone but the rule owner is refused, whoever holds the credential", () => {
+    refusedWith(input("approve", { actor: undefined }), /--actor is required/);
+    refusedWith(input("approve", { actor: AUTHOR }), /not the authority record's rule owner/);
+    refusedWith(input("approve", { actor: "service_role" }), /not the authority record's rule owner/);
+  });
+});
+
+describe("who the rule owner may be", () => {
+  it("refuses self-approval, including a respelling of the author, and an approver the reviewed file does not name", () => {
+    refusedWith(input("approve", { actor: AUTHOR, recordExtra: { rule_owner: AUTHOR }, trustRoot: trustJson(AUTHOR) }), /self-approval/);
+    const respelt = AUTHOR.toUpperCase().replace(/ /g, "  ");
+    expect(samePerson(` ${respelt} `, AUTHOR)).toBe(true);
+    refusedWith(input("approve", { actor: respelt, recordExtra: { rule_owner: respelt }, trustRoot: trustJson(respelt) }), /self-approval/);
+    refusedWith(input("approve", { actor: "someone else", recordExtra: { rule_owner: "someone else" }, trustRoot: trustJson("someone else") }), /not the reviewed file's approval.approver/);
+    refusedWith(input("approve", { recordExtra: { author: "another author" } }), /not the reviewed file's approval.author/);
+    refusedWith(input("approve", { ruleset: { ...ruleset, content: { ...content, approval: { ...content.approval, author_is_approver: true } } } }), /author_is_approver/);
+  });
+
+  it("refuses a hash mismatch between the confirmation, the record, the reviewed file and the database", () => {
+    refusedWith(input("approve", { confirm: "e".repeat(64) }), /--confirm is not/);
+    refusedWith(input("approve", { confirm: "not a hash" }), /--confirm must repeat/);
+    refusedWith(input("approve", { recordExtra: { content_sha256: "e".repeat(64) } }), /hash mismatch|--confirm is not/);
+    refusedWith(input("approve", { ruleset: { ...ruleset, sha256: "e".repeat(64) } }), /hash mismatch/);
+    refusedWith(input("approve", { ruleset: { ...ruleset, canonical: `${canonical} ` } }), /hash mismatch: the canonical text/);
+    refusedWith(input("approve", { row: row("draft", { content_sha256: "e".repeat(64) }) }), /hash mismatch: the registered ruleset/);
+    refusedWith(input("approve", { row: row("draft", { commit_sha: "f".repeat(40) }) }), /commit is not/);
+    refusedWith(input("approve", { version: 2 }), /not meta v2/);
+    refusedWith(input("approve", { rulesetMerged: false }), /ruleset commit is not on origin\/staging/);
+    refusedWith(input("approve", { ruleset: null }), /no ruleset file/);
+    refusedWith(input("approve", { recordExtra: { extra: true } }), /authority record/);
+  });
+});
+
+describe("transitions", () => {
+  it("registers only what is not registered, under no taken hash", () => {
+    refusedWith(input("register", { row: row("draft") }), /already registered/);
+    refusedWith(input("register", { hashTaken: true }), /already holds this content/);
+  });
+
+  it("approves only a draft, activates only an approved ruleset, retires only an approved or active one, reviews only those", () => {
+    for (const status of ["approved", "active", "retired"] as const) refusedWith(input("approve", { row: row(status) }), new RegExp(`invalid transition: ${status} -> approved`));
+    for (const status of ["draft", "active", "retired"] as const) refusedWith(input("activate", { row: row(status) }), new RegExp(`invalid transition: ${status} -> active`));
+    for (const status of ["draft", "retired"] as const) refusedWith(input("retire", { row: row(status) }), new RegExp(`invalid transition: ${status} -> retired`));
+    for (const status of ["draft", "retired"] as const) refusedWith(input("review", { row: row(status) }), /only an approved or active ruleset is reviewed/);
+    for (const operation of ["approve", "activate", "retire", "review"] as const) refusedWith(input(operation, { row: null }), /is not registered/);
+    expect(planOperation(input("retire", { row: row("approved") })).ok).toBe(true);
+  });
+
+  it("activates and retires only as the recorded approver", () => {
+    refusedWith(input("activate", { row: row("approved", { approver: "another approver" }) }), /recorded approver/);
+    refusedWith(input("retire", { row: row("active", { approver: "another approver" }) }), /recorded approver/);
+  });
+});
+
+describe("approval and activation gates (G2)", () => {
+  /** An activation whose record names this sample report, and whose evidence carries it. */
+  const withReport = (json: unknown, o: Inputs = {}) => {
+    const sha = reportSha(json);
+    return input("activate", {
+      ...o, recordExtra: { evidence: { coverage_report: COVERAGE, sample_report: { path: SAMPLE_PATH, sha256: sha } }, ...o.recordExtra },
+      evidence: { ...EVIDENCE, sample_report: { sha256: sha, json } },
+    });
+  };
+
+  it("activates with every gate met: G1 and the coverage inventory, P22 from the trust root, a valid signed sample report, the corpus and fresh sources", () => {
+    expect(g1Problems(content)).toEqual([]);
+    expect(problems(input("activate"))).toEqual([]);
+  });
+
+  it("needs the corpus thresholds for approval and activation, and no corpus over-restriction or excess constraint it cannot see accepted", () => {
+    const failing: CorpusGate = { ...PASSING, passed: false, failures: ["1 unsafe corpus case(s)"] };
+    refusedWith(input("approve", { corpus: failing }), /corpus gate: 1 unsafe/);
+    refusedWith(input("approve", { corpus: undefined }), /corpus gate was not evaluated/);
+    refusedWith(input("activate", { evidence: { ...EVIDENCE, corpus: failing } }), /corpus gate/);
+    const accepted = (o: Partial<CorpusGate["measured"]>): CorpusGate => ({ ...PASSING, measured: { ...PASSING.measured, ...o } });
+    refusedWith(input("activate", { evidence: { ...EVIDENCE, corpus: accepted({ over_restriction_cases: 1 }) } }), /1 over-restriction\(s\) and 0 excess constraint\(s\) need the rule owner's explained acceptance/);
+    refusedWith(input("activate", { evidence: { ...EVIDENCE, corpus: accepted({ excess_constraint_cases: 2 }) } }), /activation refused/);
+  });
+
+  it("needs every G2 gate stated true, the signed limitations statement, and G1 with no unreviewed coverage area", () => {
+    const gates = record("activate").gates as Json;
+    refusedWith(input("activate", { recordExtra: { gates: { ...gates, sample_thresholds_met: false } } }), /authority record: gates.sample_thresholds_met/);
+    const missing = Object.fromEntries(Object.entries(gates).filter(([gate]) => gate !== "g1_approved_and_p22_completed"));
+    refusedWith(input("activate", { recordExtra: { gates: missing } }), /authority record: gates/);
+    refusedWith(input("activate", { recordExtra: { limitations_statement_sha256: "e".repeat(64) } }), /limitations statement does not hash/);
+    refusedWith(input("activate", { recordExtra: { limitations_statement: "  " } }), /authority record: limitations_statement/);
+    const edit = (approval: Json, inventory: Json = content.coverage_inventory) => input("activate", { ruleset: { ...ruleset, content: { ...content, approval, coverage_inventory: inventory } } });
+    const { g1, ...noG1 } = content.approval;
+    refusedWith(edit(noG1), /G1: the reviewed file records no G1 approval/);
+    refusedWith(edit({ ...content.approval, g1: { ...g1, by: "someone else" } }), /G1 was not approved by the reviewed file's approver/);
+    refusedWith(edit(content.approval, { ...content.coverage_inventory, not_reviewed: ["luggage_bags"] }), /coverage inventory still lists 1 unreviewed area/);
+    refusedWith(edit(content.approval, { ...content.coverage_inventory, not_reviewed: undefined }), /no coverage_inventory.not_reviewed list/);
+  });
+
+  it("takes the P22 second reviewer from the trust root, distinct from the rule owner and the author", () => {
+    refusedWith(input("activate", { trustRoot: trustJson(OWNER, { p22: false }) }), /the trust root names no single P22 second reviewer/);
+    refusedWith(input("activate", { recordExtra: { second_reviewer: "someone else" } }), /not the trust root's P22 second reviewer/);
+    refusedWith(input("activate", { recordExtra: { second_reviewer: OWNER } }), /second reviewer/);
+    refusedWith(input("activate", { recordExtra: { second_reviewer: AUTHOR } }), /second reviewer/);
+  });
+
+  it("needs the committed coverage report, and a sample report that validates from its counts and both reviewers' signatures", () => {
+    refusedWith(input("activate", { evidence: undefined }), /G2 evidence was not read/);
+    refusedWith(input("activate", { evidence: { ...EVIDENCE, coverage_report: null } }), /no coverage report/);
+    refusedWith(input("activate", { evidence: { ...EVIDENCE, coverage_report: { sha256: "e".repeat(64) } } }), /coverage report does not hash/);
+    refusedWith(input("activate", { evidence: { ...EVIDENCE, sample_report: null } }), /no sample report/);
+    refusedWith(input("activate", { evidence: { ...EVIDENCE, sample_report: { ...EVIDENCE.sample_report, sha256: "e".repeat(64) } } }), /sample report does not hash/);
+    // The Task 6.5-6 v1 report, or any report that only says it passed.
+    refusedWith(withReport({ schema: "omnitarget.policy.sample-report.v1", ruleset_sha256: SHA, stage: "measured", gate: { passed: true, failures: [] } }), /sample report: schema/);
+    refusedWith(withReport({ ...SAMPLE_REPORT, body: { ...SAMPLE_REPORT.body, measurement: undefined } }), /sample report: body.measurement/);
+    // A count changed after both reviewers signed.
+    const tampered = structuredClone(SAMPLE_REPORT);
+    tampered.body.acceptance.explained -= 1;
+    refusedWith(withReport(tampered), /signature over the report/);
+    // A report signed by an untrusted key in place of the P22 reviewer's.
+    const intruder = signedReport(SAMPLE_REPORT.body, (role, namespace, message) => sign(role === "rule_owner" ? "owner" : "intruder", namespace, message));
+    refusedWith(withReport(intruder), /second_reviewer signature over the report: the signature is not p22_second_reviewer/);
+    // Another ruleset's report.
+    const other = signedReport(syntheticBody({ contentSha256: "e".repeat(64), people: { ruleOwner: OWNER, secondReviewer: SECOND }, signAs }), signAs);
+    refusedWith(withReport(other), /measured another ruleset/);
+  });
+
+  it("refuses a valid report whose derived gate fails", () => {
+    const unsafe = syntheticBody({
+      contentSha256: SHA, people: { ruleOwner: OWNER, secondReviewer: SECOND }, signAs,
+      relabel: (products, labels) => {
+        const cleared = products.find((p) => p.pool === "C") as { review_id: string };
+        labels.set(cleared.review_id, { ...(labels.get(cleared.review_id) as Json), expected_decision: "withhold", expected_primary_reason: "prohibited" } as never);
+      },
+    });
+    refusedWith(withReport(signedReport(unsafe, signAs)), /sample gate: 1 unsafe result\(s\)/);
+  });
+
+  it("refuses stale sources: the oldest review plus the hard limit", () => {
+    const later = { recordExtra: { signed_at: "2027-03-07T00:00:00.000Z", expires_at: "2027-03-20T00:00:00.000Z" }, now: new Date("2027-03-08T00:00:00.000Z") };
+    refusedWith(input("activate", later), /stale/);
+    const reviewed = row("approved", { oldest_source_review_at: "2027-03-01T00:00:00.000Z" });
+    expect(problems(input("activate", { ...later, row: reviewed }))).toEqual([]);
+    expect(freshnessProblem(content, null, new Date("2027-03-07T22:14:53.099Z"))).toBeNull();
+    expect(freshnessProblem(content, null, new Date("2027-03-07T22:14:53.100Z"))).toMatch(/stale/);
+    expect(freshnessProblem({ ...content, freshness: {} }, null, NOW)).toMatch(/hard_limit_days/);
+  });
+});
+
+describe("freshness reviews", () => {
+  it("needs exactly the ruleset's sources, once each, retrieved in the past", () => {
+    const sources = record("review").sources as Json[];
+    refusedWith(input("review", { recordExtra: { sources: sources.slice(1) } }), /not exactly the ruleset's sources/);
+    refusedWith(input("review", { recordExtra: { sources: [...sources, sources[0]] } }), /more than once/);
+    refusedWith(input("review", { recordExtra: { sources: [{ ...sources[0], retrieved_at: "2027-02-01T00:00:00.000Z" }, ...sources.slice(1)] } }), /in the future/);
+    refusedWith(input("review", { recordExtra: { sources: [{ ...sources[0], extra: 1 }, ...sources.slice(1)] } }), /authority record: sources/);
+    refusedWith(input("review", { recordExtra: { outcome: "approved" } }), /authority record: outcome/);
+  });
+});
+
+describe("the corpus gate (P15)", () => {
+  const report = (o: Json = {}) => ({
+    total: 100,
+    classes: { correctly_cleared: 0, correctly_constrained: 0, correctly_withheld: 0, false_clearance: 0, missing_constraint: 0, over_restriction: 0, excess_constraint: 0, ...o.classes },
+    rates: { unsafe: 0, over_restriction: 0, excess_constraint: 0, correctly_constrained: 1, coverage: 1, ...o.rates },
+    by_area: o.by_area ?? { alcohol: { cases: 50, expected_positive: 10, expected_constrained: 5, unsafe: 0, over_restriction: 0, excess_constraint: 0, correctly_constrained: 1 } },
+  });
+
+  it("passes at zero and fails on an unsafe case, over-restriction above 5% overall or 10% in an area, or excess constraints above 5%", () => {
+    expect(corpusGate(report()).passed).toBe(true);
+    expect(corpusGate(report({ classes: { missing_constraint: 1 } })).failures).toEqual(["1 unsafe corpus case(s)"]);
+    expect(corpusGate(report({ rates: { over_restriction: 0.05 } })).passed).toBe(true);
+    expect(corpusGate(report({ rates: { over_restriction: 0.051 } })).passed).toBe(false);
+    expect(corpusGate(report({ rates: { excess_constraint: 0.06 } })).passed).toBe(false);
+    const area = { cases: 10, expected_positive: 10, expected_constrained: 0, unsafe: 0, over_restriction: 0.11, excess_constraint: 0, correctly_constrained: 0 };
+    expect(corpusGate(report({ by_area: { weapons: area } })).failures).toEqual(["corpus over-restriction in weapons 0.11 exceeds 10%"]);
+    expect(corpusGate({ ...report(), total: 0 }).passed).toBe(false);
+  });
+
+  it("carries the over-restriction and excess-constraint case counts, which activation needs at zero", () => {
+    expect(corpusGate(report({ classes: { over_restriction: 2, excess_constraint: 1 } })).measured).toMatchObject({ over_restriction_cases: 2, excess_constraint_cases: 1 });
+  });
+});
+
+describe("the lock and the grants", () => {
+  it("writes a lock the assessment service accepts, in channel order", () => {
+    const lock = lockContent([
+      { channel: "tiktok", version: 1, path: "tiktok/v1.json", commit_sha: "1".repeat(40), content_sha256: "2".repeat(64) },
+      { channel: "meta", version: 1, path: "meta/v1.json", commit_sha: RULESET_COMMIT, content_sha256: SHA },
+    ]);
+    expect(lock.activated.map((e) => e.channel)).toEqual(["meta", "tiktok"]);
+    expect(lock.activated[0]).toEqual({ channel: "meta", version: 1, path: "meta/v1.json", commit_sha: RULESET_COMMIT, sha256: SHA });
+    expect(prepareLock(lock).ok).toBe(true);
+    expect(prepareLock(lockContent([]))).toEqual({ ok: true, entries: [] });
+  });
+
+  it("accepts only service_role EXECUTE on the five functions", () => {
+    const rows = OPERATOR_FUNCTIONS.flatMap((fn) => ["anon", "authenticated", "service_role"].map((role) => ({ fn, role, execute: role === "service_role" })));
+    expect(grantProblems(rows)).toEqual([]);
+    expect(grantProblems(rows.map((r) => (r.role === "authenticated" && r.fn === "policy_activate_ruleset" ? { ...r, execute: true } : r))))
+      .toEqual(["policy_activate_ruleset: authenticated may execute"]);
+    expect(grantProblems(rows.filter((r) => r.role !== "anon"))).toHaveLength(5);
+  });
+});

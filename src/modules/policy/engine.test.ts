@@ -1,11 +1,11 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { answerSnapshot } from "./answers";
 import type { AssessmentRequest, PolicyAnswerRecord, PolicyAuthorisationRecord, PolicyProductEvidence } from "./contract";
-import { CORPUS_ASSESSED_AT, corpusAnswers, corpusEvidence, type CorpusProduct } from "./corpus/harness";
+import { CORPUS_ASSESSED_AT, corpusAnswers, corpusEvidence, type CorpusFile, type CorpusProduct } from "./corpus/harness";
 import { decide, type PolicyContext, type PolicyResult } from "./decision";
-import { evaluatePolicy, targetingFor } from "./engine";
+import { categoryCoverage, evaluatePolicy, targetingFor } from "./engine";
 import { factFingerprint, KNOWN_FACT_KEYS } from "./facts";
 import { prepareRegistry } from "./registry";
 import { loadRuleset, rulesetContentSha256 } from "./ruleset";
@@ -460,5 +460,38 @@ describe("evidence comes only from the typed contract", () => {
       { ...base, assessed_at: "now" },
     ];
     for (const extra of extras) expect(decide(extra, context)).toMatchObject({ kind: "refused", step: 3, code: "policy_unavailable" });
+  });
+});
+
+describe("categoryCoverage: the census's category-only coverage (Phase 6.5, task 6.5-6)", () => {
+  // The staging census and the sample's pools read a category's coverage without product evidence. It must agree with
+  // what evaluatePolicy records for every product in that category, here every reference corpus case.
+  const corpusDir = join(root, "src/modules/policy/corpus/meta-v1");
+  const cases = readdirSync(corpusDir).filter((name) => name.endsWith(".json")).flatMap((name) => {
+    const file = JSON.parse(readFileSync(join(corpusDir, name), "utf8")) as CorpusFile;
+    return file.cases.map((c) => ({ name, defaults: file.product_defaults, c }));
+  });
+
+  it("gives evaluatePolicy's category, coverage and unmapped areas for every corpus case", () => {
+    // Engaged areas are the category's alone. Product evidence (a bundle, a weak signal) can raise other areas in the
+    // assessment, so pool A's "high-risk-adjacent" means the category's adjacency, as the sampling design intends.
+    expect(cases.length).toBeGreaterThan(600);
+    const areaIds = ruleset.areas.map((a) => a.id);
+    for (const [i, { name, defaults, c }] of cases.entries()) {
+      const evidence = corpusEvidence(defaults, c.product, i + 1);
+      const r = assessed(decide(request(evidence, c.answers), context));
+      const coverage = categoryCoverage(ruleset, evidence.category_id);
+      expect({ category: coverage.category, coverage: coverage.coverage, unmapped: coverage.unmapped_areas }, `${name} ${c.id}`)
+        .toEqual({ category: r.assessment.category, coverage: r.assessment.coverage, unmapped: r.assessment.unmapped_areas });
+      for (const area of coverage.engaged_areas) {
+        expect(areaIds, `${name} ${c.id}`).toContain(area);
+        expect(coverage.unmapped_areas, `${name} ${c.id}`).not.toContain(area);
+      }
+    }
+  });
+
+  it("treats an uncategorised or unknown category as not_covered with nothing engaged", () => {
+    expect(categoryCoverage(ruleset, null)).toEqual({ category: "uncategorised", coverage: "not_covered", unmapped_areas: [], engaged_areas: [] });
+    expect(categoryCoverage(ruleset, "zz-1")).toMatchObject({ category: "not_in_snapshot", coverage: "not_covered", engaged_areas: [] });
   });
 });
