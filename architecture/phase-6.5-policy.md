@@ -1912,7 +1912,7 @@ The independent review of PR #104 found four gaps, remediated on the same branch
 | Finding | What was wrong | What it is now |
 |---|---|---|
 | **A. Authority** | The record carried the rule owner's name in `signed_by`, and the operator supplied a name with `--actor`. Neither authenticated anyone. | **Record v2** (`omnitarget.policy.ruleset-authority.v2`): `signed_by` is gone, and the record has an `expires_at` at most 30 days after `signed_at`.<br><br>**The rule owner's signature.** An OpenSSH signature over the record's exact committed bytes, in `<record>.sig`, verified under the key the trust root assigns to the named rule owner.<br><br>**The trust root**, `architecture/policy-approvals/trusted-signers.json`, is read from the `origin/staging` tip. The record must still be there unchanged.<br><br>**The operator** signs an execution challenge with the rule owner's key at `--execute`. The challenge binds the call, the record and its SHA-256, the ruleset, the staging head, the database, the time and a fresh nonce.<br><br>**What is not authority:** a merge, a GitHub approval, a name or the credential. |
-| **B. G2 evidence** | Activation accepted a sample report whose `gate.passed` was `true`, with only its ruleset hash and reconciliation counts checked. | **Report v2** (`omnitarget.policy.sample-report.v2`): aggregate counts only, signed by both reviewers.<br><br>**The validator** (`sample-report.ts`) recomputes, rather than reads:<br>- the selection, from the eligible counts;<br>- every measure, rate, denominator and bound, from the cells;<br>- every pool's, group's and vertical's results, from the same cross-tab, matched key for key (PR #104 follow-up, below);<br>- the reconciliation and acceptance accounting;<br>- the gate.<br><br>A report whose gate disagrees with its counts is refused. An empty sample, an empty pool D, or no reviewed positive product fails. |
+| **B. G2 evidence** | Activation accepted a sample report whose `gate.passed` was `true`, with only its ruleset hash and reconciliation counts checked. | **Report v2** (`omnitarget.policy.sample-report.v2`): aggregate counts only, signed by both reviewers.<br><br>**The validator** (`sample-report.ts`) recomputes, rather than reads:<br>- the selection, from the eligible counts;<br>- every measure, rate, denominator and bound, from the cells;<br>- every pool's, group's and vertical's results, from the same cross-tab, matched key for key (PR #104 follow-up, below);<br>- the count withheld for another reason, from the cross-tab's primary-reason flag, exactly (PR #104 final remediation, below);<br>- the reconciliation and acceptance accounting;<br>- the gate.<br><br>A report whose gate disagrees with its counts is refused. An empty sample, an empty pool D, or no reviewed positive product fails. |
 | **C. P22** | The second reviewer was a name in the record. | **The second reviewer** is the trust root's one `p22_second_reviewer`. Each reviewer attests their own completed blind review with their own key before any reconciliation exists, bound to the run, seed, ruleset, population digest, sample record and their review file's digest. Both sign the final report body.<br><br>**Separation.** The rule owner may hold no other role, so one key cannot sign both reviews. |
 | **D. Checkout guard** | `--execute` needed only a clean tracked tree and `HEAD` on `origin/staging`. | **The guard** (`checkout.ts`) needs:<br>- no modified, staged or untracked path;<br>- `HEAD` exactly `origin/staging`;<br>- `origin/staging` equal to the remote branch now (`git ls-remote`);<br>- `HEAD` equal to the tip the authority and trust root were read at.<br><br>**The recheck.** It is checked again inside the `service_role` transaction, against the head the operator signed, immediately before the one call. A failure rolls back. |
 
@@ -2016,6 +2016,67 @@ The reviewer signs only by repeating that SHA-256 as `--confirm`. The command si
 - **Not run locally:** `ruleset.db.test.ts`. It needs migrations on a throwaway database, which this follow-up excluded; CI's Database job runs it.
 
 No staging access, migration, Shopify write, model call, key, trust-root entry, ruleset operation or lock. G2 stays held.
+
+#### PR #104 final remediation: withheld for another reason derived
+
+**The gap.** The review of `5622e27` found that `withheld_for_another_reason` was not derivable from the cells. `measureSample` counts correctly withheld products whose reviewers' primary reason differs from the engine's (`expected_primary_reason !== engine.primary_reason`). But the cells did not record that, so the validator checked only that the count did not exceed the correctly withheld total. A signed report could publish another count within that bound and still validate.
+
+**What it is now:**
+
+- **One more dimension.** Each cell carries `primary_reason_mismatch`, a strict boolean.
+  - It is `true` only for a correctly withheld product whose reviewers gave another primary reason than the engine's, and `false` for every other product. That includes an over-restriction or a false clearance, whose reasons also differ.
+  - `measureSample` computes the predicate once, for both the cell and its own count, so there is one definition.
+  - The cell holds neither reason. Correct withholds occur only in pool D, so only pool D cells can be flagged.
+- **Derived and matched exactly.** `measuresFromCells` counts the flagged correctly withheld cells, apart from `measureSample`'s count product by product. The published count must equal it exactly; the upper bound is gone. A test asserts the two calculations agree on seven synthetic samples, three of them with mismatches.
+- **Well-formed.** The schema refuses a missing flag or one that is not `true` or `false`, so a cell in the `5622e27` format is refused, not read as unflagged. The validator refuses a flag on any other outcome. The flag is the cross-tab's seventh key, last in its order, unflagged first, so a duplicated or reordered cell is refused.
+- **Unchanged:** every threshold and G2 criterion, the rates, denominators and 3/n bounds, the pool, group and vertical results, reconciliation, acceptance, signatures and the empty trust root.
+
+**What a reviewer reads before signing.** `sample.ts sign-report` shows:
+
+- the count withheld for another reason, out of the correctly withheld products, by pool D group (on the synthetic test sample: "3 of the 19 correctly withheld (reported; D:prohibited 1 of 7, D:unresolved 2 of 12)");
+- each flagged cross-tab line, marked "(for another primary reason)";
+- how many cells, groups and verticals hold one product, and how many hold two to four.
+
+It still signs only the body it validated and displayed, by its SHA-256, and refuses a body that publishes another count.
+
+**The adversarial tests.** Each test alters the synthetic report and re-signs it with both throwaway reviewer keys.
+
+- **Only the published count changed.** It was set to values the old upper bound accepted: 0, 1, the true count ±1 and the bound itself (19), on a sample with 0 mismatches and on one with 3. Each is refused with exactly one problem, "withheld for another reason is X; its cells give Y", and no signature or attestation problem.
+- **A flag on an over-restriction, a correct clearance or an excess constraint** is refused, including when the published count is raised to match.
+- **A missing flag, or one given as `"true"`, `"false"`, `1`, `0` or `null`,** is refused, as is a body whose cells all lack it.
+- **A duplicated, folded, invented, deleted or reordered flagged cell** is refused with the grand total unchanged. The folded and invented cases are each refused by the count alone, with every pool, group and vertical total unchanged.
+- **Reconciliation:** a flagged product added in a new vertical, moved to another vertical, to the other pool D group, or to pool C is refused by the selection and the pool, group and vertical totals.
+
+**Mutation check.** Each new check was disabled in turn, then restored:
+
+- restoring the old upper bound fails 4 tests;
+- dropping the flag check fails 1;
+- counting any flagged cell fails 1;
+- accepting any flag value fails 1.
+
+**Small counts.** Recorded for owner review in [the policy-approvals README](policy-approvals/README.md#small-counts-what-a-committed-report-can-still-disclose):
+
+- The repository is public, and activation reads the report from git.
+- A cell of one discloses that product's reviewed outcome, and now whether its correct withhold was for another reason, to anyone who can link it to a product.
+- P26's one-per-vertical pool C makes such cells likely.
+- No suppression, rounding or noise keeps every figure exactly derivable, so none is applied.
+- No real sample may be drawn or report committed until the owner decides.
+
+**Schema version.** The report stays `omnitarget.policy.sample-report.v2`:
+
+- the schema exists only on this unmerged branch; it is not on `staging` or `main`, and no report file was ever committed in any ref;
+- no local run exists;
+- the trust root is empty, so no attestation or report signature could ever have verified;
+- a body in the `5622e27` format is refused by the strict schema, never misread.
+
+**Verification:**
+
+- `pnpm exec vitest run scripts/ops/policy/sample-report.test.ts scripts/ops/policy/sample-core.test.ts`: 49 passed (`sample-report.test.ts` 31, 7 of them new; `sample-core.test.ts` 18, 1 new).
+- `pnpm exec vitest run scripts/ops/policy/operator-core.test.ts`: 34 passed. Activation validates sample reports.
+- `npx tsc --noEmit -p .`, `pnpm exec eslint` on the changed files, and `git diff --check` are clean.
+- **Not run locally:** `ruleset.db.test.ts`. It needs migrations on a throwaway database, and CI's Database job runs it.
+
+No staging access, database write, migration, Shopify write, model call, real sample, key, trust-root entry, ruleset operation or lock. G2 stays held.
 
 ## Approval record
 
@@ -2129,3 +2190,4 @@ No staging access, migration, Shopify write, model call, key, trust-root entry, 
 
   PR #104 stays open and unmerged; merging needs separate owner authorisation. G2 is held.
 - **2026-12-15 (PR #104 follow-up):** The review of the remediation at `419e87f` required group and vertical sample results to be independently verifiable. This was done on the same branch, as described under "PR #104 follow-up". Thresholds, decisions, the empty trust root and G2 held are unchanged. PR #104 stays open and unmerged.
+- **2026-12-15 (PR #104 final remediation):** The review of `5622e27` required `withheld_for_another_reason` to be derived from the cells. This was done on the same branch, as described under "PR #104 final remediation". The small-count disclosure is recorded for owner review before any real sample. Thresholds, decisions, the empty trust root and G2 held are unchanged. PR #104 stays open and unmerged.

@@ -143,8 +143,8 @@ Corpus over-restrictions and excess constraints: each must be explained and acce
 - the run's identity and digests;
 - the P26 design and the P15 thresholds;
 - each pool's eligible and selected counts by group;
-- the measurement, as one cross-tab of cells: pool × group × vertical × expected decision × engine decision × outcome, with a count. A cell carries no product, review ID or label;
-- per-pool, per-group and per-vertical results (sample size, unsafe, over-restriction and excess constraint);
+- the measurement, as one cross-tab of cells: pool × group × vertical × expected decision × engine decision × outcome × primary-reason mismatch, with a count. A cell carries no product, review ID, label or reason value. The mismatch flag is `true` only for a correctly withheld product whose reviewers gave another primary reason than the engine's, and `false` for every other product;
+- per-pool, per-group and per-vertical results (sample size, unsafe, over-restriction and excess constraint), and the count withheld for another reason;
 - the reconciliation and acceptance counts with their files' digests;
 - the two reviewers' attestations and their two signatures over the body.
 
@@ -155,7 +155,7 @@ Corpus over-restrictions and excess constraints: each must be explained and acce
 - each reviewer's labels;
 - the reconciliation and the acceptance.
 
-No product, merchant, customer, review ID or individual label is committed.
+No product, merchant, customer, review ID, individual label or reason value is committed. A small cell can still describe one product's reviewed outcome: see "Small counts" below.
 
 **How the reviewers are authenticated:**
 
@@ -164,7 +164,7 @@ No product, merchant, customer, review ID or individual label is committed.
 - That command refuses once the reconciliation has begun, and refuses a second attestation of the same review.
 - Labels changed after an attestation no longer match its digest, and are refused.
 - Both reviewers then sign the final report body, so neither can change a count without breaking the other's signature.
-- Each runs `sample.ts sign-report --run <folder> --role <role>` first. It prints the whole aggregate report as validated (every pool, group and vertical, the cross-tab, the measures, rates, denominators and bounds, reconciliation, acceptance and the derived gate), the body's SHA-256, and the role, person and trusted key that are to sign. It refuses a report that does not validate.
+- Each runs `sample.ts sign-report --run <folder> --role <role>` first. It prints the whole aggregate report as validated (every pool, group and vertical, the cross-tab, the measures, rates, denominators and bounds, the count withheld for another reason with its correctly withheld denominator by pool D group, the small counts, reconciliation, acceptance and the derived gate), the body's SHA-256, and the role, person and trusted key that are to sign. It refuses a report that does not validate.
 - The reviewer then signs with `--signing-key <own key> --confirm <that SHA-256>`. A different body is refused, and `report` validates the same body.
 
 **What the activation validator recomputes** (`scripts/ops/policy/sample-report.ts`). The report's own `gate` is an outcome to compare, not evidence. The validator recomputes:
@@ -178,14 +178,41 @@ No product, merchant, customer, review ID or individual label is committed.
   - the excluded counts add up.
 - **Measurement,** from the cross-tab:
   - the cells are unique and in their one order; every cell is possible, names a selected group (in pool C, its own vertical), and holds an engine decision its pool can hold;
+  - the mismatch flag is a strict boolean, present on every cell, and `true` only on a correctly withheld cell;
   - each selected group's cells count exactly the products selected for it;
   - unsafe (pools A to C), over-restriction (pool D), excess constraints (constrained products in A and B), correctly constrained, every rate and denominator, and the 95% bounds (3/n);
+  - the count withheld for another reason: the flagged correctly withheld cells, which must equal the published count exactly (a range or an upper bound is not enough);
   - every pool's, group's and vertical's sample size and outcome counts, which must equal the published ones exactly, key for key. Matching grand totals are not enough.
 - **Reconciliation:** every disagreement is reconciled.
 - **Acceptance:** every over-restriction and excess constraint is explained and decided by the rule owner. A rejected one fails the gate.
 - **Signatures:** both attestations, and both signatures over the body.
 
 A zero-sized sample, an empty pool D, or no reviewed positive product fails the gate.
+
+The validator checks that a report is consistent, not that its cells are true. The cells are the evidence, bound by both reviewers' signatures over the body each has read in full before signing.
+
+### Small counts: what a committed report can still disclose
+
+**Owner review is needed before any real sample is drawn.** This records the limitation; it changes no G2 criterion.
+
+- **Where a report goes.** Activation reads the sample report from git, and this repository is public (checked on 2026-12-15). A committed report is therefore published.
+- **What a cell of one discloses.** The report holds no product, merchant, customer, review ID, label text, constraint rule or reason value. But every figure is exact, so a cell of one product gives that product's:
+  - reviewers' decision and engine decision;
+  - outcome class;
+  - for a correct withhold, whether the reviewers gave another primary reason (never which reason).
+
+  A larger cell whose products share an outcome discloses the same for each of them.
+- **Who could link a cell to a product:**
+  - when a group has one eligible product (the selection publishes eligible counts), anyone who can tell which store product falls in that category;
+  - otherwise, anyone who can tell which products were drawn. The draw follows from the published seed and the staging catalogue at `assessed_at`, so staging read access is enough.
+- **How common small cells are.** P26 makes them likely:
+  - pool C takes one product per vertical first, so with many verticals most pool C groups hold one or two products, and their published group results already disclose them;
+  - pool D's cells are split by vertical, and the mismatch flag can split a pool D cell in two, leaving a cell of one where there was a cell of two or more. Its added disclosure is one bit per correctly withheld product.
+- **Why the counts are not suppressed.** Suppressing, rounding or adding noise to small cells would stop the published figures being derivable from the cells, which is what the validator relies on. Coarsening the dimensions would drop the group and vertical consistency the review required. The spec's per-group and per-vertical results disclose small groups in any case. No method found reduces this while keeping every figure exactly derivable.
+- **What the tooling does.** `sample.ts sign-report` prints, before signing, how many cells, groups and verticals hold one product and how many hold two to four.
+- **The restriction, until the owner decides:**
+  - draw no real sample, and commit or share no real sample report, until the owner decides whether its small counts may be published in this public repository. The options (accept them, keep the evidence private, or change the evidence model) are each a separate, authorised decision; none is made here;
+  - never post a real report, or the sign-report display, in pull requests, issues, chat or shared logs.
 
 ## Running it
 
