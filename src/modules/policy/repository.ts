@@ -4,12 +4,13 @@ import type { EvidencePackage } from "@/modules/briefs/evidence-package/types";
 import { supabaseAdmin } from "@/platform/supabase";
 
 /**
- * The policy module's database operations (Phase 6.5, task 6.5-4), as service_role. Reads: the workspace's bound shop
- * (the Task 4 ownership pattern), the product's stored Task 4 packages, the channel's active ruleset and its oldest
- * source review, and the shop's answer and authorisation records. Writes: only through the 0067/0068 functions
- * policy_record_evidence_extension and policy_record_assessment, which check the workspace, actor, shop and product
- * again. Mirror tables are read only by extension.ts. No ruleset operation (register, approve, activate, retire, review)
- * is reachable from here.
+ * The policy module's database operations (Phase 6.5, tasks 6.5-4 and 6.5-5), as service_role. Reads: the workspace's
+ * bound shop (the Task 4 ownership pattern), the product's stored Task 4 packages, the channel's active ruleset and its
+ * oldest source review, and the shop's answer and authorisation records. Writes: only through the 0067/0068 functions,
+ * each of which checks the workspace, actor and shop again: policy_record_evidence_extension and policy_record_assessment
+ * (the assessment service), and policy_record_answer, policy_revoke_answer and policy_record_authorisation (the owner
+ * endpoints, task 6.5-5). Mirror tables are read only by extension.ts. No ruleset operation (register, approve,
+ * activate, retire, review) is reachable from here.
  */
 
 export interface StoredPackage {
@@ -93,6 +94,51 @@ export interface PolicyRepository {
   recordAssessment(workspaceId: string, actorId: string, productId: number, assessment: Record<string, unknown>): Promise<RecordedAssessment>;
 }
 
+/** An authorisation record as the owner reads it back: the assessment's columns and the owner's reference. */
+export interface StoredAuthorisationRow extends AuthorisationRow {
+  reference: string | null;
+}
+
+/** An answer for policy_record_answer. The function sets answered_by (the actor) and answered_at (its own clock). */
+export interface AnswerToRecord {
+  productId: number;
+  questionId: string;
+  questionVersion: number;
+  factKeys: readonly string[];
+  factFingerprint: string;
+  evidencePackageSha256: string;
+  answer: readonly string[];
+  validUntil: string;
+}
+
+/** A record for policy_record_authorisation. There is no 'verified': V1 refuses it in the function and by a check. */
+export interface AuthorisationToRecord {
+  requirement_type: string;
+  issuer: string | null;
+  holder_type: string;
+  holder_reference: string | null;
+  activity_scope: string[];
+  product_scope: string[];
+  jurisdiction_scope: string[];
+  campaign_scope: null;
+  reference: string | null;
+  valid_from: string | null;
+  valid_until: string | null;
+  state: "attested" | "missing" | "revoked";
+}
+
+/**
+ * The owner endpoints' operations (task 6.5-5): the shop's authorisation history with references, and the three 0067
+ * owner functions. Each function checks the workspace, actor and shop again (policy_owner_shop) and appends a row;
+ * nothing is updated or deleted.
+ */
+export interface PolicyOwnerRepository extends PolicyRepository {
+  authorisationHistory(shopKey: number): Promise<StoredAuthorisationRow[]>;
+  recordAnswer(workspaceId: string, actorId: string, answer: AnswerToRecord): Promise<{ id: string; supersedes: string | null }>;
+  revokeAnswer(workspaceId: string, actorId: string, productId: number, questionId: string): Promise<{ id: string; supersedes: string }>;
+  recordAuthorisation(workspaceId: string, actorId: string, record: AuthorisationToRecord, supersedes: string | null): Promise<{ id: string; supersedes: string | null }>;
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Read ceilings: past them the read is refused rather than cut short, so no chain is judged from part of its rows. */
 export const ANSWER_ROW_LIMIT = 5000;
@@ -106,7 +152,18 @@ function refusal(what: string, error: { message: string }): Error {
   return code ? new PolicyDatabaseError(code, `${what}: ${code}`) : failed(what, error);
 }
 
-export function supabasePolicyRepository(): PolicyRepository {
+const AUTHORISATION_COLUMNS =
+  "id, supersedes, requirement_type, issuer, holder_type, holder_reference, activity_scope, product_scope, jurisdiction_scope, campaign_scope, valid_from, valid_until, state, recorded_at";
+
+async function readAuthorisations<T>(shopKey: number, columns: string): Promise<T[]> {
+  const { data, error } = await supabaseAdmin.from("policy_authorisation_records").select(columns)
+    .eq("shop_key", shopKey).order("recorded_at").order("id").limit(AUTHORISATION_ROW_LIMIT + 1);
+  if (error) throw failed("policy_authorisation_records", error);
+  if ((data ?? []).length > AUTHORISATION_ROW_LIMIT) throw new Error("policy repository: too many authorisation records to read in full");
+  return (data ?? []) as T[];
+}
+
+export function supabasePolicyRepository(): PolicyOwnerRepository {
   return {
     now: () => Date.now(),
 
@@ -157,14 +214,9 @@ export function supabasePolicyRepository(): PolicyRepository {
       return (data ?? []) as AnswerRow[];
     },
 
-    async authorisations(shopKey) {
-      const { data, error } = await supabaseAdmin.from("policy_authorisation_records")
-        .select("id, supersedes, requirement_type, issuer, holder_type, holder_reference, activity_scope, product_scope, jurisdiction_scope, campaign_scope, valid_from, valid_until, state, recorded_at")
-        .eq("shop_key", shopKey).order("recorded_at").order("id").limit(AUTHORISATION_ROW_LIMIT + 1);
-      if (error) throw failed("policy_authorisation_records", error);
-      if ((data ?? []).length > AUTHORISATION_ROW_LIMIT) throw new Error("policy repository: too many authorisation records to read in full");
-      return (data ?? []) as AuthorisationRow[];
-    },
+    authorisations: (shopKey) => readAuthorisations<AuthorisationRow>(shopKey, AUTHORISATION_COLUMNS),
+
+    authorisationHistory: (shopKey) => readAuthorisations<StoredAuthorisationRow>(shopKey, `${AUTHORISATION_COLUMNS}, reference`),
 
     async recordExtension(workspaceId, actorId, productId, extension) {
       const { data, error } = await supabaseAdmin.rpc("policy_record_evidence_extension", {
@@ -180,6 +232,32 @@ export function supabasePolicyRepository(): PolicyRepository {
       });
       if (error) throw refusal("policy_record_assessment", error);
       return data as RecordedAssessment;
+    },
+
+    async recordAnswer(workspaceId, actorId, answer) {
+      const { data, error } = await supabaseAdmin.rpc("policy_record_answer", {
+        p_workspace: workspaceId, p_actor: actorId, p_product: answer.productId, p_question_id: answer.questionId, p_question_version: answer.questionVersion,
+        p_fact_keys: [...answer.factKeys], p_fact_fingerprint: answer.factFingerprint, p_evidence_package_sha256: answer.evidencePackageSha256,
+        p_answer: [...answer.answer], p_valid_until: answer.validUntil,
+      });
+      if (error) throw refusal("policy_record_answer", error);
+      return data as { id: string; supersedes: string | null };
+    },
+
+    async revokeAnswer(workspaceId, actorId, productId, questionId) {
+      const { data, error } = await supabaseAdmin.rpc("policy_revoke_answer", {
+        p_workspace: workspaceId, p_actor: actorId, p_product: productId, p_question_id: questionId,
+      });
+      if (error) throw refusal("policy_revoke_answer", error);
+      return data as { id: string; supersedes: string };
+    },
+
+    async recordAuthorisation(workspaceId, actorId, record, supersedes) {
+      const { data, error } = await supabaseAdmin.rpc("policy_record_authorisation", {
+        p_workspace: workspaceId, p_actor: actorId, p_record: record, p_supersedes: supersedes,
+      });
+      if (error) throw refusal("policy_record_authorisation", error);
+      return data as { id: string; supersedes: string | null };
     },
   };
 }

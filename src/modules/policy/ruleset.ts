@@ -81,6 +81,8 @@ export interface RequirementDef {
   readonly id: string;
   /** The first question listed: unanswered, invalid or 'unsure' leaves the requirement unresolved. */
   readonly primary: string;
+  /** Every question the requirement asks, in the file's order (the primary first). Task 6.5-5 asks these. */
+  readonly questions: readonly string[];
   readonly outcomes: readonly OutcomeEntryDef[];
 }
 
@@ -346,7 +348,9 @@ function prepare(source: Extract<RulesetSource, { kind: "loaded" }>, taxonomyLoa
         evidence: entry.evidence ?? null,
       });
     });
-    requirements.set(requirement.id, Object.freeze({ id: requirement.id, primary: requirement.questions[0], outcomes: Object.freeze(outcomes) }));
+    requirements.set(requirement.id, Object.freeze({
+      id: requirement.id, primary: requirement.questions[0], questions: Object.freeze([...new Set(requirement.questions)]), outcomes: Object.freeze(outcomes),
+    }));
   }
 
   // Signals.
