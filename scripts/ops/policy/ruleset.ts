@@ -10,18 +10,24 @@
  *   ... ruleset.ts verify --env-file .env.local --expect-ref eraycbxedmufsdvhtrvk --channel meta
  *   ... ruleset.ts <register|approve|activate|retire|review> --env-file .env.local --expect-ref eraycbxedmufsdvhtrvk \
  *         --channel meta --version 1 --actor "<rule owner>" \
- *         --record architecture/policy-approvals/<file>.json@<commit> --confirm <content sha256> [--execute]
+ *         --record architecture/policy-approvals/<file>.json@<commit> --confirm <content sha256> \
+ *         [--execute --signing-key <the rule owner's key>]
  *
- * status, lock and verify only read, in one read-only transaction. An operation first plans: it reads the authority
- * record and the reviewed ruleset file from git (both must be merged into origin/staging), evaluates the corpus at the
- * ruleset commit (approval and activation) and the G2 evidence at the record's commit (activation), reads the
- * database row read-only, and prints the single call it would make, or every reason it may not (operator-core.ts).
- * Only with --execute, from a clean checkout whose HEAD is on origin/staging, does it make that one call, as
- * service_role, in its own transaction, after staging.ts has verified the target. The operator fetches origin first.
- * Nothing prints a credential or the ruleset content. lock prints rulesets/activated.json for the rule owner to commit
- * in a PR; until it is committed the assessment service refuses the active ruleset (fail closed).
+ * status, lock and verify only read, in one read-only transaction. An operation first checks its authority from git
+ * alone (operator-core.ts checkAuthority): the record and its signatures at the record's commit, the record unchanged on
+ * the current origin/staging tip, and the trust root on that tip (authority.ts); without it the command does not
+ * connect. It then evaluates the corpus at the ruleset commit (approval and activation) and the G2 evidence at the
+ * record's commit (activation), reads the database row read-only, and prints the single call it would make, or every
+ * reason it may not. Only with --execute, and only from a fully clean checkout whose HEAD is exactly the remote staging
+ * tip (checkout.ts), does it ask the operator to sign an execution challenge with the rule owner's key (ssh-keygen: the
+ * passphrase or the security key's touch), verify that signature under the trust root, and then make that one call as
+ * service_role in its own transaction, after staging.ts has verified the target, re-checking the checkout immediately
+ * before the call. The operator fetches origin first. Nothing prints a credential or the ruleset content. lock prints
+ * rulesets/activated.json for the rule owner to commit in a PR; until it is committed the assessment service refuses the
+ * active ruleset (fail closed).
  */
 import { execFileSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,9 +39,12 @@ import type { ActiveRulesetRow, PolicyRepository } from "@/modules/policy/reposi
 import { loadRuleset } from "@/modules/policy/ruleset";
 import { NO_ACTIVATED_RULESETS, prepareLock, resolveRuleset, type PolicyGovernance } from "@/modules/policy/service";
 import { prepareTaxonomy } from "@/modules/policy/taxonomy";
+import { NAMESPACES, parseTrustRoot, sshKeygenSign, sshKeygenVerifier, TRUST_ROOT_PATH, trustSummary } from "./authority";
+import { checkoutProblems, readCheckout } from "./checkout";
 import {
-  APPLICATION_ROLES, CommandRefused, corpusGate, grantProblems, lockContent, OPERATOR_FUNCTIONS, parseCommand, parseRecordRef,
-  parseVersion, planOperation, sha256Text, type ActivationEvidence, type ActiveRow, type CorpusGate, type Operation, type PlannedCall,
+  APPLICATION_ROLES, authenticateOperator, checkAuthority, CommandRefused, corpusGate, grantProblems, lockContent, OPERATOR_FUNCTIONS, operatorStatement,
+  operatorStatementText, parseCommand, parseRecordRef, parseVersion, planOperation, sha256Text, SIGNING_KEY_FLAG, signaturePaths, trustedSigners,
+  type ActivationEvidence, type ActiveRow, type AuthorityInput, type AuthorityRecord, type CorpusGate, type Operation, type PlannedCall,
   type ReviewedRuleset, type RulesetRow,
 } from "./operator-core";
 import { connectStaging, readEnvFile, stagingTarget, withReadOnly, withServiceRole, type Query } from "./staging";
@@ -51,22 +60,49 @@ function git(args: readonly string[]): string {
   return execFileSync("git", args, { cwd: ROOT, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
 }
 
-/** A file at a commit, or undefined when the commit or the file is not there. */
+/**
+ * A file at a commit, exactly as committed, or undefined when the commit or the file is not there. Its bytes must be
+ * valid UTF-8, so the text hashed and verified is byte for byte what was committed and signed.
+ */
 function gitShow(commit: string, path: string): string | undefined {
+  let bytes: Buffer;
   try {
-    return git(["show", `${commit}:${path}`]);
+    bytes = execFileSync("git", ["show", `${commit}:${path}`], { cwd: ROOT, maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
   } catch {
     return undefined;
   }
+  const text = bytes.toString("utf8");
+  if (!Buffer.from(text, "utf8").equals(bytes)) throw new CommandRefused(`${path} at ${commit.slice(0, 12)} is not valid UTF-8`);
+  return text;
 }
 
-/** The commit is on origin/staging: it reached it through a reviewed PR merged on the owner's authorisation. */
+/** The commit is on origin/staging: it reached it through a merged PR. That makes it visible; it authorises nothing. */
 function merged(commit: string): boolean {
   try {
     git(["merge-base", "--is-ancestor", commit, STAGING]);
     return true;
   } catch {
     return false;
+  }
+}
+
+/** The origin/staging commit, or a refusal. */
+function stagingTip(): string {
+  try {
+    return git(["rev-parse", "--verify", "--quiet", `${STAGING}^{commit}`]).trim();
+  } catch {
+    throw new CommandRefused(`${STAGING} is not available: fetch origin first`);
+  }
+}
+
+/** The trust root on the staging tip, parsed JSON (undefined when absent; parseTrustRoot refuses that). */
+function trustRootAt(commit: string): unknown {
+  const text = gitShow(commit, TRUST_ROOT_PATH);
+  if (text === undefined) return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { invalid: "the trust root is not JSON" };
   }
 }
 
@@ -85,7 +121,10 @@ function reviewedRuleset(commit: string, registryPath: string): ReviewedRuleset 
 
 /** P15 on the reference corpus, entirely at the ruleset commit: the ruleset, its pinned taxonomy, the registry and the cases. */
 function corpusAt(ruleset: ReviewedRuleset, channel: string, version: number): CorpusGate {
-  const fail = (failure: string): CorpusGate => ({ passed: false, failures: [failure], measured: { cases: 0, unsafe: 0, over_restriction: 0, excess_constraint: 0, worst_area: null } });
+  const fail = (failure: string): CorpusGate => ({
+    passed: false, failures: [failure],
+    measured: { cases: 0, unsafe: 0, over_restriction: 0, excess_constraint: 0, over_restriction_cases: 0, excess_constraint_cases: 0, worst_area: null },
+  });
   const snapshot = (ruleset.content as { taxonomy?: { snapshot?: unknown } }).taxonomy?.snapshot;
   const taxonomyText = typeof snapshot === "string" ? gitShow(ruleset.commit, snapshot) : undefined;
   const registryText = gitShow(ruleset.commit, `${RULESETS}/channels.json`);
@@ -106,10 +145,10 @@ function corpusAt(ruleset: ReviewedRuleset, channel: string, version: number): C
   return corpusGate(evaluateCorpus(state.ruleset, { registry, ruleset: state }, files));
 }
 
-function evidenceAt(commit: string, record: { evidence?: { coverage_report?: { path?: unknown }; sample_report?: { path?: unknown } } }): Omit<ActivationEvidence, "corpus"> {
-  const read = (path: unknown) => (typeof path === "string" ? gitShow(commit, path) : undefined);
-  const coverage = read(record.evidence?.coverage_report?.path);
-  const sample = read(record.evidence?.sample_report?.path);
+/** The G2 evidence files at the record's commit (not the tip, not the working tree): what the sign-off's hashes name. */
+function evidenceAt(commit: string, record: Extract<AuthorityRecord, { operation: "activate" }>): Omit<ActivationEvidence, "corpus"> {
+  const coverage = gitShow(commit, record.evidence.coverage_report.path);
+  const sample = gitShow(commit, record.evidence.sample_report.path);
   let json: unknown = null;
   try {
     json = sample === undefined ? null : JSON.parse(sample);
@@ -215,7 +254,11 @@ async function status(flags: ReadonlyMap<string, string>) {
         from public.policy_rulesets r order by channel, version`))
       .map((r) => ({ ...r, registered_at: iso(r.registered_at), approved_at: iso(r.approved_at), activated_at: iso(r.activated_at), retired_at: iso(r.retired_at), oldest_source_review_at: iso(r.oldest_source_review_at) }));
     const grants = await readGrants(query);
-    return { identity, rulesets, grants: { rows: grants, problems: grantProblems(grants) } };
+    const trust = parseTrustRoot(trustRootAt(stagingTip()));
+    return {
+      identity, rulesets, grants: { rows: grants, problems: grantProblems(grants) },
+      trust_root: trust.ok ? { path: TRUST_ROOT_PATH, signers: trustSummary(trust.root) } : { path: TRUST_ROOT_PATH, problems: trust.problems },
+    };
   }));
 }
 
@@ -244,28 +287,27 @@ async function verify(flags: ReadonlyMap<string, string>) {
 async function operate(operation: Operation, flags: ReadonlyMap<string, string>, execute: boolean) {
   const ref = parseRecordRef(flags.get("--record"));
   if ("problem" in ref) throw new CommandRefused(ref.problem);
-  try {
-    git(["rev-parse", "--verify", "--quiet", `${STAGING}^{commit}`]);
-  } catch {
-    throw new CommandRefused(`${STAGING} is not available: fetch origin first`);
-  }
+  const tip = stagingTip();
   const channel = flags.get("--channel");
   const version = parseVersion(flags.get("--version"));
-  // No database connection without a merged authority record.
-  const recordText = gitShow(ref.commit, ref.path);
-  if (recordText === undefined) throw new CommandRefused(`no authority record at ${ref.text}`);
-  if (!merged(ref.commit)) throw new CommandRefused("the authority record's commit is not on origin/staging: only a reviewed, merged record authorises an operation");
-  let record: unknown;
-  try {
-    record = JSON.parse(recordText);
-  } catch {
-    throw new CommandRefused("the authority record is not JSON");
-  }
-  const named = (record ?? {}) as { ruleset_commit?: unknown; ruleset_path?: unknown };
-  const ruleset = typeof named.ruleset_commit === "string" && /^[0-9a-f]{40}$/.test(named.ruleset_commit) && typeof named.ruleset_path === "string"
-    ? reviewedRuleset(named.ruleset_commit, named.ruleset_path) : null;
+  const signatures = signaturePaths(ref.path);
+  const authorityInput: AuthorityInput = {
+    operation, ref,
+    recordText: gitShow(ref.commit, ref.path),
+    recordTextAtTip: gitShow(tip, ref.path),
+    recordMerged: merged(ref.commit),
+    signatures: { owner: gitShow(ref.commit, signatures.owner), reviewer: gitShow(ref.commit, signatures.reviewer) },
+    trustRoot: trustRootAt(tip),
+    verify: sshKeygenVerifier,
+    now: new Date(),
+  };
+  // No database connection without the rule owner's verified authority for this exact record.
+  const authority = checkAuthority(authorityInput);
+  if (!authority.ok) return { refused: true, operation, problems: authority.problems };
+  const record = authority.record;
+  const ruleset = reviewedRuleset(record.ruleset_commit, record.ruleset_path);
   const corpus = ruleset && channel && version && (operation === "approve" || operation === "activate") ? corpusAt(ruleset, channel, version) : undefined;
-  const evidence = operation === "activate" && corpus ? { ...evidenceAt(ref.commit, record as never), corpus } : undefined;
+  const evidence = record.operation === "activate" && corpus ? { ...evidenceAt(ref.commit, record), corpus } : undefined;
 
   return connected(flags, async (client) => {
     const read = await withReadOnly(client, async (query, identity) => ({
@@ -274,17 +316,43 @@ async function operate(operation: Operation, flags: ReadonlyMap<string, string>,
       taken: ruleset ? await hashTaken(query, ruleset.sha256) : false,
     }));
     const plan = planOperation({
-      operation, actor: flags.get("--actor"), confirm: flags.get("--confirm"), channel, version, ref, record,
-      recordMerged: merged(ref.commit), ruleset, rulesetMerged: ruleset ? merged(ruleset.commit) : false,
-      row: read.row, hashTaken: read.taken, corpus, evidence, now: new Date(),
+      ...authorityInput, actor: flags.get("--actor"), confirm: flags.get("--confirm"), channel, version,
+      ruleset, rulesetMerged: ruleset ? merged(ruleset.commit) : false, row: read.row, hashTaken: read.taken, corpus, evidence, now: new Date(),
     });
     if (!plan.ok) return { refused: true, operation, problems: plan.problems };
-    if (!execute) return { dry_run: true, identity: read.identity, would_call: plan.call.summary, corpus: corpus?.measured ?? null, next: "repeat with --execute to make this one call" };
+    if (!execute) {
+      return {
+        dry_run: true, identity: read.identity, would_call: plan.call.summary, corpus: corpus?.measured ?? null, trusted_signers: trustedSigners(plan.trust),
+        next: `repeat with --execute ${SIGNING_KEY_FLAG} <the rule owner's key> to sign the execution challenge and make this one call`,
+      };
+    }
 
-    if (git(["status", "--porcelain", "--untracked-files=no"]).trim() !== "") throw new CommandRefused("--execute needs a clean checkout: commit or discard local changes");
-    if (!merged("HEAD")) throw new CommandRefused("--execute runs only from a checkout whose HEAD is on origin/staging");
-    const result = await withServiceRole(client, (query) => executePlan(query, plan.call));
-    return { executed: true, identity: read.identity, call: plan.call.summary, result };
+    // --execute: the exact staging checkout; then the operator's own signature over this execution, made now with the
+    // rule owner's key; then the one call, with the checkout checked again immediately before it.
+    const checkout = readCheckout(ROOT);
+    const blocked = checkoutProblems(checkout);
+    // The trust root and the record were read at `tip`: the head executed (and signed) must be that same commit.
+    if (checkout.head !== tip) blocked.push(`${STAGING} moved after the authority and the trust root were read at ${tip.slice(0, 12)}: run the command again`);
+    if (blocked.length > 0) return { refused: true, operation, problems: blocked };
+    const statement = operatorStatement({
+      call: plan.call, record: plan.record, ref, recordText: authorityInput.recordText as string, stagingHead: checkout.head as string,
+      databaseRef: read.identity.ref, issuedAt: new Date(), nonce: randomBytes(16).toString("hex"),
+    });
+    process.stderr.write(`Signing this execution with the key at ${SIGNING_KEY_FLAG} (namespace ${NAMESPACES.operator}):\n${JSON.stringify(statement, null, 1)}\n`);
+    let signature: string | undefined;
+    try {
+      signature = sshKeygenSign(resolve(flags.get(SIGNING_KEY_FLAG) as string), NAMESPACES.operator, operatorStatementText(statement), { interactive: true });
+    } catch {
+      signature = undefined;
+    }
+    const operator = authenticateOperator({ trust: plan.trust, record: plan.record, statement, signature, verify: sshKeygenVerifier, now: new Date() });
+    if (!operator.ok) return { refused: true, operation, problems: operator.problems };
+    const result = await withServiceRole(client, async (query) => {
+      const problems = checkoutProblems(readCheckout(ROOT), statement.staging_head);
+      if (problems.length > 0) throw new CommandRefused(`refused before the call: ${problems.join("; ")}`);
+      return executePlan(query, plan.call);
+    });
+    return { executed: true, identity: read.identity, call: plan.call.summary, operator: { person: operator.signer.person, key: operator.signer.fingerprint }, result };
   });
 }
 

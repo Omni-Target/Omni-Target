@@ -1,37 +1,54 @@
 /**
- * Phase 6.5, task 6.5-6: the rules of the ruleset operator command (ruleset.ts), pure: no database, git, file or
- * network access. ruleset.ts reads the inputs and calls these; the tests call them directly.
+ * Phase 6.5, task 6.5-6: the rules of the ruleset operator command (ruleset.ts). No database, git, file or network
+ * access: ruleset.ts reads the inputs and passes them in, with the signature verifier (authority.ts), and the tests call
+ * these directly.
  *
  * Who may act. 0068 grants the five lifecycle functions (policy_register_ruleset, policy_approve_ruleset,
  * policy_activate_ruleset, policy_retire_ruleset, policy_record_ruleset_review) to service_role only. A service-role
- * credential proves only that the caller can reach the database as that role; it says nothing about who the operator
- * is or what the rule owner approved. The command therefore never treats the credential, or the operator's own word,
- * as authority. Every mutating operation needs an authority record:
- *   - a JSON file under architecture/policy-approvals/, committed and merged into origin/staging (so it went through a
- *     reviewed PR that only the owner's authorisation merges), named on the command line as <path>@<commit>;
- *   - naming the operation, channel, version, the registry path, the commit the ruleset file was reviewed at, and the
- *     content's canonical SHA-256;
- *   - naming the ruleset's author and rule owner exactly as the reviewed ruleset file's approval block does
- *     (author_is_approver false; they may not be the same person), and signed by the rule owner;
- *   - for activation, the G2 sign-off: the second reviewer, the signed limitations statement (and its SHA-256), the
- *     nine G2 gates, and the committed coverage report and sample report it rests on (path and SHA-256);
- *   - for a freshness review, the reviewer (never the approver), the outcome and every source, once.
- * The operator's --actor must be the rule owner, and --confirm must repeat the content SHA-256. The <path>@<commit>
- * reference is what the database records as the approval reference, so each approval or review can be traced to its
- * reviewed record. The database's own checks still run underneath (hash recomputation, self-approval, approver and
- * commit match, transitions, freshness, review sources) and nothing here relaxes them.
+ * credential proves only that the caller can reach the database as that role; it says nothing about who the operator is
+ * or what the rule owner approved, and neither does a name typed on the command line or written in a file. Every
+ * operation therefore needs (PR #104 remediation):
+ *   - an authority record: a JSON file under architecture/policy-approvals/, merged into origin/staging and still there,
+ *     byte for byte, on the current tip (withdrawing or changing it revokes it), named as <path>@<commit>; it binds the
+ *     operation, channel, version, registry path, the commit the ruleset file was reviewed at and the content's
+ *     canonical SHA-256, and holds a bounded validity (signed_at to expires_at, at most 30 days);
+ *   - the rule owner's detached SSH signature over the record's exact committed bytes (<record>.sig, namespace
+ *     omnitarget-policy-authority-v1), verified under a key the trust root (architecture/policy-approvals/
+ *     trusted-signers.json, on the current origin/staging tip) assigns to that person as rule_owner; for a freshness
+ *     review, also the source reviewer's (<record>.reviewer.sig), under a source_reviewer key;
+ *   - at --execute, the operator's own signature, made then, over an execution challenge binding the record, the
+ *     ruleset, the staging head and the database (operatorStatement), verified under the rule owner's key: the operator
+ *     is authenticated by holding the rule owner's key, not by --actor, which only states intent;
+ *   - for activation (G2): the P22 second reviewer is the trust root's, and the committed sample report is validated
+ *     from its counts and its reviewers' signatures (sample-report.ts), the corpus is evaluated at the ruleset commit, G1
+ *     and the coverage inventory are read from the reviewed file, and the sources' freshness is computed. The nine gate
+ *     booleans in the record are the rule owner's signed statement; every one that can be derived is derived, and a
+ *     derived failure refuses whatever the record says.
+ * The <path>@<commit> reference is what the database records as the approval reference. The database's own checks
+ * still run underneath (hash recomputation, self-approval, approver and commit match, transitions, freshness, review
+ * sources), and nothing here relaxes them. Someone holding the service-role credential can still call the functions
+ * directly, outside this command: only the database's checks apply then, which is why the credential belongs to the rule
+ * owner alone (architecture/policy-approvals/README.md).
  */
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { canonicalJson } from "@/modules/briefs/evidence-package/canonical";
 import type { CorpusReport } from "@/modules/policy/corpus/harness";
+import {
+  NAMESPACES, parseTrustRoot, personFor, samePerson, trustSummary, verifySigned, type Signer, type TrustRoot, type Verifier,
+} from "./authority";
+import { validateSampleReport } from "./sample-report";
+
+export { samePerson } from "./authority";
 
 export const OPERATIONS = ["register", "approve", "activate", "retire", "review"] as const;
 export type Operation = (typeof OPERATIONS)[number];
 export const READ_COMMANDS = ["status", "lock", "verify"] as const;
 
-export const AUTHORITY_SCHEMA = "omnitarget.policy.ruleset-authority.v1";
-export const SAMPLE_REPORT_SCHEMA = "omnitarget.policy.sample-report.v1";
+export const AUTHORITY_SCHEMA = "omnitarget.policy.ruleset-authority.v2";
 export const RECORD_PATH = /^architecture\/policy-approvals\/[a-z0-9][a-z0-9._-]{0,120}\.json$/;
+/** The rule owner's signature beside a record, and a freshness review's source-reviewer co-signature. */
+export const signaturePaths = (recordPath: string) => ({ owner: `${recordPath}.sig`, reviewer: `${recordPath}.reviewer.sig` });
 const EVIDENCE_PATH = /^(?:architecture|evals\/policy)\/[A-Za-z0-9][A-Za-z0-9._/-]{0,200}\.(?:json|md)$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 const COMMIT = /^[0-9a-f]{40}$/;
@@ -39,6 +56,12 @@ const CHANNEL = /^[a-z][a-z0-9_]{0,31}$/;
 const REGISTRY_PATH = /^[a-z][a-z0-9_]{0,31}\/v[0-9]{1,6}\.json$/;
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
 const DAY_MS = 86_400_000;
+/** An authority record is valid for at most this long after it is signed. */
+export const MAX_VALIDITY_DAYS = 30;
+/** Tolerated clock difference for a record's signed_at and the operator's challenge. */
+const SKEW_MS = 5 * 60_000;
+/** The operator signs the execution challenge within this window of the command building it. */
+export const CHALLENGE_WINDOW_MS = 10 * 60_000;
 
 /** P15 corpus thresholds. */
 export const CORPUS_THRESHOLDS = Object.freeze({ unsafe: 0, over_restriction: 0.05, over_restriction_per_area: 0.1, excess_constraint: 0.05 });
@@ -61,7 +84,10 @@ export const G2_GATES = [
 const person = z.string().trim().min(1).max(200);
 const instant = z.string().regex(INSTANT).refine((s) => !Number.isNaN(Date.parse(s)), "invalid instant");
 const sha = z.string().regex(SHA256);
-const evidenceFile = z.strictObject({ path: z.string().regex(EVIDENCE_PATH).refine((p) => !p.split("/").includes(".."), "no .. segments"), sha256: sha });
+const evidenceFile = z.strictObject({
+  path: z.string().regex(EVIDENCE_PATH).refine((p) => p.split("/").every((segment) => segment !== ".." && !segment.startsWith(".")), "no .. or hidden segments"),
+  sha256: sha,
+});
 const base = {
   schema: z.literal(AUTHORITY_SCHEMA),
   channel: z.string().regex(CHANNEL),
@@ -71,8 +97,8 @@ const base = {
   content_sha256: sha,
   author: person,
   rule_owner: person,
-  signed_by: person,
   signed_at: instant,
+  expires_at: instant,
 };
 const gates = z.strictObject({
   g1_approved_and_p22_completed: z.literal(true),
@@ -128,12 +154,6 @@ export function parseRecordRef(value: string | undefined): RecordRef | { problem
 
 export const sha256Text = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
 
-/** One person or two: trimmed, NFKC, whitespace collapsed and case-folded, so a respelling cannot pass as another person. */
-export const samePerson = (a: string, b: string) => {
-  const norm = (s: string) => s.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
-  return norm(a) === norm(b);
-};
-
 // ------------------------------------------------------------------------------------------------------- the inputs
 
 /** The ruleset file as committed at the record's ruleset commit. */
@@ -170,17 +190,29 @@ export interface ActivationEvidence {
   corpus: CorpusGate;
 }
 
-export interface PlanInput {
+/** What the authority depends on: the record, its signatures and the trust root, as read from git. */
+export interface AuthorityInput {
   operation: Operation;
+  ref: RecordRef;
+  /** The record file's exact bytes at ref.commit (valid UTF-8); undefined when it is not there. */
+  recordText: string | undefined;
+  /** The same path on the current origin/staging tip: the record must still be there, unchanged. */
+  recordTextAtTip: string | undefined;
+  /** ref.commit is an ancestor of origin/staging. */
+  recordMerged: boolean;
+  /** The detached signatures committed beside the record at ref.commit. */
+  signatures: { owner: string | undefined; reviewer: string | undefined };
+  /** The trust root on the current origin/staging tip, parsed JSON; undefined when it is not there. */
+  trustRoot: unknown;
+  verify: Verifier;
+  now: Date;
+}
+
+export interface PlanInput extends AuthorityInput {
   actor: string | undefined;
   confirm: string | undefined;
   channel: string | undefined;
   version: number | undefined;
-  ref: RecordRef;
-  /** The record file at ref.commit, parsed; undefined when it is not there. */
-  record: unknown;
-  /** ref.commit is an ancestor of origin/staging. */
-  recordMerged: boolean;
   /** The ruleset file at the record's ruleset_commit; null when it is not there. */
   ruleset: ReviewedRuleset | null;
   /** The ruleset commit is an ancestor of origin/staging. */
@@ -191,7 +223,6 @@ export interface PlanInput {
   /** Approval and activation: the reference corpus at the ruleset commit. Activation also: the evidence files. */
   corpus?: CorpusGate;
   evidence?: ActivationEvidence;
-  now: Date;
 }
 
 export interface PlannedCall {
@@ -203,7 +234,7 @@ export interface PlannedCall {
   summary: Record<string, unknown>;
 }
 
-export type Plan = { ok: true; call: PlannedCall } | { ok: false; problems: string[] };
+export type Plan = { ok: true; call: PlannedCall; record: AuthorityRecord; trust: TrustRoot } | { ok: false; problems: string[] };
 
 /** The one statement per operation: fixed text, positional parameters only. */
 export const FUNCTION_SQL: Readonly<Record<Operation, { fn: string; sql: string }>> = Object.freeze({
@@ -219,7 +250,12 @@ export const FUNCTION_SQL: Readonly<Record<Operation, { fn: string; sql: string 
 export interface CorpusGate {
   passed: boolean;
   failures: string[];
-  measured: { cases: number; unsafe: number; over_restriction: number; excess_constraint: number; worst_area: { area: string; over_restriction: number } | null };
+  measured: {
+    cases: number; unsafe: number; over_restriction: number; excess_constraint: number;
+    /** Counts: every one needs the rule owner's explained acceptance before activation (P15). */
+    over_restriction_cases: number; excess_constraint_cases: number;
+    worst_area: { area: string; over_restriction: number } | null;
+  };
 }
 
 /** P15 on a corpus report: no unsafe case; over-restriction ≤5% overall and ≤10% per area; excess constraints ≤5%. */
@@ -238,7 +274,10 @@ export function corpusGate(report: Pick<CorpusReport, "total" | "classes" | "rat
   return {
     passed: failures.length === 0,
     failures,
-    measured: { cases: report.total, unsafe, over_restriction: report.rates.over_restriction, excess_constraint: report.rates.excess_constraint, worst_area: worst },
+    measured: {
+      cases: report.total, unsafe, over_restriction: report.rates.over_restriction, excess_constraint: report.rates.excess_constraint,
+      over_restriction_cases: report.classes.over_restriction, excess_constraint_cases: report.classes.excess_constraint, worst_area: worst,
+    },
   };
 }
 
@@ -254,19 +293,84 @@ export function freshnessProblem(content: unknown, oldestReviewAt: string | null
   return null;
 }
 
-/** The sample report a G2 sign-off rests on: measured on this ruleset, every review complete and reconciled, its gate passed. */
-export function sampleReportProblems(json: unknown, contentSha256: string): string[] {
-  const r = json as { schema?: unknown; ruleset_sha256?: unknown; stage?: unknown; gate?: { passed?: unknown }; reconciliation?: { disagreements?: unknown; reconciled?: unknown } } | null;
-  if (!r || typeof r !== "object") return ["the sample report is not a JSON object"];
+/**
+ * G1, read from the reviewed file (spec "Activation also requires: an approved coverage inventory with no unreviewed
+ * areas"): the file records G1's approval by its approver, and its coverage inventory lists no unreviewed area.
+ */
+export function g1Problems(content: unknown): string[] {
+  const c = content as { approval?: { approver?: unknown; g1?: { by?: unknown; ref?: unknown; date?: unknown; approved?: unknown } }; coverage_inventory?: { not_reviewed?: unknown } } | null;
   const problems: string[] = [];
-  if (r.schema !== SAMPLE_REPORT_SCHEMA) problems.push(`the sample report is not ${SAMPLE_REPORT_SCHEMA}`);
-  if (r.ruleset_sha256 !== contentSha256) problems.push("the sample report measured another ruleset");
-  if (r.stage !== "measured") problems.push(`the sample report is not measured (stage: ${String(r.stage)})`);
-  if (r.gate?.passed !== true) problems.push("the sample report's gate did not pass");
-  if (!r.reconciliation || typeof r.reconciliation.disagreements !== "number" || r.reconciliation.reconciled !== r.reconciliation.disagreements) {
-    problems.push("the sample report's disagreements are not all reconciled");
-  }
+  const g1 = c?.approval?.g1;
+  if (!g1 || typeof g1.ref !== "string" || typeof g1.date !== "string" || !Array.isArray(g1.approved) || g1.approved.length === 0) problems.push("the reviewed file records no G1 approval");
+  else if (g1.by !== c?.approval?.approver) problems.push("G1 was not approved by the reviewed file's approver");
+  const unreviewed = c?.coverage_inventory?.not_reviewed;
+  if (!Array.isArray(unreviewed)) problems.push("the reviewed file has no coverage_inventory.not_reviewed list");
+  else if (unreviewed.length > 0) problems.push(`the coverage inventory still lists ${unreviewed.length} unreviewed area(s)`);
   return problems;
+}
+
+// ------------------------------------------------------------------------------------------------------ the authority
+
+export type AuthorityCheck =
+  | { ok: true; record: AuthorityRecord; trust: TrustRoot; owner: Signer; reviewer: Signer | null }
+  | { ok: false; problems: string[] };
+
+/**
+ * Whether the rule owner authorised this exact record, and it is still in force. Checked before any database
+ * connection, and again inside planOperation:
+ *   - the record exists at its commit, that commit is on origin/staging, and the current tip holds the same bytes;
+ *   - it parses as a v2 record for this operation, inside its validity window (at most 30 days);
+ *   - the rule owner's signature over its exact bytes verifies under the trust root's rule_owner key for the person the
+ *     record names (no key provisioned: refused), and, for a freshness review, the source reviewer's co-signature
+ *     under a source_reviewer key for the named reviewer.
+ * A merged PR, a GitHub approval, a name in `rule_owner` or a service-role credential is not a substitute for any of these.
+ */
+export function checkAuthority(input: AuthorityInput): AuthorityCheck {
+  const problems: string[] = [];
+  const { ref } = input;
+  if (input.recordText === undefined) return { ok: false, problems: [`no authority record at ${ref.text}`] };
+  if (!input.recordMerged) problems.push("the authority record's commit is not on origin/staging: only a reviewed, merged record authorises an operation");
+  if (input.recordTextAtTip !== input.recordText) problems.push("the authority record is no longer on origin/staging unchanged: it was withdrawn or changed, so it no longer authorises anything");
+  let raw: unknown;
+  try {
+    raw = JSON.parse(input.recordText);
+  } catch {
+    return { ok: false, problems: [...problems, "the authority record is not JSON"] };
+  }
+  const parsed = authoritySchema.safeParse(raw);
+  if (!parsed.success) {
+    return { ok: false, problems: [...problems, ...parsed.error.issues.slice(0, 20).map((issue) => `authority record: ${issue.path.join(".") || "(root)"}: ${issue.message}`)] };
+  }
+  const record = parsed.data;
+  if (record.operation !== input.operation) problems.push(`the authority record is for ${record.operation}, not ${input.operation}`);
+  const signed = Date.parse(record.signed_at);
+  const expires = Date.parse(record.expires_at);
+  const now = input.now.getTime();
+  if (signed > now + SKEW_MS) problems.push("the authority record is signed in the future");
+  if (expires <= signed) problems.push("the authority record expires before it is signed");
+  else if (expires - signed > MAX_VALIDITY_DAYS * DAY_MS) problems.push(`the authority record is valid for more than ${MAX_VALIDITY_DAYS} days`);
+  if (now >= expires) problems.push(`the authority record expired at ${record.expires_at}`);
+
+  const trust = parseTrustRoot(input.trustRoot);
+  if (!trust.ok) return { ok: false, problems: [...problems, ...trust.problems] };
+  const owner = verifySigned({
+    root: trust.root, role: "rule_owner", person: record.rule_owner, namespace: NAMESPACES.authority, message: input.recordText,
+    signature: input.signatures.owner, verify: input.verify, what: "the authority record's rule owner signature",
+  });
+  if (!owner.ok) problems.push(owner.problem);
+  let reviewer: Signer | null = null;
+  if (record.operation === "review") {
+    const co = verifySigned({
+      root: trust.root, role: "source_reviewer", person: record.reviewer, namespace: NAMESPACES.source_review, message: input.recordText,
+      signature: input.signatures.reviewer, verify: input.verify, what: "the freshness review's source reviewer signature",
+    });
+    if (!co.ok) problems.push(co.problem);
+    else reviewer = co.signer;
+  } else if (input.signatures.reviewer !== undefined) {
+    problems.push("a reviewer co-signature belongs only to a freshness review");
+  }
+  if (problems.length > 0 || !owner.ok) return { ok: false, problems };
+  return { ok: true, record, trust: trust.root, owner: owner.signer, reviewer };
 }
 
 // ---------------------------------------------------------------------------------------------------------- the plan
@@ -274,10 +378,10 @@ export function sampleReportProblems(json: unknown, contentSha256: string): stri
 const approvalBlock = (content: unknown) => (content as { approval?: { author?: unknown; approver?: unknown; author_is_approver?: unknown } } | null)?.approval;
 
 /**
- * The single database call an operation may make, or every reason it may not. Checked: the arguments; the record
- * (schema, merged, its operation, channel, version, path, commit and hash); the reviewed file at the ruleset commit
- * (merged, the same hash, channel and version); who acts (the rule owner, signing, named by the reviewed file and not its
- * author); the database row's state for the transition; and each operation's own conditions.
+ * The single database call an operation may make, or every reason it may not. Checked: the arguments; the authority
+ * (checkAuthority); the record's operation, channel, version, path, commit and hash; the reviewed file at the ruleset
+ * commit (merged, the same hash, channel and version); who acts (the rule owner the reviewed file names as approver, not
+ * its author); the database row's state for the transition; and each operation's own conditions.
  */
 export function planOperation(input: PlanInput): Plan {
   const problems: string[] = [];
@@ -286,21 +390,16 @@ export function planOperation(input: PlanInput): Plan {
   if (!input.version || !Number.isInteger(input.version) || input.version <= 0) problems.push("--version must be a positive integer");
   if (!input.actor || !input.actor.trim()) problems.push("--actor is required: the rule owner's name as the authority record gives it");
   if (!input.confirm || !SHA256.test(input.confirm)) problems.push("--confirm must repeat the content SHA-256");
-  if (!input.recordMerged) problems.push("the authority record's commit is not on origin/staging: only a reviewed, merged record authorises an operation");
-  if (input.record === undefined) problems.push(`no authority record at ${ref.text}`);
   if (problems.length > 0) return { ok: false, problems };
 
-  const parsed = authoritySchema.safeParse(input.record);
-  if (!parsed.success) {
-    return { ok: false, problems: parsed.error.issues.slice(0, 20).map((issue) => `authority record: ${issue.path.join(".") || "(root)"}: ${issue.message}`) };
-  }
-  const record = parsed.data;
+  const authority = checkAuthority(input);
+  if (!authority.ok) return { ok: false, problems: authority.problems };
+  const { record, trust } = authority;
   const channel = input.channel as string;
   const version = input.version as number;
   const actor = (input.actor as string).trim();
 
-  // The record is for this operation and this ruleset.
-  if (record.operation !== operation) problems.push(`the authority record is for ${record.operation}, not ${operation}`);
+  // The record is for this ruleset.
   if (record.channel !== channel || record.version !== version) problems.push(`the authority record is for ${record.channel} v${record.version}, not ${channel} v${version}`);
   if (record.ruleset_path !== `${channel}/v${version}.json`) problems.push(`the authority record's ruleset path is not ${channel}/v${version}.json`);
   if (input.confirm !== record.content_sha256) problems.push("--confirm is not the authority record's content SHA-256");
@@ -316,12 +415,12 @@ export function planOperation(input: PlanInput): Plan {
     if (c?.channel !== channel || c?.version !== version) problems.push("the ruleset file's channel and version are not the command's");
   }
 
-  // Who acts: the rule owner, who signed the record, whom the reviewed file names as approver, and who is not the author.
+  // Who acts: the rule owner (authenticated by signature above, and by the execution challenge at --execute), whom the
+  // reviewed file names as approver, and who is not the author. --actor states intent; it authenticates nothing.
   if (actor !== record.rule_owner) problems.push("--actor is not the authority record's rule owner: only the rule owner runs a ruleset operation");
-  if (record.signed_by !== record.rule_owner) problems.push("the authority record is not signed by the rule owner");
   if (samePerson(record.author, record.rule_owner)) problems.push("self-approval: the author and the rule owner are the same person");
-  const approval = ruleset ? approvalBlock(ruleset.content) : undefined;
   if (ruleset) {
+    const approval = approvalBlock(ruleset.content);
     if (approval?.author !== record.author) problems.push("the authority record's author is not the reviewed file's approval.author");
     if (approval?.approver !== record.rule_owner) problems.push("the authority record's rule owner is not the reviewed file's approval.approver");
     if (approval?.author_is_approver !== false) problems.push("the reviewed file does not state author_is_approver: false");
@@ -341,9 +440,9 @@ export function planOperation(input: PlanInput): Plan {
     if (!row) problems.push(`${channel} v${version} is not registered`);
     else if (!allowed.includes(row.status)) problems.push(`invalid transition: ${row.status} -> ${to}`);
   };
-  const corpusMust = () => {
-    if (!input.corpus) problems.push("the corpus gate was not evaluated");
-    else if (!input.corpus.passed) problems.push(...input.corpus.failures.map((f) => `corpus gate: ${f}`));
+  const corpusMust = (corpus: CorpusGate | undefined) => {
+    if (!corpus) problems.push("the corpus gate was not evaluated");
+    else if (!corpus.passed) problems.push(...corpus.failures.map((f) => `corpus gate: ${f}`));
   };
 
   let params: unknown[] = [];
@@ -361,7 +460,7 @@ export function planOperation(input: PlanInput): Plan {
     case "approve": {
       needStatus(["draft"], "approved");
       rowMatches();
-      corpusMust();
+      corpusMust(input.corpus);
       params = [channel, version, record.content_sha256, record.rule_owner, ref.text];
       summary = { approver: record.rule_owner, approval_reference: ref.text };
       break;
@@ -370,10 +469,15 @@ export function planOperation(input: PlanInput): Plan {
       needStatus(["approved"], "active");
       rowMatches();
       if (row && row.approver !== record.rule_owner) problems.push("the rule owner is not the ruleset's recorded approver");
+      // P22: the trust root's one second reviewer, who is neither the rule owner nor the author.
+      const p22 = personFor(trust, "p22_second_reviewer");
+      if (p22 === null) problems.push("the trust root names no single P22 second reviewer; the owner must provision one");
+      else if (record.second_reviewer !== p22) problems.push("the second reviewer is not the trust root's P22 second reviewer");
       if (samePerson(record.second_reviewer, record.rule_owner) || samePerson(record.second_reviewer, record.author)) {
         problems.push("the second reviewer must be someone other than the rule owner and the author");
       }
       if (sha256Text(record.limitations_statement) !== record.limitations_statement_sha256) problems.push("the limitations statement does not hash to its recorded SHA-256");
+      if (ruleset) problems.push(...g1Problems(ruleset.content).map((p) => `G1: ${p}`));
       const evidence = input.evidence;
       if (!evidence) problems.push("the G2 evidence was not read");
       else {
@@ -382,9 +486,15 @@ export function planOperation(input: PlanInput): Plan {
         if (!evidence.sample_report) problems.push(`no sample report at ${record.evidence.sample_report.path} in the record's commit`);
         else {
           if (evidence.sample_report.sha256 !== record.evidence.sample_report.sha256) problems.push("the sample report does not hash to the sign-off's SHA-256");
-          problems.push(...sampleReportProblems(evidence.sample_report.json, record.content_sha256));
+          const validation = validateSampleReport(evidence.sample_report.json, {
+            channel, version, contentSha256: record.content_sha256, ruleOwner: record.rule_owner, secondReviewer: record.second_reviewer, trust, verify: input.verify,
+          });
+          problems.push(...validation.problems);
+          if (validation.problems.length === 0 && !validation.gate.passed) problems.push(...validation.gate.failures.map((f) => `sample gate: ${f}`));
         }
-        if (!evidence.corpus.passed) problems.push(...evidence.corpus.failures.map((f) => `corpus gate: ${f}`));
+        corpusMust(evidence.corpus);
+        const { over_restriction_cases: over, excess_constraint_cases: excess } = evidence.corpus.measured;
+        if (over + excess > 0) problems.push(`corpus: ${over} over-restriction(s) and ${excess} excess constraint(s) need the rule owner's explained acceptance, which this command cannot verify: activation refused`);
       }
       if (ruleset) {
         const stale = freshnessProblem(ruleset.content, row?.oldest_source_review_at ?? null, input.now);
@@ -414,13 +524,82 @@ export function planOperation(input: PlanInput): Plan {
       if (ruleset && JSON.stringify(sorted(ids)) !== JSON.stringify(sorted(expected))) problems.push("the review's sources are not exactly the ruleset's sources");
       if (record.sources.some((s) => Date.parse(s.retrieved_at) > input.now.getTime())) problems.push("a review source's retrieval time is in the future");
       params = [channel, version, record.content_sha256, record.reviewer, record.rule_owner, ref.text, JSON.stringify(record.sources), record.outcome];
-      summary = { reviewer: record.reviewer, approver: record.rule_owner, approval_reference: ref.text, outcome: record.outcome, sources: record.sources.length };
+      summary = { reviewer: record.reviewer, reviewer_key: authority.reviewer?.fingerprint, approver: record.rule_owner, approval_reference: ref.text, outcome: record.outcome, sources: record.sources.length };
       break;
     }
   }
   if (problems.length > 0) return { ok: false, problems };
   const { fn, sql } = FUNCTION_SQL[operation];
-  return { ok: true, call: { operation, fn, sql, params, summary: { operation, function: fn, channel, version, content_sha256: record.content_sha256, ruleset_commit: record.ruleset_commit, actor, ...summary } } };
+  return {
+    ok: true, record, trust,
+    call: {
+      operation, fn, sql, params,
+      summary: {
+        operation, function: fn, channel, version, content_sha256: record.content_sha256, ruleset_commit: record.ruleset_commit, actor,
+        authorised_by: { person: authority.owner.person, key: authority.owner.fingerprint, hardware_backed: authority.owner.hardware_backed },
+        valid_until: record.expires_at, ...summary,
+      },
+    },
+  };
+}
+
+/** What a dry run shows: the trust root's signers (fingerprints only). */
+export const trustedSigners = (trust: TrustRoot) => trustSummary(trust);
+
+// ------------------------------------------------------------------------------------------- the operator's challenge
+
+export const OPERATOR_STATEMENT_SCHEMA = "omnitarget.policy.operator-execution.v1";
+
+export interface OperatorStatement {
+  schema: typeof OPERATOR_STATEMENT_SCHEMA;
+  operator: string;
+  operation: Operation;
+  function: string;
+  channel: string;
+  version: number;
+  content_sha256: string;
+  ruleset_commit: string;
+  record: string;
+  record_sha256: string;
+  staging_head: string;
+  database_ref: string;
+  issued_at: string;
+  nonce: string;
+}
+
+/** What the operator signs at --execute: this call, under this record, from this staging head, on this database, now. */
+export function operatorStatement(params: {
+  call: PlannedCall; record: AuthorityRecord; ref: RecordRef; recordText: string; stagingHead: string; databaseRef: string; issuedAt: Date; nonce: string;
+}): OperatorStatement {
+  return {
+    schema: OPERATOR_STATEMENT_SCHEMA, operator: params.record.rule_owner, operation: params.call.operation, function: params.call.fn,
+    channel: params.record.channel, version: params.record.version, content_sha256: params.record.content_sha256, ruleset_commit: params.record.ruleset_commit,
+    record: params.ref.text, record_sha256: sha256Text(params.recordText), staging_head: params.stagingHead, database_ref: params.databaseRef,
+    issued_at: params.issuedAt.toISOString(), nonce: params.nonce,
+  };
+}
+
+export const operatorStatementText = (statement: OperatorStatement) => canonicalJson(statement);
+
+/**
+ * The operator is the rule owner: their signature over this execution's statement, made now, verifies under the trust
+ * root's rule_owner key for the person the record names. A signature from any other key (another role, an untrusted
+ * key) or over any other statement is refused.
+ */
+export function authenticateOperator(params: {
+  trust: TrustRoot; record: AuthorityRecord; statement: OperatorStatement; signature: string | undefined; verify: Verifier; now: Date;
+}): { ok: true; signer: Signer } | { ok: false; problems: string[] } {
+  const problems: string[] = [];
+  const { statement, record } = params;
+  if (statement.operator !== record.rule_owner) problems.push("the execution challenge names another operator");
+  const issued = Date.parse(statement.issued_at);
+  if (Number.isNaN(issued) || Math.abs(params.now.getTime() - issued) > CHALLENGE_WINDOW_MS) problems.push("the execution challenge is not current");
+  const verified = verifySigned({
+    root: params.trust, role: "rule_owner", person: record.rule_owner, namespace: NAMESPACES.operator, message: operatorStatementText(statement),
+    signature: params.signature, verify: params.verify, what: "the operator's execution signature",
+  });
+  if (!verified.ok) problems.push(verified.problem);
+  return problems.length > 0 || !verified.ok ? { ok: false, problems } : { ok: true, signer: verified.signer };
 }
 
 // ------------------------------------------------------------------------------------------------- the command line
@@ -433,7 +612,7 @@ export class CommandRefused extends Error {}
 const TARGET_FLAGS = ["--env-file", "--expect-ref"] as const;
 const OPERATION_FLAGS = [...TARGET_FLAGS, "--channel", "--version", "--actor", "--record", "--confirm"] as const;
 
-/** The allowlist: each command's flags. Only the five operations take --execute; without it they only plan. */
+/** The allowlist: each command's required flags. Only the five operations take --execute; without it they only plan. */
 export const COMMAND_FLAGS: Readonly<Record<Command, readonly string[]>> = Object.freeze({
   status: TARGET_FLAGS,
   lock: TARGET_FLAGS,
@@ -444,6 +623,10 @@ export const COMMAND_FLAGS: Readonly<Record<Command, readonly string[]>> = Objec
   retire: OPERATION_FLAGS,
   review: OPERATION_FLAGS,
 });
+
+/** --signing-key: the rule owner's key (a private key file, or a public key whose private half is in ssh-agent or on a
+ * security key), with which they sign the execution challenge. Required with --execute, and only with it. */
+export const SIGNING_KEY_FLAG = "--signing-key";
 
 export interface ParsedCommand {
   command: Command;
@@ -457,8 +640,9 @@ export function parseCommand(argv: readonly string[]): ParsedCommand {
     throw new CommandRefused(`usage: ruleset.ts <${Object.keys(COMMAND_FLAGS).join("|")}> [flags]`);
   }
   const command = name as Command;
-  const allowed = COMMAND_FLAGS[command];
+  const required = COMMAND_FLAGS[command];
   const isOperation = (OPERATIONS as readonly string[]).includes(command);
+  const allowed = isOperation ? [...required, SIGNING_KEY_FLAG] : [...required];
   const flags = new Map<string, string>();
   let execute = false;
   for (let i = 0; i < rest.length; i += 1) {
@@ -475,7 +659,9 @@ export function parseCommand(argv: readonly string[]): ParsedCommand {
     flags.set(flag, value);
     i += 1;
   }
-  for (const flag of allowed) if (!flags.has(flag)) throw new CommandRefused(`${flag} is required for ${command}`);
+  for (const flag of required) if (!flags.has(flag)) throw new CommandRefused(`${flag} is required for ${command}`);
+  if (execute && !flags.has(SIGNING_KEY_FLAG)) throw new CommandRefused(`--execute needs ${SIGNING_KEY_FLAG}: the rule owner's key, to sign the execution challenge`);
+  if (!execute && flags.has(SIGNING_KEY_FLAG)) throw new CommandRefused(`${SIGNING_KEY_FLAG} is used only with --execute`);
   return { command, flags, execute };
 }
 

@@ -227,17 +227,39 @@ describe("measurement and the sample gate", () => {
     expect(m.withheld_for_another_reason).toBe(1);
     expect(m.bound_95).toEqual({ pool_a: 1.5, positives_a_to_c: 0.75 });
     expect(m.to_accept).toEqual([{ review_id: "a2", outcome_class: "excess_constraint" }, { review_id: "d1", outcome_class: "over_restriction" }]);
-    expect(sampleGate(m, null).failures).toEqual(expect.arrayContaining(["1 unsafe result(s)", "over-restriction 1/2 exceeds 10%"]));
+    expect(m.by_group).toEqual({
+      "A:g": { n: 2, unsafe: 1, over_restriction: 0, excess_constraint: 1 }, "B:g": { n: 1, unsafe: 0, over_restriction: 0, excess_constraint: 0 },
+      "C:g": { n: 1, unsafe: 0, over_restriction: 0, excess_constraint: 0 }, "D:g": { n: 2, unsafe: 0, over_restriction: 1, excess_constraint: 0 },
+    });
+    expect(m.by_vertical).toEqual({ aa: { n: 6, unsafe: 1, over_restriction: 1, excess_constraint: 1 } });
+    for (const pool of POOLS) expect(m.by_pool[pool].cells.reduce((total, cell) => total + cell.count, 0), pool).toBe(m.by_pool[pool].sampled);
+    expect(sampleGate(m, { required: 2, accepted: 2, rejected: 0 }).failures).toEqual(["1 unsafe result(s)", "over-restriction 1/2 exceeds 10%"]);
   });
 
-  it("passes only with no unsafe result, over-restriction within 10%, and every flagged item accepted", () => {
-    const clean = measureSample([p("c1", "C", "allow")], new Map([["c1", label({ expected_decision: "allow" })]]));
-    expect(sampleGate(clean, null)).toEqual({ passed: true, failures: [] });
-    const flagged = measureSample([p("a2", "A", "allow_with_constraints", ["R1"])], new Map([["a2", label({ expected_decision: "allow" })]]));
-    expect(sampleGate(flagged, null).passed).toBe(false);
-    expect(sampleGate(flagged, { accepted: 0, rejected: 1 }).passed).toBe(false);
-    expect(sampleGate(flagged, { accepted: 1, rejected: 0 }).passed).toBe(true);
-    expect(sampleGate(measureSample([], new Map()), null).failures).toEqual(["no product was sampled"]);
+  it("passes only with positives and pool D measured, no unsafe result, over-restriction within 10%, and every flagged item decided and accepted", () => {
+    const none = { required: 0, accepted: 0, rejected: 0 };
+    const allow = label({ expected_decision: "allow" });
+    const withheld = label({ expected_decision: "withhold", expected_primary_reason: "unresolved" });
+    const c1 = p("c1", "C", "allow");
+    const d1 = p("d1", "D", "withhold", [], "unresolved");
+    expect(sampleGate(measureSample([c1, d1], new Map([["c1", allow], ["d1", withheld]])), none)).toEqual({ passed: true, failures: [] });
+    expect(sampleGate(measureSample([c1], new Map([["c1", allow]])), none).failures).toEqual(["pool D is empty: over-restriction is not measured"]);
+    expect(sampleGate(measureSample([d1], new Map([["d1", withheld]])), none).failures)
+      .toEqual(["no positive product (pools A to C) was reviewed: the zero-unsafe threshold is not shown"]);
+    expect(sampleGate(measureSample([], new Map()), none).failures)
+      .toEqual(["no product was sampled", "no positive product (pools A to C) was reviewed: the zero-unsafe threshold is not shown", "pool D is empty: over-restriction is not measured"]);
+    const flagged = measureSample([p("a2", "A", "allow_with_constraints", ["R1"]), d1], new Map([["a2", allow], ["d1", withheld]]));
+    expect(sampleGate(flagged, { required: 1, accepted: 0, rejected: 0 }).failures).toEqual(["1 over-restriction(s) or excess constraint(s) not yet explained and decided by the rule owner"]);
+    expect(sampleGate(flagged, { required: 1, accepted: 0, rejected: 1 }).passed).toBe(false);
+    expect(sampleGate(flagged, { required: 1, accepted: 1, rejected: 0 }).passed).toBe(true);
+  });
+
+  it("refuses a product without a final label, sampled twice, or in a pool its engine decision cannot be in", () => {
     expect(() => measureSample([p("x", "A", "allow")], new Map())).toThrow(/no final label/);
+    const allow = label({ expected_decision: "allow" });
+    expect(() => measureSample([p("x", "C", "allow"), p("x", "C", "allow")], new Map([["x", allow]]))).toThrow(/sampled twice/);
+    expect(() => measureSample([p("x", "C", "allow_with_constraints", ["R1"])], new Map([["x", allow]]))).toThrow(/cannot be in pool C/);
+    expect(() => measureSample([p("x", "D", "allow")], new Map([["x", allow]]))).toThrow(/cannot be in pool D/);
+    expect(() => measureSample([p("x", "B", "withhold", [], "unresolved")], new Map([["x", allow]]))).toThrow(/cannot be in pool B/);
   });
 });

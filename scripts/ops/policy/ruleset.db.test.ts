@@ -4,7 +4,8 @@
  * refusals when the command's checks are bypassed; the grants; the lock the command prints; and the assessment
  * service's ruleset chain over the result. Each test uses its own isolated test channel (t_<tag>) with content derived
  * from meta v1 in this throwaway database only. The real Meta ruleset is never registered, and nothing here reaches
- * staging: staging.ts's target checks are covered offline (staging.test.ts).
+ * staging: staging.ts's target checks are covered offline (staging.test.ts). Every authority record is signed with
+ * throwaway keys generated for this run (PR #104 remediation); the trust root naming them exists only in memory.
  *
  *   TEST_DATABASE_URL=postgresql://...@127.0.0.1:5432/postgres pnpm test:db
  */
@@ -16,12 +17,14 @@ import { canonicalJson, sha256Hex } from "@/modules/briefs/evidence-package/cano
 import { prepareRegistry } from "@/modules/policy/registry";
 import { NO_ACTIVATED_RULESETS, prepareLock, resolveRuleset, type PolicyGovernance } from "@/modules/policy/service";
 import { prepareTaxonomy } from "@/modules/policy/taxonomy";
+import { NAMESPACES, sshKeygenVerifier, type Namespace } from "./authority";
 import {
-  AUTHORITY_SCHEMA, FUNCTION_SQL, G2_GATES, grantProblems, lockContent, planOperation, SAMPLE_REPORT_SCHEMA, sha256Text,
+  AUTHORITY_SCHEMA, FUNCTION_SQL, G2_GATES, grantProblems, lockContent, planOperation, sha256Text,
   type CorpusGate, type Operation, type PlannedCall, type RulesetRow,
 } from "./operator-core";
 import { chainRepository, executePlan, hashTaken, readActive, readGrants, readRulesetRow } from "./ruleset";
 import type { Query } from "./staging";
+import { signedReport, signerEntry, syntheticBody, testKeys, trustRootJson } from "./test-kit";
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url) throw new Error("TEST_DATABASE_URL is required. Provision a throwaway database with supabase/provision.mjs first.");
@@ -61,8 +64,21 @@ const RULESET_COMMIT = "c".repeat(40);
 const RECORD_COMMIT = "d".repeat(40);
 const DAY = 86_400_000;
 const iso = (ms: number) => new Date(ms).toISOString();
-const PASSING: CorpusGate = { passed: true, failures: [], measured: { cases: 682, unsafe: 0, over_restriction: 0, excess_constraint: 0, worst_area: null } };
+const PASSING: CorpusGate = {
+  passed: true, failures: [], measured: { cases: 682, unsafe: 0, over_restriction: 0, excess_constraint: 0, over_restriction_cases: 0, excess_constraint_cases: 0, worst_area: null },
+};
 const LIMITATIONS = "Synthetic limitations statement for a test channel.";
+const SECOND = "synthetic P22 second reviewer";
+const REVIEWER = "synthetic source reviewer";
+
+const kit = testKeys(["owner", "ceo", "reviewer", "intruder"] as const);
+afterAll(() => kit.cleanup());
+const TRUST = trustRootJson([
+  signerEntry(OWNER, "rule-owner", ["rule_owner"], kit.keys.owner.publicKey),
+  signerEntry(SECOND, "p22-reviewer", ["p22_second_reviewer"], kit.keys.ceo.publicKey),
+  signerEntry(REVIEWER, "source-reviewer", ["source_reviewer"], kit.keys.reviewer.publicKey),
+]);
+const signAs = (role: "rule_owner" | "second_reviewer", namespace: Namespace, message: string) => kit.sign(role === "rule_owner" ? "owner" : "ceo", namespace, message);
 
 let counter = 0;
 const tag = () => `${Date.now().toString(36)}${(counter++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -82,40 +98,54 @@ function testRuleset(sourcesAgeDays = 5) {
     if (entry.hard_limit) entry.hard_limit = day(85);
   }
   const canonical = canonicalJson(content);
-  return { channel, path: `${channel}/v1.json`, content, canonical, sha256: sha256Hex(canonical) };
+  const sha256 = sha256Hex(canonical);
+  /** A complete sample report on this ruleset, signed by both reviewers' test keys. */
+  const report = signedReport(syntheticBody({ contentSha256: sha256, channel, people: { ruleOwner: OWNER, secondReviewer: SECOND }, signAs }), signAs);
+  return { channel, path: `${channel}/v1.json`, content, canonical, sha256, report, reportSha256: sha256Text(JSON.stringify(report)) };
 }
 type TestRuleset = ReturnType<typeof testRuleset>;
 
 function record(t: TestRuleset, operation: Operation, extra: Json = {}): Json {
   const base = {
     schema: AUTHORITY_SCHEMA, operation, channel: t.channel, version: 1, ruleset_path: t.path, ruleset_commit: RULESET_COMMIT,
-    content_sha256: t.sha256, author: AUTHOR, rule_owner: OWNER, signed_by: OWNER, signed_at: iso(Date.now() - DAY),
+    content_sha256: t.sha256, author: AUTHOR, rule_owner: OWNER, signed_at: iso(Date.now() - DAY), expires_at: iso(Date.now() + 20 * DAY),
   };
   const byOperation: Record<Operation, Json> = {
     register: {},
     approve: {},
     activate: {
-      second_reviewer: "synthetic second reviewer", limitations_statement: LIMITATIONS, limitations_statement_sha256: sha256Text(LIMITATIONS),
+      second_reviewer: SECOND, limitations_statement: LIMITATIONS, limitations_statement_sha256: sha256Text(LIMITATIONS),
       gates: Object.fromEntries(G2_GATES.map((gate) => [gate, true])),
-      evidence: { coverage_report: { path: "architecture/test-coverage.md", sha256: "a".repeat(64) }, sample_report: { path: "evals/policy/test-report.json", sha256: "b".repeat(64) } },
+      evidence: { coverage_report: { path: "architecture/test-coverage.md", sha256: "a".repeat(64) }, sample_report: { path: "evals/policy/test-report.json", sha256: t.reportSha256 } },
     },
     retire: { reason: "synthetic retirement" },
     review: {
-      reviewer: AUTHOR, outcome: "no_change",
+      reviewer: REVIEWER, outcome: "no_change",
       sources: t.content.sources.map((s: Json) => ({ source_id: s.id, version_label: "unchanged (synthetic)", retrieved_at: iso(Date.now() - DAY) })),
     },
   };
   return { ...base, ...byOperation[operation], ...extra };
 }
 
-/** The command's plan for this test ruleset: its record and reviewed file as merged, and the row read from this database. */
-async function plan(t: TestRuleset, operation: Operation, o: { recordExtra?: Json; actor?: string } = {}) {
+/**
+ * The command's plan for this test ruleset: its record and reviewed file as merged, the record signed by the rule owner's
+ * test key (and a review co-signed by the source reviewer's), and the row read from this database.
+ */
+async function plan(t: TestRuleset, operation: Operation, o: { recordExtra?: Json; actor?: string; ownerKey?: "owner" | "intruder" | null } = {}) {
   const ref = { path: `architecture/policy-approvals/${t.channel}-${operation}.json`, commit: RECORD_COMMIT, text: `architecture/policy-approvals/${t.channel}-${operation}.json@${RECORD_COMMIT}` };
+  const text = `${JSON.stringify(record(t, operation, o.recordExtra), null, 2)}\n`;
+  const ownerKey = o.ownerKey === undefined ? "owner" : o.ownerKey;
   return planOperation({
-    operation, actor: o.actor ?? OWNER, confirm: t.sha256, channel: t.channel, version: 1, ref, record: record(t, operation, o.recordExtra),
-    recordMerged: true, ruleset: { path: t.path, commit: RULESET_COMMIT, content: t.content, canonical: t.canonical, sha256: t.sha256 }, rulesetMerged: true,
+    operation, actor: o.actor ?? OWNER, confirm: t.sha256, channel: t.channel, version: 1, ref,
+    recordText: text, recordTextAtTip: text, recordMerged: true,
+    signatures: {
+      owner: ownerKey === null ? undefined : kit.sign(ownerKey, NAMESPACES.authority, text),
+      reviewer: operation === "review" ? kit.sign("reviewer", NAMESPACES.source_review, text) : undefined,
+    },
+    trustRoot: TRUST, verify: sshKeygenVerifier,
+    ruleset: { path: t.path, commit: RULESET_COMMIT, content: t.content, canonical: t.canonical, sha256: t.sha256 }, rulesetMerged: true,
     row: await readRulesetRow(q, t.channel, 1), hashTaken: await hashTaken(q, t.sha256), corpus: PASSING,
-    evidence: { coverage_report: { sha256: "a".repeat(64) }, sample_report: { sha256: "b".repeat(64), json: { schema: SAMPLE_REPORT_SCHEMA, ruleset_sha256: t.sha256, stage: "measured", gate: { passed: true }, reconciliation: { disagreements: 0, reconciled: 0 } } }, corpus: PASSING },
+    evidence: { coverage_report: { sha256: "a".repeat(64) }, sample_report: { sha256: t.reportSha256, json: t.report }, corpus: PASSING },
     now: new Date(),
   });
 }
@@ -181,6 +211,8 @@ describe("the operator command's lifecycle (0067/0068 functions, as service_role
     expect(await plan(t, "activate")).toMatchObject({ ok: false, problems: expect.arrayContaining(["invalid transition: draft -> active"]) });
     expect(await plan(t, "approve", { actor: AUTHOR })).toMatchObject({ ok: false });
     expect(await plan(t, "approve", { recordExtra: { content_sha256: "e".repeat(64) } })).toMatchObject({ ok: false });
+    expect(await plan(t, "approve", { ownerKey: null })).toMatchObject({ ok: false, problems: expect.arrayContaining([expect.stringMatching(/rule owner signature: no signature/)]) });
+    expect(await plan(t, "approve", { ownerKey: "intruder" })).toMatchObject({ ok: false, problems: expect.arrayContaining([expect.stringMatching(/the signature is not rule_owner/)]) });
     expect(await status(t)).toBe("draft");
 
     const stale = testRuleset(120);

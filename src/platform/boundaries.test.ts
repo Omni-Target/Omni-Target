@@ -398,11 +398,41 @@ describe("the ruleset lifecycle is an operator command, never an app route (Phas
     expect(core.match(/select public\.policy_[a-z_]+\(/g)).toHaveLength(5);
     expect(command).not.toMatch(/policy_(?:register|approve|activate|retire)_ruleset|policy_record_ruleset_review/);
     expect(command.match(/executePlan\(/g)).toHaveLength(2); // its definition and its one call
-    expect(command).toMatch(/withServiceRole\(client, \(query\) => executePlan\(query, plan\.call\)\)/);
+    expect(command.match(/withServiceRole\(/g)).toHaveLength(1);
+    expect(command).toMatch(/withServiceRole\(client, async \(query\) => \{\n\s+const problems = checkoutProblems\(readCheckout\(ROOT\), statement\.staging_head\);\n\s+if \(problems\.length > 0\) throw new CommandRefused\([^\n]*\);\n\s+return executePlan\(query, plan\.call\);\n\s+\}\)/);
     expect(staging).toMatch(/const identity = await verifyStagingIdentity\(query\);\n\s+await client\.query\("set local role service_role"\);/);
-    // Only --execute writes, and only from a clean checkout whose HEAD is on origin/staging.
-    expect(command).toMatch(/if \(!execute\) return \{ dry_run: true/);
-    expect(command).toMatch(/--execute needs a clean checkout/);
-    expect(command).toMatch(/--execute runs only from a checkout whose HEAD is on origin\/staging/);
+    expect(command).toMatch(/if \(!execute\) \{\n\s+return \{\n\s+dry_run: true/);
+  });
+
+  it("authorises an operation by the rule owner's signatures, never by the credential: authority before connecting, the operator before service_role (PR #104 remediation)", () => {
+    const command = readFileSync(join(OPS, "ruleset.ts"), "utf8");
+    const operate = command.slice(command.indexOf("async function operate("), command.indexOf("async function main("));
+    const at = (text: string) => {
+      const index = operate.indexOf(text);
+      expect(index, text).toBeGreaterThanOrEqual(0);
+      return index;
+    };
+    // The record is verified against the trust root on the staging tip before any database connection.
+    expect(operate).toMatch(/trustRoot: trustRootAt\(tip\)/);
+    expect(at("checkAuthority(authorityInput)")).toBeLessThan(at("connected(flags, async (client)"));
+    expect(at("if (!authority.ok) return")).toBeLessThan(at("connected(flags, async (client)"));
+    // --execute: the exact staging checkout, then the operator signs the challenge with the rule owner's key, then it
+    // is verified, then (and only then) service_role.
+    expect(at("if (!execute) {")).toBeLessThan(at("readCheckout(ROOT)"));
+    // The head executed is the tip the authority and the trust root were read at.
+    expect(at("const tip = stagingTip();")).toBeLessThan(at("trustRoot: trustRootAt(tip)"));
+    expect(at("if (checkout.head !== tip) blocked.push(")).toBeLessThan(at("operatorStatement({"));
+    expect(at("readCheckout(ROOT)")).toBeLessThan(at("sshKeygenSign("));
+    expect(at("sshKeygenSign(")).toBeLessThan(at("authenticateOperator("));
+    expect(at("authenticateOperator(")).toBeLessThan(at("if (!operator.ok) return"));
+    expect(at("if (!operator.ok) return")).toBeLessThan(at("withServiceRole(client"));
+    // The checkout guard: every untracked file counts, and HEAD must be exactly the freshly verified remote staging tip.
+    const checkout = readFileSync(join(OPS, "checkout.ts"), "utf8");
+    expect(checkout).toMatch(/"--porcelain=v1", "--untracked-files=all"/);
+    expect(checkout).toMatch(/"ls-remote", "--exit-code", STAGING_REMOTE, `refs\/heads\/\$\{STAGING_BRANCH\}`/);
+    expect(checkout).toMatch(/export const STAGING_REMOTE = "origin";\nexport const STAGING_BRANCH = "staging";/);
+    expect(checkout).toMatch(/--execute needs a fully clean checkout/);
+    expect(checkout).toMatch(/--execute runs only from a checkout whose HEAD is exactly \$\{STAGING_REMOTE\}\/\$\{STAGING_BRANCH\}/);
+    expect(checkout).toMatch(/if \(state\.head && state\.tracked && state\.head !== state\.tracked\)/);
   });
 });

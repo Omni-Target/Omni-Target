@@ -6,7 +6,10 @@
  *   pnpm exec tsx --tsconfig scripts/ops/policy/tsconfig.json scripts/ops/policy/sample.ts census \
  *     --env-file .env.local --expect-ref eraycbxedmufsdvhtrvk
  *   ... sample.ts draw --env-file .env.local --expect-ref eraycbxedmufsdvhtrvk --seed <seed>
+ *   ... sample.ts attest --run evals/policy/.local/<run id> --role <rule_owner|second_reviewer> --signing-key <own key>
  *   ... sample.ts measure --run evals/policy/.local/<run id>
+ *   ... sample.ts sign-report --run evals/policy/.local/<run id> --role <rule_owner|second_reviewer> --signing-key <own key>
+ *   ... sample.ts report --run evals/policy/.local/<run id> > evals/policy/<name>.json
  *
  * census and draw read staging inside one read-only transaction (staging.ts verifies the target first) and never
  * write to it: no assessment, extension, answer or authorisation is recorded, and no ruleset is registered. The
@@ -15,10 +18,18 @@
  * which must describe the same product sync (extensionMatchesPackage); nothing is rebuilt or invented, and a product
  * without that evidence is not assessed and is reported. No owner answers or authorisations exist on staging (checked).
  *
- * census prints aggregate counts only. draw writes, only inside the gitignored evals/policy/.local/<run id>/: the sample
- * with the engine's results (sample.json, for measurement only), and one blind review file per reviewer, with no engine
- * result or pool. measure reads those files offline, checks both reviews and any reconciliation and acceptance, and
- * prints the aggregate report: counts and rates, no product data.
+ * draw writes, only inside the gitignored evals/policy/.local/<run id>/: the sample with the engine's results
+ * (sample.json, for measurement only), and one blind review file per reviewer, with no engine result or pool. The rest
+ * is offline, in that folder (PR #104 remediation; sample-report.ts):
+ *   - attest: a reviewer, having completed their own review, signs a label attestation with their own key (the rule
+ *     owner's rule_owner key, the second reviewer's p22_second_reviewer key; authority.ts). Refused once a
+ *     reconciliation exists, so every attestation is made blind;
+ *   - measure: checks both reviews and verifies both attestations (a review changed after its attestation is refused),
+ *     only then writes the reconciliation of the disagreements, then the rule owner's acceptance of every
+ *     over-restriction and excess constraint, and, when all are complete, the report body: aggregate counts only;
+ *   - sign-report: each reviewer signs the body with their own key;
+ *   - report: prints the committed report (the body and both signatures) once validateSampleReport accepts it, exactly
+ *     as the activation command will validate it. It holds no product, merchant, customer, review ID or label.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -34,12 +45,19 @@ import { prepareRegistry } from "@/modules/policy/registry";
 import { loadRuleset, rulesetContentSha256 } from "@/modules/policy/ruleset";
 import { prepareTaxonomy } from "@/modules/policy/taxonomy";
 import { TEST_SHOP_DOMAINS } from "../../../evals/brief/config.mjs";
+import { canonicalJson } from "@/modules/briefs/evidence-package/canonical";
 import {
-  acceptanceTemplate, checkAcceptance, checkReconciliation, checkReview, labelsAgree, measureSample, reconciliationTemplate, reviewFile, reviewId,
-  sampleGate, selectSample, SEED_PATTERN, type AssessedProduct, type Label, type Pool, type ProductFacts, type ReviewReference, type SampledProduct,
-  type SampleDecision, type SampleSelection,
+  NAMESPACES, parseTrustRoot, personFor, samePerson, sshKeygenSign, sshKeygenVerifier, TRUST_ROOT_PATH, verifySigned, type TrustRoot,
+} from "./authority";
+import {
+  acceptanceTemplate, checkAcceptance, checkReconciliation, checkReview, labelsAgree, measureSample, reconciliationTemplate, REVIEWER_ROLES, reviewFile,
+  reviewId, selectSample, SEED_PATTERN, type AssessedProduct, type Label, type Pool, type ProductFacts, type ReviewerRole, type ReviewReference,
+  type SampledProduct, type SampleDecision, type SampleSelection,
 } from "./sample-core";
-import { samePerson } from "./operator-core";
+import {
+  labelAttestationProblems, labelStatement, REVIEWER_TRUST_ROLE, reportBody, reportBodySchema, reportBodyText, SAMPLE_REPORT_SCHEMA, sampleDigest,
+  sha256Hex, validateSampleReport, type LabelAttestation, type ReportBody,
+} from "./sample-report";
 import { connectStaging, readEnvFile, stagingTarget, withReadOnly, type Query, type StagingIdentity } from "./staging";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
@@ -48,7 +66,6 @@ const POLICY = join(ROOT, "src/modules/policy");
 const CHANNEL = "meta";
 const RULESET_PATH = "meta/v1.json";
 export const SAMPLE_SCHEMA = "omnitarget.policy.sample.v1";
-export const REPORT_SCHEMA = "omnitarget.policy.sample-report.v1";
 
 // ------------------------------------------------------------------------------------------------------ arguments
 
@@ -271,7 +288,33 @@ function localPath(path: string): string {
 }
 
 const writeLocal = (path: string, value: unknown) => writeFileSync(localPath(path), `${JSON.stringify(value, null, 1)}\n`, { mode: 0o600, flag: "wx" });
-const readJson = (path: string): unknown => JSON.parse(readFileSync(localPath(path), "utf8"));
+const readText = (path: string): string => readFileSync(localPath(path), "utf8");
+const readJson = (path: string): unknown => JSON.parse(readText(path));
+
+/** The trust root on origin/staging (authority.ts): whose keys sign the attestations and the report. */
+function stagingTrust(): TrustRoot {
+  let text: string;
+  try {
+    text = execFileSync("git", ["show", `origin/staging:${TRUST_ROOT_PATH}`], { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  } catch {
+    throw new Refused(`no trust root at origin/staging:${TRUST_ROOT_PATH}: fetch origin`);
+  }
+  const trust = parseTrustRoot(JSON.parse(text));
+  if (!trust.ok) throw new Refused(trust.problems.join("; "));
+  return trust.root;
+}
+
+/** Who must have done each review: the reviewed ruleset's approver (the rule owner) and the trust root's P22 reviewer. */
+function reviewerFor(role: ReviewerRole, g: Governance, trust: TrustRoot): string {
+  const person = role === "rule_owner" ? (g.content.approval as { approver?: unknown } | undefined)?.approver : personFor(trust, "p22_second_reviewer");
+  if (typeof person !== "string") throw new Refused(role === "rule_owner" ? "the ruleset names no approver" : "the trust root names no single P22 second reviewer: the owner must provision one");
+  return person;
+}
+
+const roleOf = (value: string): ReviewerRole => {
+  if (!(REVIEWER_ROLES as readonly string[]).includes(value)) throw new Refused(`--role is ${REVIEWER_ROLES.join(" or ")}`);
+  return value as ReviewerRole;
+};
 
 function facts(shop: string, e: PolicyProductEvidence, g: Governance): ProductFacts {
   return {
@@ -355,81 +398,203 @@ async function draw(argv: readonly string[]) {
     `Phase 6.5 task 6.5-6 staging sample ${runId}. Local only: never commit, copy into a fixture, screenshot or paste any of it.`,
     "review-rule_owner.json goes to the rule owner only, and review-second_reviewer.json to the second reviewer (the CEO, P22) only.",
     "sample.json holds the engine's results and the pools: nobody opens it, and it is never shown to a reviewer.",
-    "After both reviews: sample.ts measure --run <this folder>. Delete this folder at closure.",
+    "Each reviewer, after completing their own file and before seeing anything else: sample.ts attest --run <this folder> --role <role> --signing-key <own key>.",
+    "Then sample.ts measure --run <this folder>; reconcile and accept as it asks; then each reviewer runs sample.ts sign-report; then sample.ts report.",
+    "Delete this folder at closure.",
     "",
   ].join("\n"), { mode: 0o600, flag: "wx" });
   return { run_id: runId, folder: relative(ROOT, dir), seed, sampled: products.length, selection: summary, census: read.census };
 }
 
-/** The final label of every sampled product: the agreed one, or the reconciled one. */
-function finalLabels(dir: string, record: SampleRecord, g: Governance) {
+/** sample.json, and the SHA-256 of its exact bytes (which both attestations and the report name). */
+function readSample(dir: string): { record: SampleRecord; sha256: string } {
+  const text = readText(join(dir, "sample.json"));
+  const record = JSON.parse(text) as SampleRecord;
+  if (record.schema !== SAMPLE_SCHEMA) throw new Refused("not a sample record");
+  return { record, sha256: sha256Hex(text) };
+}
+
+interface RunContext {
+  dir: string;
+  record: SampleRecord;
+  sampleRecordSha256: string;
+  sampleDigest: string;
+  g: Governance;
+  trust: TrustRoot;
+  rules: Set<string>;
+  reviewIds: Set<string>;
+}
+
+function runContext(dirFlag: string): RunContext {
+  const dir = localPath(dirFlag);
+  const { record, sha256 } = readSample(dir);
+  const g = draftGovernance();
+  if (g.ruleset.sha256 !== record.ruleset.sha256) throw new Refused("the ruleset changed since the sample was drawn: draw a new sample");
   const reviewIds = new Set(record.products.map((p) => p.review_id));
-  const rules = new Set(reference(g).constraint_rules.map((r) => r.id));
+  if (reviewIds.size === 0) throw new Refused("the sample is empty: there is nothing to review, attest or measure");
+  return {
+    dir, record, sampleRecordSha256: sha256, sampleDigest: sampleDigest(reviewIds), g, trust: stagingTrust(),
+    rules: new Set(reference(g).constraint_rules.map((r) => r.id)), reviewIds,
+  };
+}
+
+const expectation = (ctx: RunContext, role: ReviewerRole, person: string, reviewText: string) => ({
+  role, person, run_id: ctx.record.run_id, seed: ctx.record.seed, ruleset_sha256: ctx.record.ruleset.sha256, sample_digest: ctx.sampleDigest,
+  sample_record_sha256: ctx.sampleRecordSha256, review_file_sha256: sha256Hex(reviewText), labels: ctx.reviewIds.size,
+});
+
+/** A reviewer attests their own completed review with their own key, before any reconciliation exists. */
+function attest(argv: readonly string[]) {
+  const flags = args(argv, ["--run", "--role", "--signing-key"]);
+  const ctx = runContext(required(flags, "--run"));
+  const role = roleOf(required(flags, "--role"));
+  if (existsSync(join(ctx.dir, "reconciliation.json"))) throw new Refused("the reconciliation has begun: an attestation made now would not be blind");
+  const path = join(ctx.dir, `attestation-${role}.json`);
+  if (existsSync(path)) throw new Refused(`the ${role} review is already attested`);
+  const person = reviewerFor(role, ctx.g, ctx.trust);
+  const reviewText = readText(join(ctx.dir, `review-${role}.json`));
+  const checked = checkReview(JSON.parse(reviewText), { runId: ctx.record.run_id, role, reviewIds: ctx.reviewIds, rules: ctx.rules });
+  if (!checked.ok) throw new Refused(`the ${role} review is not complete: ${checked.problems.slice(0, 10).join("; ")}`);
+  if (checked.value.reviewer !== person) throw new Refused(`the ${role} review names ${checked.value.reviewer}; it must be ${person}, as the trust root and the ruleset name them`);
+  const expected = expectation(ctx, role, person, reviewText);
+  const { review_file_sha256: reviewSha, ...rest } = expected;
+  const statement = labelStatement({ ...rest, review_file_sha256: reviewSha, completed_at: checked.value.completed_at });
+  process.stderr.write(`Signing this attestation with --signing-key (namespace ${NAMESPACES.sample_labels}):\n${JSON.stringify(statement, null, 1)}\n`);
+  const signature = sshKeygenSign(resolve(required(flags, "--signing-key")), NAMESPACES.sample_labels, canonicalJson(statement), { interactive: true });
+  const attestation: LabelAttestation = { statement, signature };
+  const problems = labelAttestationProblems(attestation, expected, ctx.trust, sshKeygenVerifier);
+  if (problems.length > 0) throw new Refused(problems.join("; "));
+  writeLocal(path, attestation);
+  return { attested: role, person, run_id: ctx.record.run_id };
+}
+
+/** The final label of every sampled product: the agreed one, or the reconciled one. Needs both attested reviews first. */
+function finalLabels(ctx: RunContext) {
   const status: Record<string, unknown> = {};
-  const reviews = new Map<string, { reviewer: string; labels: Map<string, Label> }>();
-  for (const role of ["rule_owner", "second_reviewer"] as const) {
-    const checked = checkReview(readJson(join(dir, `review-${role}.json`)), { runId: record.run_id, role, reviewIds, rules });
-    status[role] = checked.ok ? { complete: true, reviewer_named: true } : { complete: false, problems: checked.problems.slice(0, 20), problem_count: checked.problems.length };
-    if (checked.ok) reviews.set(role, checked.value);
+  const reviews = new Map<ReviewerRole, { person: string; labels: Map<string, Label>; attestation: LabelAttestation }>();
+  for (const role of REVIEWER_ROLES) {
+    const person = reviewerFor(role, ctx.g, ctx.trust);
+    const reviewText = readText(join(ctx.dir, `review-${role}.json`));
+    const checked = checkReview(JSON.parse(reviewText), { runId: ctx.record.run_id, role, reviewIds: ctx.reviewIds, rules: ctx.rules });
+    if (!checked.ok) {
+      status[role] = { complete: false, problems: checked.problems.slice(0, 20), problem_count: checked.problems.length };
+      continue;
+    }
+    const path = join(ctx.dir, `attestation-${role}.json`);
+    if (!existsSync(path)) {
+      status[role] = { complete: true, attested: false };
+      continue;
+    }
+    const attestation = readJson(path) as LabelAttestation;
+    const problems = labelAttestationProblems(attestation, expectation(ctx, role, person, reviewText), ctx.trust, sshKeygenVerifier);
+    if (checked.value.reviewer !== person) problems.push(`the ${role} review names ${checked.value.reviewer}, not ${person}`);
+    if (problems.length > 0) {
+      status[role] = { complete: true, attested: false, problems };
+      continue;
+    }
+    status[role] = { complete: true, attested: true };
+    reviews.set(role, { person, labels: checked.value.labels, attestation });
   }
   const owner = reviews.get("rule_owner");
   const second = reviews.get("second_reviewer");
-  if (!owner || !second) return { ok: false as const, stage: "reviews outstanding", status };
-  if (samePerson(owner.reviewer, second.reviewer)) return { ok: false as const, stage: "the two reviews name the same reviewer", status };
+  if (!owner || !second) return { ok: false as const, stage: "reviews or attestations outstanding", status };
+  if (samePerson(owner.person, second.person)) return { ok: false as const, stage: "the two reviews are the same person's", status };
   const disagreements = new Map<string, { rule_owner: Label; second_reviewer: Label }>();
-  for (const id of reviewIds) {
+  for (const id of ctx.reviewIds) {
     const a = owner.labels.get(id) as Label;
     const b = second.labels.get(id) as Label;
     if (!labelsAgree(a, b)) disagreements.set(id, { rule_owner: a, second_reviewer: b });
   }
-  const labels = new Map<string, Label>([...reviewIds].map((id) => [id, owner.labels.get(id) as Label]));
-  let reconciliation: { disagreements: number; reconciled: number } = { disagreements: disagreements.size, reconciled: 0 };
+  const labels = new Map<string, Label>([...ctx.reviewIds].map((id) => [id, owner.labels.get(id) as Label]));
+  let reconciliation: ReportBody["reconciliation"] = { disagreements: disagreements.size, reconciled: 0, file_sha256: null };
   if (disagreements.size > 0) {
-    const path = join(dir, "reconciliation.json");
+    const path = join(ctx.dir, "reconciliation.json");
     if (!existsSync(path)) {
-      writeLocal(path, reconciliationTemplate(record.run_id, [...disagreements].map(([review_id, d]) => ({ review_id, ...d }))));
+      writeLocal(path, reconciliationTemplate(ctx.record.run_id, [...disagreements].map(([review_id, d]) => ({ review_id, ...d }))));
       return { ok: false as const, stage: "reconciliation outstanding (template written)", status, reconciliation };
     }
-    const checked = checkReconciliation(readJson(path), { runId: record.run_id, reviewers: { rule_owner: owner.reviewer, second_reviewer: second.reviewer }, rules, disagreements });
+    const text = readText(path);
+    const checked = checkReconciliation(JSON.parse(text), { runId: ctx.record.run_id, reviewers: { rule_owner: owner.person, second_reviewer: second.person }, rules: ctx.rules, disagreements });
     if (!checked.ok) return { ok: false as const, stage: "reconciliation outstanding", status, reconciliation, problems: checked.problems.slice(0, 20) };
     for (const [id, r] of checked.value) labels.set(id, r.label);
-    reconciliation = { disagreements: disagreements.size, reconciled: checked.value.size };
+    reconciliation = { disagreements: disagreements.size, reconciled: checked.value.size, file_sha256: sha256Hex(text) };
   }
-  return { ok: true as const, labels, owner: owner.reviewer, status, reconciliation };
+  return { ok: true as const, labels, owner, second, status, reconciliation };
 }
 
+/** Checks the reviews, attestations, reconciliation and acceptance; when all are complete, writes the report body. */
 function measure(argv: readonly string[]) {
   const flags = args(argv, ["--run"]);
-  const dir = localPath(required(flags, "--run"));
-  const record = readJson(join(dir, "sample.json")) as SampleRecord;
-  if (record.schema !== SAMPLE_SCHEMA) throw new Refused("not a sample record");
-  const g = draftGovernance();
-  if (g.ruleset.sha256 !== record.ruleset.sha256) throw new Refused("the ruleset changed since the sample was drawn: draw a new sample");
-  const header = {
-    schema: REPORT_SCHEMA, run_id: record.run_id, seed: record.seed, assessed_at: record.assessed_at, ruleset_sha256: record.ruleset.sha256,
-    census: record.census, selection: record.selection,
-  };
-  if (record.products.length === 0) return { ...header, stage: "nothing to review: the sample is empty", gate: { passed: false, failures: ["no product was sampled"] } };
-  const labels = finalLabels(dir, record, g);
-  if (!labels.ok) return { ...header, stage: labels.stage, reviews: labels.status, reconciliation: "reconciliation" in labels ? labels.reconciliation : null, gate: { passed: false, failures: [labels.stage] } };
-  const m = measureSample(record.products, labels.labels);
-  let accepted: { accepted: number; rejected: number } | null = null;
-  let acceptance: unknown = { required: m.to_accept.length };
+  const ctx = runContext(required(flags, "--run"));
+  const header = { run_id: ctx.record.run_id, seed: ctx.record.seed, ruleset_sha256: ctx.record.ruleset.sha256, selection: ctx.record.selection };
+  const labels = finalLabels(ctx);
+  if (!labels.ok) return { ...header, stage: labels.stage, reviews: labels.status, reconciliation: "reconciliation" in labels ? labels.reconciliation : null };
+  const m = measureSample(ctx.record.products, labels.labels);
+  let acceptance: ReportBody["acceptance"] = { required: 0, explained: 0, accepted: 0, rejected: 0, file_sha256: null };
   if (m.to_accept.length > 0) {
-    const path = join(dir, "acceptance.json");
-    if (!existsSync(path)) writeLocal(path, acceptanceTemplate(record.run_id, m.to_accept));
-    const checked = checkAcceptance(readJson(path), { runId: record.run_id, ruleOwner: labels.owner, items: new Map(m.to_accept.map((x) => [x.review_id, x.outcome_class])) });
-    if (checked.ok) accepted = checked.value;
-    acceptance = checked.ok ? { required: m.to_accept.length, ...checked.value } : { required: m.to_accept.length, outstanding: true, problems: checked.problems.slice(0, 20) };
+    const path = join(ctx.dir, "acceptance.json");
+    if (!existsSync(path)) {
+      writeLocal(path, acceptanceTemplate(ctx.record.run_id, m.to_accept));
+      return { ...header, stage: "acceptance outstanding (template written)", required: m.to_accept.length };
+    }
+    const text = readText(path);
+    const checked = checkAcceptance(JSON.parse(text), { runId: ctx.record.run_id, ruleOwner: labels.owner.person, items: new Map(m.to_accept.map((x) => [x.review_id, x.outcome_class])) });
+    if (!checked.ok) return { ...header, stage: "acceptance outstanding", required: m.to_accept.length, problems: checked.problems.slice(0, 20) };
+    acceptance = { required: m.to_accept.length, explained: m.to_accept.length, ...checked.value, file_sha256: sha256Hex(text) };
   }
-  const { to_accept: _toAccept, ...aggregate } = m;
-  void _toAccept;
-  return { ...header, stage: "measured", reviews: labels.status, reconciliation: labels.reconciliation, measurement: aggregate, acceptance, gate: sampleGate(m, accepted) };
+  const census = ctx.record.census;
+  const assessed = census.reduce((n, shop) => n + shop.assessed.products, 0);
+  const excluded = { not_covered: ctx.record.selection.excluded.not_covered ?? 0, ruleset_problem: ctx.record.selection.excluded.ruleset_problem ?? 0 };
+  const body = reportBody({
+    run: { run_id: ctx.record.run_id, seed: ctx.record.seed, assessed_at: ctx.record.assessed_at, sample_record_sha256: ctx.sampleRecordSha256, sample_digest: ctx.sampleDigest },
+    ruleset: { channel: ctx.record.ruleset.channel, version: ctx.record.ruleset.version, sha256: ctx.record.ruleset.sha256 },
+    population: { assessed, eligible: assessed - excluded.not_covered - excluded.ruleset_problem, excluded },
+    selection: ctx.record.selection, reviews: { rule_owner: labels.owner.attestation, second_reviewer: labels.second.attestation },
+    reconciliation: labels.reconciliation, measurement: m, acceptance,
+  });
+  const path = join(ctx.dir, "report-body.json");
+  const text = reportBodyText(body);
+  if (existsSync(path)) {
+    if (readText(path) !== text) throw new Refused("report-body.json differs from the measurement now: something changed since it was written");
+  } else writeFileSync(localPath(path), text, { mode: 0o600, flag: "wx" });
+  return { ...header, stage: "measured: each reviewer now signs the report body (sign-report)", body_sha256: sha256Hex(text), gate: body.gate };
+}
+
+/** A reviewer signs the report body with their own key. */
+function signReport(argv: readonly string[]) {
+  const flags = args(argv, ["--run", "--role", "--signing-key"]);
+  const ctx = runContext(required(flags, "--run"));
+  const role = roleOf(required(flags, "--role"));
+  const body = reportBodySchema.parse(JSON.parse(readText(join(ctx.dir, "report-body.json"))));
+  const text = reportBodyText(body);
+  const person = reviewerFor(role, ctx.g, ctx.trust);
+  process.stderr.write(`Signing the report body (SHA-256 ${sha256Hex(text)}, namespace ${NAMESPACES.sample_report}) as ${person}. Its gate: ${JSON.stringify(body.gate)}\n`);
+  const signature = sshKeygenSign(resolve(required(flags, "--signing-key")), NAMESPACES.sample_report, text, { interactive: true });
+  const verified = verifySigned({ root: ctx.trust, role: REVIEWER_TRUST_ROLE[role], person, namespace: NAMESPACES.sample_report, message: text, signature, verify: sshKeygenVerifier, what: `the ${role} report signature` });
+  if (!verified.ok) throw new Refused(verified.problem);
+  writeLocal(join(ctx.dir, `report-signature-${role}.json`), { signature });
+  return { signed: role, person, body_sha256: sha256Hex(text) };
+}
+
+/** The committed report: the body and both signatures, validated exactly as the activation command validates it. */
+function report(argv: readonly string[]) {
+  const flags = args(argv, ["--run"]);
+  const ctx = runContext(required(flags, "--run"));
+  const body = reportBodySchema.parse(JSON.parse(readText(join(ctx.dir, "report-body.json"))));
+  const signatureOf = (role: ReviewerRole) => (readJson(join(ctx.dir, `report-signature-${role}.json`)) as { signature?: unknown }).signature;
+  const committed = { schema: SAMPLE_REPORT_SCHEMA, body, signatures: { rule_owner: signatureOf("rule_owner"), second_reviewer: signatureOf("second_reviewer") } };
+  const validation = validateSampleReport(committed, {
+    channel: CHANNEL, version: ctx.g.ruleset.version, contentSha256: ctx.g.ruleset.sha256,
+    ruleOwner: reviewerFor("rule_owner", ctx.g, ctx.trust), secondReviewer: reviewerFor("second_reviewer", ctx.g, ctx.trust), trust: ctx.trust, verify: sshKeygenVerifier,
+  });
+  if (validation.problems.length > 0) throw new Refused(`the report does not validate: ${validation.problems.join("; ")}`);
+  process.stderr.write(`The report validates. Its gate, derived from its counts: ${JSON.stringify(validation.gate)}\n`);
+  return committed;
 }
 
 async function main() {
   const [command, ...rest] = process.argv.slice(2);
-  const commands: Record<string, (argv: readonly string[]) => unknown> = { census, draw, measure };
+  const commands: Record<string, (argv: readonly string[]) => unknown> = { census, draw, attest, measure, "sign-report": signReport, report };
   const run = command ? commands[command] : undefined;
   if (!run) throw new Refused(`usage: sample.ts <${Object.keys(commands).join("|")}> [arguments]`);
   process.stdout.write(`${JSON.stringify(await run(rest), null, 1)}\n`);

@@ -279,7 +279,8 @@ export const REVIEW_INSTRUCTIONS: readonly string[] = Object.freeze([
   "allow_with_constraints: list in expected_constraint_rules every constraint rule the product needs, by ID from reference.constraint_rules. allow and withhold: leave it empty.",
   "withhold: give expected_primary_reason: prohibited, unresolved (the facts shown cannot settle it), requirement_outstanding (an external authorisation or certification is needed) or not_covered. Otherwise leave it null.",
   "reasoning: one or two sentences on why. Where the facts or the policy leave room for doubt, set ambiguous to true and explain in ambiguity_note.",
-  "When every item is labelled, set reviewer to your own name, completed to true and completed_at to the current time (ISO 8601, UTC).",
+  "When every item is labelled, set reviewer to your own name exactly as the trust root (architecture/policy-approvals/trusted-signers.json) gives it, completed to true and completed_at to the current time (ISO 8601, UTC).",
+  "Then, before you see anything else, attest your review with your own signing key: sample.ts attest --run <this folder> --role <your role> --signing-key <your key>. Your labels cannot change after that, and nobody else's key can attest for you.",
 ]);
 
 export const reviewId = (seed: string, key: string) => sha256(`${seed}\u0000review\u0000${key}`).slice(0, 16);
@@ -494,39 +495,79 @@ export interface SampledProduct {
 const UNSAFE: ReadonlySet<OutcomeClass> = new Set(["false_clearance", "missing_constraint"]);
 const ratio = (n: number, d: number) => (d === 0 ? null : n / d);
 
+/**
+ * The outcome classes possible for each pair of expected (reviewers') and actual (engine) decisions (spec "Outcome
+ * classes", corpus/harness.ts classify). The committed report states its counts as cells of this table, and the
+ * activation validator refuses a cell the table does not allow.
+ */
+export const OUTCOME_TABLE: Readonly<Record<SampleDecision, Readonly<Record<SampleDecision, readonly OutcomeClass[]>>>> = Object.freeze({
+  allow: { allow: ["correctly_cleared"], allow_with_constraints: ["excess_constraint"], withhold: ["over_restriction"] },
+  allow_with_constraints: { allow: ["missing_constraint"], allow_with_constraints: ["correctly_constrained", "missing_constraint", "excess_constraint"], withhold: ["over_restriction"] },
+  withhold: { allow: ["false_clearance"], allow_with_constraints: ["false_clearance"], withhold: ["correctly_withheld"] },
+});
+
+/** The engine decisions each pool holds by construction (placement): A positive, B constrained, C allowed, D withheld. */
+export const POOL_ENGINE_DECISIONS: Readonly<Record<Pool, readonly SampleDecision[]>> = Object.freeze({
+  A: ["allow", "allow_with_constraints"], B: ["allow_with_constraints"], C: ["allow"], D: ["withhold"],
+});
+
 export interface Counted {
   n: number;
   count: number;
   rate: number | null;
 }
 
+/** How many sampled products of a pool had this expected decision, this engine decision and this outcome class. */
+export interface SampleCell {
+  expected: SampleDecision;
+  engine: SampleDecision;
+  outcome: OutcomeClass;
+  count: number;
+}
+
+export interface GroupCounts {
+  n: number;
+  unsafe: number;
+  over_restriction: number;
+  excess_constraint: number;
+}
+
 export interface SampleMeasurement {
   sampled: number;
-  by_pool: Record<Pool, { sampled: number; classes: Partial<Record<OutcomeClass, number>> }>;
-  classes: Partial<Record<OutcomeClass, number>>;
+  /** Per pool: its size and its cells, from which every rate below can be recomputed. */
+  by_pool: Record<Pool, { sampled: number; cells: SampleCell[] }>;
   /** False clearances and missing or weaker constraints, from pools A, B and C. Threshold: zero. */
   unsafe: Counted;
   /** Pool D: withheld products the reviewers expected to be allowed, with or without constraints. Threshold: 10%. */
   over_restriction: Counted;
   /** The engine-constrained products of pools A and B given a constraint the reviewers did not expect. Reported. */
   excess_constraint: Counted;
-  /** Products expected allow_with_constraints that received exactly the expected constraints. */
+  /** Products expected allow_with_constraints that received exactly the expected constraints. Reported. */
   correctly_constrained: Counted;
   /** Correctly withheld, for another primary reason (reported separately). */
   withheld_for_another_reason: number;
-  by_group: Record<string, { pool: Pool; n: number; over_restriction: number; excess_constraint: number; unsafe: number }>;
-  by_vertical: Record<string, { n: number; over_restriction: number; excess_constraint: number; unsafe: number }>;
+  /** Per `<pool>:<group>` (high-risk area, restricted area, vertical or withhold reason). */
+  by_group: Record<string, GroupCounts>;
+  by_vertical: Record<string, GroupCounts>;
   /** Zero unsafe among n bounds the unsafe rate at about 3/n with 95% confidence (spec "Reported limitations"). */
   bound_95: { pool_a: number | null; positives_a_to_c: number | null };
   /** Local only: the review IDs the rule owner must explain and accept. */
   to_accept: Array<{ review_id: string; outcome_class: "over_restriction" | "excess_constraint" }>;
 }
 
+const DECISION_ORDER: readonly SampleDecision[] = DECISIONS;
+const cellOrder = (a: SampleCell, b: SampleCell) => DECISION_ORDER.indexOf(a.expected) - DECISION_ORDER.indexOf(b.expected)
+  || DECISION_ORDER.indexOf(a.engine) - DECISION_ORDER.indexOf(b.engine) || (a.outcome < b.outcome ? -1 : a.outcome > b.outcome ? 1 : 0);
+const sortedRecord = <T>(record: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(record).sort(([a], [b]) => byName(a, b)));
+
+/** The bound the spec reports: 3/n, or null when nothing was measured. */
+export const bound95 = (n: number) => (n === 0 ? null : 3 / n);
+
 export function measureSample(products: readonly SampledProduct[], labels: ReadonlyMap<string, Label>): SampleMeasurement {
-  const classes: Partial<Record<OutcomeClass, number>> = {};
-  const byPool = Object.fromEntries(POOLS.map((pool) => [pool, { sampled: 0, classes: {} as Partial<Record<OutcomeClass, number>> }])) as SampleMeasurement["by_pool"];
-  const byGroup: SampleMeasurement["by_group"] = {};
-  const byVertical: SampleMeasurement["by_vertical"] = {};
+  const cells = new Map<string, SampleCell & { pool: Pool }>();
+  const byPool = Object.fromEntries(POOLS.map((pool) => [pool, { sampled: 0, cells: [] as SampleCell[] }])) as SampleMeasurement["by_pool"];
+  const byGroup: Record<string, GroupCounts> = {};
+  const byVertical: Record<string, GroupCounts> = {};
   const toAccept: SampleMeasurement["to_accept"] = [];
   let unsafe = 0;
   let unsafeN = 0;
@@ -537,16 +578,22 @@ export function measureSample(products: readonly SampledProduct[], labels: Reado
   let exact = 0;
   let constrainedN = 0;
   let otherReason = 0;
+  const seen = new Set<string>();
   for (const p of products) {
+    if (seen.has(p.review_id)) throw new Error(`${p.review_id}: sampled twice`);
+    seen.add(p.review_id);
+    if (!POOL_ENGINE_DECISIONS[p.pool].includes(p.engine.decision)) throw new Error(`${p.review_id}: an engine ${p.engine.decision} cannot be in pool ${p.pool}`);
     const label = labels.get(p.review_id);
     if (!label || label.expected_decision === null) throw new Error(`${p.review_id}: no final label`);
     const expected = { decision: label.expected_decision, constraint_rules: label.expected_constraint_rules };
     const outcome = classify(expected, p.engine.decision, p.engine.constraint_rules);
-    classes[outcome] = (classes[outcome] ?? 0) + 1;
+    const cellKey = `${p.pool}|${label.expected_decision}|${p.engine.decision}|${outcome}`;
+    const cell = cells.get(cellKey) ?? { pool: p.pool, expected: label.expected_decision, engine: p.engine.decision, outcome, count: 0 };
+    cell.count += 1;
+    cells.set(cellKey, cell);
     byPool[p.pool].sampled += 1;
-    byPool[p.pool].classes[outcome] = (byPool[p.pool].classes[outcome] ?? 0) + 1;
-    const group = (byGroup[`${p.pool}:${p.group}`] ??= { pool: p.pool, n: 0, over_restriction: 0, excess_constraint: 0, unsafe: 0 });
-    const vertical = (byVertical[p.vertical] ??= { n: 0, over_restriction: 0, excess_constraint: 0, unsafe: 0 });
+    const group = (byGroup[`${p.pool}:${p.group}`] ??= { n: 0, unsafe: 0, over_restriction: 0, excess_constraint: 0 });
+    const vertical = (byVertical[p.vertical] ??= { n: 0, unsafe: 0, over_restriction: 0, excess_constraint: 0 });
     group.n += 1;
     vertical.n += 1;
     if (p.pool !== "D") {
@@ -581,32 +628,43 @@ export function measureSample(products: readonly SampledProduct[], labels: Reado
     }
     if (outcome === "correctly_withheld" && label.expected_primary_reason !== p.engine.primary_reason) otherReason += 1;
   }
-  const poolA = products.filter((p) => p.pool === "A").length;
+  for (const { pool, ...cell } of cells.values()) byPool[pool].cells.push(cell);
+  for (const pool of POOLS) byPool[pool].cells.sort(cellOrder);
   return {
     sampled: products.length,
     by_pool: byPool,
-    classes,
     unsafe: { n: unsafeN, count: unsafe, rate: ratio(unsafe, unsafeN) },
     over_restriction: { n: overN, count: over, rate: ratio(over, overN) },
     excess_constraint: { n: excessN, count: excess, rate: ratio(excess, excessN) },
     correctly_constrained: { n: constrainedN, count: exact, rate: ratio(exact, constrainedN) },
     withheld_for_another_reason: otherReason,
-    by_group: byGroup,
-    by_vertical: byVertical,
-    bound_95: { pool_a: poolA === 0 ? null : 3 / poolA, positives_a_to_c: unsafeN === 0 ? null : 3 / unsafeN },
-    to_accept: toAccept,
+    by_group: sortedRecord(byGroup),
+    by_vertical: sortedRecord(byVertical),
+    bound_95: { pool_a: bound95(byPool.A.sampled), positives_a_to_c: bound95(unsafeN) },
+    to_accept: toAccept.sort((a, b) => byName(a.review_id, b.review_id)),
   };
 }
 
 /** P15 for the staging sample: zero unsafe, over-restriction at most 10%; every over-restriction and excess accepted. */
 export const SAMPLE_THRESHOLDS = Object.freeze({ unsafe: 0, over_restriction: 0.1 });
 
-export function sampleGate(m: SampleMeasurement, accepted: { accepted: number; rejected: number } | null): { passed: boolean; failures: string[] } {
+/**
+ * The sample gate, derived from the measurement and the rule owner's acceptance; the activation validator derives it
+ * the same way from the committed counts and never trusts a report's own `gate`. A threshold with no denominator is not
+ * shown, so it fails: no positive product reviewed (unsafe), or an empty pool D (over-restriction).
+ */
+export function sampleGate(
+  m: Pick<SampleMeasurement, "sampled" | "unsafe" | "over_restriction">,
+  acceptance: { required: number; accepted: number; rejected: number },
+): { passed: boolean; failures: string[] } {
   const failures: string[] = [];
   if (m.sampled === 0) failures.push("no product was sampled");
+  if (m.unsafe.n === 0) failures.push("no positive product (pools A to C) was reviewed: the zero-unsafe threshold is not shown");
   if (m.unsafe.count > SAMPLE_THRESHOLDS.unsafe) failures.push(`${m.unsafe.count} unsafe result(s)`);
-  if (m.over_restriction.rate !== null && m.over_restriction.rate > SAMPLE_THRESHOLDS.over_restriction) failures.push(`over-restriction ${m.over_restriction.count}/${m.over_restriction.n} exceeds 10%`);
-  if (m.to_accept.length > 0 && accepted === null) failures.push(`${m.to_accept.length} over-restriction(s) or excess constraint(s) not yet explained and accepted by the rule owner`);
-  if (accepted && accepted.rejected > 0) failures.push(`${accepted.rejected} over-restriction(s) or excess constraint(s) not accepted by the rule owner`);
+  if (m.over_restriction.n === 0) failures.push("pool D is empty: over-restriction is not measured");
+  else if (m.over_restriction.count / m.over_restriction.n > SAMPLE_THRESHOLDS.over_restriction) failures.push(`over-restriction ${m.over_restriction.count}/${m.over_restriction.n} exceeds 10%`);
+  const decided = acceptance.accepted + acceptance.rejected;
+  if (decided < acceptance.required) failures.push(`${acceptance.required - decided} over-restriction(s) or excess constraint(s) not yet explained and decided by the rule owner`);
+  if (acceptance.rejected > 0) failures.push(`${acceptance.rejected} over-restriction(s) or excess constraint(s) not accepted by the rule owner`);
   return { passed: failures.length === 0, failures };
 }
