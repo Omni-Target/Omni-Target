@@ -1,0 +1,234 @@
+/**
+ * Real Postgres tests for the ruleset operator command (Phase 6.5, task 6.5-6): the command's plans, executed as the
+ * command executes them (one fixed call, as service_role), against 0067/0068's lifecycle functions; the database's own
+ * refusals when the command's checks are bypassed; the grants; the lock the command prints; and the assessment
+ * service's ruleset chain over the result. Each test uses its own isolated test channel (t_<tag>) with content derived
+ * from meta v1 in this throwaway database only. The real Meta ruleset is never registered, and nothing here reaches
+ * staging: staging.ts's target checks are covered offline (staging.test.ts).
+ *
+ *   TEST_DATABASE_URL=postgresql://...@127.0.0.1:5432/postgres pnpm test:db
+ */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import pg from "pg";
+import { afterAll, describe, expect, it } from "vitest";
+import { canonicalJson, sha256Hex } from "@/modules/briefs/evidence-package/canonical";
+import { prepareRegistry } from "@/modules/policy/registry";
+import { NO_ACTIVATED_RULESETS, prepareLock, resolveRuleset, type PolicyGovernance } from "@/modules/policy/service";
+import { prepareTaxonomy } from "@/modules/policy/taxonomy";
+import {
+  AUTHORITY_SCHEMA, FUNCTION_SQL, G2_GATES, grantProblems, lockContent, planOperation, SAMPLE_REPORT_SCHEMA, sha256Text,
+  type CorpusGate, type Operation, type PlannedCall, type RulesetRow,
+} from "./operator-core";
+import { chainRepository, executePlan, hashTaken, readActive, readGrants, readRulesetRow } from "./ruleset";
+import type { Query } from "./staging";
+
+const url = process.env.TEST_DATABASE_URL;
+if (!url) throw new Error("TEST_DATABASE_URL is required. Provision a throwaway database with supabase/provision.mjs first.");
+if (!/@(127\.0\.0\.1|localhost)[:/]/.test(url)) throw new Error("Database tests run only against a local or CI database.");
+
+const pool = new pg.Pool({ connectionString: url, max: 4 });
+afterAll(() => pool.end());
+const q: Query = async (sql, params = []) => (await pool.query(sql, params)).rows;
+
+/** One transaction as a role, as withServiceRole runs the command's call (after its identity check, which is staging-only). */
+async function asRole<T>(role: "service_role" | "authenticated" | "anon", work: (query: Query) => Promise<T>): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    await client.query(`set local role ${role}`);
+    const result = await work(async (sql, params = []) => (await client.query(sql, params)).rows);
+    await client.query("commit");
+    return result;
+  } catch (error) {
+    await client.query("rollback").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+const execute = (call: PlannedCall) => asRole("service_role", (query) => executePlan(query, call));
+const raw = (operation: Operation, params: unknown[]): PlannedCall => ({ operation, fn: FUNCTION_SQL[operation].fn, sql: FUNCTION_SQL[operation].sql, params, summary: {} });
+
+type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+const read = (path: string): unknown => JSON.parse(readFileSync(join(process.cwd(), "src/modules/policy", path), "utf8"));
+const V1 = read("rulesets/meta/v1.json") as Json;
+const CHANNELS = read("rulesets/channels.json") as Json;
+const taxonomy = prepareTaxonomy(read("taxonomy/2026-08.json"));
+const AUTHOR: string = V1.approval.author;
+const OWNER: string = V1.approval.approver;
+const RULESET_COMMIT = "c".repeat(40);
+const RECORD_COMMIT = "d".repeat(40);
+const DAY = 86_400_000;
+const iso = (ms: number) => new Date(ms).toISOString();
+const PASSING: CorpusGate = { passed: true, failures: [], measured: { cases: 682, unsafe: 0, over_restriction: 0, excess_constraint: 0, worst_area: null } };
+const LIMITATIONS = "Synthetic limitations statement for a test channel.";
+
+let counter = 0;
+const tag = () => `${Date.now().toString(36)}${(counter++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+/** meta v1 for an isolated test channel, its sources retrieved `sourcesAgeDays` ago and its register dates current. */
+function testRuleset(sourcesAgeDays = 5) {
+  const channel = `t_${tag()}`.slice(0, 32);
+  const content = structuredClone(V1);
+  content.channel = channel;
+  const now = Date.now();
+  const day = (days: number) => iso(now + days * DAY).slice(0, 10);
+  for (const source of content.sources) source.retrieved_at = iso(now - sourcesAgeDays * DAY);
+  content.freshness.register_next_review = day(55);
+  content.freshness.register_hard_limit = day(85);
+  for (const entry of content.interpretation_register) {
+    if (entry.next_review) entry.next_review = day(55);
+    if (entry.hard_limit) entry.hard_limit = day(85);
+  }
+  const canonical = canonicalJson(content);
+  return { channel, path: `${channel}/v1.json`, content, canonical, sha256: sha256Hex(canonical) };
+}
+type TestRuleset = ReturnType<typeof testRuleset>;
+
+function record(t: TestRuleset, operation: Operation, extra: Json = {}): Json {
+  const base = {
+    schema: AUTHORITY_SCHEMA, operation, channel: t.channel, version: 1, ruleset_path: t.path, ruleset_commit: RULESET_COMMIT,
+    content_sha256: t.sha256, author: AUTHOR, rule_owner: OWNER, signed_by: OWNER, signed_at: iso(Date.now() - DAY),
+  };
+  const byOperation: Record<Operation, Json> = {
+    register: {},
+    approve: {},
+    activate: {
+      second_reviewer: "synthetic second reviewer", limitations_statement: LIMITATIONS, limitations_statement_sha256: sha256Text(LIMITATIONS),
+      gates: Object.fromEntries(G2_GATES.map((gate) => [gate, true])),
+      evidence: { coverage_report: { path: "architecture/test-coverage.md", sha256: "a".repeat(64) }, sample_report: { path: "evals/policy/test-report.json", sha256: "b".repeat(64) } },
+    },
+    retire: { reason: "synthetic retirement" },
+    review: {
+      reviewer: AUTHOR, outcome: "no_change",
+      sources: t.content.sources.map((s: Json) => ({ source_id: s.id, version_label: "unchanged (synthetic)", retrieved_at: iso(Date.now() - DAY) })),
+    },
+  };
+  return { ...base, ...byOperation[operation], ...extra };
+}
+
+/** The command's plan for this test ruleset: its record and reviewed file as merged, and the row read from this database. */
+async function plan(t: TestRuleset, operation: Operation, o: { recordExtra?: Json; actor?: string } = {}) {
+  const ref = { path: `architecture/policy-approvals/${t.channel}-${operation}.json`, commit: RECORD_COMMIT, text: `architecture/policy-approvals/${t.channel}-${operation}.json@${RECORD_COMMIT}` };
+  return planOperation({
+    operation, actor: o.actor ?? OWNER, confirm: t.sha256, channel: t.channel, version: 1, ref, record: record(t, operation, o.recordExtra),
+    recordMerged: true, ruleset: { path: t.path, commit: RULESET_COMMIT, content: t.content, canonical: t.canonical, sha256: t.sha256 }, rulesetMerged: true,
+    row: await readRulesetRow(q, t.channel, 1), hashTaken: await hashTaken(q, t.sha256), corpus: PASSING,
+    evidence: { coverage_report: { sha256: "a".repeat(64) }, sample_report: { sha256: "b".repeat(64), json: { schema: SAMPLE_REPORT_SCHEMA, ruleset_sha256: t.sha256, stage: "measured", gate: { passed: true }, reconciliation: { disagreements: 0, reconciled: 0 } } }, corpus: PASSING },
+    now: new Date(),
+  });
+}
+
+async function run(t: TestRuleset, operation: Operation, o: { recordExtra?: Json } = {}) {
+  const p = await plan(t, operation, o);
+  if (!p.ok) throw new Error(`${operation} refused: ${p.problems.join("; ")}`);
+  return execute(p.call);
+}
+
+function governance(t: TestRuleset, lock: PolicyGovernance["lock"]): PolicyGovernance {
+  return {
+    registry: prepareRegistry({ ...CHANNELS, channels: [...CHANNELS.channels, { channel: t.channel, mode: "required", ruleset: t.path, meaning: "Test channel." }] }),
+    taxonomy, lock, rulesetFile: (path) => (path === t.path ? t.content : undefined),
+  };
+}
+const chain = (t: TestRuleset, lock: PolicyGovernance["lock"]) => resolveRuleset(t.channel, t.path, chainRepository(q), governance(t, lock));
+const status = async (t: TestRuleset) => (await readRulesetRow(q, t.channel, 1))?.status ?? null;
+const refusal = async (promise: Promise<unknown>) => {
+  try {
+    await promise;
+  } catch (error) {
+    return (error as Error).message;
+  }
+  throw new Error("not refused");
+};
+
+describe("the operator command's lifecycle (0067/0068 functions, as service_role)", () => {
+  it("registers, approves, activates, reviews and retires a ruleset, one planned call each, and the service's chain resolves it once the lock names it", async () => {
+    const t = testRuleset();
+    await run(t, "register");
+    expect(await readRulesetRow(q, t.channel, 1)).toMatchObject({ status: "draft", author: AUTHOR, approver: null, content_sha256: t.sha256, commit_sha: RULESET_COMMIT, path: t.path });
+
+    await run(t, "approve");
+    const approved = await readRulesetRow(q, t.channel, 1) as RulesetRow;
+    expect(approved).toMatchObject({ status: "approved", approver: OWNER, approval_reference: `architecture/policy-approvals/${t.channel}-approve.json@${RECORD_COMMIT}` });
+    expect((await chain(t, NO_ACTIVATED_RULESETS)).state.kind).toBe("missing");
+
+    expect(await run(t, "activate")).toMatchObject({ channel: t.channel, status: "active", sha256: t.sha256 });
+    // Active in the database, but the committed lock does not name it yet: the service refuses it (fail closed).
+    const unlocked = await chain(t, NO_ACTIVATED_RULESETS);
+    expect(unlocked.state).toMatchObject({ kind: "invalid", problems: expect.arrayContaining([`the lock names no activated ruleset ${t.channel} v1`]) });
+    const lock = lockContent((await readActive(q)).filter((r) => r.channel === t.channel));
+    expect(lock.activated).toEqual([{ channel: t.channel, version: 1, path: t.path, commit_sha: RULESET_COMMIT, sha256: t.sha256 }]);
+    expect((await chain(t, prepareLock(lock))).state.kind).toBe("ready");
+
+    const before = (await readRulesetRow(q, t.channel, 1))?.oldest_source_review_at as string;
+    expect(Number(await run(t, "review"))).toBeGreaterThan(0);
+    const after = (await readRulesetRow(q, t.channel, 1))?.oldest_source_review_at as string;
+    expect(Date.parse(after)).toBeGreaterThan(Date.parse(before));
+
+    expect(await run(t, "retire")).toMatchObject({ status: "retired" });
+    expect((await readActive(q)).some((r) => r.channel === t.channel)).toBe(false);
+    expect((await chain(t, prepareLock(lock))).state.kind).toBe("missing");
+    expect(await plan(t, "approve")).toMatchObject({ ok: false, problems: expect.arrayContaining(["invalid transition: retired -> approved"]) });
+  });
+
+  it("plans nothing for an invalid transition, another actor, a hash mismatch or a stale ruleset, and the database stays unchanged", async () => {
+    const t = testRuleset();
+    expect(await plan(t, "approve")).toMatchObject({ ok: false, problems: expect.arrayContaining([`${t.channel} v1 is not registered`]) });
+    await run(t, "register");
+    expect(await plan(t, "register")).toMatchObject({ ok: false, problems: expect.arrayContaining(["invalid transition: " + t.channel + " v1 is already registered (draft)"]) });
+    expect(await plan(t, "activate")).toMatchObject({ ok: false, problems: expect.arrayContaining(["invalid transition: draft -> active"]) });
+    expect(await plan(t, "approve", { actor: AUTHOR })).toMatchObject({ ok: false });
+    expect(await plan(t, "approve", { recordExtra: { content_sha256: "e".repeat(64) } })).toMatchObject({ ok: false });
+    expect(await status(t)).toBe("draft");
+
+    const stale = testRuleset(120);
+    await run(stale, "register");
+    await run(stale, "approve");
+    const refused = await plan(stale, "activate");
+    expect(refused.ok).toBe(false);
+    expect(refused.ok ? [] : refused.problems.join("; ")).toMatch(/stale/);
+  });
+});
+
+describe("the database refuses on its own when the command's checks are bypassed", () => {
+  it("keeps self-approval, hash, transition, approver, commit, review and freshness checks", async () => {
+    const t = testRuleset();
+    const sha = t.sha256;
+    expect(await refusal(execute(raw("register", [t.channel, 1, t.canonical, "e".repeat(64), RULESET_COMMIT, t.path, t.content.taxonomy.snapshot_sha256, AUTHOR]))))
+      .toBe("refused by the database: policy_ruleset_hash_mismatch");
+    await run(t, "register");
+    expect(await refusal(execute(raw("activate", [t.channel, 1, sha, RULESET_COMMIT, OWNER, LIMITATIONS])))).toBe("refused by the database: policy_ruleset_invalid_transition");
+    expect(await refusal(execute(raw("approve", [t.channel, 1, sha, AUTHOR, "x"])))).toBe("refused by the database: policy_ruleset_self_approval");
+    expect(await refusal(execute(raw("approve", [t.channel, 1, sha, ` ${AUTHOR} `, "x"])))).toBe("refused by the database: policy_ruleset_self_approval");
+    expect(await refusal(execute(raw("approve", [t.channel, 1, "e".repeat(64), OWNER, "x"])))).toBe("refused by the database: policy_ruleset_hash_mismatch");
+    expect(await refusal(execute(raw("review", [t.channel, 1, sha, AUTHOR, OWNER, "x", "[]", "no_change"])))).toBe("refused by the database: policy_ruleset_not_reviewable");
+    await run(t, "approve");
+    expect(await refusal(execute(raw("activate", [t.channel, 1, sha, RULESET_COMMIT, "someone else", LIMITATIONS])))).toBe("refused by the database: policy_ruleset_approver_mismatch");
+    expect(await refusal(execute(raw("activate", [t.channel, 1, sha, "f".repeat(40), OWNER, LIMITATIONS])))).toBe("refused by the database: policy_ruleset_commit_mismatch");
+    const sources = record(t, "review").sources as Json[];
+    expect(await refusal(execute(raw("review", [t.channel, 1, sha, OWNER, OWNER, "x", JSON.stringify(sources), "no_change"])))).toBe("refused by the database: policy_review_self_approval");
+    expect(await refusal(execute(raw("review", [t.channel, 1, sha, AUTHOR, OWNER, "x", JSON.stringify(sources.slice(1)), "no_change"])))).toBe("refused by the database: policy_review_sources_mismatch");
+    expect(await status(t)).toBe("approved");
+
+    // The stored content and its hash are immutable, even to the database owner.
+    expect(await refusal(q("update public.policy_rulesets set commit_sha = $2 where channel = $1", [t.channel, "f".repeat(40)]))).toMatch(/policy_ruleset_content_immutable/);
+    expect(await refusal(q("delete from public.policy_rulesets where channel = $1", [t.channel]))).toMatch(/policy_ruleset_not_deletable/);
+
+    const stale = testRuleset(120);
+    await run(stale, "register");
+    await run(stale, "approve");
+    expect(await refusal(execute(raw("activate", [stale.channel, 1, stale.sha256, RULESET_COMMIT, OWNER, LIMITATIONS])))).toBe("refused by the database: policy_ruleset_stale");
+  });
+
+  it("grants the five functions to service_role only: an application role is refused by permission, never by policy", async () => {
+    expect(grantProblems(await readGrants(q))).toEqual([]);
+    const t = testRuleset();
+    for (const role of ["authenticated", "anon"] as const) {
+      const message = await refusal(asRole(role, (query) => executePlan(query, raw("register", [t.channel, 1, t.canonical, t.sha256, RULESET_COMMIT, t.path, t.content.taxonomy.snapshot_sha256, AUTHOR]))));
+      expect(message, role).toBe("refused by the database: SQLSTATE 42501");
+    }
+    expect(await status(t)).toBeNull();
+  });
+});

@@ -7,7 +7,8 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     environment: "node",
-    include: ["supabase/tests/**/*.db.test.mjs", "src/**/*.db.test.{ts,tsx}"],
+    // scripts/ops/policy: the ruleset operator command's lifecycle against the throwaway database (Phase 6.5 task 6.5-6).
+    include: ["supabase/tests/**/*.db.test.mjs", "src/**/*.db.test.{ts,tsx}", "scripts/ops/policy/**/*.db.test.ts"],
     testTimeout: 30_000,
     fileParallelism: false,
   },

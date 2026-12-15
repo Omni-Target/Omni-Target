@@ -360,4 +360,49 @@ describe("the ruleset lifecycle is an operator command, never an app route (Phas
   it("names none of the five operator functions anywhere in the application source", () => {
     expect(files.filter((file) => OPERATOR.test(file.text)).map((file) => file.path)).toEqual([]);
   });
+
+  // Task 6.5-6: the operator command is scripts/ops/policy/ruleset.ts, run by the rule owner from a checkout. Routes,
+  // pages, jobs (src/trigger), modules and browser code are all under src/, and none of them may reach it.
+  const ROOT = process.cwd();
+  const OPS = join(ROOT, "scripts/ops/policy");
+  const tree = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (name === "node_modules" || name.startsWith(".")) return [];
+    return statSync(path).isDirectory() ? tree(path) : /\.(ts|tsx|mts|mjs|js)$/.test(name) ? [path] : [];
+  });
+
+  it("is imported by no application source: no route, page, job, module or browser code reaches scripts/ops", () => {
+    const IMPORTS_OPS = /(?:from\s+|import\s*\(\s*|require\s*\(\s*)["'](?:[^"']*\/)?scripts\/ops\//;
+    const offenders = tree(SRC).filter((path) => !path.endsWith("platform/boundaries.test.ts") && IMPORTS_OPS.test(readFileSync(path, "utf8")))
+      .map((path) => relative(ROOT, path));
+    expect(IMPORTS_OPS.test('import { planOperation } from "../../../scripts/ops/policy/operator-core";')).toBe(true);
+    expect(IMPORTS_OPS.test("const m = await import('@/../scripts/ops/policy/ruleset');")).toBe(true);
+    expect(IMPORTS_OPS.test(" * See scripts/ops/runbooks/webhook-rollout.md.")).toBe(false);
+    expect(offenders).toEqual([]);
+  });
+
+  it("names the five functions, outside migrations and database tests, only in the operator command's core", () => {
+    const outside = [...tree(join(ROOT, "scripts")), ...tree(join(ROOT, "evals")), ...tree(SRC)]
+      .filter((path) => !/\.(db\.)?test\.tsx?$/.test(path))
+      .filter((path) => OPERATOR.test(readFileSync(path, "utf8")))
+      .map((path) => relative(ROOT, path));
+    expect(outside).toEqual(["scripts/ops/policy/operator-core.ts"]);
+  });
+
+  it("makes each operation one fixed statement, executed only as service_role after the staging identity check", () => {
+    const core = readFileSync(join(OPS, "operator-core.ts"), "utf8");
+    const command = readFileSync(join(OPS, "ruleset.ts"), "utf8");
+    const staging = readFileSync(join(OPS, "staging.ts"), "utf8");
+    // The SQL text of an operation comes only from FUNCTION_SQL; executePlan runs the planned call, and only inside
+    // withServiceRole, whose identity check precedes `set local role service_role`.
+    expect(core.match(/select public\.policy_[a-z_]+\(/g)).toHaveLength(5);
+    expect(command).not.toMatch(/policy_(?:register|approve|activate|retire)_ruleset|policy_record_ruleset_review/);
+    expect(command.match(/executePlan\(/g)).toHaveLength(2); // its definition and its one call
+    expect(command).toMatch(/withServiceRole\(client, \(query\) => executePlan\(query, plan\.call\)\)/);
+    expect(staging).toMatch(/const identity = await verifyStagingIdentity\(query\);\n\s+await client\.query\("set local role service_role"\);/);
+    // Only --execute writes, and only from a clean checkout whose HEAD is on origin/staging.
+    expect(command).toMatch(/if \(!execute\) return \{ dry_run: true/);
+    expect(command).toMatch(/--execute needs a clean checkout/);
+    expect(command).toMatch(/--execute runs only from a checkout whose HEAD is on origin\/staging/);
+  });
 });

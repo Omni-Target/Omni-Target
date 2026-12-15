@@ -149,6 +149,37 @@ export function applicableQuestions(ruleset: PreparedRuleset, evidence: PolicyPr
   return { category, not_asked: notAsked, questions: sorted(questions) };
 }
 
+export interface CategoryCoverage {
+  readonly category: PolicyAssessment["category"];
+  readonly coverage: PolicyAssessment["coverage"];
+  /** Assessed areas with no resolution on the category's path, in the ruleset's area order. */
+  readonly unmapped_areas: readonly string[];
+  /** Areas the category's path resolves to more than a plain exclusion: a rule, a requirement or a grey zone. */
+  readonly engaged_areas: readonly string[];
+}
+
+/**
+ * A category's coverage by the ruleset's map (Phase 6.5, task 6.5-6), from the category alone: the coverage and the
+ * unmapped areas evaluatePolicy reports for any product in it, and the areas it engages. For the staging census and the
+ * sample's pools only; it decides nothing and reads no product evidence.
+ */
+export function categoryCoverage(ruleset: PreparedRuleset, categoryId: string | null): CategoryCoverage {
+  const { category, path } = categoryPath(ruleset, categoryId);
+  const unmapped: string[] = [];
+  const engaged: string[] = [];
+  if (path) {
+    for (const area of ruleset.areas) {
+      const found = resolve(ruleset, path, area.id);
+      if (!found) unmapped.push(area.id);
+      else {
+        const r = found.resolution;
+        if (!(r.excluded && r.grey_zone === null && r.match === null && r.requirements.length === 0)) engaged.push(area.id);
+      }
+    }
+  }
+  return { category, coverage: category === "in_snapshot" && unmapped.length === 0 ? "covered" : "not_covered", unmapped_areas: unmapped, engaged_areas: engaged };
+}
+
 export function evaluatePolicy(ruleset: PreparedRuleset, input: EngineInput): PolicyAssessment {
   const { evidence, answers } = input;
   const { category, path } = categoryPath(ruleset, evidence.category_id);

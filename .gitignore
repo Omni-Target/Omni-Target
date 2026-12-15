@@ -60,6 +60,9 @@ skills-lock.json
 SUPABASE_MIGRATION_HANDOFF.md
 # Phase 6 evaluation: local fixtures, raw outputs, journal and scores. Never committed.
 /evals/brief/.local/
+# Phase 6.5 task 6.5-6: the staging census and sample, the blind review files, labels and reconciliation. Never committed;
+# deleted at closure. Only aggregate counts and measurements are committed.
+/evals/policy/.local/
 # The one committed .pem: Supabase's two public root CA certificates (no private key), pinned by SHA-256 in
 # evals/brief/stages/pooler-tls.mjs.
 !/evals/brief/net/supabase-root-cas.pem

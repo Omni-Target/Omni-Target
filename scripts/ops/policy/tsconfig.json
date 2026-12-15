@@ -1,0 +1,10 @@
+{
+  "//": "Phase 6.5 task 6.5-6: run the policy operator commands with `pnpm exec tsx --tsconfig scripts/ops/policy/tsconfig.json`. The `server-only` marker resolves to the same stand-in the test configs use, because these commands run outside the Next.js bundler, never in an application route.",
+  "extends": "../../../tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@/*": ["../../../src/*"],
+      "server-only": ["../../../test/stubs/server-only.ts"]
+    }
+  }
+}
