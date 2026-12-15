@@ -31,7 +31,7 @@ None of the following is accepted in place of these:
 
 - **A name.** The record's `rule_owner`, or `--actor` on the command line, is compared with the signed record only to catch mistakes; it authenticates nobody.
 - **A merged pull request or a GitHub approval.** Merges into `staging` are made from a GitHub account that the principal agent can also use, so neither a merge nor an approval can tell the owner apart from anyone else holding that account. A merge only makes a record visible.
-- **A service-role credential.** It proves only that the caller can reach the database as `service_role` (see "What this does not prevent").
+- **A database credential.** The command connects with the migration role's credential and makes its one call as `policy_operator` (migration 0069). The credential proves only that the caller can reach the database. The application's service-role credential can't call the five functions at all: the database refuses it (see "What this does not prevent").
 
 The database's own checks still run underneath every call, and nothing here relaxes them. They cover hash recomputation, self-approval, the approver and commit match, the transitions, freshness and the review sources.
 
@@ -218,16 +218,23 @@ The validator checks that a report is consistent, not that its cells are true. T
 
 - **Without `--execute`, an operation only plans.**
   - It reads the record, its signatures and the trust root from git, and the ruleset's row read-only.
+  - It reads who may execute the five functions. Only `policy_operator` may (0069). `service_role`, `anon`, `authenticated`, `authenticator` (where it exists) and PUBLIC may not, and no API role can become `policy_operator`. If the grants are anything else, nothing is planned.
   - It prints the single call it would make, the fingerprint of the key that authorised it, the record's expiry, and every trusted signer's fingerprint. Otherwise it prints every reason it may not run.
   - Check that the rule owner's fingerprint shown is your own key.
 - **`--execute --signing-key <your key>`** makes that one call, in this order:
-  1. The checkout must be fully clean, including untracked files.
+  1. The checkout must be exactly `HEAD`, which `git status` alone can't show (PR 1):
+     - nothing modified, staged or untracked, with git's local settings that could hide a change overridden (fsmonitor, the untracked cache, the stat-cache settings);
+     - no index entry flagged assume-unchanged or skip-worktree;
+     - every file in `HEAD` read and compared with `HEAD` itself, its bytes, mode and type. A symlink fails, and so does a file reached through a symlinked directory;
+     - no untracked file except those that `HEAD`'s own root `.gitignore` ignores. `.git/info/exclude`, a global excludes file and an untracked `.gitignore` don't count.
+
+     Run it from a dedicated clean clone, not a working checkout with local tool output in it. The check never writes the index.
   2. `HEAD` must be exactly `origin/staging`, which must equal the remote's `staging` branch now (`git ls-remote`). It must also be the tip at which the trust root and the record were read.
   3. You sign the execution challenge with your key; a security key asks for a touch.
   4. The challenge signature is verified under the rule owner's key.
   5. The staging target and the database identity are verified.
-  6. The transaction switches to `service_role`.
-  7. The checkout is checked again, against the head you signed.
+  6. The transaction switches to `policy_operator` and confirms the switch. The command never runs as `service_role`.
+  7. The checkout and the grants are checked again, against the head you signed.
   8. The one call is made. Any failure rolls the transaction back.
 - **Fetch `origin` first.**
 - **After an activation,** `ruleset.ts lock` prints `src/modules/policy/rulesets/activated.json`, to commit through a pull request. Until the lock is committed, the assessment service refuses the active ruleset.
@@ -268,7 +275,11 @@ Commit the record and its signature file or files together, and do not change th
 
 ## What this does not prevent
 
-- **Direct calls with the credential.** Someone holding the `service_role` credential can call the five functions directly, outside this command, and then only the database's checks apply. Keep the credential with the rule owner alone, and rotate it if it was ever shared.
+- **Direct calls with the database owner's credential.**
+  - Since migration 0069, the application's service-role key can't call the five functions. That covers the deployed app on Vercel and Trigger.dev, and anyone who obtains the key: the database refuses it by permission (SQLSTATE 42501).
+  - The migration role's credential (`postgres`) still can, outside this command, and then only the database's checks apply. That role owns the functions and is the only role that can switch to `policy_operator`.
+  - Keep that credential with the database administrators, never in the application's environment, and rotate it if it was ever shared.
+- **Rolling back 0069.** Its down script gives the five functions back to `service_role`, so the service-role key can call them again (finding B-1). The operator command then refuses to run, because it requires 0069. A rollback needs the owner's written authorisation, and the governance is in `supabase/migrations/README.md` ("0069 and the policy operator role").
 - **Changing the trust root or the verifier.** Anyone who can merge into `staging` can change `trusted-signers.json` or this code.
   - The dry run shows the trusted fingerprints, so the owner can see a substituted key.
   - The protection in step 4 above is the control, and it is the owner's to configure.

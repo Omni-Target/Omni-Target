@@ -77,6 +77,13 @@ copy of staging's.
     - a new brief's locations, channels and Meta interests come from its product's recorded assessment, and the AI no longer suggests any;
     - a product that is not ready to advertise has its budget amounts held;
     - briefs saved before the release keep the AI suggestions they stored, labelled as such.
+- Phase 6.5 (advertising policy): **0069** moves the five ruleset lifecycle functions from `service_role` to the `policy_operator` role (PR 1, decision D1). After it, the application's service-role key can't change a policy ruleset. Production needs all of the following:
+  - **Apply 0069 after 0067 and 0068,** with the hardened runner: `node supabase/migrate.mjs up --only 0069` (verified TLS against the pinned roots since PR 0), under the release's own authorisation.
+  - **Checks before applying:** the target's identity, the latest migration 0068, no `policy_operator` role, and exactly `postgres=X` and `service_role=X` on each of the five functions. Save a snapshot of the function permissions and role memberships.
+  - **Checks after applying:** `supabase/tests/sql/0069_policy_operator_role.verify.sql`, with every row `ok`, `authenticator` included. `service_role` still runs `policy_ruleset_oldest_source_review`.
+  - **The `postgres` credential.** The migration role's credential owns the functions and is the only one that can switch to `policy_operator`. It stays with the database administrators, never in Vercel, Trigger.dev or any application environment.
+  - **Rollback reopens B-1.** The down script gives the five functions back to `service_role`. Never roll back without the owner's written authorisation and the governance in `supabase/migrations/README.md` ("0069 and the policy operator role"), and once a ruleset is active, only with the owner's explicit acceptance.
+  - **The operator command is staging-only today.** `scripts/ops/policy/staging.ts` refuses any other target. Running it against production needs its own authorisation and change.
 - Trim existing briefs to bounded evidence (task 9, `brief-archive.md`):
   1. Restore a fresh production backup locally, and prove every brief renders identically once trimmed (`VERIFY_STORED_BRIEFS=1 … pnpm test:db src/modules/briefs`).
   2. Take and verify a new backup.
