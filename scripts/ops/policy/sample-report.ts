@@ -4,11 +4,13 @@
  *
  * What is committed. Aggregate counts only: the run's identity and digests, the pool design, each pool's eligible and
  * selected counts by group (high-risk area, restricted area, vertical or withhold reason), the measurement as a
- * cross-tab (cells of pool x group x vertical x expected decision x engine decision x outcome class, each with a count)
- * and the pool, group, vertical and overall figures derived from it, the reconciliation and acceptance counts, and the
- * signatures. No product, merchant, customer, review ID or individual label: a cell names categories and decisions, never
- * a product. The raw sample, the review files with their labels, the reconciliation and the acceptance stay in the
- * gitignored local folder and are deleted at closure; the report commits to them only by SHA-256.
+ * cross-tab (cells of pool x group x vertical x expected decision x engine decision x outcome class x primary-reason
+ * mismatch, each with a count) and the pool, group, vertical and overall figures derived from it, the reconciliation and
+ * acceptance counts, and the signatures. No product, merchant, customer, review ID, individual label or reason value: a
+ * cell names categories, decisions and whether a correct withhold was for another reason, never a product. A small cell
+ * still describes few products: see "Small counts" in architecture/policy-approvals/README.md before sharing a report.
+ * The raw sample, the review files with their labels, the reconciliation and the acceptance stay in the gitignored local
+ * folder and are deleted at closure; the report commits to them only by SHA-256.
  *
  * Who vouches for it, by signature against the trust root (authority.ts), never by a name in the file:
  *   - each reviewer's label attestation: made before the reconciliation exists (sample.ts refuses otherwise), binding the
@@ -20,11 +22,13 @@
  *
  * What the validator recomputes rather than trusts: the selection (every pool's selected count, spare slots, unmet
  * minimums and the group floors follow from the eligible counts); from the cross-tab, each pool's, each group's and each
- * vertical's count and unsafe, over-restriction and excess-constraint counts, every measure, rate and denominator, and the
- * 95% bounds (measuresFromCells, written apart from measureSample's per-product count); the thresholds; the
- * reconciliation and acceptance accounting; and the gate. Each published figure must equal the derived one exactly, key
- * by key, and each group's cells must add up to its selected count. A report's own `gate` is an outcome to compare, not
- * evidence: a report whose gate disagrees with its counts is refused.
+ * vertical's count and unsafe, over-restriction and excess-constraint counts, every measure, rate and denominator, the
+ * count withheld for another reason, and the 95% bounds (measuresFromCells, written apart from measureSample's
+ * per-product count); the thresholds; the reconciliation and acceptance accounting; and the gate. Each published figure
+ * must equal the derived one exactly, key by key, and each group's cells must add up to its selected count. A report's
+ * own `gate` is an outcome to compare, not evidence: a report whose gate disagrees with its counts is refused. The
+ * validator checks that the report is consistent, not that its cells are true: the cells are bound by the two
+ * reviewers' signatures over the body they read in full (sample.ts sign-report) before signing.
  */
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -88,7 +92,7 @@ export type LabelAttestation = z.infer<typeof labelAttestationSchema>;
 
 const cellSchema = z.strictObject({
   pool: z.enum(POOLS), group: z.string().regex(GROUP), vertical: z.string().regex(GROUP),
-  expected: z.enum(DECISIONS), engine: z.enum(DECISIONS), outcome: z.enum(OUTCOMES), count: count.min(1),
+  expected: z.enum(DECISIONS), engine: z.enum(DECISIONS), outcome: z.enum(OUTCOMES), primary_reason_mismatch: z.boolean(), count: count.min(1),
 });
 const poolSelectionSchema = z.strictObject({
   eligible: count, quota: count, selected: count, from_spare: count,
@@ -289,6 +293,7 @@ export interface CellMeasures {
   over_restriction: Counted;
   excess_constraint: Counted;
   correctly_constrained: Counted;
+  withheld_for_another_reason: number;
   bound_95: { pool_a: number | null; positives_a_to_c: number | null };
 }
 
@@ -296,7 +301,8 @@ export interface CellMeasures {
  * The measurement from the cross-tab, by outcome class (written apart from measureSample, which counts product by
  * product): a pool's, a group's and a vertical's count and unsafe, over-restriction and excess-constraint counts; unsafe
  * over pools A to C, over-restriction over pool D, excess constraints over the engine-constrained products of A and B,
- * correctly constrained over the products expected to be constrained; and the 3/n bounds.
+ * correctly constrained over the products expected to be constrained; the correctly withheld cells flagged for another
+ * primary reason; and the 3/n bounds.
  */
 export function measuresFromCells(cells: readonly SampleCell[]): CellMeasures {
   const zero = (): GroupCounts => ({ n: 0, unsafe: 0, over_restriction: 0, excess_constraint: 0 });
@@ -328,6 +334,7 @@ export function measuresFromCells(cells: readonly SampleCell[]): CellMeasures {
     over_restriction: measure((c) => c.pool === "D", (c) => c.outcome === "over_restriction"),
     excess_constraint: measure((c) => (c.pool === "A" || c.pool === "B") && c.engine === "allow_with_constraints", (c) => c.outcome === "excess_constraint"),
     correctly_constrained: measure((c) => c.expected === "allow_with_constraints", (c) => c.outcome === "correctly_constrained"),
+    withheld_for_another_reason: total((c) => c.outcome === "correctly_withheld" && c.primary_reason_mismatch),
     bound_95: { pool_a: bound95(byPool.A.n), positives_a_to_c: bound95(unsafe.n) },
   };
 }
@@ -387,8 +394,9 @@ function bodyProblems(b: ReportBody, ctx: ReportContext): ReportValidation {
     if (c.pool === "C" && c.group !== c.vertical) p(`a pool C cell's group ${c.group} is not its vertical ${c.vertical}`);
     if (!OUTCOME_TABLE[c.expected][c.engine].includes(c.outcome as OutcomeClass)) p(`pool ${c.pool}: ${c.outcome} is impossible for expected ${c.expected} and engine ${c.engine}`);
     if (!POOL_ENGINE_DECISIONS[c.pool].includes(c.engine)) p(`pool ${c.pool} cannot hold an engine ${c.engine}`);
+    if (c.primary_reason_mismatch && c.outcome !== "correctly_withheld") p(`pool ${c.pool}: a cell of outcome ${c.outcome} claims a primary-reason mismatch; only a correctly withheld product can be withheld for another reason`);
   });
-  if (!ordered) p("the cross-tab's cells are not in their one order (pool, group, vertical, expected, engine, outcome), each once");
+  if (!ordered) p("the cross-tab's cells are not in their one order (pool, group, vertical, expected, engine, outcome, mismatch), each once");
   const derived = measuresFromCells(m.cells);
   for (const [key, selected] of selectedGroups) {
     const measured = derived.by_group[key]?.n ?? 0;
@@ -412,7 +420,7 @@ function bodyProblems(b: ReportBody, ctx: ReportContext): ReportValidation {
     if (got.n !== want.n || got.count !== want.count) p(`${name} is ${got.count}/${got.n}; its cells give ${want.count}/${want.n}`);
     if (!near(got.rate, got.n === 0 ? null : got.count / got.n) || !near(got.rate, want.rate)) p(`${name}'s rate is not its count over its denominator`);
   }
-  if (m.withheld_for_another_reason > sum(m.cells.filter((c) => c.outcome === "correctly_withheld").map((c) => c.count))) p("more products are withheld for another reason than were correctly withheld");
+  if (m.withheld_for_another_reason !== derived.withheld_for_another_reason) p(`withheld for another reason is ${m.withheld_for_another_reason}; its cells give ${derived.withheld_for_another_reason}`);
   if (!near(m.bound_95.pool_a, derived.bound_95.pool_a) || !near(m.bound_95.positives_a_to_c, derived.bound_95.positives_a_to_c)) p("the 95% bounds are not 3/n for the measured pool A and pools A to C");
 
   // Reconciliation and acceptance accounting.
@@ -492,15 +500,44 @@ export function validateSampleReport(json: unknown, ctx: ReportContext): ReportV
 
 const share = (c: Counted) => `${c.count}/${c.n}${c.rate === null ? " (no denominator)" : ` = ${(c.rate * 100).toFixed(1)}%`}`;
 const bound = (b: number | null) => (b === null ? "none (nothing measured)" : `${(b * 100).toFixed(1)}%`);
+const byKey = <T>(entries: Iterable<[string, T]>) => [...entries].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+/** A count below this is small: it describes few enough products that the reviewers and the owner should see it. */
+const SMALL_COUNT = 5;
+
+/** The correctly withheld products, and those withheld for another reason, per `<pool>:<group>` of the cells. */
+function otherReasonByGroup(cells: readonly SampleCell[]): Array<[string, { other: number; of: number }]> {
+  const groups = new Map<string, { other: number; of: number }>();
+  for (const c of cells.filter((cell) => cell.outcome === "correctly_withheld")) {
+    const g = groups.get(`${c.pool}:${c.group}`) ?? { other: 0, of: 0 };
+    g.of += c.count;
+    if (c.primary_reason_mismatch) g.other += c.count;
+    groups.set(`${c.pool}:${c.group}`, g);
+  }
+  return byKey(groups);
+}
+
+/** How many cells, groups and verticals hold one product, and how many two to SMALL_COUNT - 1. */
+function smallCounts(m: ReportBody["measurement"]) {
+  const tally = (counts: number[]) => ({ of: counts.length, one: counts.filter((n) => n === 1).length, few: counts.filter((n) => n > 1 && n < SMALL_COUNT).length });
+  return {
+    cells: tally(m.cells.map((c) => c.count)),
+    groups: tally(Object.values(m.by_group).map((g) => g.n)),
+    verticals: tally(Object.values(m.by_vertical).map((g) => g.n)),
+  };
+}
 
 /**
  * The report body as a reviewer reads it before signing (sample.ts sign-report): its digest, the run and ruleset, the
  * population and selection, every pool, group and vertical figure, the cross-tab, the measures with their denominators
- * and rates, the bounds, the reconciliation and acceptance, both attestations, and `gate`, the gate derived by the
- * validator. Aggregates only: the body holds no product, label or review ID, so neither does this.
+ * and rates (withheld for another reason with its correctly withheld denominator, by group), the bounds, the small
+ * counts, the reconciliation and acceptance, both attestations, and `gate`, the gate derived by the validator. Aggregates
+ * only: the body holds no product, label, reason value or review ID, so neither does this.
  */
 export function renderReportBody(body: ReportBody, gate: ReportValidation["gate"]): string {
   const m = body.measurement;
+  const other = otherReasonByGroup(m.cells);
+  const withheld = sum(other.map(([, g]) => g.of));
+  const small = smallCounts(m);
   const lines: string[] = [
     `Sample report body: SHA-256 ${sha256Hex(reportBodyText(body))}`,
     `Ruleset: ${body.ruleset.channel} v${body.ruleset.version}, content SHA-256 ${body.ruleset.sha256}`,
@@ -513,7 +550,7 @@ export function renderReportBody(body: ReportBody, gate: ReportValidation["gate"
     `  over-restriction, pool D: ${share(m.over_restriction)} (threshold at most ${(body.thresholds.over_restriction * 100).toFixed(0)}%)`,
     `  excess constraints, engine-constrained in A and B: ${share(m.excess_constraint)} (reported)`,
     `  correctly constrained: ${share(m.correctly_constrained)} (reported)`,
-    `  withheld correctly, for another reason: ${m.withheld_for_another_reason}`,
+    `  withheld correctly, for another primary reason: ${m.withheld_for_another_reason} of the ${withheld} correctly withheld (reported${other.length > 0 ? `; ${other.map(([group, g]) => `${group} ${g.other} of ${g.of}`).join(", ")}` : ""})`,
     `  95% bound on the unsafe rate (3/n): pool A ${bound(m.bound_95.pool_a)}; pools A to C ${bound(m.bound_95.positives_a_to_c)}`,
     "",
     "Pools and groups (selected of eligible; measured results):",
@@ -528,7 +565,14 @@ export function renderReportBody(body: ReportBody, gate: ReportValidation["gate"
   lines.push("", "Verticals:");
   for (const [vertical, g] of Object.entries(m.by_vertical).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) lines.push(`  ${vertical}: ${showCounts(g)}`);
   lines.push("", "Cross-tab (pool / group / vertical: expected -> engine = outcome x count):");
-  for (const c of m.cells) lines.push(`  ${c.pool} / ${c.group} / ${c.vertical}: ${c.expected} -> ${c.engine} = ${c.outcome} x ${c.count}`);
+  for (const c of m.cells) lines.push(`  ${c.pool} / ${c.group} / ${c.vertical}: ${c.expected} -> ${c.engine} = ${c.outcome}${c.primary_reason_mismatch ? " (for another primary reason)" : ""} x ${c.count}`);
+  lines.push(
+    "",
+    `Small counts: no identifier is committed, but a count this small describes one or a few products' reviewed outcome to anyone who can tell which products were sampled. Check before signing, sharing or committing (see "Small counts" in architecture/policy-approvals/README.md):`,
+    `  cells: ${small.cells.one} of ${small.cells.of} hold one product, ${small.cells.few} hold 2 to ${SMALL_COUNT - 1}`,
+    `  groups: ${small.groups.one} of ${small.groups.of} hold one product, ${small.groups.few} hold 2 to ${SMALL_COUNT - 1}`,
+    `  verticals: ${small.verticals.one} of ${small.verticals.of} hold one product, ${small.verticals.few} hold 2 to ${SMALL_COUNT - 1}`,
+  );
   const r = body.reconciliation;
   const a = body.acceptance;
   lines.push(

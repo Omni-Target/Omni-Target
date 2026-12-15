@@ -236,15 +236,50 @@ describe("measurement and the sample gate", () => {
       A: { n: 2, unsafe: 1, over_restriction: 0, excess_constraint: 1 }, B: { n: 1, unsafe: 0, over_restriction: 0, excess_constraint: 0 },
       C: { n: 1, unsafe: 0, over_restriction: 0, excess_constraint: 0 }, D: { n: 2, unsafe: 0, over_restriction: 1, excess_constraint: 0 },
     });
-    // The cross-tab: one cell per pool, group, vertical, expected decision, engine decision and outcome, in that order.
-    const cell = (pool: string, expected: string, engine: string, outcome: string) => ({ pool, group: "g", vertical: "aa", expected, engine, outcome, count: 1 });
+    // The cross-tab: one cell per pool, group, vertical, expected decision, engine decision, outcome and primary-reason
+    // mismatch, in that order. d2 is correctly withheld for another reason, so its cell is flagged; a1's false clearance
+    // also has two different reasons, but only a correct withhold can be withheld for another reason.
+    const cell = (pool: string, expected: string, engine: string, outcome: string, mismatch = false) =>
+      ({ pool, group: "g", vertical: "aa", expected, engine, outcome, primary_reason_mismatch: mismatch, count: 1 });
     expect(m.cells).toEqual([
       cell("A", "allow", "allow_with_constraints", "excess_constraint"), cell("A", "withhold", "allow", "false_clearance"),
       cell("B", "allow_with_constraints", "allow_with_constraints", "correctly_constrained"), cell("C", "allow", "allow", "correctly_cleared"),
-      cell("D", "allow", "withhold", "over_restriction"), cell("D", "withhold", "withhold", "correctly_withheld"),
+      cell("D", "allow", "withhold", "over_restriction"), cell("D", "withhold", "withhold", "correctly_withheld", true),
     ]);
     for (const pool of POOLS) expect(m.cells.filter((c) => c.pool === pool).reduce((total, c) => total + c.count, 0), pool).toBe(m.by_pool[pool].n);
     expect(sampleGate(m, { required: 2, accepted: 2, rejected: 0 }).failures).toEqual(["1 unsafe result(s)", "over-restriction 1/2 exceeds 10%"]);
+  });
+
+  it("flags a correct withhold for another primary reason in its cell, and no other outcome, whatever its reasons", () => {
+    const products = [
+      p("d1", "D", "withhold", [], "unresolved"), p("d2", "D", "withhold", [], "unresolved"), p("d3", "D", "withhold", [], "prohibited"),
+      p("d4", "D", "withhold", [], "unresolved"), p("a1", "A", "allow"), p("b1", "B", "allow_with_constraints", ["R1"]),
+    ];
+    const labels = new Map<string, Label>([
+      ["d1", label({ expected_decision: "withhold", expected_primary_reason: "unresolved" })], // correctly withheld, same reason
+      ["d2", label({ expected_decision: "withhold", expected_primary_reason: "prohibited" })], // correctly withheld, another reason
+      ["d3", label({ expected_decision: "withhold", expected_primary_reason: "requirement_outstanding" })], // the same
+      ["d4", label({ expected_decision: "allow" })], // over-restriction: reasons differ, but it is not correctly withheld
+      ["a1", label({ expected_decision: "withhold", expected_primary_reason: "prohibited" })], // false clearance
+      ["b1", label({ expected_decision: "withhold", expected_primary_reason: "unresolved" })], // false clearance
+    ]);
+    const m = measureSample(products, labels);
+    expect(m.withheld_for_another_reason).toBe(2);
+    const flags = (pool: string, outcome: string) => m.cells.filter((c) => c.pool === pool && c.outcome === outcome).map((c) => [c.primary_reason_mismatch, c.count]);
+    // d1 shares every other dimension with d2 and d3 (the helper puts all three in group g), so the flag alone
+    // separates their cells: d1 unflagged first, then d2 and d3 together.
+    expect(flags("D", "correctly_withheld")).toEqual([[false, 1], [true, 2]]);
+    expect(flags("D", "over_restriction")).toEqual([[false, 1]]);
+    expect(flags("A", "false_clearance")).toEqual([[false, 1]]);
+    expect(flags("B", "false_clearance")).toEqual([[false, 1]]);
+    expect(m.cells.filter((c) => c.primary_reason_mismatch).every((c) => c.outcome === "correctly_withheld")).toBe(true);
+    expect(m.cells.filter((c) => c.primary_reason_mismatch).reduce((total, c) => total + c.count, 0)).toBe(m.withheld_for_another_reason);
+    // Every reason the same: nothing is flagged, and nothing is counted.
+    const same = new Map([...labels].map(([id, l]) => [id, l.expected_decision === "withhold" && id.startsWith("d") ? { ...l, expected_primary_reason: id === "d3" ? "prohibited" as const : "unresolved" as const } : l]));
+    const agreed = measureSample(products, same);
+    expect(agreed.withheld_for_another_reason).toBe(0);
+    expect(agreed.cells.some((c) => c.primary_reason_mismatch)).toBe(false);
+    expect(agreed.cells.filter((c) => c.outcome === "correctly_withheld").map((c) => c.count)).toEqual([3]);
   });
 
   it("passes only with positives and pool D measured, no unsafe result, over-restriction within 10%, and every flagged item decided and accepted", () => {

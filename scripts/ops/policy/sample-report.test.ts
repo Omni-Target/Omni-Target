@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { canonicalJson } from "@/modules/briefs/evidence-package/canonical";
 import { NAMESPACES, parseTrustRoot, sshKeygenVerifier, type Namespace } from "./authority";
-import { cellKey, cellOrder, QUOTAS, sampleGate, selectSample } from "./sample-core";
+import { cellKey, cellOrder, QUOTAS, sampleGate, selectSample, type Label } from "./sample-core";
 import {
   expectedSelection, labelAttestationProblems, labelStatement, measuresFromCells, renderReportBody, reportBodyText, sha256Hex, validateReportBody, validateSampleReport,
   type ReportBody, type ReportContext,
@@ -45,6 +45,27 @@ const refused = (report: unknown, pattern: RegExp, ctx: Partial<ReportContext> =
   expect(result.problems.some((p) => pattern.test(p)), JSON.stringify(result.problems)).toBe(true);
   expect(result.gate.passed).toBe(false);
 };
+const cellsOf = (b: Json, pool: string, group?: string) => (b.measurement.cells as Json[]).filter((c) => c.pool === pool && (group === undefined || c.group === group));
+/** Re-sorts the cells into their one order and merges equal ones, as a consistent forger would. */
+const tidy = (b: Json) => {
+  const merged = new Map<string, Json>();
+  for (const c of b.measurement.cells as Json[]) {
+    const key = cellKey(c as never);
+    const into = merged.get(key);
+    if (into) into.count += c.count;
+    else merged.set(key, { ...c });
+  }
+  b.measurement.cells = [...merged.values()].filter((c) => c.count > 0).sort((x, y) => cellOrder(x as never, y as never));
+};
+/** Two unresolved and one prohibited correct withhold whose reviewers gave another primary reason. */
+const reasonsDiffer: Parameters<typeof syntheticSample>[1] = (products, labels) => {
+  const withheld = (group: string) => products.filter((p) => p.pool === "D" && p.group === group && labels.get(p.review_id)?.expected_decision === "withhold");
+  const another = (reviewId: string, reason: Label["expected_primary_reason"]) => labels.set(reviewId, { ...(labels.get(reviewId) as Label), expected_primary_reason: reason });
+  for (const p of withheld("unresolved").slice(0, 2)) another(p.review_id, "prohibited");
+  for (const p of withheld("prohibited").slice(0, 1)) another(p.review_id, "requirement_outstanding");
+};
+/** The synthetic report with three products withheld for another reason. */
+const MIXED = syntheticBody({ contentSha256: SHA, people: { ruleOwner: OWNER, secondReviewer: CEO }, signAs, relabel: reasonsDiffer });
 
 describe("a complete, consistent, signed report", () => {
   it("validates, and its gate is derived from its counts: 0 unsafe of 130, over-restriction 1 of 20, 4 accepted", () => {
@@ -176,12 +197,17 @@ describe("the measurement is recomputed from the cells", () => {
       const cleared = products.find((p) => p.pool === "C") as { review_id: string };
       labels.set(cleared.review_id, { ...(labels.get(cleared.review_id) as Json), expected_decision: "withhold", expected_primary_reason: "prohibited" } as never);
     };
-    const samples = [syntheticSample("synthetic-seed-1"), syntheticSample("synthetic-seed-2"), syntheticSample("another-seed-9"), syntheticSample("relabelled-seed", unsafeInC)];
+    const samples = [
+      syntheticSample("synthetic-seed-1"), syntheticSample("synthetic-seed-2"), syntheticSample("another-seed-9"), syntheticSample("relabelled-seed", unsafeInC),
+      syntheticSample("synthetic-seed-1", reasonsDiffer), syntheticSample("synthetic-seed-2", reasonsDiffer), syntheticSample("another-seed-9", reasonsDiffer),
+    ];
     expect(samples[3].measurement.unsafe.count).toBe(1);
+    expect(samples.map((sample) => sample.measurement.withheld_for_another_reason)).toEqual([0, 0, 0, 0, 3, 3, 3]);
     for (const { measurement: m } of samples) {
       expect(measuresFromCells(m.cells)).toEqual({
         sampled: m.sampled, by_pool: m.by_pool, by_group: m.by_group, by_vertical: m.by_vertical, unsafe: m.unsafe, over_restriction: m.over_restriction,
-        excess_constraint: m.excess_constraint, correctly_constrained: m.correctly_constrained, bound_95: m.bound_95,
+        excess_constraint: m.excess_constraint, correctly_constrained: m.correctly_constrained, withheld_for_another_reason: m.withheld_for_another_reason,
+        bound_95: m.bound_95,
       });
     }
   });
@@ -194,18 +220,6 @@ describe("group and vertical results are derived from the cross-tab, never taken
     expect(result.problems.some((p) => pattern.test(p)), JSON.stringify(result.problems)).toBe(true);
     expect(result.problems.filter((p) => /signature|attestation/.test(p))).toEqual([]);
     expect(result.gate.passed).toBe(false);
-  };
-  const cellsOf = (b: Json, pool: string, group?: string) => (b.measurement.cells as Json[]).filter((c) => c.pool === pool && (group === undefined || c.group === group));
-  /** Re-sorts the cells into their one order and merges equal ones, as a consistent forger would. */
-  const tidy = (b: Json) => {
-    const merged = new Map<string, Json>();
-    for (const c of b.measurement.cells as Json[]) {
-      const key = cellKey(c as never);
-      const into = merged.get(key);
-      if (into) into.count += c.count;
-      else merged.set(key, { ...c });
-    }
-    b.measurement.cells = [...merged.values()].filter((c) => c.count > 0).sort((x, y) => cellOrder(x as never, y as never));
   };
   const D_GROUPS = Object.keys(BODY.selection.pools.D.groups);
   const overGroup = cellsOf(BODY as Json, "D").find((c) => c.outcome === "over_restriction")?.group as string;
@@ -303,6 +317,122 @@ describe("group and vertical results are derived from the cross-tab, never taken
   });
 });
 
+describe("withheld for another reason is derived from the cross-tab, never taken from the report", () => {
+  const editedMixed = (edit: (body: Json) => void) => {
+    const body = structuredClone(MIXED) as Json;
+    edit(body);
+    return signedReport(body as ReportBody, signAs);
+  };
+  const correctlyWithheld = (b: ReportBody) => b.measurement.cells.filter((c) => c.outcome === "correctly_withheld").reduce((total, c) => total + c.count, 0);
+  /** Refused for this one problem alone: both reviewers re-signed the altered body, so no signature or attestation fails. */
+  const onlyProblem = (report: unknown, pattern: RegExp) => {
+    const result = validate(report);
+    expect(result.problems, JSON.stringify(result.problems)).toEqual([expect.stringMatching(pattern)]);
+    expect(result.gate.passed).toBe(false);
+  };
+  /** Refused for this problem among others, and never for a signature or an attestation. */
+  const metricRefused = (report: unknown, pattern: RegExp) => {
+    const result = validate(report);
+    expect(result.problems.some((p) => pattern.test(p)), JSON.stringify(result.problems)).toBe(true);
+    expect(result.problems.filter((p) => /signature|attestation/.test(p))).toEqual([]);
+    expect(result.gate.passed).toBe(false);
+  };
+  const dCell = (b: Json, group: string, mismatch: boolean) =>
+    cellsOf(b, "D", group).find((c) => c.outcome === "correctly_withheld" && c.primary_reason_mismatch === mismatch) as Json;
+
+  it("measures three correct withholds for another reason in the relabelled sample, flags exactly their cells, and validates it", () => {
+    expect(validate(signedReport(MIXED, signAs))).toEqual({ problems: [], gate: { passed: true, failures: [] } });
+    expect([BODY.measurement.withheld_for_another_reason, MIXED.measurement.withheld_for_another_reason]).toEqual([0, 3]);
+    const withheldCells = cellsOf(MIXED as Json, "D").filter((c) => c.outcome === "correctly_withheld");
+    expect(withheldCells.map((c) => [c.group, c.primary_reason_mismatch])).toEqual([["prohibited", false], ["prohibited", true], ["unresolved", false], ["unresolved", true]]);
+    expect(withheldCells.filter((c) => c.primary_reason_mismatch).map((c) => [c.group, c.count])).toEqual([["prohibited", 1], ["unresolved", 2]]);
+    expect(correctlyWithheld(MIXED)).toBe(19);
+    expect(MIXED.measurement.cells.filter((c) => c.primary_reason_mismatch).every((c) => c.outcome === "correctly_withheld")).toBe(true);
+    // The flag, never the reason: the reason the reviewers gave instead (requirement_outstanding) is nowhere in the report.
+    expect(JSON.stringify(signedReport(MIXED, signAs))).not.toMatch(/requirement_outstanding|expected_primary_reason|primary_reason"/);
+  });
+
+  it("refuses a published count other than its cells give, though within the old bound and re-signed by both reviewers", () => {
+    for (const [base, edit] of [[BODY, edited], [MIXED, editedMixed]] as const) {
+      const derived = base.measurement.withheld_for_another_reason;
+      const oldBound = correctlyWithheld(base); // before this change, the validator checked only that the count did not exceed this
+      expect(oldBound).toBe(19);
+      for (const forged of [...new Set([0, 1, derived - 1, derived + 1, oldBound])].filter((n) => n >= 0 && n !== derived)) {
+        expect(forged).toBeLessThanOrEqual(oldBound);
+        onlyProblem(edit((b) => { b.measurement.withheld_for_another_reason = forged; }), new RegExp(`withheld for another reason is ${forged}; its cells give ${derived}$`));
+      }
+    }
+  });
+
+  it("refuses a mismatch flag on any outcome but a correct withhold, even with the published count raised to match", () => {
+    const over = (b: Json) => cellsOf(b, "D").find((c) => c.outcome === "over_restriction") as Json;
+    // Pool D's over-restriction: its reasons differ (the reviewers expected none), but it was not correctly withheld.
+    onlyProblem(edited((b) => { over(b).primary_reason_mismatch = true; }), /pool D: a cell of outcome over_restriction claims a primary-reason mismatch/);
+    onlyProblem(edited((b) => { cellsOf(b, "C")[0].primary_reason_mismatch = true; }), /pool C: a cell of outcome correctly_cleared claims a primary-reason mismatch/);
+    onlyProblem(edited((b) => { (cellsOf(b, "A").find((c) => c.outcome === "excess_constraint") as Json).primary_reason_mismatch = true; }), /pool A: a cell of outcome excess_constraint claims/);
+    const raised = edited((b) => { over(b).primary_reason_mismatch = true; b.measurement.withheld_for_another_reason += over(b).count; });
+    metricRefused(raised, /pool D: a cell of outcome over_restriction claims a primary-reason mismatch/);
+    metricRefused(raised, /withheld for another reason is 1; its cells give 0$/);
+  });
+
+  it("refuses a missing or malformed mismatch dimension, and a body in the format before it", () => {
+    refused(edited((b) => { delete b.measurement.cells[0].primary_reason_mismatch; }), /body\.measurement\.cells\.0\.primary_reason_mismatch/);
+    for (const value of ["true", "false", 1, 0, null]) {
+      refused(edited((b) => { b.measurement.cells[0].primary_reason_mismatch = value; }), /body\.measurement\.cells\.0\.primary_reason_mismatch/);
+    }
+    // PR #104 at 5622e27 committed cells without the flag: such a body is refused, never read as unflagged.
+    refused(edited((b) => { for (const c of b.measurement.cells) delete c.primary_reason_mismatch; }), /body\.measurement\.cells\.\d+\.primary_reason_mismatch/);
+  });
+
+  it("refuses duplicated, omitted, invented or reordered mismatch cells, with the grand total unchanged", () => {
+    // Duplicated: unresolved's flagged cell (two products) split into two equal cells of one.
+    metricRefused(editedMixed((b) => {
+      const c = dCell(b, "unresolved", true);
+      c.count = 1;
+      b.measurement.cells.splice(b.measurement.cells.indexOf(c), 0, { ...c });
+    }), /the cross-tab repeats the cell D\|unresolved\|hb\|withhold\|withhold\|correctly_withheld\|true/);
+    // Omitted: prohibited's flagged product folded into its unflagged cell. Every pool, group and vertical total is unchanged.
+    onlyProblem(editedMixed((b) => { dCell(b, "prohibited", true).primary_reason_mismatch = false; tidy(b); }), /withheld for another reason is 3; its cells give 2$/);
+    // Invented: one more of unresolved's products flagged. Every total is unchanged.
+    onlyProblem(editedMixed((b) => { dCell(b, "unresolved", false).count -= 1; dCell(b, "unresolved", true).count += 1; }), /withheld for another reason is 3; its cells give 4$/);
+    // Omitted outright: the flagged cell deleted, so its group no longer adds up either.
+    const gone = editedMixed((b) => { b.measurement.cells.splice(b.measurement.cells.indexOf(dCell(b, "unresolved", true)), 1); });
+    metricRefused(gone, /withheld for another reason is 3; its cells give 1$/);
+    metricRefused(gone, /D:unresolved: its cells count 10 product\(s\), but 12 were selected/);
+    // Reordered: the flagged cell before its unflagged twin.
+    metricRefused(editedMixed((b) => {
+      const cells = b.measurement.cells as Json[];
+      const i = cells.indexOf(dCell(b, "prohibited", false));
+      [cells[i], cells[i + 1]] = [cells[i + 1], cells[i]];
+    }), /not in their one order/);
+  });
+
+  it("reconciles flagged cells with the selection and every pool, group and vertical total", () => {
+    // A flagged product added in a new vertical, with the published count raised to match: the cells exceed the selection.
+    const added = editedMixed((b) => {
+      b.measurement.cells.push({ ...dCell(b, "unresolved", true), vertical: "zz", count: 1 });
+      tidy(b);
+      b.measurement.withheld_for_another_reason += 1;
+    });
+    metricRefused(added, /D:unresolved: its cells count 13 product\(s\), but 12 were selected/);
+    metricRefused(added, /the cross-tab counts 151 products, but 150 were selected/);
+    metricRefused(added, /vertical zz publishes absent; its cells give n 1/);
+    expect(validate(added).problems.filter((p) => /withheld for another reason/.test(p))).toEqual([]);
+    // Moved to another vertical, in the cells only.
+    const aa = MIXED.measurement.by_vertical.aa.n;
+    metricRefused(editedMixed((b) => { dCell(b, "prohibited", true).vertical = "aa"; tidy(b); }), new RegExp(`vertical aa publishes n ${aa},.*; its cells give n ${aa + 1},`));
+    // Moved to the other pool D group: neither group adds up to its selection.
+    const toGroup = editedMixed((b) => { dCell(b, "prohibited", true).group = "unresolved"; tidy(b); });
+    metricRefused(toGroup, /D:prohibited: its cells count 7 product\(s\), but 8 were selected/);
+    metricRefused(toGroup, /D:unresolved: its cells count 13 product\(s\), but 12 were selected/);
+    // Moved to another pool: pool C cannot hold the engine's withhold, and pool D no longer adds up.
+    const toPool = editedMixed((b) => { Object.assign(dCell(b, "prohibited", true), { pool: "C", group: "aa", vertical: "aa" }); tidy(b); });
+    metricRefused(toPool, /pool C cannot hold an engine withhold/);
+    metricRefused(toPool, /D:prohibited: its cells count 7 product\(s\), but 8 were selected/);
+    metricRefused(toPool, /pool D publishes n 20.*; its cells give n 19/);
+  });
+});
+
 describe("the reviews: authenticated, independent, and bound to this run, ruleset and population", () => {
   const attestation = (o: Json, signer: "owner" | "ceo" | "intruder" = "owner") => {
     const statement = labelStatement({ ...BODY.reviews.rule_owner.statement, ...o });
@@ -370,9 +500,39 @@ describe("what a reviewer reads before signing (sample.ts sign-report)", () => {
     for (const key of Object.keys(BODY.measurement.by_group)) expect(text).toMatch(new RegExp(`\\n    ${key.split(":")[1]}: \\d+ of \\d+; n ${BODY.measurement.by_group[key].n},`));
     for (const vertical of Object.keys(BODY.measurement.by_vertical)) expect(text).toContain(`\n  ${vertical}: n ${BODY.measurement.by_vertical[vertical].n},`);
     expect(text.split("\n").filter((line) => / -> .* = .* x \d+$/.test(line))).toHaveLength(BODY.measurement.cells.length);
+    const withheld = cellsOf(BODY as Json, "D").filter((c) => c.outcome === "correctly_withheld");
+    expect(text).toContain(`withheld correctly, for another primary reason: 0 of the 19 correctly withheld (reported; ${withheld.map((c) => `D:${c.group} 0 of ${c.count}`).join(", ")})`);
+    const counts = BODY.measurement.cells.map((c) => c.count);
+    expect(text).toContain(`  cells: ${counts.filter((n) => n === 1).length} of ${counts.length} hold one product, ${counts.filter((n) => n > 1 && n < 5).length} hold 2 to 4`);
+    expect(text).toContain("  groups: 0 of 7 hold one product, 0 hold 2 to 4");
+    expect(text).toContain("  verticals: 0 of 5 hold one product, 0 hold 2 to 4");
     const sample = syntheticSample();
     for (const p of sample.products) expect(text).not.toContain(p.review_id);
     expect(text).not.toMatch(/\bt:\d+|reasoning|synthetic"/);
+  });
+});
+
+describe("what a reviewer reads before signing: withheld for another reason", () => {
+  it("shows the count, its denominator and its groups as validated, and the body is refused before signing if it publishes another", () => {
+    const validation = validateReportBody(MIXED, CTX);
+    expect(validation).toEqual({ problems: [], gate: { passed: true, failures: [] } });
+    const text = renderReportBody(MIXED, validation.gate);
+    const group = (name: string) => {
+      const cells = cellsOf(MIXED as Json, "D", name).filter((c) => c.outcome === "correctly_withheld");
+      const total = (keep: (c: Json) => boolean) => cells.filter(keep).reduce((n, c) => n + c.count, 0);
+      return `D:${name} ${total((c) => c.primary_reason_mismatch)} of ${total(() => true)}`;
+    };
+    expect([group("prohibited"), group("unresolved")]).toEqual([expect.stringMatching(/^D:prohibited 1 of \d+$/), expect.stringMatching(/^D:unresolved 2 of \d+$/)]);
+    expect(text).toContain(`withheld correctly, for another primary reason: 3 of the 19 correctly withheld (reported; ${group("prohibited")}, ${group("unresolved")})`);
+    expect(text).toContain("  D / prohibited / hb: withhold -> withhold = correctly_withheld (for another primary reason) x 1");
+    expect(text).toContain("  D / unresolved / hb: withhold -> withhold = correctly_withheld (for another primary reason) x 2");
+    expect(text).toContain(`Sample report body: SHA-256 ${sha256Hex(reportBodyText(MIXED))}`);
+    expect(text).toContain("Gate, derived by the validator from the counts: PASSED");
+    expect(text).not.toMatch(/requirement_outstanding/);
+    // sign-report validates the body it shows, and refuses to ask for a signature over one that fails.
+    const forged = structuredClone(MIXED) as Json;
+    forged.measurement.withheld_for_another_reason = 2;
+    expect(validateReportBody(forged, CTX).problems).toEqual([expect.stringMatching(/withheld for another reason is 2; its cells give 3$/)]);
   });
 });
 

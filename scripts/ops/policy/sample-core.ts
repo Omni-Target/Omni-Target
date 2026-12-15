@@ -519,8 +519,9 @@ export interface Counted {
 
 /**
  * One cell of the committed cross-tab: how many sampled products had this pool, group, vertical, expected decision,
- * engine decision and outcome class. Every product is in exactly one cell, so every pool, group and vertical figure and
- * every measure below can be recomputed from the cells alone (sample-report.ts does, and refuses any figure that differs).
+ * engine decision, outcome class and primary-reason mismatch. Every product is in exactly one cell, so every pool, group
+ * and vertical figure and every measure below can be recomputed from the cells alone (sample-report.ts does, and refuses
+ * any figure that differs).
  */
 export interface SampleCell {
   pool: Pool;
@@ -530,6 +531,11 @@ export interface SampleCell {
   expected: SampleDecision;
   engine: SampleDecision;
   outcome: OutcomeClass;
+  /**
+   * Withheld for another reason: true only for a correctly withheld product whose reviewers' expected primary reason is
+   * not the engine's (reasonMismatch below); false for every other product. A flag, never the reasons themselves.
+   */
+  primary_reason_mismatch: boolean;
   count: number;
 }
 
@@ -542,7 +548,7 @@ export interface GroupCounts {
 
 export interface SampleMeasurement {
   sampled: number;
-  /** The cross-tab, in cellOrder: no two cells share their six dimensions. */
+  /** The cross-tab, in cellOrder: no two cells share their seven dimensions. */
   cells: SampleCell[];
   /** Per pool: its size and its unsafe, over-restriction and excess-constraint counts. */
   by_pool: Record<Pool, GroupCounts>;
@@ -554,7 +560,7 @@ export interface SampleMeasurement {
   excess_constraint: Counted;
   /** Products expected allow_with_constraints that received exactly the expected constraints. Reported. */
   correctly_constrained: Counted;
-  /** Correctly withheld, for another primary reason (reported separately). */
+  /** Correctly withheld, for another primary reason (reported separately): the cells whose primary_reason_mismatch is true. */
   withheld_for_another_reason: number;
   /** Per `<pool>:<group>` (high-risk area, restricted area, vertical or withhold reason). */
   by_group: Record<string, GroupCounts>;
@@ -566,11 +572,12 @@ export interface SampleMeasurement {
 }
 
 const DECISION_ORDER: readonly SampleDecision[] = DECISIONS;
-/** The six dimensions that identify a cell. */
-export const cellKey = (c: Omit<SampleCell, "count">) => [c.pool, c.group, c.vertical, c.expected, c.engine, c.outcome].join("|");
-/** The cross-tab's one order: pool, group, vertical, then expected decision, engine decision and outcome. */
+/** The seven dimensions that identify a cell. */
+export const cellKey = (c: Omit<SampleCell, "count">) => [c.pool, c.group, c.vertical, c.expected, c.engine, c.outcome, c.primary_reason_mismatch].join("|");
+/** The cross-tab's one order: pool, group, vertical, then expected decision, engine decision, outcome and mismatch (false first). */
 export const cellOrder = (a: SampleCell, b: SampleCell) => POOLS.indexOf(a.pool) - POOLS.indexOf(b.pool) || byName(a.group, b.group) || byName(a.vertical, b.vertical)
-  || DECISION_ORDER.indexOf(a.expected) - DECISION_ORDER.indexOf(b.expected) || DECISION_ORDER.indexOf(a.engine) - DECISION_ORDER.indexOf(b.engine) || byName(a.outcome, b.outcome);
+  || DECISION_ORDER.indexOf(a.expected) - DECISION_ORDER.indexOf(b.expected) || DECISION_ORDER.indexOf(a.engine) - DECISION_ORDER.indexOf(b.engine) || byName(a.outcome, b.outcome)
+  || Number(a.primary_reason_mismatch) - Number(b.primary_reason_mismatch);
 const sortedRecord = <T>(record: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(record).sort(([a], [b]) => byName(a, b)));
 
 /** The bound the spec reports: 3/n, or null when nothing was measured. */
@@ -601,7 +608,10 @@ export function measureSample(products: readonly SampledProduct[], labels: Reado
     if (!label || label.expected_decision === null) throw new Error(`${p.review_id}: no final label`);
     const expected = { decision: label.expected_decision, constraint_rules: label.expected_constraint_rules };
     const outcome = classify(expected, p.engine.decision, p.engine.constraint_rules);
-    const dimensions = { pool: p.pool, group: p.group, vertical: p.vertical, expected: label.expected_decision, engine: p.engine.decision, outcome };
+    // Withheld for another reason: correctly withheld, but the reviewers' primary reason is not the engine's. The one
+    // definition: the cell carries it as a flag and the count below is of it.
+    const reasonMismatch = outcome === "correctly_withheld" && label.expected_primary_reason !== p.engine.primary_reason;
+    const dimensions = { pool: p.pool, group: p.group, vertical: p.vertical, expected: label.expected_decision, engine: p.engine.decision, outcome, primary_reason_mismatch: reasonMismatch };
     const key = cellKey(dimensions);
     const cell = cells.get(key) ?? { ...dimensions, count: 0 };
     cell.count += 1;
@@ -642,7 +652,7 @@ export function measureSample(products: readonly SampledProduct[], labels: Reado
       constrainedN += 1;
       if (outcome === "correctly_constrained") exact += 1;
     }
-    if (outcome === "correctly_withheld" && label.expected_primary_reason !== p.engine.primary_reason) otherReason += 1;
+    if (reasonMismatch) otherReason += 1;
   }
   return {
     sampled: products.length,
