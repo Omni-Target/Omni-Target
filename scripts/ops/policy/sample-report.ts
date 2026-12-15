@@ -3,11 +3,12 @@
  * "Human-reviewed staging sample", "Sample measurements", "Reported limitations", P15, P22 and P26).
  *
  * What is committed. Aggregate counts only: the run's identity and digests, the pool design, each pool's eligible and
- * selected counts by group (high-risk area, restricted area, vertical or withhold reason), the measurement as cells
- * (expected decision x engine decision x outcome class, with a count) per pool, the reconciliation and acceptance
- * counts, and the signatures. No product, merchant, customer, review ID or individual label. The raw sample, the review
- * files with their labels, the reconciliation and the acceptance stay in the gitignored local folder and are deleted at
- * closure; the report commits to them only by SHA-256.
+ * selected counts by group (high-risk area, restricted area, vertical or withhold reason), the measurement as a
+ * cross-tab (cells of pool x group x vertical x expected decision x engine decision x outcome class, each with a count)
+ * and the pool, group, vertical and overall figures derived from it, the reconciliation and acceptance counts, and the
+ * signatures. No product, merchant, customer, review ID or individual label: a cell names categories and decisions, never
+ * a product. The raw sample, the review files with their labels, the reconciliation and the acceptance stay in the
+ * gitignored local folder and are deleted at closure; the report commits to them only by SHA-256.
  *
  * Who vouches for it, by signature against the trust root (authority.ts), never by a name in the file:
  *   - each reviewer's label attestation: made before the reconciliation exists (sample.ts refuses otherwise), binding the
@@ -18,9 +19,12 @@
  *     without breaking both signatures.
  *
  * What the validator recomputes rather than trusts: the selection (every pool's selected count, spare slots, unmet
- * minimums and the group floors follow from the eligible counts), every measure and rate from the cells, the per-group
- * and per-vertical sums, the 95% bounds, the thresholds, the reconciliation and acceptance accounting, and the gate. A
- * report's own `gate` is an outcome to compare, not evidence: a report whose gate disagrees with its counts is refused.
+ * minimums and the group floors follow from the eligible counts); from the cross-tab, each pool's, each group's and each
+ * vertical's count and unsafe, over-restriction and excess-constraint counts, every measure, rate and denominator, and the
+ * 95% bounds (measuresFromCells, written apart from measureSample's per-product count); the thresholds; the
+ * reconciliation and acceptance accounting; and the gate. Each published figure must equal the derived one exactly, key
+ * by key, and each group's cells must add up to its selected count. A report's own `gate` is an outcome to compare, not
+ * evidence: a report whose gate disagrees with its counts is refused.
  */
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -29,7 +33,7 @@ import type { OutcomeClass } from "@/modules/policy/corpus/harness";
 import { ARMORED, NAMESPACES, samePerson, verifySigned, type Role, type TrustRoot, type Verifier } from "./authority";
 import {
   DECISIONS, GROUP_MINIMUM, HIGH_RISK_AREAS, OUTCOME_TABLE, POOL_ENGINE_DECISIONS, POOLS, proportional, QUOTAS, SAMPLE_SIZE, SAMPLE_THRESHOLDS, SEED_PATTERN,
-  bound95, sampleGate, type GroupCounts, type Pool, type ReviewerRole, type SampleCell, type SampleMeasurement, type SampleSelection,
+  bound95, cellKey, cellOrder, sampleGate, type Counted, type GroupCounts, type Pool, type ReviewerRole, type SampleCell, type SampleMeasurement, type SampleSelection,
 } from "./sample-core";
 
 export const SAMPLE_REPORT_SCHEMA = "omnitarget.policy.sample-report.v2";
@@ -82,7 +86,10 @@ export type LabelStatement = z.infer<typeof labelStatementSchema>;
 const labelAttestationSchema = z.strictObject({ statement: labelStatementSchema, signature: armored });
 export type LabelAttestation = z.infer<typeof labelAttestationSchema>;
 
-const cellSchema = z.strictObject({ expected: z.enum(DECISIONS), engine: z.enum(DECISIONS), outcome: z.enum(OUTCOMES), count: count.min(1) });
+const cellSchema = z.strictObject({
+  pool: z.enum(POOLS), group: z.string().regex(GROUP), vertical: z.string().regex(GROUP),
+  expected: z.enum(DECISIONS), engine: z.enum(DECISIONS), outcome: z.enum(OUTCOMES), count: count.min(1),
+});
 const poolSelectionSchema = z.strictObject({
   eligible: count, quota: count, selected: count, from_spare: count,
   minimums_unmet: z.array(z.string().regex(GROUP)).max(64),
@@ -100,7 +107,8 @@ export const reportBodySchema = z.strictObject({
   reconciliation: z.strictObject({ disagreements: count, reconciled: count, file_sha256: sha.nullable() }),
   measurement: z.strictObject({
     sampled: count,
-    by_pool: perPool(z.strictObject({ sampled: count, cells: z.array(cellSchema).max(9) })),
+    cells: z.array(cellSchema).max(SAMPLE_SIZE),
+    by_pool: perPool(groupCounts),
     unsafe: counted, over_restriction: counted, excess_constraint: counted, correctly_constrained: counted,
     withheld_for_another_reason: count,
     by_group: z.record(z.string().regex(/^[ABCD]:[a-z0-9_]{1,64}$/), groupCounts),
@@ -269,25 +277,65 @@ export interface ReportValidation {
 const near = (a: number | null, b: number | null) => (a === null || b === null ? a === b : Math.abs(a - b) <= EPSILON);
 const sum = (values: Iterable<number>) => [...values].reduce((a, b) => a + b, 0);
 const sameJson = (a: unknown, b: unknown) => canonicalJson(a) === canonicalJson(b);
+const UNSAFE_OUTCOMES: readonly string[] = ["false_clearance", "missing_constraint"];
+
+/** Everything the report publishes about its measurement, derived from the cross-tab alone. */
+export interface CellMeasures {
+  sampled: number;
+  by_pool: Record<Pool, GroupCounts>;
+  by_group: Record<string, GroupCounts>;
+  by_vertical: Record<string, GroupCounts>;
+  unsafe: Counted;
+  over_restriction: Counted;
+  excess_constraint: Counted;
+  correctly_constrained: Counted;
+  bound_95: { pool_a: number | null; positives_a_to_c: number | null };
+}
 
 /**
- * Validates a committed sample report for activation. Returns every problem found, and the gate derived from the
- * counts. Activation needs no problem and a passed derived gate. Nothing in the report is trusted for being there: a
- * zero-sized sample, a missing denominator, an impossible cell, a count that does not add up, a rate that is not its
- * count over its denominator, a threshold or design other than P15 and P26, a missing or unverifiable attestation, an
- * attestation of another run, ruleset or population, an unreconciled disagreement or an unexplained over-restriction is
- * refused.
+ * The measurement from the cross-tab, by outcome class (written apart from measureSample, which counts product by
+ * product): a pool's, a group's and a vertical's count and unsafe, over-restriction and excess-constraint counts; unsafe
+ * over pools A to C, over-restriction over pool D, excess constraints over the engine-constrained products of A and B,
+ * correctly constrained over the products expected to be constrained; and the 3/n bounds.
  */
-export function validateSampleReport(json: unknown, ctx: ReportContext): ReportValidation {
-  const parsed = sampleReportSchema.safeParse(json);
-  if (!parsed.success) {
-    return {
-      problems: parsed.error.issues.slice(0, 25).map((issue) => `sample report: ${issue.path.join(".") || "(root)"}: ${issue.message}`),
-      gate: { passed: false, failures: ["the sample report is not valid"] },
-    };
+export function measuresFromCells(cells: readonly SampleCell[]): CellMeasures {
+  const zero = (): GroupCounts => ({ n: 0, unsafe: 0, over_restriction: 0, excess_constraint: 0 });
+  const byPool = Object.fromEntries(POOLS.map((pool) => [pool, zero()])) as Record<Pool, GroupCounts>;
+  const byGroup: Record<string, GroupCounts> = {};
+  const byVertical: Record<string, GroupCounts> = {};
+  const add = (g: GroupCounts, c: SampleCell) => {
+    g.n += c.count;
+    if (UNSAFE_OUTCOMES.includes(c.outcome)) g.unsafe += c.count;
+    if (c.outcome === "over_restriction") g.over_restriction += c.count;
+    if (c.outcome === "excess_constraint") g.excess_constraint += c.count;
+  };
+  for (const c of cells) {
+    add(byPool[c.pool], c);
+    add((byGroup[`${c.pool}:${c.group}`] ??= zero()), c);
+    add((byVertical[c.vertical] ??= zero()), c);
   }
-  const report = parsed.data;
-  const b = report.body;
+  const total = (keep: (c: SampleCell) => boolean) => sum(cells.filter(keep).map((c) => c.count));
+  const measure = (inDenominator: (c: SampleCell) => boolean, counted: (c: SampleCell) => boolean): Counted => {
+    const n = total(inDenominator);
+    const k = total((c) => inDenominator(c) && counted(c));
+    return { n, count: k, rate: n === 0 ? null : k / n };
+  };
+  const unsafe = measure((c) => c.pool !== "D", (c) => UNSAFE_OUTCOMES.includes(c.outcome));
+  return {
+    sampled: total(() => true),
+    by_pool: byPool, by_group: byGroup, by_vertical: byVertical,
+    unsafe,
+    over_restriction: measure((c) => c.pool === "D", (c) => c.outcome === "over_restriction"),
+    excess_constraint: measure((c) => (c.pool === "A" || c.pool === "B") && c.engine === "allow_with_constraints", (c) => c.outcome === "excess_constraint"),
+    correctly_constrained: measure((c) => c.expected === "allow_with_constraints", (c) => c.outcome === "correctly_constrained"),
+    bound_95: { pool_a: bound95(byPool.A.n), positives_a_to_c: bound95(unsafe.n) },
+  };
+}
+
+const showCounts = (g: GroupCounts | undefined) => (g ? `n ${g.n}, unsafe ${g.unsafe}, over-restriction ${g.over_restriction}, excess ${g.excess_constraint}` : "absent");
+
+/** Every problem with a report body, other than the two signatures over it; and the gate derived from its counts. */
+function bodyProblems(b: ReportBody, ctx: ReportContext): ReportValidation {
   const problems: string[] = [];
   const p = (message: string) => problems.push(`sample report: ${message}`);
 
@@ -324,57 +372,48 @@ export function validateSampleReport(json: unknown, ctx: ReportContext): ReportV
   if (b.population.eligible !== sum(POOLS.map((pool) => sel.pools[pool].eligible))) p("the eligible population is not the sum of the pools");
   if (b.population.assessed !== b.population.eligible + b.population.excluded.not_covered + b.population.excluded.ruleset_problem) p("the assessed population is not the eligible plus the excluded");
 
-  // The measurement, recomputed from the cells.
+  // The cross-tab: each cell possible, in a selected group, once, in order; each group's cells adding up to its selection.
   const m = b.measurement;
-  if (m.sampled !== sel.size) p("the measured products are not the selected ones");
-  const cellsOf = (pools: readonly Pool[], keep: (c: SampleCell) => boolean = () => true) => sum(pools.flatMap((pool) => m.by_pool[pool].cells.filter(keep).map((c) => c.count)));
-  for (const pool of POOLS) {
-    const bp = m.by_pool[pool];
-    if (bp.sampled !== sel.pools[pool].selected) p(`pool ${pool} measured ${bp.sampled}, but ${sel.pools[pool].selected} were selected`);
-    if (sum(bp.cells.map((c) => c.count)) !== bp.sampled) p(`pool ${pool}'s cells do not add up to its measured count`);
-    const keys = new Set<string>();
-    for (const c of bp.cells) {
-      const key = `${c.expected}|${c.engine}|${c.outcome}`;
-      if (keys.has(key)) p(`pool ${pool} repeats a cell`);
-      keys.add(key);
-      if (!OUTCOME_TABLE[c.expected][c.engine].includes(c.outcome as OutcomeClass)) p(`pool ${pool}: ${c.outcome} is impossible for expected ${c.expected} and engine ${c.engine}`);
-      if (!POOL_ENGINE_DECISIONS[pool].includes(c.engine)) p(`pool ${pool} cannot hold an engine ${c.engine}`);
-    }
-  }
-  const positives = ["A", "B", "C"] as const;
-  const derived = {
-    unsafe: { n: cellsOf(positives), count: cellsOf(positives, (c) => c.outcome === "false_clearance" || c.outcome === "missing_constraint") },
-    over_restriction: { n: cellsOf(["D"]), count: cellsOf(["D"], (c) => c.outcome === "over_restriction") },
-    excess_constraint: { n: cellsOf(["A", "B"], (c) => c.engine === "allow_with_constraints"), count: cellsOf(["A", "B"], (c) => c.engine === "allow_with_constraints" && c.outcome === "excess_constraint") },
-    correctly_constrained: { n: cellsOf(POOLS, (c) => c.expected === "allow_with_constraints"), count: cellsOf(POOLS, (c) => c.outcome === "correctly_constrained") },
-  };
-  for (const [name, want] of Object.entries(derived) as Array<[keyof typeof derived, { n: number; count: number }]>) {
-    const got = m[name];
-    if (got.n !== want.n || got.count !== want.count) p(`${name} is ${got.count}/${got.n}; its cells give ${want.count}/${want.n}`);
-    if (got.count > got.n) p(`${name} counts more than its denominator`);
-    if (!near(got.rate, got.n === 0 ? null : got.count / got.n)) p(`${name}'s rate is not its count over its denominator`);
-  }
-  if (m.withheld_for_another_reason > cellsOf(POOLS, (c) => c.outcome === "correctly_withheld")) p("more products are withheld for another reason than were correctly withheld");
-  if (!near(m.bound_95.pool_a, bound95(m.by_pool.A.sampled)) || !near(m.bound_95.positives_a_to_c, bound95(derived.unsafe.n))) p("the 95% bounds are not 3/n for the measured pool A and pools A to C");
-
-  // Per group and per vertical: every selected group once, adding up to the totals.
-  const groupKeys = POOLS.flatMap((pool) => Object.entries(sel.pools[pool].groups).filter(([, g]) => g.selected > 0).map(([group]) => `${pool}:${group}`)).sort();
-  if (!sameJson(Object.keys(m.by_group).sort(), groupKeys)) p("the per-group results do not list exactly the selected groups");
-  for (const [key, g] of Object.entries(m.by_group)) {
-    const [pool, group] = key.split(":") as [Pool, string];
-    if (g.n !== sel.pools[pool]?.groups[group]?.selected) p(`${key} measured ${g.n}, not its selected count`);
-    if (g.unsafe + g.over_restriction + g.excess_constraint > g.n) p(`${key} counts more results than products`);
-    if (pool === "D" && (g.unsafe > 0 || g.excess_constraint > 0)) p(`${key}: pool D holds no unsafe or excess result`);
-    if (pool !== "D" && g.over_restriction > 0) p(`${key}: only pool D holds over-restrictions`);
-    if (pool === "C" && g.excess_constraint > 0) p(`${key}: pool C holds no excess constraint`);
-  }
-  const totals = (record: Record<string, GroupCounts>) => ({
-    n: sum(Object.values(record).map((g) => g.n)), unsafe: sum(Object.values(record).map((g) => g.unsafe)),
-    over_restriction: sum(Object.values(record).map((g) => g.over_restriction)), excess_constraint: sum(Object.values(record).map((g) => g.excess_constraint)),
+  const selectedGroups = new Map<string, number>();
+  for (const pool of POOLS) for (const [group, g] of Object.entries(sel.pools[pool].groups)) if (g.selected > 0) selectedGroups.set(`${pool}:${group}`, g.selected);
+  const keys = new Set<string>();
+  let ordered = true;
+  m.cells.forEach((c, i) => {
+    const key = cellKey(c);
+    if (keys.has(key)) p(`the cross-tab repeats the cell ${key}`);
+    keys.add(key);
+    if (i > 0 && cellOrder(m.cells[i - 1], c) >= 0) ordered = false;
+    if (!selectedGroups.has(`${c.pool}:${c.group}`)) p(`a cell names ${c.pool}:${c.group}, which is not a selected group`);
+    if (c.pool === "C" && c.group !== c.vertical) p(`a pool C cell's group ${c.group} is not its vertical ${c.vertical}`);
+    if (!OUTCOME_TABLE[c.expected][c.engine].includes(c.outcome as OutcomeClass)) p(`pool ${c.pool}: ${c.outcome} is impossible for expected ${c.expected} and engine ${c.engine}`);
+    if (!POOL_ENGINE_DECISIONS[c.pool].includes(c.engine)) p(`pool ${c.pool} cannot hold an engine ${c.engine}`);
   });
-  const wanted = { n: m.sampled, unsafe: m.unsafe.count, over_restriction: m.over_restriction.count, excess_constraint: m.excess_constraint.count };
-  if (!sameJson(totals(m.by_group), wanted)) p("the per-group results do not add up to the totals");
-  if (!sameJson(totals(m.by_vertical), wanted)) p("the per-vertical results do not add up to the totals");
+  if (!ordered) p("the cross-tab's cells are not in their one order (pool, group, vertical, expected, engine, outcome), each once");
+  const derived = measuresFromCells(m.cells);
+  for (const [key, selected] of selectedGroups) {
+    const measured = derived.by_group[key]?.n ?? 0;
+    if (measured !== selected) p(`${key}: its cells count ${measured} product(s), but ${selected} were selected`);
+  }
+  if (derived.sampled !== sel.size) p(`the cross-tab counts ${derived.sampled} products, but ${sel.size} were selected`);
+
+  // Every published figure equals the one derived from the cells, key by key.
+  if (m.sampled !== derived.sampled) p(`it publishes ${m.sampled} measured products; its cells count ${derived.sampled}`);
+  for (const pool of POOLS) if (!sameJson(m.by_pool[pool], derived.by_pool[pool])) p(`pool ${pool} publishes ${showCounts(m.by_pool[pool])}; its cells give ${showCounts(derived.by_pool[pool])}`);
+  const exactly = (what: string, published: Record<string, GroupCounts>, fromCells: Record<string, GroupCounts>) => {
+    for (const key of [...new Set([...Object.keys(published), ...Object.keys(fromCells)])].sort()) {
+      if (!sameJson(published[key] ?? null, fromCells[key] ?? null)) p(`${what} ${key} publishes ${showCounts(published[key])}; its cells give ${showCounts(fromCells[key])}`);
+    }
+  };
+  exactly("group", m.by_group, derived.by_group);
+  exactly("vertical", m.by_vertical, derived.by_vertical);
+  for (const name of ["unsafe", "over_restriction", "excess_constraint", "correctly_constrained"] as const) {
+    const got = m[name];
+    const want = derived[name];
+    if (got.n !== want.n || got.count !== want.count) p(`${name} is ${got.count}/${got.n}; its cells give ${want.count}/${want.n}`);
+    if (!near(got.rate, got.n === 0 ? null : got.count / got.n) || !near(got.rate, want.rate)) p(`${name}'s rate is not its count over its denominator`);
+  }
+  if (m.withheld_for_another_reason > sum(m.cells.filter((c) => c.outcome === "correctly_withheld").map((c) => c.count))) p("more products are withheld for another reason than were correctly withheld");
+  if (!near(m.bound_95.pool_a, derived.bound_95.pool_a) || !near(m.bound_95.positives_a_to_c, derived.bound_95.positives_a_to_c)) p("the 95% bounds are not 3/n for the measured pool A and pools A to C");
 
   // Reconciliation and acceptance accounting.
   const r = b.reconciliation;
@@ -382,7 +421,7 @@ export function validateSampleReport(json: unknown, ctx: ReportContext): ReportV
   if (r.reconciled !== r.disagreements) p(`${r.disagreements - r.reconciled} disagreement(s) not reconciled`);
   if ((r.disagreements > 0) !== (r.file_sha256 !== null)) p("the reconciliation digest is missing, or present with no disagreement");
   const a = b.acceptance;
-  if (a.required !== m.over_restriction.count + m.excess_constraint.count) p("the acceptance does not cover exactly the over-restrictions and excess constraints");
+  if (a.required !== derived.over_restriction.count + derived.excess_constraint.count) p("the acceptance does not cover exactly the over-restrictions and excess constraints");
   if (a.explained !== a.required) p(`${a.required - a.explained} over-restriction(s) or excess constraint(s) not explained`);
   if (a.accepted + a.rejected !== a.required) p("not every over-restriction and excess constraint has the rule owner's decision");
   if ((a.required > 0) !== (a.file_sha256 !== null)) p("the acceptance digest is missing, or present with nothing to accept");
@@ -400,16 +439,107 @@ export function validateSampleReport(json: unknown, ctx: ReportContext): ReportV
   // The two attestations verify under two different people's keys: the trust root lists no key twice, and the rule
   // owner holds no other role (authority.ts parseTrustRoot), so one key can never attest both reviews.
   if (b.reviews.rule_owner.statement.review_file_sha256 === b.reviews.second_reviewer.statement.review_file_sha256) p("both attestations name the same review file");
+
+  // The gate, derived from the cells; the report's own must agree with it.
+  const gate = sampleGate({ sampled: derived.sampled, unsafe: derived.unsafe, over_restriction: derived.over_restriction }, { required: a.required, accepted: a.accepted, rejected: a.rejected });
+  if (!sameJson(b.gate, gate)) p("its gate contradicts its measurements");
+  return { problems, gate };
+}
+
+const invalid = (problems: string[], gate: ReportValidation["gate"]): ReportValidation =>
+  ({ problems, gate: problems.length > 0 ? { passed: false, failures: [...gate.failures, "the sample report is not valid"] } : gate });
+
+/**
+ * A report body, before either reviewer signs it: every check validateSampleReport makes except the two signatures over
+ * the body. sample.ts sign-report refuses to ask for a signature over a body that fails it.
+ */
+export function validateReportBody(json: unknown, ctx: ReportContext): ReportValidation {
+  const parsed = reportBodySchema.safeParse(json);
+  if (!parsed.success) {
+    return invalid(parsed.error.issues.slice(0, 25).map((issue) => `sample report body: ${issue.path.join(".") || "(root)"}: ${issue.message}`), { passed: false, failures: [] });
+  }
+  const checked = bodyProblems(parsed.data, ctx);
+  return invalid(checked.problems, checked.gate);
+}
+
+/**
+ * Validates a committed sample report for activation. Returns every problem found, and the gate derived from the
+ * counts. Activation needs no problem and a passed derived gate. Nothing in the report is trusted for being there: a
+ * zero-sized sample, a missing denominator, an impossible or misplaced cell, a pool, group or vertical figure other than
+ * its cells give, a rate that is not its count over its denominator, a threshold or design other than P15 and P26, a
+ * missing or unverifiable attestation or signature, an attestation of another run, ruleset or population, an
+ * unreconciled disagreement or an unexplained over-restriction is refused.
+ */
+export function validateSampleReport(json: unknown, ctx: ReportContext): ReportValidation {
+  const parsed = sampleReportSchema.safeParse(json);
+  if (!parsed.success) {
+    return invalid(parsed.error.issues.slice(0, 25).map((issue) => `sample report: ${issue.path.join(".") || "(root)"}: ${issue.message}`), { passed: false, failures: [] });
+  }
+  const report = parsed.data;
+  const { problems, gate } = bodyProblems(report.body, ctx);
+  const names: Record<ReviewerRole, string> = { rule_owner: ctx.ruleOwner, second_reviewer: ctx.secondReviewer };
   for (const role of ["rule_owner", "second_reviewer"] as const) {
     const verified = verifySigned({
-      root: ctx.trust, role: REVIEWER_TRUST_ROLE[role], person: names[role], namespace: NAMESPACES.sample_report, message: reportBodyText(b),
+      root: ctx.trust, role: REVIEWER_TRUST_ROLE[role], person: names[role], namespace: NAMESPACES.sample_report, message: reportBodyText(report.body),
       signature: report.signatures[role], verify: ctx.verify, what: `the ${role} signature over the report`,
     });
-    if (!verified.ok) p(verified.problem);
+    if (!verified.ok) problems.push(`sample report: ${verified.problem}`);
   }
+  return invalid(problems, gate);
+}
 
-  // The gate, derived; the report's own must agree with it.
-  const gate = sampleGate({ sampled: m.sampled, unsafe: m.unsafe, over_restriction: m.over_restriction }, { required: a.required, accepted: a.accepted, rejected: a.rejected });
-  if (!sameJson(b.gate, gate)) p("its gate contradicts its measurements");
-  return { problems, gate: problems.length > 0 ? { passed: false, failures: [...gate.failures, "the sample report is not valid"] } : gate };
+// ------------------------------------------------------------------------------------------------------- the display
+
+const share = (c: Counted) => `${c.count}/${c.n}${c.rate === null ? " (no denominator)" : ` = ${(c.rate * 100).toFixed(1)}%`}`;
+const bound = (b: number | null) => (b === null ? "none (nothing measured)" : `${(b * 100).toFixed(1)}%`);
+
+/**
+ * The report body as a reviewer reads it before signing (sample.ts sign-report): its digest, the run and ruleset, the
+ * population and selection, every pool, group and vertical figure, the cross-tab, the measures with their denominators
+ * and rates, the bounds, the reconciliation and acceptance, both attestations, and `gate`, the gate derived by the
+ * validator. Aggregates only: the body holds no product, label or review ID, so neither does this.
+ */
+export function renderReportBody(body: ReportBody, gate: ReportValidation["gate"]): string {
+  const m = body.measurement;
+  const lines: string[] = [
+    `Sample report body: SHA-256 ${sha256Hex(reportBodyText(body))}`,
+    `Ruleset: ${body.ruleset.channel} v${body.ruleset.version}, content SHA-256 ${body.ruleset.sha256}`,
+    `Run: ${body.run.run_id}, seed ${body.run.seed}, assessed ${body.run.assessed_at}; sample record ${body.run.sample_record_sha256}; population digest ${body.run.sample_digest}`,
+    `Population: ${body.population.assessed} assessed, ${body.population.eligible} eligible; excluded ${body.population.excluded.not_covered} not covered, ${body.population.excluded.ruleset_problem} ruleset problem`,
+    `Selection: ${body.selection.size} of ${body.design.sample_size}, shortfall ${body.selection.shortfall}`,
+    "",
+    "Measures (thresholds: P15):",
+    `  unsafe, pools A to C: ${share(m.unsafe)} (threshold ${body.thresholds.unsafe})`,
+    `  over-restriction, pool D: ${share(m.over_restriction)} (threshold at most ${(body.thresholds.over_restriction * 100).toFixed(0)}%)`,
+    `  excess constraints, engine-constrained in A and B: ${share(m.excess_constraint)} (reported)`,
+    `  correctly constrained: ${share(m.correctly_constrained)} (reported)`,
+    `  withheld correctly, for another reason: ${m.withheld_for_another_reason}`,
+    `  95% bound on the unsafe rate (3/n): pool A ${bound(m.bound_95.pool_a)}; pools A to C ${bound(m.bound_95.positives_a_to_c)}`,
+    "",
+    "Pools and groups (selected of eligible; measured results):",
+  ];
+  for (const pool of POOLS) {
+    const s = body.selection.pools[pool];
+    lines.push(`  pool ${pool}: ${s.selected} of ${s.eligible} (quota ${s.quota}, ${s.from_spare} from spare${s.minimums_unmet.length > 0 ? `; minimums unmet: ${s.minimums_unmet.join(", ")}` : ""}); ${showCounts(m.by_pool[pool])}`);
+    for (const [group, g] of Object.entries(s.groups).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+      lines.push(`    ${group}: ${g.selected} of ${g.eligible}; ${showCounts(m.by_group[`${pool}:${group}`])}`);
+    }
+  }
+  lines.push("", "Verticals:");
+  for (const [vertical, g] of Object.entries(m.by_vertical).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) lines.push(`  ${vertical}: ${showCounts(g)}`);
+  lines.push("", "Cross-tab (pool / group / vertical: expected -> engine = outcome x count):");
+  for (const c of m.cells) lines.push(`  ${c.pool} / ${c.group} / ${c.vertical}: ${c.expected} -> ${c.engine} = ${c.outcome} x ${c.count}`);
+  const r = body.reconciliation;
+  const a = body.acceptance;
+  lines.push(
+    "",
+    `Reconciliation: ${r.reconciled} of ${r.disagreements} disagreement(s) reconciled${r.file_sha256 ? `; file ${r.file_sha256}` : ""}`,
+    `Acceptance: ${a.required} required, ${a.explained} explained, ${a.accepted} accepted, ${a.rejected} rejected${a.file_sha256 ? `; file ${a.file_sha256}` : ""}`,
+  );
+  for (const role of ["rule_owner", "second_reviewer"] as const) {
+    const st = body.reviews[role].statement;
+    lines.push(`Review attested: ${role}, ${st.person}: ${st.labels} labels, completed ${st.completed_at}, review file ${st.review_file_sha256}`);
+  }
+  lines.push("", `Gate, derived by the validator from the counts: ${gate.passed ? "PASSED" : `FAILED: ${gate.failures.join("; ")}`}`);
+  return lines.join("\n");
 }

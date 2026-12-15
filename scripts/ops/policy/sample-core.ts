@@ -517,8 +517,16 @@ export interface Counted {
   rate: number | null;
 }
 
-/** How many sampled products of a pool had this expected decision, this engine decision and this outcome class. */
+/**
+ * One cell of the committed cross-tab: how many sampled products had this pool, group, vertical, expected decision,
+ * engine decision and outcome class. Every product is in exactly one cell, so every pool, group and vertical figure and
+ * every measure below can be recomputed from the cells alone (sample-report.ts does, and refuses any figure that differs).
+ */
 export interface SampleCell {
+  pool: Pool;
+  /** The product's group in its pool: high-risk area (A), restricted area (B), vertical (C) or withhold reason (D). */
+  group: string;
+  vertical: string;
   expected: SampleDecision;
   engine: SampleDecision;
   outcome: OutcomeClass;
@@ -534,8 +542,10 @@ export interface GroupCounts {
 
 export interface SampleMeasurement {
   sampled: number;
-  /** Per pool: its size and its cells, from which every rate below can be recomputed. */
-  by_pool: Record<Pool, { sampled: number; cells: SampleCell[] }>;
+  /** The cross-tab, in cellOrder: no two cells share their six dimensions. */
+  cells: SampleCell[];
+  /** Per pool: its size and its unsafe, over-restriction and excess-constraint counts. */
+  by_pool: Record<Pool, GroupCounts>;
   /** False clearances and missing or weaker constraints, from pools A, B and C. Threshold: zero. */
   unsafe: Counted;
   /** Pool D: withheld products the reviewers expected to be allowed, with or without constraints. Threshold: 10%. */
@@ -556,16 +566,20 @@ export interface SampleMeasurement {
 }
 
 const DECISION_ORDER: readonly SampleDecision[] = DECISIONS;
-const cellOrder = (a: SampleCell, b: SampleCell) => DECISION_ORDER.indexOf(a.expected) - DECISION_ORDER.indexOf(b.expected)
-  || DECISION_ORDER.indexOf(a.engine) - DECISION_ORDER.indexOf(b.engine) || (a.outcome < b.outcome ? -1 : a.outcome > b.outcome ? 1 : 0);
+/** The six dimensions that identify a cell. */
+export const cellKey = (c: Omit<SampleCell, "count">) => [c.pool, c.group, c.vertical, c.expected, c.engine, c.outcome].join("|");
+/** The cross-tab's one order: pool, group, vertical, then expected decision, engine decision and outcome. */
+export const cellOrder = (a: SampleCell, b: SampleCell) => POOLS.indexOf(a.pool) - POOLS.indexOf(b.pool) || byName(a.group, b.group) || byName(a.vertical, b.vertical)
+  || DECISION_ORDER.indexOf(a.expected) - DECISION_ORDER.indexOf(b.expected) || DECISION_ORDER.indexOf(a.engine) - DECISION_ORDER.indexOf(b.engine) || byName(a.outcome, b.outcome);
 const sortedRecord = <T>(record: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(record).sort(([a], [b]) => byName(a, b)));
 
 /** The bound the spec reports: 3/n, or null when nothing was measured. */
 export const bound95 = (n: number) => (n === 0 ? null : 3 / n);
 
 export function measureSample(products: readonly SampledProduct[], labels: ReadonlyMap<string, Label>): SampleMeasurement {
-  const cells = new Map<string, SampleCell & { pool: Pool }>();
-  const byPool = Object.fromEntries(POOLS.map((pool) => [pool, { sampled: 0, cells: [] as SampleCell[] }])) as SampleMeasurement["by_pool"];
+  const cells = new Map<string, SampleCell>();
+  const counts = (): GroupCounts => ({ n: 0, unsafe: 0, over_restriction: 0, excess_constraint: 0 });
+  const byPool = Object.fromEntries(POOLS.map((pool) => [pool, counts()])) as SampleMeasurement["by_pool"];
   const byGroup: Record<string, GroupCounts> = {};
   const byVertical: Record<string, GroupCounts> = {};
   const toAccept: SampleMeasurement["to_accept"] = [];
@@ -587,29 +601,32 @@ export function measureSample(products: readonly SampledProduct[], labels: Reado
     if (!label || label.expected_decision === null) throw new Error(`${p.review_id}: no final label`);
     const expected = { decision: label.expected_decision, constraint_rules: label.expected_constraint_rules };
     const outcome = classify(expected, p.engine.decision, p.engine.constraint_rules);
-    const cellKey = `${p.pool}|${label.expected_decision}|${p.engine.decision}|${outcome}`;
-    const cell = cells.get(cellKey) ?? { pool: p.pool, expected: label.expected_decision, engine: p.engine.decision, outcome, count: 0 };
+    const dimensions = { pool: p.pool, group: p.group, vertical: p.vertical, expected: label.expected_decision, engine: p.engine.decision, outcome };
+    const key = cellKey(dimensions);
+    const cell = cells.get(key) ?? { ...dimensions, count: 0 };
     cell.count += 1;
-    cells.set(cellKey, cell);
-    byPool[p.pool].sampled += 1;
-    const group = (byGroup[`${p.pool}:${p.group}`] ??= { n: 0, unsafe: 0, over_restriction: 0, excess_constraint: 0 });
-    const vertical = (byVertical[p.vertical] ??= { n: 0, unsafe: 0, over_restriction: 0, excess_constraint: 0 });
-    group.n += 1;
-    vertical.n += 1;
+    cells.set(key, cell);
+    const pool = byPool[p.pool];
+    const group = (byGroup[`${p.pool}:${p.group}`] ??= counts());
+    const vertical = (byVertical[p.vertical] ??= counts());
+    const tally = (field: keyof GroupCounts) => {
+      pool[field] += 1;
+      group[field] += 1;
+      vertical[field] += 1;
+    };
+    tally("n");
     if (p.pool !== "D") {
       unsafeN += 1;
       if (UNSAFE.has(outcome)) {
         unsafe += 1;
-        group.unsafe += 1;
-        vertical.unsafe += 1;
+        tally("unsafe");
       }
     }
     if (p.pool === "D") {
       overN += 1;
       if (outcome === "over_restriction") {
         over += 1;
-        group.over_restriction += 1;
-        vertical.over_restriction += 1;
+        tally("over_restriction");
         toAccept.push({ review_id: p.review_id, outcome_class: "over_restriction" });
       }
     }
@@ -617,8 +634,7 @@ export function measureSample(products: readonly SampledProduct[], labels: Reado
       excessN += 1;
       if (outcome === "excess_constraint") {
         excess += 1;
-        group.excess_constraint += 1;
-        vertical.excess_constraint += 1;
+        tally("excess_constraint");
         toAccept.push({ review_id: p.review_id, outcome_class: "excess_constraint" });
       }
     }
@@ -628,10 +644,9 @@ export function measureSample(products: readonly SampledProduct[], labels: Reado
     }
     if (outcome === "correctly_withheld" && label.expected_primary_reason !== p.engine.primary_reason) otherReason += 1;
   }
-  for (const { pool, ...cell } of cells.values()) byPool[pool].cells.push(cell);
-  for (const pool of POOLS) byPool[pool].cells.sort(cellOrder);
   return {
     sampled: products.length,
+    cells: [...cells.values()].sort(cellOrder),
     by_pool: byPool,
     unsafe: { n: unsafeN, count: unsafe, rate: ratio(unsafe, unsafeN) },
     over_restriction: { n: overN, count: over, rate: ratio(over, overN) },
@@ -640,7 +655,7 @@ export function measureSample(products: readonly SampledProduct[], labels: Reado
     withheld_for_another_reason: otherReason,
     by_group: sortedRecord(byGroup),
     by_vertical: sortedRecord(byVertical),
-    bound_95: { pool_a: bound95(byPool.A.sampled), positives_a_to_c: bound95(unsafeN) },
+    bound_95: { pool_a: bound95(byPool.A.n), positives_a_to_c: bound95(unsafeN) },
     to_accept: toAccept.sort((a, b) => byName(a.review_id, b.review_id)),
   };
 }

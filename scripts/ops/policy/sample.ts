@@ -8,7 +8,8 @@
  *   ... sample.ts draw --env-file .env.local --expect-ref eraycbxedmufsdvhtrvk --seed <seed>
  *   ... sample.ts attest --run evals/policy/.local/<run id> --role <rule_owner|second_reviewer> --signing-key <own key>
  *   ... sample.ts measure --run evals/policy/.local/<run id>
- *   ... sample.ts sign-report --run evals/policy/.local/<run id> --role <rule_owner|second_reviewer> --signing-key <own key>
+ *   ... sample.ts sign-report --run evals/policy/.local/<run id> --role <rule_owner|second_reviewer>
+ *   ... sample.ts sign-report --run evals/policy/.local/<run id> --role <role> --signing-key <own key> --confirm <body sha256>
  *   ... sample.ts report --run evals/policy/.local/<run id> > evals/policy/<name>.json
  *
  * census and draw read staging inside one read-only transaction (staging.ts verifies the target first) and never
@@ -27,7 +28,8 @@
  *   - measure: checks both reviews and verifies both attestations (a review changed after its attestation is refused),
  *     only then writes the reconciliation of the disagreements, then the rule owner's acceptance of every
  *     over-restriction and excess constraint, and, when all are complete, the report body: aggregate counts only;
- *   - sign-report: each reviewer signs the body with their own key;
+ *   - sign-report: each reviewer first reads the whole aggregate report, validated, with its SHA-256 and whose key signs
+ *     it; then signs exactly that body with their own key, repeating its SHA-256 as --confirm;
  *   - report: prints the committed report (the body and both signatures) once validateSampleReport accepts it, exactly
  *     as the activation command will validate it. It holds no product, merchant, customer, review ID or label.
  */
@@ -47,7 +49,7 @@ import { prepareTaxonomy } from "@/modules/policy/taxonomy";
 import { TEST_SHOP_DOMAINS } from "../../../evals/brief/config.mjs";
 import { canonicalJson } from "@/modules/briefs/evidence-package/canonical";
 import {
-  NAMESPACES, parseTrustRoot, personFor, samePerson, sshKeygenSign, sshKeygenVerifier, TRUST_ROOT_PATH, verifySigned, type TrustRoot,
+  NAMESPACES, parseTrustRoot, personFor, samePerson, signersFor, sshKeygenSign, sshKeygenVerifier, TRUST_ROOT_PATH, verifySigned, type TrustRoot,
 } from "./authority";
 import {
   acceptanceTemplate, checkAcceptance, checkReconciliation, checkReview, labelsAgree, measureSample, reconciliationTemplate, REVIEWER_ROLES, reviewFile,
@@ -55,8 +57,8 @@ import {
   type SampledProduct, type SampleDecision, type SampleSelection,
 } from "./sample-core";
 import {
-  labelAttestationProblems, labelStatement, REVIEWER_TRUST_ROLE, reportBody, reportBodySchema, reportBodyText, SAMPLE_REPORT_SCHEMA, sampleDigest,
-  sha256Hex, validateSampleReport, type LabelAttestation, type ReportBody,
+  labelAttestationProblems, labelStatement, renderReportBody, REVIEWER_TRUST_ROLE, reportBody, reportBodySchema, reportBodyText, SAMPLE_REPORT_SCHEMA, sampleDigest,
+  sha256Hex, validateReportBody, validateSampleReport, type LabelAttestation, type ReportBody, type ReportContext,
 } from "./sample-report";
 import { connectStaging, readEnvFile, stagingTarget, withReadOnly, type Query, type StagingIdentity } from "./staging";
 
@@ -399,7 +401,7 @@ async function draw(argv: readonly string[]) {
     "review-rule_owner.json goes to the rule owner only, and review-second_reviewer.json to the second reviewer (the CEO, P22) only.",
     "sample.json holds the engine's results and the pools: nobody opens it, and it is never shown to a reviewer.",
     "Each reviewer, after completing their own file and before seeing anything else: sample.ts attest --run <this folder> --role <role> --signing-key <own key>.",
-    "Then sample.ts measure --run <this folder>; reconcile and accept as it asks; then each reviewer runs sample.ts sign-report; then sample.ts report.",
+    "Then sample.ts measure --run <this folder>; reconcile and accept as it asks; then each reviewer runs sample.ts sign-report --run <this folder> --role <role>, reads the report it shows, and signs it with --signing-key <own key> --confirm <the SHA-256 it shows>; then sample.ts report.",
     "Delete this folder at closure.",
     "",
   ].join("\n"), { mode: 0o600, flag: "wx" });
@@ -469,7 +471,7 @@ function attest(argv: readonly string[]) {
 }
 
 /** The final label of every sampled product: the agreed one, or the reconciled one. Needs both attested reviews first. */
-function finalLabels(ctx: RunContext) {
+function finalLabels(ctx: RunContext, write: boolean) {
   const status: Record<string, unknown> = {};
   const reviews = new Map<ReviewerRole, { person: string; labels: Map<string, Label>; attestation: LabelAttestation }>();
   for (const role of REVIEWER_ROLES) {
@@ -510,6 +512,7 @@ function finalLabels(ctx: RunContext) {
   if (disagreements.size > 0) {
     const path = join(ctx.dir, "reconciliation.json");
     if (!existsSync(path)) {
+      if (!write) return { ok: false as const, stage: "reconciliation outstanding", status, reconciliation };
       writeLocal(path, reconciliationTemplate(ctx.record.run_id, [...disagreements].map(([review_id, d]) => ({ review_id, ...d }))));
       return { ok: false as const, stage: "reconciliation outstanding (template written)", status, reconciliation };
     }
@@ -522,73 +525,135 @@ function finalLabels(ctx: RunContext) {
   return { ok: true as const, labels, owner, second, status, reconciliation };
 }
 
-/** Checks the reviews, attestations, reconciliation and acceptance; when all are complete, writes the report body. */
-function measure(argv: readonly string[]) {
-  const flags = args(argv, ["--run"]);
-  const ctx = runContext(required(flags, "--run"));
-  const header = { run_id: ctx.record.run_id, seed: ctx.record.seed, ruleset_sha256: ctx.record.ruleset.sha256, selection: ctx.record.selection };
-  const labels = finalLabels(ctx);
-  if (!labels.ok) return { ...header, stage: labels.stage, reviews: labels.status, reconciliation: "reconciliation" in labels ? labels.reconciliation : null };
+const headerOf = (ctx: RunContext) => ({ run_id: ctx.record.run_id, seed: ctx.record.seed, ruleset_sha256: ctx.record.ruleset.sha256, selection: ctx.record.selection });
+
+/** What the report is validated against: this ruleset, its rule owner and the trust root's P22 reviewer. */
+const reportContext = (ctx: RunContext): ReportContext => ({
+  channel: CHANNEL, version: ctx.g.ruleset.version, contentSha256: ctx.g.ruleset.sha256,
+  ruleOwner: reviewerFor("rule_owner", ctx.g, ctx.trust), secondReviewer: reviewerFor("second_reviewer", ctx.g, ctx.trust), trust: ctx.trust, verify: sshKeygenVerifier,
+});
+
+/**
+ * The report body the local files give now (both attested reviews, the reconciliation and the acceptance), or the stage
+ * still outstanding. Only `measure` passes `write`, to write the reconciliation or acceptance template when it is due.
+ */
+function measuredBody(ctx: RunContext, write: boolean): { ok: true; body: ReportBody } | { ok: false; outcome: Record<string, unknown> } {
+  const header = headerOf(ctx);
+  const labels = finalLabels(ctx, write);
+  if (!labels.ok) return { ok: false, outcome: { ...header, stage: labels.stage, reviews: labels.status, reconciliation: "reconciliation" in labels ? labels.reconciliation : null } };
   const m = measureSample(ctx.record.products, labels.labels);
   let acceptance: ReportBody["acceptance"] = { required: 0, explained: 0, accepted: 0, rejected: 0, file_sha256: null };
   if (m.to_accept.length > 0) {
     const path = join(ctx.dir, "acceptance.json");
     if (!existsSync(path)) {
+      if (!write) return { ok: false, outcome: { ...header, stage: "acceptance outstanding", required: m.to_accept.length } };
       writeLocal(path, acceptanceTemplate(ctx.record.run_id, m.to_accept));
-      return { ...header, stage: "acceptance outstanding (template written)", required: m.to_accept.length };
+      return { ok: false, outcome: { ...header, stage: "acceptance outstanding (template written)", required: m.to_accept.length } };
     }
     const text = readText(path);
     const checked = checkAcceptance(JSON.parse(text), { runId: ctx.record.run_id, ruleOwner: labels.owner.person, items: new Map(m.to_accept.map((x) => [x.review_id, x.outcome_class])) });
-    if (!checked.ok) return { ...header, stage: "acceptance outstanding", required: m.to_accept.length, problems: checked.problems.slice(0, 20) };
+    if (!checked.ok) return { ok: false, outcome: { ...header, stage: "acceptance outstanding", required: m.to_accept.length, problems: checked.problems.slice(0, 20) } };
     acceptance = { required: m.to_accept.length, explained: m.to_accept.length, ...checked.value, file_sha256: sha256Hex(text) };
   }
   const census = ctx.record.census;
   const assessed = census.reduce((n, shop) => n + shop.assessed.products, 0);
   const excluded = { not_covered: ctx.record.selection.excluded.not_covered ?? 0, ruleset_problem: ctx.record.selection.excluded.ruleset_problem ?? 0 };
-  const body = reportBody({
-    run: { run_id: ctx.record.run_id, seed: ctx.record.seed, assessed_at: ctx.record.assessed_at, sample_record_sha256: ctx.sampleRecordSha256, sample_digest: ctx.sampleDigest },
-    ruleset: { channel: ctx.record.ruleset.channel, version: ctx.record.ruleset.version, sha256: ctx.record.ruleset.sha256 },
-    population: { assessed, eligible: assessed - excluded.not_covered - excluded.ruleset_problem, excluded },
-    selection: ctx.record.selection, reviews: { rule_owner: labels.owner.attestation, second_reviewer: labels.second.attestation },
-    reconciliation: labels.reconciliation, measurement: m, acceptance,
-  });
+  return {
+    ok: true,
+    body: reportBody({
+      run: { run_id: ctx.record.run_id, seed: ctx.record.seed, assessed_at: ctx.record.assessed_at, sample_record_sha256: ctx.sampleRecordSha256, sample_digest: ctx.sampleDigest },
+      ruleset: { channel: ctx.record.ruleset.channel, version: ctx.record.ruleset.version, sha256: ctx.record.ruleset.sha256 },
+      population: { assessed, eligible: assessed - excluded.not_covered - excluded.ruleset_problem, excluded },
+      selection: ctx.record.selection, reviews: { rule_owner: labels.owner.attestation, second_reviewer: labels.second.attestation },
+      reconciliation: labels.reconciliation, measurement: m, acceptance,
+    }),
+  };
+}
+
+/** Checks the reviews, attestations, reconciliation and acceptance; when all are complete, writes the report body. */
+function measure(argv: readonly string[]) {
+  const flags = args(argv, ["--run"]);
+  const ctx = runContext(required(flags, "--run"));
+  const measured = measuredBody(ctx, true);
+  if (!measured.ok) return measured.outcome;
+  const { body } = measured;
   const path = join(ctx.dir, "report-body.json");
   const text = reportBodyText(body);
   if (existsSync(path)) {
     if (readText(path) !== text) throw new Refused("report-body.json differs from the measurement now: something changed since it was written");
   } else writeFileSync(localPath(path), text, { mode: 0o600, flag: "wx" });
-  return { ...header, stage: "measured: each reviewer now signs the report body (sign-report)", body_sha256: sha256Hex(text), gate: body.gate };
+  const validation = validateReportBody(body, reportContext(ctx));
+  return {
+    ...headerOf(ctx), stage: "measured: each reviewer now reads the report and signs it (sign-report)", body_sha256: sha256Hex(text), gate: validation.gate,
+    ...(validation.problems.length > 0 ? { problems: validation.problems } : {}),
+  };
 }
 
-/** A reviewer signs the report body with their own key. */
+/**
+ * The report body as committed and signed: report-body.json, which must still be exactly the body the local files give
+ * now, so what a reviewer reads, what they sign and what `report` validates are one text.
+ */
+function currentBody(ctx: RunContext): { body: ReportBody; text: string; digest: string } {
+  const path = join(ctx.dir, "report-body.json");
+  if (!existsSync(path)) throw new Refused("no report body yet: run sample.ts measure until it writes report-body.json");
+  const text = readText(path);
+  const measured = measuredBody(ctx, false);
+  if (!measured.ok) throw new Refused(`the measurement is not complete now (${String(measured.outcome.stage)}): run sample.ts measure`);
+  if (reportBodyText(measured.body) !== text) throw new Refused("report-body.json differs from the measurement the local files give now: something changed since it was written");
+  return { body: reportBodySchema.parse(JSON.parse(text)), text, digest: sha256Hex(text) };
+}
+
+/**
+ * A reviewer signs the report body with their own key, in two steps.
+ *   1. Without --signing-key: shows the whole aggregate report (every pool, group and vertical figure, the cross-tab,
+ *      the measures with their denominators and rates, the bounds, the reconciliation, the acceptance and the derived
+ *      gate), its SHA-256, and whose key in which role signs it. It signs nothing, and refuses a body that does not
+ *      validate (every check `report` and activation make, but the two signatures over the body).
+ *   2. With --signing-key and --confirm <that SHA-256>: shows it again and asks ssh-keygen to sign only if the body is
+ *      still the one confirmed; the signature must verify under the trust root's key for that reviewer.
+ * The display is aggregates only: no product, label or review ID, as in the body itself.
+ */
 function signReport(argv: readonly string[]) {
-  const flags = args(argv, ["--run", "--role", "--signing-key"]);
+  const flags = args(argv, ["--run", "--role", "--signing-key", "--confirm"]);
   const ctx = runContext(required(flags, "--run"));
   const role = roleOf(required(flags, "--role"));
-  const body = reportBodySchema.parse(JSON.parse(readText(join(ctx.dir, "report-body.json"))));
-  const text = reportBodyText(body);
+  const signingKey = flags.get("--signing-key");
+  const confirm = flags.get("--confirm");
+  if ((signingKey === undefined) !== (confirm === undefined)) throw new Refused("--signing-key and --confirm go together: first run without them, read the report and take its SHA-256");
+  const signaturePath = join(ctx.dir, `report-signature-${role}.json`);
+  if (existsSync(signaturePath)) throw new Refused(`the ${role} has already signed the report body`);
+  const { body, text, digest } = currentBody(ctx);
+  const validation = validateReportBody(body, reportContext(ctx));
   const person = reviewerFor(role, ctx.g, ctx.trust);
-  process.stderr.write(`Signing the report body (SHA-256 ${sha256Hex(text)}, namespace ${NAMESPACES.sample_report}) as ${person}. Its gate: ${JSON.stringify(body.gate)}\n`);
-  const signature = sshKeygenSign(resolve(required(flags, "--signing-key")), NAMESPACES.sample_report, text, { interactive: true });
-  const verified = verifySigned({ root: ctx.trust, role: REVIEWER_TRUST_ROLE[role], person, namespace: NAMESPACES.sample_report, message: text, signature, verify: sshKeygenVerifier, what: `the ${role} report signature` });
+  const trustRole = REVIEWER_TRUST_ROLE[role];
+  const keys = signersFor(ctx.trust, trustRole, person).map((s) => s.fingerprint);
+  process.stderr.write(`${renderReportBody(body, validation.gate)}\n\nTo be signed by: ${role}, ${person}, with their ${trustRole} key (the trust root lists ${keys.length > 0 ? keys.join(", ") : "none"}), namespace ${NAMESPACES.sample_report}.\nBody SHA-256: ${digest}\n`);
+  if (validation.problems.length > 0) throw new Refused(`the report body does not validate, so it is not offered for signature: ${validation.problems.join("; ")}`);
+  if (signingKey === undefined) {
+    return { role, person, body_sha256: digest, gate: validation.gate, next: `to sign exactly this report, repeat with --signing-key <your ${trustRole} key> --confirm ${digest}` };
+  }
+  if (confirm !== digest) throw new Refused(`--confirm is not this report body's SHA-256 (${digest}): read the report again before signing`);
+  const signature = sshKeygenSign(resolve(signingKey), NAMESPACES.sample_report, text, { interactive: true });
+  const verified = verifySigned({ root: ctx.trust, role: trustRole, person, namespace: NAMESPACES.sample_report, message: text, signature, verify: sshKeygenVerifier, what: `the ${role} report signature` });
   if (!verified.ok) throw new Refused(verified.problem);
-  writeLocal(join(ctx.dir, `report-signature-${role}.json`), { signature });
-  return { signed: role, person, body_sha256: sha256Hex(text) };
+  writeLocal(signaturePath, { role, person, body_sha256: digest, key: verified.signer.fingerprint, signature });
+  return { signed: role, person, key: verified.signer.fingerprint, body_sha256: digest };
 }
 
-/** The committed report: the body and both signatures, validated exactly as the activation command validates it. */
+/** The committed report: the same body both reviewers read and signed, with both signatures, validated exactly as the activation command validates it. */
 function report(argv: readonly string[]) {
   const flags = args(argv, ["--run"]);
   const ctx = runContext(required(flags, "--run"));
-  const body = reportBodySchema.parse(JSON.parse(readText(join(ctx.dir, "report-body.json"))));
-  const signatureOf = (role: ReviewerRole) => (readJson(join(ctx.dir, `report-signature-${role}.json`)) as { signature?: unknown }).signature;
+  const { body, digest } = currentBody(ctx);
+  const signatureOf = (role: ReviewerRole) => {
+    const file = readJson(join(ctx.dir, `report-signature-${role}.json`)) as { role?: unknown; body_sha256?: unknown; signature?: unknown };
+    if (file.role !== role || file.body_sha256 !== digest) throw new Refused(`the ${role}'s signature is not over this report body (${digest})`);
+    return file.signature;
+  };
   const committed = { schema: SAMPLE_REPORT_SCHEMA, body, signatures: { rule_owner: signatureOf("rule_owner"), second_reviewer: signatureOf("second_reviewer") } };
-  const validation = validateSampleReport(committed, {
-    channel: CHANNEL, version: ctx.g.ruleset.version, contentSha256: ctx.g.ruleset.sha256,
-    ruleOwner: reviewerFor("rule_owner", ctx.g, ctx.trust), secondReviewer: reviewerFor("second_reviewer", ctx.g, ctx.trust), trust: ctx.trust, verify: sshKeygenVerifier,
-  });
+  const validation = validateSampleReport(committed, reportContext(ctx));
   if (validation.problems.length > 0) throw new Refused(`the report does not validate: ${validation.problems.join("; ")}`);
-  process.stderr.write(`The report validates. Its gate, derived from its counts: ${JSON.stringify(validation.gate)}\n`);
+  process.stderr.write(`The report validates (body SHA-256 ${digest}). Its gate, derived from its counts: ${JSON.stringify(validation.gate)}\n`);
   return committed;
 }
 

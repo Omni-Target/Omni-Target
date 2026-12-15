@@ -232,7 +232,18 @@ describe("measurement and the sample gate", () => {
       "C:g": { n: 1, unsafe: 0, over_restriction: 0, excess_constraint: 0 }, "D:g": { n: 2, unsafe: 0, over_restriction: 1, excess_constraint: 0 },
     });
     expect(m.by_vertical).toEqual({ aa: { n: 6, unsafe: 1, over_restriction: 1, excess_constraint: 1 } });
-    for (const pool of POOLS) expect(m.by_pool[pool].cells.reduce((total, cell) => total + cell.count, 0), pool).toBe(m.by_pool[pool].sampled);
+    expect(m.by_pool).toEqual({
+      A: { n: 2, unsafe: 1, over_restriction: 0, excess_constraint: 1 }, B: { n: 1, unsafe: 0, over_restriction: 0, excess_constraint: 0 },
+      C: { n: 1, unsafe: 0, over_restriction: 0, excess_constraint: 0 }, D: { n: 2, unsafe: 0, over_restriction: 1, excess_constraint: 0 },
+    });
+    // The cross-tab: one cell per pool, group, vertical, expected decision, engine decision and outcome, in that order.
+    const cell = (pool: string, expected: string, engine: string, outcome: string) => ({ pool, group: "g", vertical: "aa", expected, engine, outcome, count: 1 });
+    expect(m.cells).toEqual([
+      cell("A", "allow", "allow_with_constraints", "excess_constraint"), cell("A", "withhold", "allow", "false_clearance"),
+      cell("B", "allow_with_constraints", "allow_with_constraints", "correctly_constrained"), cell("C", "allow", "allow", "correctly_cleared"),
+      cell("D", "allow", "withhold", "over_restriction"), cell("D", "withhold", "withhold", "correctly_withheld"),
+    ]);
+    for (const pool of POOLS) expect(m.cells.filter((c) => c.pool === pool).reduce((total, c) => total + c.count, 0), pool).toBe(m.by_pool[pool].n);
     expect(sampleGate(m, { required: 2, accepted: 2, rejected: 0 }).failures).toEqual(["1 unsafe result(s)", "over-restriction 1/2 exceeds 10%"]);
   });
 

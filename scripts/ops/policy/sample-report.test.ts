@@ -1,9 +1,10 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { canonicalJson } from "@/modules/briefs/evidence-package/canonical";
 import { NAMESPACES, parseTrustRoot, sshKeygenVerifier, type Namespace } from "./authority";
-import { QUOTAS, sampleGate, selectSample } from "./sample-core";
+import { cellKey, cellOrder, QUOTAS, sampleGate, selectSample } from "./sample-core";
 import {
-  expectedSelection, labelAttestationProblems, labelStatement, sha256Hex, validateSampleReport, type ReportBody, type ReportContext,
+  expectedSelection, labelAttestationProblems, labelStatement, measuresFromCells, renderReportBody, reportBodyText, sha256Hex, validateReportBody, validateSampleReport,
+  type ReportBody, type ReportContext,
 } from "./sample-report";
 import { signedReport, signerEntry, syntheticBody, syntheticSample, testKeys, trustRootJson } from "./test-kit";
 
@@ -107,11 +108,14 @@ describe("identity, design and thresholds", () => {
     refused(edited((b) => {
       for (const pool of ["A", "B", "C", "D"]) {
         b.selection.pools[pool] = { eligible: 0, quota: QUOTAS[pool as "A"], selected: 0, from_spare: 0, minimums_unmet: [], groups: {} };
-        b.measurement.by_pool[pool] = { sampled: 0, cells: [] };
+        b.measurement.by_pool[pool] = { n: 0, unsafe: 0, over_restriction: 0, excess_constraint: 0 };
       }
       b.selection.size = 0;
       b.selection.shortfall = 150;
       b.measurement.sampled = 0;
+      b.measurement.cells = [];
+      b.measurement.by_group = {};
+      b.measurement.by_vertical = {};
     }), /the sample is empty/);
   });
 });
@@ -157,13 +161,145 @@ describe("the measurement is recomputed from the cells", () => {
     refused(edited((b) => { b.measurement.unsafe.n = 120; b.measurement.unsafe.rate = 0; }), /unsafe is 0\/120; its cells give 0\/130/);
     refused(edited((b) => { b.measurement.unsafe.rate = 1.5; }), /rate/);
     refused(edited((b) => { b.measurement.excess_constraint = { n: 3, count: 4, rate: 1 }; }), /excess_constraint/);
-    refused(edited((b) => { b.measurement.by_pool.C.cells.push({ expected: "withhold", engine: "allow", outcome: "correctly_cleared", count: 1 }); }), /impossible for expected withhold and engine allow/);
-    refused(edited((b) => { b.measurement.by_pool.C.cells[0].engine = "allow_with_constraints"; b.measurement.by_pool.C.cells[0].outcome = "excess_constraint"; }), /pool C cannot hold an engine allow_with_constraints/);
-    refused(edited((b) => { b.measurement.by_pool.D.cells[0].count += 1; }), /pool D's cells do not add up/);
+    const firstC = (b: Json) => b.measurement.cells.find((c: Json) => c.pool === "C");
+    refused(edited((b) => { const c = firstC(b); c.expected = "withhold"; c.outcome = "correctly_cleared"; }), /impossible for expected withhold and engine allow/);
+    refused(edited((b) => { const c = firstC(b); c.engine = "allow_with_constraints"; c.outcome = "excess_constraint"; }), /pool C cannot hold an engine allow_with_constraints/);
+    refused(edited((b) => { b.measurement.cells.find((c: Json) => c.pool === "D").count += 1; }), /D:\w+: its cells count \d+ product\(s\), but \d+ were selected/);
     refused(edited((b) => { b.measurement.bound_95.pool_a = 0.01; }), /95% bounds/);
-    refused(edited((b) => { delete b.measurement.by_group[Object.keys(b.measurement.by_group)[0]]; }), /per-group results/);
-    refused(edited((b) => { const v = Object.keys(b.measurement.by_vertical)[0]; b.measurement.by_vertical[v].n += 1; }), /per-vertical results/);
+    refused(edited((b) => { delete b.measurement.by_group[Object.keys(b.measurement.by_group)[0]]; }), /group A:alcohol publishes absent; its cells give n \d+/);
+    refused(edited((b) => { const v = Object.keys(b.measurement.by_vertical)[0]; b.measurement.by_vertical[v].n += 1; }), /vertical aa publishes n \d+/);
     refused(edited((b) => { b.measurement.withheld_for_another_reason = 50; }), /withheld for another reason/);
+  });
+
+  it("derives the same figures from the cross-tab as measureSample counts product by product", () => {
+    const unsafeInC: Parameters<typeof syntheticSample>[1] = (products, labels) => {
+      const cleared = products.find((p) => p.pool === "C") as { review_id: string };
+      labels.set(cleared.review_id, { ...(labels.get(cleared.review_id) as Json), expected_decision: "withhold", expected_primary_reason: "prohibited" } as never);
+    };
+    const samples = [syntheticSample("synthetic-seed-1"), syntheticSample("synthetic-seed-2"), syntheticSample("another-seed-9"), syntheticSample("relabelled-seed", unsafeInC)];
+    expect(samples[3].measurement.unsafe.count).toBe(1);
+    for (const { measurement: m } of samples) {
+      expect(measuresFromCells(m.cells)).toEqual({
+        sampled: m.sampled, by_pool: m.by_pool, by_group: m.by_group, by_vertical: m.by_vertical, unsafe: m.unsafe, over_restriction: m.over_restriction,
+        excess_constraint: m.excess_constraint, correctly_constrained: m.correctly_constrained, bound_95: m.bound_95,
+      });
+    }
+  });
+});
+
+describe("group and vertical results are derived from the cross-tab, never taken from the report", () => {
+  /** The refusal is the breakdown's, not a signature's: both reviewers re-signed the altered body. */
+  const breakdownRefused = (report: unknown, pattern: RegExp) => {
+    const result = validate(report);
+    expect(result.problems.some((p) => pattern.test(p)), JSON.stringify(result.problems)).toBe(true);
+    expect(result.problems.filter((p) => /signature|attestation/.test(p))).toEqual([]);
+    expect(result.gate.passed).toBe(false);
+  };
+  const cellsOf = (b: Json, pool: string, group?: string) => (b.measurement.cells as Json[]).filter((c) => c.pool === pool && (group === undefined || c.group === group));
+  /** Re-sorts the cells into their one order and merges equal ones, as a consistent forger would. */
+  const tidy = (b: Json) => {
+    const merged = new Map<string, Json>();
+    for (const c of b.measurement.cells as Json[]) {
+      const key = cellKey(c as never);
+      const into = merged.get(key);
+      if (into) into.count += c.count;
+      else merged.set(key, { ...c });
+    }
+    b.measurement.cells = [...merged.values()].filter((c) => c.count > 0).sort((x, y) => cellOrder(x as never, y as never));
+  };
+  const D_GROUPS = Object.keys(BODY.selection.pools.D.groups);
+  const overGroup = cellsOf(BODY as Json, "D").find((c) => c.outcome === "over_restriction")?.group as string;
+  const otherD = D_GROUPS.find((g) => g !== overGroup) as string;
+
+  it("refuses an over-restriction moved from one pool D group to another, pool D's count unchanged", () => {
+    expect(D_GROUPS.sort()).toEqual(["prohibited", "unresolved"]);
+    // Moved in the published results only: the cells still place it in its own group.
+    breakdownRefused(edited((b) => {
+      b.measurement.by_group[`D:${overGroup}`].over_restriction -= 1;
+      b.measurement.by_group[`D:${otherD}`].over_restriction += 1;
+    }), new RegExp(`group D:${overGroup} publishes n \\d+, unsafe 0, over-restriction 0`));
+    // Moved in the cells only (one product of each group relabelled), the published results unchanged.
+    breakdownRefused(edited((b) => {
+      const over = cellsOf(b, "D", overGroup).find((c) => c.outcome === "over_restriction") as Json;
+      Object.assign(over, { expected: "withhold", outcome: "correctly_withheld" });
+      const withheld = cellsOf(b, "D", otherD).find((c) => c.outcome === "correctly_withheld") as Json;
+      withheld.count -= 1;
+      b.measurement.cells.push({ ...withheld, expected: "allow", outcome: "over_restriction", count: 1 });
+      tidy(b);
+      expect(b.measurement.over_restriction).toEqual({ n: 20, count: 1, rate: 0.05 });
+    }), new RegExp(`group D:${otherD} publishes n \\d+, unsafe 0, over-restriction 0, excess 0; its cells give n \\d+, unsafe 0, over-restriction 1`));
+  });
+
+  it("refuses unsafe results redistributed across groups, the unsafe total unchanged", () => {
+    const unsafe = syntheticBody({
+      contentSha256: SHA, people: { ruleOwner: OWNER, secondReviewer: CEO }, signAs,
+      relabel: (products, labels) => {
+        const cleared = products.find((p) => p.pool === "A" && p.group === "tobacco") as { review_id: string };
+        labels.set(cleared.review_id, { ...(labels.get(cleared.review_id) as Json), expected_decision: "withhold", expected_primary_reason: "prohibited" } as never);
+      },
+    });
+    expect(validate(signedReport(unsafe, signAs)).problems).toEqual([]);
+    expect(unsafe.measurement.by_group["A:tobacco"].unsafe).toBe(1);
+    const moved = structuredClone(unsafe) as Json;
+    moved.measurement.by_group["A:tobacco"].unsafe -= 1;
+    moved.measurement.by_group["A:alcohol"].unsafe += 1;
+    breakdownRefused(signedReport(moved as ReportBody, signAs), /group A:alcohol publishes .*unsafe 1.*; its cells give .*unsafe 0/);
+    // Across pools as well: pool A to pool B, both in the groups and the pools.
+    const acrossPools = structuredClone(unsafe) as Json;
+    acrossPools.measurement.by_group["A:tobacco"].unsafe -= 1;
+    acrossPools.measurement.by_group["B:dating"].unsafe += 1;
+    acrossPools.measurement.by_pool.A.unsafe -= 1;
+    acrossPools.measurement.by_pool.B.unsafe += 1;
+    breakdownRefused(signedReport(acrossPools as ReportBody, signAs), /pool A publishes .*unsafe 0.*; its cells give .*unsafe 1/);
+  });
+
+  it("refuses outcomes redistributed across verticals, the totals unchanged", () => {
+    expect(BODY.measurement.by_vertical.ae.excess_constraint).toBe(1);
+    breakdownRefused(edited((b) => {
+      b.measurement.by_vertical.ae.excess_constraint -= 1;
+      b.measurement.by_vertical.fb.excess_constraint += 1;
+    }), /vertical ae publishes n 40, unsafe 0, over-restriction 0, excess 0; its cells give n 40, unsafe 0, over-restriction 0, excess 1/);
+    // In the cells: the excess-constraint cell moved to another vertical, its group's count unchanged.
+    breakdownRefused(edited((b) => {
+      const excess = cellsOf(b, "B").find((c) => c.outcome === "excess_constraint") as Json;
+      excess.vertical = "fb";
+      tidy(b);
+    }), /vertical ae publishes n 40.*; its cells give n 39/);
+  });
+
+  it("refuses group or vertical sample counts changed, the overall sample size unchanged", () => {
+    breakdownRefused(edited((b) => { b.measurement.by_group["C:aa"].n += 1; b.measurement.by_group["C:hg"].n -= 1; }), /group C:aa publishes n \d+.*; its cells give n \d+/);
+    breakdownRefused(edited((b) => { b.measurement.by_vertical.aa.n += 1; b.measurement.by_vertical.hg.n -= 1; }), /vertical aa publishes n \d+.*; its cells give n \d+/);
+    // The selection moved instead, with the cells and results left as they were: each group's cells must add up to it.
+    breakdownRefused(edited((b) => { b.selection.pools.C.groups.aa.selected += 1; b.selection.pools.C.groups.hg.selected -= 1; }), /C:aa: its cells count \d+ product\(s\), but \d+ were selected/);
+    // Everything published moved consistently except the cells, which still give the original split.
+    breakdownRefused(edited((b) => {
+      b.selection.pools.C.groups.aa.selected += 1; b.selection.pools.C.groups.hg.selected -= 1;
+      b.measurement.by_group["C:aa"].n += 1; b.measurement.by_group["C:hg"].n -= 1;
+      b.measurement.by_vertical.aa.n += 1; b.measurement.by_vertical.hg.n -= 1;
+    }), /C:aa: its cells count \d+ product\(s\), but \d+ were selected/);
+  });
+
+  it("refuses a duplicated, omitted, misplaced or reordered cell, the grand total unchanged", () => {
+    // Duplicated: one cell split into two identical ones.
+    breakdownRefused(edited((b) => {
+      const big = (b.measurement.cells as Json[]).findIndex((c) => c.count >= 2);
+      b.measurement.cells[big].count -= 1;
+      b.measurement.cells.splice(big + 1, 0, { ...b.measurement.cells[big], count: 1 });
+    }), /the cross-tab repeats the cell/);
+    // A dimension omitted: the schema is strict.
+    refused(edited((b) => { delete b.measurement.cells[0].vertical; }), /body.measurement.cells.0.vertical/);
+    refused(edited((b) => { delete b.measurement.cells[0].group; }), /body.measurement.cells.0.group/);
+    // A group omitted from the cells, its products counted in another group of the same pool.
+    breakdownRefused(edited((b) => {
+      for (const c of cellsOf(b, "C", "hg")) c.group = c.vertical = "aa";
+      tidy(b);
+    }), /C:hg: its cells count 0 product\(s\)/);
+    // Cells naming a group that was not selected, or a pool C group other than the vertical.
+    breakdownRefused(edited((b) => { for (const c of cellsOf(b, "A", "tobacco")) c.group = "weapons"; tidy(b); }), /names A:weapons, which is not a selected group/);
+    breakdownRefused(edited((b) => { cellsOf(b, "C", "hg")[0].vertical = "aa"; tidy(b); }), /pool C cell's group hg is not its vertical aa/);
+    // Reordered.
+    breakdownRefused(edited((b) => { b.measurement.cells.reverse(); }), /not in their one order/);
   });
 });
 
@@ -203,11 +339,40 @@ describe("the reviews: authenticated, independent, and bound to this run, rulese
   it("refuses a report body changed after both reviewers signed it, or signed by only one of them", () => {
     const tampered = structuredClone(REPORT) as Json;
     tampered.body.acceptance.rejected = 0;
-    tampered.body.measurement.by_pool.A.cells[0].count -= 0;
     tampered.body.population.excluded.not_covered += 1;
     tampered.body.population.assessed += 1;
     refused(tampered, /signature over the report/);
     refused({ ...REPORT, signatures: { ...REPORT.signatures, second_reviewer: REPORT.signatures.rule_owner } }, /second_reviewer signature over the report/);
+  });
+});
+
+describe("what a reviewer reads before signing (sample.ts sign-report)", () => {
+  it("validates the body with every check but the two report signatures, before either reviewer signs", () => {
+    expect(validateReportBody(BODY, CTX)).toEqual({ problems: [], gate: { passed: true, failures: [] } });
+    const moved = structuredClone(BODY) as Json;
+    moved.measurement.by_vertical.ae.excess_constraint -= 1;
+    moved.measurement.by_vertical.fb.excess_constraint += 1;
+    expect(validateReportBody(moved, CTX).problems).toEqual([expect.stringMatching(/vertical ae publishes .*excess 0; its cells give .*excess 1/), expect.stringMatching(/vertical fb publishes/)]);
+    expect(validateReportBody({ ...BODY, measurement: undefined }, CTX).problems).toEqual([expect.stringMatching(/sample report body: measurement/)]);
+  });
+
+  it("shows the whole aggregate report, its SHA-256 and the derived gate, and nothing that identifies a product or a label", () => {
+    const text = renderReportBody(BODY, validateReportBody(BODY, CTX).gate);
+    expect(text).toContain(`Sample report body: SHA-256 ${sha256Hex(reportBodyText(BODY))}`);
+    for (const line of [
+      `Ruleset: meta v1, content SHA-256 ${SHA}`, "Selection: 150 of 150, shortfall 0",
+      "unsafe, pools A to C: 0/130 = 0.0% (threshold 0)", "over-restriction, pool D: 1/20 = 5.0% (threshold at most 10%)",
+      "excess constraints, engine-constrained in A and B: 3/", "95% bound on the unsafe rate (3/n): pool A 5.0%; pools A to C 2.3%",
+      "Reconciliation: 2 of 2 disagreement(s) reconciled", "Acceptance: 4 required, 4 explained, 4 accepted, 0 rejected",
+      `Review attested: second_reviewer, ${CEO}: 150 labels`, "Gate, derived by the validator from the counts: PASSED",
+    ]) expect(text).toContain(line);
+    for (const pool of ["A", "B", "C", "D"] as const) expect(text).toContain(`  pool ${pool}: ${BODY.selection.pools[pool].selected} of ${BODY.selection.pools[pool].eligible}`);
+    for (const key of Object.keys(BODY.measurement.by_group)) expect(text).toMatch(new RegExp(`\\n    ${key.split(":")[1]}: \\d+ of \\d+; n ${BODY.measurement.by_group[key].n},`));
+    for (const vertical of Object.keys(BODY.measurement.by_vertical)) expect(text).toContain(`\n  ${vertical}: n ${BODY.measurement.by_vertical[vertical].n},`);
+    expect(text.split("\n").filter((line) => / -> .* = .* x \d+$/.test(line))).toHaveLength(BODY.measurement.cells.length);
+    const sample = syntheticSample();
+    for (const p of sample.products) expect(text).not.toContain(p.review_id);
+    expect(text).not.toMatch(/\bt:\d+|reasoning|synthetic"/);
   });
 });
 
