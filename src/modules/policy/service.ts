@@ -187,7 +187,7 @@ export async function resolveRuleset(channel: string, registryPath: string, repo
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** The rows no other row supersedes: the head of each chain. */
-function heads<T extends { id: string; supersedes: string | null }>(rows: readonly T[]): T[] {
+export function heads<T extends { id: string; supersedes: string | null }>(rows: readonly T[]): T[] {
   const superseded = new Set(rows.map((row) => row.supersedes).filter((id): id is string => id !== null));
   return rows.filter((row) => !superseded.has(row.id));
 }
@@ -352,7 +352,8 @@ export type PolicyServiceResult =
 /** The record functions' ownership refusals: to the caller they look like an unknown product, as in Task 4. */
 const OWNERSHIP_CODES = new Set(["workspace_access_denied", "policy_product_not_found"]);
 
-class Refusal extends Error {
+/** A refusal: never recorded as an assessment (the service) or as an answer or record (the owner endpoints). */
+export class Refusal extends Error {
   constructor(readonly code: ServiceRefusalCode, readonly problems: string[]) {
     super(code);
   }
@@ -551,7 +552,7 @@ async function assess(input: AssessProductPolicyInput, channel: string, deps: Po
  * mismatch, which means a sync since the last brief, refuses with policy_unavailable (`evidence_inconsistent`, with
  * what differs), and nothing is recorded. A brief generated after the sync stores a package that matches again.
  */
-async function consistentEvidence(
+export async function consistentEvidence(
   input: AssessProductPolicyInput, shopKey: number, productId: number, resolved: Extract<ResolvedRuleset, { row: ActiveRulesetRow }>, ruleset: PreparedRuleset,
   repository: PolicyRepository, mirror: MirrorReads,
 ): Promise<{ stored: StoredPackage; built: BuiltExtension }> {

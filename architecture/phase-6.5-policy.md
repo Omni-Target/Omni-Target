@@ -1,14 +1,15 @@
 # Phase 6.5: advertising policy eligibility and intelligence
 
-**Status: Revision 3.2 approved on 2026-12-07, with P21 and P25 as recorded. Task 6.5-1 is complete (PR #99, merged into `staging`). Task 6.5-2 is complete (PR #100, merged into `staging` as `c2d7885`). Task 6.5-3 is complete (migrations 0067 and 0068, both applied to the staging database; PR #101, merged into `staging` as `71ed724`). Task 6.5-4 is implemented and in review (no migration); it is not merged. Tasks 6.5-5 and 6.5-6 are not authorised. The product owner's G1 decisions of 2026-12-08 are recorded below, including the close-out: G1 is complete except P22, which stays open for the 6.5-6 gate. Physical gaming equipment is excluded from P21-2, and the gambling signal vocabulary keeps only the six exact P21-2 phrases (G1-15-A1). G2 has not taken place: the Meta ruleset is a draft, no database holds it, and nothing activates it. Completing G1 approves no future capability, and each task needs its own authorisation (P24).**
+**Status: Revision 3.2 approved on 2026-12-07, with P21 and P25 as recorded. Task 6.5-1 is complete (PR #99, merged into `staging`). Task 6.5-2 is complete (PR #100, merged into `staging` as `c2d7885`). Task 6.5-3 is complete (migrations 0067 and 0068, both applied to the staging database; PR #101, merged into `staging` as `71ed724`). Task 6.5-4 is complete (no migration; PR #102, merged into `staging` as `96f583e`). Task 6.5-5 is implemented and in review (no migration); it is not merged. Task 6.5-6 is not authorised. The product owner's G1 decisions of 2026-12-08 are recorded below, including the close-out: G1 is complete except P22, which stays open for the 6.5-6 gate. Physical gaming equipment is excluded from P21-2, and the gambling signal vocabulary keeps only the six exact P21-2 phrases (G1-15-A1). G2 has not taken place: the Meta ruleset is a draft, no database holds it, and nothing activates it. Completing G1 approves no future capability, and each task needs its own authorisation (P24).**
 
 - **Authoritative specification:** the Revision 3.2 proposal (71 pages). This document records task results and decisions; it does not restate the specification.
 - **Task 6.5-1** (sources, census, coverage inventory, interpretation register, map, questions, evidence requirements, manifest, channel registry and corpus): branch `phase6.5/task1-sources-coverage`, from `staging` at `4bccd87`. No migration.
 - **Task 6.5-2** (pinned taxonomy, engine, decision procedure, corpus harness, property and mutation tests): branch `phase6.5/task2-engine-harness`, from `staging` at `c5923c5`. No migration. Merged into `staging` as `c2d7885` (PR #100).
 - **Task 6.5-3** (the six policy tables, their write functions, permissions, append-only triggers and compliance deletion): branch `phase6.5/task3-policy-tables`, from `staging` at `c2d7885`. Migration `0067_policy_tables`, corrected forward by `0068_policy_corrections` after the independent audit of PR #101. Merged into `staging` as `71ed724` (PR #101).
-- **Task 6.5-4** (the policy evidence extension and the on-demand assessment service): branch `phase6.5/task4-service-extension`, from `staging` at `71ed724`. No migration.
-- **The Meta ruleset is a draft.** Nothing activates it, and no `rulesets/activated.json` exists. The 6.5-4 service calls the engine on demand, but no route, page or job calls the service, and it refuses every database ruleset while no lock is committed. Migration 0067 creates the ruleset tables but registers no ruleset.
-- Tasks 6.5-5 and 6.5-6 each need their own authorisation.
+- **Task 6.5-4** (the policy evidence extension and the on-demand assessment service): branch `phase6.5/task4-service-extension`, from `staging` at `71ed724`. No migration. Merged into `staging` as `96f583e` (PR #102).
+- **Task 6.5-5** (the owner's backend endpoints for policy questions, answers and typed authorisation records): branch `phase6.5/task5-owner-endpoints`, from `staging` at `96f583e`. No migration.
+- **The Meta ruleset is a draft.** Nothing activates it, and no `rulesets/activated.json` exists. The 6.5-4 service calls the engine on demand, but no route, page or job calls the service, and it refuses every database ruleset while no lock is committed. The 6.5-5 owner endpoints resolve the same chain, so until 6.5-6 activates a ruleset they show no questions and record no answer or authorisation record. Migration 0067 creates the ruleset tables but registers no ruleset.
+- Task 6.5-6 needs its own authorisation.
 
 ## Task results
 
@@ -1535,6 +1536,174 @@ Verification of the follow-up:
 - **Types, lint and diff:** `npx tsc --noEmit -p .`, `npx eslint` on the changed files and `git diff --check` are clean.
 - **Skipped:** the other policy test files (corpus, engine, decision, mutation, properties, taxonomy, harness), because none imports a changed file. Also skipped: the full suites and the build, which CI Verify and Database run on the final head.
 
+### Task 6.5-5: owner endpoints for policy questions, answers and authorisation records (no migration)
+
+- **Branch:** `phase6.5/task5-owner-endpoints`, from `staging` at `96f583e` (the PR #102 merge).
+- **No migration, table or direct table write.** Every write goes through one of 0067's security-definer functions: `policy_record_answer`, `policy_revoke_answer` or `policy_record_authorisation`. Each checks the workspace, the actor and the shop itself (`policy_owner_shop`). service_role keeps SELECT only on the answer and authorisation tables. RLS, the append-only triggers and shop scoping are unchanged.
+- **Backend only.** No page, dashboard, counter or notification.
+- **Nothing reassesses.** An answer or record changes the inputs of the next on-demand assessment, so its key changes. Nothing reassesses in the background, in bulk or across the catalogue, and no route calls `assessProductPolicy`.
+- **Fail-closed until 6.5-6.** Questions, answers and new records need the channel's governed active ruleset, by 6.5-4's chain: registry, lock, committed file, database row.
+  - With no ruleset registered, as on staging today, they return `policy_ruleset_missing`.
+  - With a database row the committed lock does not name, they return `policy_ruleset_invalid`.
+  - Revocations need no ruleset: a withdrawal always stands.
+
+#### Module layout
+
+| File | Role |
+|---|---|
+| `src/modules/policy/owner.ts` (new) | The owner operations: `policyQuestions`, `recordPolicyAnswer`, `revokePolicyAnswer`, `policyAuthorisations`, `recordPolicyAuthorisation`, `revokePolicyAuthorisation`. Also the refusal codes and their HTTP statuses. Server-only, and its clock is `repository.now()` |
+| `src/modules/policy/repository.ts` (changed) | `PolicyOwnerRepository`: `authorisationHistory` (with `reference`), `recordAnswer`, `revokeAnswer` and `recordAuthorisation`, which call the three functions. 6.5-4's `PolicyRepository` is unchanged |
+| `src/modules/policy/engine.ts` (changed) | `applicableQuestions`: the questions of every requirement the product's category resolves to, or none for a flagged bundle or a combined-listing parent. `evaluatePolicy` is unchanged |
+| `src/modules/policy/ruleset.ts` (changed) | Each prepared requirement keeps its question IDs |
+| `answers.ts`, `service.ts` (changed) | Exports only, with no behaviour change: `addMonthsUtc`, `wellFormedAnswer`, `heads`, `Refusal`, `consistentEvidence` |
+| `src/app/api/policy/` (new) | Five route files and the shared session helper, `_shared/owner-route.ts`. A private folder is not routed |
+| `src/platform/boundaries.test.ts` (changed) | The narrowed boundary (see "Security boundaries") |
+
+#### Endpoint contracts
+
+All five routes are owner-only. A refusal is `{ error, code }` with the status below. Rate limits are per user, over 10 minutes.
+
+| Method and path | Input | Success | Rate limit |
+|---|---|---|---|
+| `GET /api/policy/questions` | Query `product` (Shopify product ID, 1 to 16 digits) and `channel`, each exactly once, and no other parameter | 200: the ruleset version and SHA-256, `evidence_package_sha256`, `category`, `not_asked`, and per question: ID, version, wording, kind, option values and labels, `fact_keys`, `valid_for_months`, `fact_fingerprint`, and the current answer (`status`, values, `answered_at`, `valid_until`, `valid`, `reason`) | 120 |
+| `POST /api/policy/answers` | Strict body: `product_id`, `channel`, `question_id`, `question_version`, `answer` (option values), `evidence_package_sha256`, `fact_fingerprint` | 201: `id`, `supersedes`, the values, `valid_until`, and the database's `answered_at`, `valid` and `reason` (null when the read-back fails) | 120 |
+| `POST /api/policy/answers/revoke` | Strict body: `product_id`, `question_id` | 201: the revocation's `id` and the answer it `supersedes` | 120, shared with answers |
+| `GET /api/policy/authorisations` | None | 200: `satisfies_requirements: false`, and every record of the shop's chains, each with `current`, `superseded_by` and its `status` now | 60 |
+| `POST /api/policy/authorisations` | Strict body: `channel`, `record`, `supersedes` (optional record ID) | 201: `id`, `supersedes`, `state`, `status`, `satisfies_requirement: false` | 30 |
+| `POST /api/policy/authorisations/revoke` | Strict body: `id` | 201: as above, with `state: "revoked"` | 30, shared with records |
+
+Request bodies are at most 64 KiB of JSON.
+
+**Refusals:**
+
+| Status | Codes |
+|---|---|
+| 400 | `invalid_request`, `policy_channel_unknown`, `policy_answer_invalid`, `policy_authorisation_invalid` |
+| 401, 429 | From the shared authentication and rate limit, before any policy work |
+| 404 | `product_not_found`, `policy_question_not_found`, `policy_answer_not_found`, `policy_authorisation_not_found` |
+| 409 | `shop_not_connected`, `policy_channel_not_assessed`, `policy_evidence_package_missing`, `policy_evidence_inconsistent`, `policy_evidence_changed`, `policy_question_not_applicable`, `policy_question_version_invalid`, `policy_answer_already_revoked`, `policy_authorisation_mismatch`, `policy_authorisation_already_superseded`, `policy_authorisation_already_revoked`, `policy_authorisation_scope_product_missing` |
+| 422 | `policy_authorisation_verified_not_accepted_v1` |
+| 503 | `policy_ruleset_missing`, `policy_ruleset_invalid`, `policy_unavailable` |
+
+Messages are client-safe. A validation refusal names the field at fault, and nothing internal is returned. Logs carry operational events only, never what the merchant typed.
+
+#### Security boundaries
+
+1. **Identity from the session.** The route calls `requireUser()`. The workspace is `currentWorkspaceFor(userId)`, whose `current_workspace_for_actor` returns only the user's own workspaces: the cookie only chooses among them.
+   - The workspace must be active, with a connected shop. Otherwise the route returns 409 `shop_not_connected`.
+   - A lookup failure returns 503 `policy_unavailable`.
+2. **Nothing from the browser is authority.** Bodies are strict, and no field names a workspace, shop, owner or actor. `workspace_id`, `shop_id`, `shop_key`, `owner` or `actor_id` in a body is a 400, and the questions endpoint refuses any other query parameter.
+3. **Ownership checked twice.**
+   - The module reads the shop bound to the actor's own active workspace (`owner_clerk_user_id`, `status = 'active'`, the unreleased binding).
+   - Each function checks it again: `workspace_access_denied` is reported as `product_not_found` or `shop_not_connected`.
+   - Another shop's product, answer or record looks unknown.
+4. **No privileged access in routes.** The service-role client stays in `repository.ts` and `extension.ts`, which are server-only. The boundary test asserts the following:
+   - exactly the five routes and the helper import `src/modules/policy/`, and only through `@/modules/policy/owner`;
+   - no file outside the module references `assessProductPolicy`;
+   - every route calls `await ownerSession(`, and the helper calls `requireUser()` and `currentWorkspaceFor`;
+   - no route uses the Supabase client, `.rpc(` or `.from(`;
+   - no policy file other than `repository.ts` and `extension.ts` uses the client, the tables or the functions.
+
+   This replaces 6.5-4's "no route imports the module" boundary.
+5. **Append-only.** service_role cannot insert, update or delete answer or authorisation rows directly (DB test). Only the functions append.
+
+#### Answers
+
+- **Which questions.** Only those the channel's active ruleset asks about this product: the questions of each requirement its category resolves to. Nothing is asked about a flagged bundle or a combined-listing parent, and `not_asked` gives the reason (`bundle_contents_unverifiable`, `combined_listing_composition_unverifiable`). No bundle question exists.
+- **Structured values only.** An answer is a list of the question's option values (`wellFormedAnswer`: one for a single choice, and `none` alone). No free text is accepted, so free text never determines an outcome.
+- **What each answer binds:**
+  - the stable `question_id` and its `question_version`, which must equal the active ruleset's (else `policy_question_version_invalid`);
+  - the question's declared `fact_keys`;
+  - the SHA-256 fact fingerprint, computed on the server over those keys and never taken from the request;
+  - the stored package's SHA-256;
+  - the authenticated actor (`answered_by`) and the database's `answered_at`.
+
+  The request repeats the package SHA-256 and the fingerprint the owner was shown. If either is no longer current, the answer is refused (409 `policy_evidence_changed`) and the owner reloads.
+- **Truncated text.** Every v1 question declares the description excerpt together with its truncation flag and the product's Shopify `updated_at`. The module refuses to record an answer to any question whose keys include the description without both companions (`policy_ruleset_invalid`). Variant facts carry their own `updated_at` in their keys, and v1 declares no metafield fact keys.
+- **Validity: 12 months (P16), from the question's `valid_for_months`.** `answered_at` is the database's clock, and 6.5-4's `answers.ts` drops an answer whose `valid_until` exceeds `answered_at` plus the question's months. So `valid_until` is counted from the earliest moment within a 5-minute skew window, including the UTC midnight inside it, because calendar months are not monotonic across a day boundary.
+  - The answer is valid for 12 months, less at most 5 minutes.
+  - A database clock outside the window fails closed: the answer is reported invalid and asked again.
+  - The DB test checks that `valid_until` is within `answered_at + 12 months`, and later than that bound less one day.
+- **When an answer stops counting:** its facts change (fingerprint), its version is retired, it expires, it is revoked, or it is superseded. This is 6.5-4's `answers.ts`, unchanged, and the questions response reports each current answer's `valid` and `reason`.
+- **Append-only.** Answering again supersedes the question's head (the function serialises it with an advisory lock). Revoking appends a revocation, and a second revocation is `policy_answer_already_revoked`. The DB test shows the chain, answer → answer → revocation, with the first row unchanged.
+
+#### Authorisation records (P13)
+
+- **No path to `verified`.** `verified` is refused first, whatever else is sent (422), by the module and by `policy_record_authorisation`. The table's `no_verified_v1` check refuses it even for the table's owner (DB test). The V1 database restriction is unchanged, no document is accepted as proof, and nothing is checked with Meta or any issuer.
+- **An attestation never satisfies a requirement.** Responses carry `satisfies_requirement(s): false`. The record's status (`attested`, `missing`, `revoked`, `expired`) is reported only. The engine and decision procedure are unchanged: in the DB test, the CBD product stays withheld while its requirement moves from `required` to `attested` to `revoked`.
+- **States.** The owner records `attested` or `missing`, and revokes through the revoke endpoint only.
+- **Typed scope, checked against the channel's active ruleset:**
+  - `requirement_type` must be a template of its `external_authorisation` constraints, and `holder_type` must be the one that template attaches to. For v1:
+
+    | Template | Holder type |
+    |---|---|
+    | `external_product_approval` | `product` |
+    | `meta_authorisation_and_certification` | `advertiser_entity` |
+    | `meta_authorisation` | `meta_ad_account` |
+    | `meta_written_permission_and_regulatory_licence` | `advertiser_entity` |
+    | `meta_written_permission` | `meta_business` |
+    | `meta_siep_authorisation` | `advertiser_entity` |
+
+  - **Holder types** are the specification's enum. `campaign` is reserved, and no v1 requirement attaches to it. `holder_reference` is the merchant's own string, with no claim of verification. A `product` holder must be one of the shop's product IDs (checked by the function).
+  - **Activity scope** uses the table's activity pattern.
+  - **Product scope** holds the shop's product IDs (checked by the function) or nodes of the pinned taxonomy (checked by the module).
+  - **Jurisdictions** use the ISO 3166 pattern.
+  - **Campaign scope** must be absent or null.
+  - **Attested records** need an issuer, a holder reference, a reference and a `valid_until` that has not passed. `valid_until` must be after `valid_from`, and the size limits are the table's.
+- **Lifecycle, append-only.**
+  - A record may supersede a standing record of the same requirement (else `policy_authorisation_mismatch`, or `already_superseded`).
+  - A revocation supersedes the record and keeps its requirement, holder, issuer, reference, scope and dates.
+  - The list returns every chain in full.
+- **Limitation.** If a product the record names, in its scope or as its holder, has left the store, the function refuses the revocation (`policy_product_not_found`, reported as `policy_authorisation_scope_product_missing`, 409). The function checks only the new row's products, so the following still works:
+  - a record whose product scope names the product can be superseded by a corrected record that does not;
+  - a record whose product holder has left can be replaced only by naming another of the shop's products.
+
+  The impact is on display only, because no record satisfies anything. Changing this needs a function change, which is a migration and outside Task 6.5-5.
+
+#### Dependencies kept open
+
+- **E1, A1 and A2 are unchanged.** Answers bind the latest stored Task 4 package, and 6.5-4's fail-closed reads apply as they are: a missing package is `policy_evidence_package_missing`, and a package that disagrees with the mirror is `policy_evidence_inconsistent`, with no rebuild. A product that has never been briefed has no questions until A1's package persistence exists (see "A1 and A2").
+- **Not in Task 6.5-5:**
+  - A1 and A2;
+  - E1 package persistence or rebuild;
+  - stale precedence;
+  - Phase 6 Task 6 and the validator;
+  - ruleset activation, G2, sampling, labelling and coverage;
+  - metaobject type ingestion or schema changes;
+  - UI, dashboards, counters and notifications;
+  - new channels;
+  - Phase 4 and 5 changes.
+
+#### Verification
+
+- **Unit tests.** `npx vitest run src/modules/policy src/app/api/policy src/platform/boundaries.test.ts` gave 14 files and 285 tests passed:
+  - `owner.test.ts`, 33;
+  - `routes.test.ts`, 5;
+  - `boundaries.test.ts`, 38.
+
+  After the last lint fix, `npx vitest run src/platform/boundaries.test.ts src/app/api/policy/routes.test.ts` gave 2 files and 43 tests passed.
+- **What the tests cover:**
+  - ownership and cross-shop isolation, in the module, the routes and the functions;
+  - malformed payloads and browser-supplied identity fields;
+  - invalid question versions and fingerprint invalidation;
+  - expiry, including the skew and the leap day;
+  - revocation and supersession;
+  - typed scope validation;
+  - the prohibition of `verified`;
+  - the fail-closed ruleset and package states;
+  - the assessment key changing with each answer and record.
+- **DB tests** on a throwaway local Postgres 17 (`127.0.0.1:55433`), built from the baseline through 0068 (`provision.mjs --baseline-only`, then `migrate.mjs up`):
+  - `owner.db.test.ts`, 5 tests, through the real functions;
+  - `service.db.test.ts`, 10 tests, because the repository and service exports changed.
+- **Types, lint, diff and build:**
+  - `npx tsc --noEmit -p .`, `npx eslint` on the changed files and `git diff --check` are clean;
+  - `pnpm build` with CI's placeholder environment built the five dynamic `/api/policy/*` routes.
+- **Skipped:**
+  - `supabase/tests/policy.db.test.mjs` and `commerce.db.test.mjs`: no SQL, function or migration changed, and `owner.db.test.ts` exercises the three functions;
+  - the full unit and DB suites, which CI Verify and Database run on the final head;
+  - AI evaluations and live tests: no prompt, model or external integration changed.
+- **No staging database operation.**
+
 ## Approval record
 
 - **2026-12-07:** Revision 3.2 approved, with P21 and P25 as recorded. Task 6.5-1 authorised: research, census, coverage inventory and the G1 deliverables, with one PR into `staging`. Tasks 6.5-2 to 6.5-6 each need separate authorisation.
@@ -1578,3 +1747,22 @@ Verification of the follow-up:
 - **2026-12-12 (PR #102 review follow-up):** The independent review of PR #102 at `083b9af` required three things: an honest consistency path, metaobject field types that fail closed, and the deferred decisions preserved (see "PR #102 independent review follow-up").
   - The real one-time rebuild (E1) cannot be built within Task 6.5-4's approved interfaces and permissions. It is reported for an owner decision, together with package persistence before the gate (A1).
   - PR #102 stays open and unmerged, for independent review.
+- **2026-12-12 (PR #102 review):** The independent review approved PR #102 for merge at `2de63fc`, with this boundary accepted:
+  - the service reads the latest stored package and the current mirror evidence;
+  - it refuses a missing or inconsistent package with `policy_unavailable`, records nothing on refusal, and builds or stores no package;
+  - E1 is deferred to A1 and is not reported complete.
+- **2026-12-12 (PR #102 merge; Task 6.5-5):** The product owner authorised merging PR #102 and implementing Task 6.5-5.
+
+  PR #102 was merged into `staging` with a merge commit, `96f583e`, from the approved head `2de63fc`. Post-merge CI run 49031324034 was green (Verify and Database), `main` is unchanged, and no staging database operation was needed.
+
+  Task 6.5-5 scope: owner-only backend endpoints for policy questions, answers and typed authorisation records, as one PR into `staging`, with no migration.
+
+  Not authorised:
+  - A1 and A2;
+  - E1 package persistence or rebuild;
+  - stale precedence;
+  - ruleset activation and G2;
+  - Phase 6 Task 6;
+  - Task 6.5-6.
+
+  The Task 6.5-5 PR is not to be merged without separate owner authorisation.

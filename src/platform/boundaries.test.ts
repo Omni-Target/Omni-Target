@@ -239,8 +239,8 @@ describe("the brief's product comes from the server, and its package is sealed a
   });
 });
 
-// Phase 6.5: the policy module's pure engine files, and the three files of task 6.5-4's I/O layer.
-const POLICY_IO_LAYER = ["modules/policy/extension.ts", "modules/policy/repository.ts", "modules/policy/service.ts"];
+// Phase 6.5: the policy module's pure engine files, and the I/O layer (task 6.5-4's three files and task 6.5-5's owner.ts).
+const POLICY_IO_LAYER = ["modules/policy/extension.ts", "modules/policy/owner.ts", "modules/policy/repository.ts", "modules/policy/service.ts"];
 const imports = (text: string) => [...text.matchAll(/(?:from\s+|import\s*\(\s*|require\(\s*|^import\s+)["']([^"']+)["']/gm)].map((m) => m[1]);
 const PURE_ALLOWED = (specifier: string) => specifier === "zod" || specifier === "@/modules/briefs/evidence-package/canonical" || /^\.\.?\//.test(specifier);
 const withoutComments = (text: string) => text.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
@@ -248,7 +248,7 @@ const withoutComments = (text: string) => text.replace(/\/\*[\s\S]*?\*\/|\/\/.*$
 describe("the policy engine is deterministic and offline (Phase 6.5, task 2; FR1, FR2)", () => {
   // The engine, decision procedure and corpus harness decide from their inputs alone: no AI SDK, model factory, network
   // client, database or filesystem, and no clock, randomness or environment. Task 4's canonical JSON (node:crypto only)
-  // is the one shared module it uses. Task 6.5-4's I/O layer (extension.ts, repository.ts, service.ts) is checked below.
+  // is the one shared module it uses. The I/O layer (extension.ts, owner.ts, repository.ts, service.ts) is checked below.
   const policyFiles = files.filter((file) => file.path.startsWith("modules/policy/"));
   const pureFiles = policyFiles.filter((file) => !POLICY_IO_LAYER.includes(file.path));
 
@@ -265,16 +265,36 @@ describe("the policy engine is deterministic and offline (Phase 6.5, task 2; FR1
     expect(offenders).toEqual([]);
   });
 
-  it("is reached by no route, page or job yet (the brief-route gate is amendment A1, pending owner approval)", () => {
-    const users = files.filter((file) => !file.path.startsWith("modules/policy/") && /@\/modules\/policy\//.test(file.text)).map((file) => file.path);
-    expect(users).toEqual([]);
+  it("is reached only by the owner endpoints, through owner.ts; no brief route, page or job assesses yet (the gate is amendment A1, pending approval)", () => {
+    // Task 6.5-5: the owner's questions, answers and authorisation records (/api/policy). The assessment service is
+    // reached by nothing outside the module: the brief-route gate (A1) is not implemented.
+    const users = files.filter((file) => !file.path.startsWith("modules/policy/") && /@\/modules\/policy\//.test(file.text));
+    expect(users.map((file) => file.path).sort()).toEqual([
+      "app/api/policy/_shared/owner-route.ts", "app/api/policy/answers/revoke/route.ts", "app/api/policy/answers/route.ts",
+      "app/api/policy/authorisations/revoke/route.ts", "app/api/policy/authorisations/route.ts", "app/api/policy/questions/route.ts",
+    ]);
+    for (const file of users) {
+      expect(imports(file.text).filter((specifier) => specifier.startsWith("@/modules/policy/")), file.path).toEqual(["@/modules/policy/owner"]);
+    }
+    expect(files.filter((file) => /\bassessProductPolicy\b/.test(file.text) && !file.path.startsWith("modules/policy/")).map((file) => file.path)).toEqual([]);
+  });
+
+  it("derives the owner endpoints' workspace from the session: every route goes through ownerSession, which reads only the user's own workspace", () => {
+    const routes = files.filter((file) => file.path.startsWith("app/api/policy/") && file.path.endsWith("/route.ts"));
+    expect(routes).toHaveLength(5);
+    for (const route of routes) expect(route.text, route.path).toMatch(/await ownerSession\(/);
+    const shared = files.find((file) => file.path === "app/api/policy/_shared/owner-route.ts")!;
+    expect(shared.text).toMatch(/await requireUser\(\)/);
+    expect(shared.text).toMatch(/currentWorkspaceFor\(auth\.userId\)/);
+    for (const file of [...routes, shared]) expect(withoutComments(file.text), file.path).not.toMatch(/supabase|\.rpc\(|\.from\(/);
   });
 });
 
-describe("the policy service's I/O layer (Phase 6.5, task 6.5-4)", () => {
-  // Three files may do I/O: extension.ts (the only mirror reader), repository.ts (database operations) and service.ts (the
-  // single entry point). They reach the database only through the platform client, read the clock only in the
-  // repository, call no AI SDK, model factory or network client, and write only through the 0067/0068 record functions.
+describe("the policy service's I/O layer (Phase 6.5, tasks 6.5-4 and 6.5-5)", () => {
+  // Four files may do I/O: extension.ts (the only mirror reader), repository.ts (database operations), service.ts (the
+  // assessment's single entry point) and owner.ts (the owner's questions, answers and records). They reach the database
+  // only through the platform client, read the clock only in the repository, call no AI SDK, model factory or network
+  // client, and write only through the 0067/0068 record functions.
   const io = files.filter((file) => POLICY_IO_LAYER.includes(file.path));
   const policyFiles = files.filter((file) => file.path.startsWith("modules/policy/"));
   const IO_ALLOWED = (specifier: string) => PURE_ALLOWED(specifier) || [
@@ -285,7 +305,7 @@ describe("the policy service's I/O layer (Phase 6.5, task 6.5-4)", () => {
   const rpcs = (text: string) => [...text.matchAll(/\.rpc\(\s*["']([a-z_]+)["']/g)].map((m) => m[1]);
   const MIRROR = ["products", "product_variants", "metafields", "metaobjects"];
 
-  it("is exactly extension.ts, repository.ts and service.ts, each server-only", () => {
+  it("is exactly extension.ts, owner.ts, repository.ts and service.ts, each server-only", () => {
     expect(io.map((file) => file.path).sort()).toEqual([...POLICY_IO_LAYER].sort());
     for (const file of io) expect(file.text, file.path).toMatch(/^import ["']server-only["'];/m);
   });
@@ -310,12 +330,18 @@ describe("the policy service's I/O layer (Phase 6.5, task 6.5-4)", () => {
     expect(elsewhere.map((file) => file.path)).toEqual([]);
   });
 
-  it("reads only its own tables and writes only through the two record functions, never the brief source RPC with sibling titles", () => {
+  it("reads only its own tables and writes only through the 0067/0068 record functions, never the brief source RPC with sibling titles", () => {
     const repository = io.find((file) => file.path === "modules/policy/repository.ts")!;
     expect([...new Set(tables(repository.text))].sort()).toEqual([
       "brief_evidence_packages", "policy_authorisation_records", "policy_review_answers", "policy_rulesets", "shop_bindings", "shops", "workspaces",
     ]);
-    expect([...new Set(rpcs(repository.text))].sort()).toEqual(["policy_record_assessment", "policy_record_evidence_extension", "policy_ruleset_oldest_source_review"]);
+    expect([...new Set(rpcs(repository.text))].sort()).toEqual([
+      "policy_record_answer", "policy_record_assessment", "policy_record_authorisation", "policy_record_evidence_extension", "policy_revoke_answer",
+      "policy_ruleset_oldest_source_review",
+    ]);
+    // Only the repository reaches the database: no other policy file uses the client, a table or a function.
+    expect(policyFiles.filter((file) => file.path !== repository.path && file.path !== "modules/policy/extension.ts"
+      && (/@\/platform\/supabase/.test(file.text) || rpcs(file.text).length > 0 || tables(file.text).length > 0)).map((file) => file.path)).toEqual([]);
     expect(policyFiles.filter((file) => /\.(?:insert|update|upsert|delete)\(/.test(withoutComments(file.text))).map((file) => file.path)).toEqual([]);
     expect(policyFiles.filter((file) => /brief_evidence_source/.test(file.text)).map((file) => file.path)).toEqual([]);
   });

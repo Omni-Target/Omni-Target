@@ -118,6 +118,37 @@ function categoryPath(ruleset: PreparedRuleset, categoryId: string | null): { ca
 
 const sorted = (values: Iterable<string>) => [...new Set(values)].sort();
 
+export interface ApplicableQuestions {
+  readonly category: PolicyAssessment["category"];
+  /** Why nothing is asked about the product: bundle_contents_unverifiable, combined_listing_composition_unverifiable. */
+  readonly not_asked: readonly string[];
+  /** Question IDs, sorted. */
+  readonly questions: readonly string[];
+}
+
+/**
+ * The questions the ruleset asks about a product (Phase 6.5, task 6.5-5): every question of each requirement its
+ * category resolves to in an assessed area, by the resolution evaluatePolicy applies. None when the category is
+ * uncategorised, not in the snapshot or archived (nothing resolves). None for a flagged bundle or a combined-listing
+ * parent: their contents cannot be verified, so no answer about them could be reliably invalidated (spec "No bundle
+ * questions in V1"), and evaluatePolicy leaves their covered areas unresolved, so no answer could clear them.
+ */
+export function applicableQuestions(ruleset: PreparedRuleset, evidence: PolicyProductEvidence): ApplicableQuestions {
+  const { category, path } = categoryPath(ruleset, evidence.category_id);
+  const notAsked: string[] = [];
+  if (evidence.is_bundle || evidence.variants.some((variant) => variant.requires_components)) notAsked.push("bundle_contents_unverifiable");
+  if (evidence.combined_listing_role === "parent") notAsked.push("combined_listing_composition_unverifiable");
+  if (!path || notAsked.length > 0) return { category, not_asked: notAsked, questions: [] };
+  const questions = new Set<string>();
+  for (const area of ruleset.areas) {
+    const found = resolve(ruleset, path, area.id);
+    for (const requirementId of found?.resolution.requirements ?? []) {
+      for (const question of ruleset.requirements.get(requirementId)?.questions ?? []) questions.add(question);
+    }
+  }
+  return { category, not_asked: notAsked, questions: sorted(questions) };
+}
+
 export function evaluatePolicy(ruleset: PreparedRuleset, input: EngineInput): PolicyAssessment {
   const { evidence, answers } = input;
   const { category, path } = categoryPath(ruleset, evidence.category_id);

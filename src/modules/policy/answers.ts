@@ -20,13 +20,15 @@ export interface AnswerSnapshot {
   readonly uses: readonly AnswerUse[];
 }
 
-function addMonthsUtc(instant: number, months: number): number {
+/** `months` calendar months after an instant, in UTC (JavaScript's setUTCMonth: 29 February plus 12 months is 1 March). */
+export function addMonthsUtc(instant: number, months: number): number {
   const date = new Date(instant);
   date.setUTCMonth(date.getUTCMonth() + months);
   return date.getTime();
 }
 
-function wellFormed(question: QuestionDef, answer: readonly string[]): boolean {
+/** Option values only: non-empty, no repeats, exactly one for a single-select question, and 'none' alone. */
+export function wellFormedAnswer(question: QuestionDef, answer: readonly string[]): boolean {
   if (answer.length === 0 || new Set(answer).size !== answer.length) return false;
   if (!answer.every((value) => question.options.has(value))) return false;
   if (question.kind === "single_select" && answer.length !== 1) return false;
@@ -40,7 +42,7 @@ function invalidReason(record: PolicyAnswerRecord, ruleset: PreparedRuleset, evi
   if (record.status !== "active") return "not_active";
   const answeredAt = Date.parse(record.answered_at);
   const validUntil = Date.parse(record.valid_until);
-  if (Number.isNaN(answeredAt) || Number.isNaN(validUntil) || !Array.isArray(record.answer) || !wellFormed(question, record.answer)) return "malformed_answer";
+  if (Number.isNaN(answeredAt) || Number.isNaN(validUntil) || !Array.isArray(record.answer) || !wellFormedAnswer(question, record.answer)) return "malformed_answer";
   if (answeredAt > assessedAt) return "answered_after_assessment";
   if (validUntil <= assessedAt) return "expired";
   if (validUntil > addMonthsUtc(answeredAt, question.valid_for_months)) return "validity_exceeds_question";
