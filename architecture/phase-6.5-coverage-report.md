@@ -131,14 +131,16 @@ By area (cases, expected positives): alcohol 50, 31; animals 67, 25; body parts 
 
 | # | Gate | Status |
 |---|---|---|
-| 1 | G1 approved and P22 completed | **Not met.** G1 was approved on 2026-12-08, except P22. The second reviewer has not reviewed anything, because nothing could be sampled. |
+| 1 | G1 approved and P22 completed | **Not met.** G1 was approved on 2026-12-08, except P22. The second reviewer has not reviewed anything, because nothing could be sampled. No P22 key is in the trust root yet, so no P22 review could be authenticated either. |
 | 2 | Corpus thresholds | **Met:** 682 cases; 0 unsafe; 0% over-restriction overall and per area; 0% excess. |
 | 3 | Sample thresholds | **Not met:** not measurable (0 eligible products). |
 | 4 | Disagreements reconciled | **Not met:** no reviews. |
 | 5 | Over-restrictions explained and accepted | **Not met:** no measurement. |
 | 6 | Coverage and limitations report | **Partly met:** this report exists, but without sample measurements. |
 | 7 | Fresh sources | **Met on 2026-12-15:** the oldest source was retrieved 2026-12-07T22:14:53Z; warning 2027-02-05, hard limit 2027-03-07. |
-| 8 | Signed limitations statement and the rule owner's G2 approval | **Not met:** draft above, unsigned. |
+| 8 | Signed limitations statement and the rule owner's G2 approval | **Not met:** draft above, unsigned. The G2 approval is an activation record signed with the rule owner's key, and no rule owner key is provisioned yet. |
 | 9 | Author and approver differ | **Met and enforced.** The file names the authoring agent and the product owner (`author_is_approver: false`); the operator command and the database refuse self-approval. |
 
 **Result: G2 is held at the pre-activation state.** Nothing is registered, approved or activated, and no lock exists. The assessment service and the owner endpoints keep refusing (fail closed).
+
+Since the PR #104 remediation, every ruleset operation and both sample reviews are authenticated by signature against `architecture/policy-approvals/trusted-signers.json`. That trust root lists no key, so every operation is refused until the owner provisions the rule owner's and the P22 second reviewer's keys (see [the policy-approvals README](policy-approvals/README.md)).

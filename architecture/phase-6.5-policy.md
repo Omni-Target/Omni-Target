@@ -1720,13 +1720,18 @@ The numbers are in [the coverage report](phase-6.5-coverage-report.md).
 | File | Role |
 |---|---|
 | `scripts/ops/policy/staging.ts` | The one database target, and how the commands reach it: target refusal, the verified-TLS session pooler, the database's identity check, and the read-only or `service_role` transaction. |
-| `scripts/ops/policy/operator-core.ts` | The operator command's rules, pure: the command allowlist, the authority record, who may act, preconditions, the single planned call, the corpus gate, the lock and the grants. |
-| `scripts/ops/policy/ruleset.ts` | The command: git reads of the record and the reviewed file, read-only database reads, the plan, and `--execute`. |
+| `scripts/ops/policy/operator-core.ts` | The operator command's rules, pure: the command allowlist, the authority record and its signatures, who may act, preconditions, the single planned call, the corpus gate, the operator's execution challenge, the lock and the grants. |
+| `scripts/ops/policy/authority.ts` | The trust root and the OpenSSH signature checks (PR #104 remediation). |
+| `scripts/ops/policy/checkout.ts` | The `--execute` checkout guard (PR #104 remediation). |
+| `scripts/ops/policy/ruleset.ts` | The command: git reads of the record, its signatures, the trust root and the reviewed file, read-only database reads, the plan, and `--execute`. |
 | `scripts/ops/policy/sample-core.ts` | The sample's rules, pure: pools, the seeded draw, review files, label, reconciliation and acceptance checks, measurement and the sample gate. |
-| `scripts/ops/policy/sample.ts` | `census`, `draw` and `measure`. |
+| `scripts/ops/policy/sample-report.ts` | The committed sample report, the reviewers' label attestations, and the report's independent validation at activation (PR #104 remediation). |
+| `scripts/ops/policy/sample.ts` | `census`, `draw`, `attest`, `measure`, `sign-report` and `report`. |
+| `scripts/ops/policy/test-kit.ts` | Test-only: throwaway keys and a synthetic sample, for the tests beside it. |
 | `src/modules/policy/engine.ts` | Adds `categoryCoverage`, a category's coverage and engaged areas from the map alone; `evaluatePolicy` is unchanged. |
 | `src/modules/policy/corpus/harness.ts` | Exports `classify`, which the sample measurement reuses; no logic change. |
-| `architecture/policy-approvals/README.md` | The authority record. |
+| `architecture/policy-approvals/README.md` | The authority record, the signatures, the trust root and its provisioning. |
+| `architecture/policy-approvals/trusted-signers.json` | The trust root: no key yet, so every operation is refused. |
 | `architecture/phase-6.5-coverage-report.md` | The coverage and limitations report. |
 
 `.gitignore` adds `/evals/policy/.local/`. `vitest.config.ts` and `vitest.db.config.mjs` run `scripts/ops/policy/**/*.test.ts` in Verify and `*.db.test.ts` in Database.
@@ -1744,12 +1749,13 @@ Run from a checkout: `pnpm exec tsx --tsconfig scripts/ops/policy/tsconfig.json 
 
 **Target.** Credentials come only from the env file the operator names. The operator names the expected project, which must be staging. Every reference in the database and Supabase URLs must be staging, and the production reference is refused by name. The connection uses the session pooler, with TLS verified against the pinned roots. Before any work, the database must identify itself: exactly the two test shops, with 0067 and 0068 applied. Nothing prints a credential.
 
-**Who may act (the rule owner and the approval reference).** A service-role credential only proves that the caller can reach the database. So every operation needs an authority record (see [the README](policy-approvals/README.md)):
+**Who may act (the rule owner and the approval reference).** A service-role credential only proves that the caller can reach the database. So every operation needs an authority record and the rule owner's signatures, as the PR #104 remediation made them (see [the README](policy-approvals/README.md) and "PR #104 remediation" below):
 
-- **Where it lives.** A JSON file under `architecture/policy-approvals/`, merged into `origin/staging`, so it went through a reviewed PR merged on the owner's authorisation.
+- **Where it lives.** A JSON file under `architecture/policy-approvals/`, merged into `origin/staging` and still there unchanged on the tip. A merge makes it visible; it authorises nothing.
 - **How it is named.** As `<path>@<commit>`, which the database records as the approval reference.
-- **The author and rule owner.** It names them exactly as the reviewed file's `approval` block does (`author_is_approver: false`), and the rule owner signs it.
-- **The operator.** `--actor` must be the rule owner, and `--confirm` must repeat the content SHA-256.
+- **The author and rule owner.** It names them exactly as the reviewed file's `approval` block does (`author_is_approver: false`).
+- **The rule owner's signature.** An OpenSSH signature over the record's exact bytes, verified under the trust root's `rule_owner` key for that person.
+- **The operator.** At `--execute`, the operator signs an execution challenge with the rule owner's key. `--actor` must name the rule owner, but only states intent, and `--confirm` must repeat the content SHA-256.
 
 **Checked before any call:**
 
@@ -1764,14 +1770,15 @@ Each operation adds its own conditions:
 - **Approval** needs the corpus gate (P15), computed entirely at the ruleset commit.
 - **Activation** needs the G2 sign-off:
   - the nine gates;
-  - a second reviewer, who is neither the rule owner nor the author;
+  - the second reviewer, who is the trust root's P22 person and neither the rule owner nor the author;
   - the limitations statement and its hash;
-  - the committed coverage report and sample report, each matching its hash, with the sample report measured on this ruleset, passed and reconciled;
-  - the corpus gate;
+  - G1 approved by the reviewed file's approver, with no unreviewed coverage area;
+  - the committed coverage report and sample report, each matching its hash, with the sample report validated from its counts and both reviewers' signatures, and its derived gate passed;
+  - the corpus gate, with no corpus over-restriction or excess constraint (the command cannot verify their acceptance);
   - fresh sources.
-- **A review** needs a reviewer who is not the approver, and every source once.
+- **A review** needs a reviewer who is not the approver, the source reviewer's co-signature, and every source once.
 
-`--execute` runs only from a clean checkout whose `HEAD` is on `origin/staging`. It makes the one fixed statement, as `service_role`, after the identity check. A database refusal is reported by its policy code (raised exceptions only), and anything else by SQLSTATE.
+`--execute` needs `--signing-key`, a fully clean checkout (untracked files included), and `HEAD` exactly `origin/staging`, which must equal the remote's `staging` branch now and the tip the authority was read at. The operator signs the execution challenge, the signature is verified, and the command makes the one fixed statement, as `service_role`, after the identity check, with the checkout checked again inside that transaction. A database refusal is reported by its policy code (raised exceptions only), and anything else by SQLSTATE.
 
 **The database keeps its own checks.** 0067 and 0068 are unchanged, and the DB test bypasses the command to show that each check still refuses:
 
@@ -1790,7 +1797,8 @@ Each operation adds its own conditions:
 - no file under `src/` imports `scripts/ops`;
 - outside migrations and database tests, only `operator-core.ts` names the five functions;
 - each operation is one fixed statement, executed only through `withServiceRole` after the identity check;
-- only `--execute` writes.
+- only `--execute` writes;
+- the authority is checked before any connection, and the operator authenticated before `withServiceRole`, with the checkout checked again inside it (PR #104 remediation).
 
 There is no UI, route, page or job. Subagents may not run `scripts/ops` (the guard hook).
 
@@ -1831,10 +1839,10 @@ No operation was planned or executed against staging.
   - the reasoning;
   - whether it is ambiguous, with a note.
 - **What `measure` requires.**
-  - Two completed reviews, by two different named reviewers, covering exactly the sample, every label complete.
+  - Two completed reviews, by two different reviewers, covering exactly the sample, every label complete, each attested with its reviewer's own key before the reconciliation exists (PR #104 remediation).
   - Disagreements go to a reconciliation file. The command writes the template only after both reviews are complete. Both reviewers' names must match their reviews; each original label stays unchanged beside the reconciled one; every item needs a note.
   - Every over-restriction and excess constraint needs the rule owner's explanation and decision.
-  - Nothing is resolved silently, and only an aggregate report (`omnitarget.policy.sample-report.v1`) leaves the local folder.
+  - Nothing is resolved silently, and only an aggregate report leaves the local folder: `omnitarget.policy.sample-report.v2` since the PR #104 remediation, signed by both reviewers.
 
 No review file was written, because the sample was empty.
 
@@ -1861,10 +1869,11 @@ No review file was written, because the sample was empty.
 
   Recommended: option 1, with or without option 2.
 - **In every case:**
+  - the trust root provisioned with the rule owner's and the P22 second reviewer's keys (see the README's "Provisioning the trust root");
   - the rule owner's and the second reviewer's (P22) blind reviews;
   - reconciliation and acceptance;
   - the signed limitations statement;
-  - the authority records, merged through a PR before the command runs.
+  - the authority records, each signed with the rule owner's key and merged through a PR before the command runs.
 
 #### Interpretations and decisions for review
 
@@ -1877,9 +1886,11 @@ No review file was written, because the sample was empty.
 5. **The lock is committed by a PR after activation.** Between activation and that merge, the service refuses the active ruleset (fail closed).
    - That PR also changes `committedGovernance`, which still uses `NO_ACTIVATED_RULESETS`, to import the committed `rulesets/activated.json`.
    - This task does not make that change: a build cannot import a lock file that does not exist yet, and committing an empty lock would contradict the 6.5-1 tests, which treat its absence as "nothing activated".
-6. **The rule owner's identity** is the name the reviewed file's `approval.approver` gives ("product owner"), checked against `--actor` and the record. The command cannot authenticate a person. It relies on the reviewed, owner-merged record, and on the guard hook keeping subagents from running it.
+6. **The rule owner's identity** is the name the reviewed file's `approval.approver` gives ("product owner"). As first delivered, the command only compared that name with `--actor` and the record, and could not authenticate a person. **Superseded by the PR #104 remediation:** the rule owner is now authenticated by signature, under the key the trust root assigns to that name.
 
 #### Verification
+
+As first delivered (`ecd8a12`). The remediation's verification is under "PR #104 remediation".
 
 - **Unit tests:**
   - `pnpm exec vitest run scripts/ops/policy/`: 3 files, 45 tests passed (`operator-core.test.ts` 20, `sample-core.test.ts` 16, `staging.test.ts` 9);
@@ -1893,6 +1904,72 @@ No review file was written, because the sample was empty.
   - `service.db.test.ts` and `owner.db.test.ts`: the service, repository and owner modules did not change;
   - `pnpm build`: no route, page or Next.js configuration changed; CI runs it;
   - AI evaluations and live tests: no prompt, model or external integration changed.
+
+#### PR #104 remediation: operator authority and G2 evidence
+
+The independent review of PR #104 found four gaps, remediated on the same branch. The mechanism is described in full in [the policy-approvals README](policy-approvals/README.md).
+
+| Finding | What was wrong | What it is now |
+|---|---|---|
+| **A. Authority** | The record carried the rule owner's name in `signed_by`, and the operator supplied a name with `--actor`. Neither authenticated anyone. | **Record v2** (`omnitarget.policy.ruleset-authority.v2`): `signed_by` is gone, and the record has an `expires_at` at most 30 days after `signed_at`.<br><br>**The rule owner's signature.** An OpenSSH signature over the record's exact committed bytes, in `<record>.sig`, verified under the key the trust root assigns to the named rule owner.<br><br>**The trust root**, `architecture/policy-approvals/trusted-signers.json`, is read from the `origin/staging` tip. The record must still be there unchanged.<br><br>**The operator** signs an execution challenge with the rule owner's key at `--execute`. The challenge binds the call, the record and its SHA-256, the ruleset, the staging head, the database, the time and a fresh nonce.<br><br>**What is not authority:** a merge, a GitHub approval, a name or the credential. |
+| **B. G2 evidence** | Activation accepted a sample report whose `gate.passed` was `true`, with only its ruleset hash and reconciliation counts checked. | **Report v2** (`omnitarget.policy.sample-report.v2`): aggregate counts only, signed by both reviewers.<br><br>**The validator** (`sample-report.ts`) recomputes, rather than reads:<br>- the selection, from the eligible counts;<br>- every measure, rate, denominator and bound, from the cells;<br>- the per-group and per-vertical totals;<br>- the reconciliation and acceptance accounting;<br>- the gate.<br><br>A report whose gate disagrees with its counts is refused. An empty sample, an empty pool D, or no reviewed positive product fails. |
+| **C. P22** | The second reviewer was a name in the record. | **The second reviewer** is the trust root's one `p22_second_reviewer`. Each reviewer attests their own completed blind review with their own key before any reconciliation exists, bound to the run, seed, ruleset, population digest, sample record and their review file's digest. Both sign the final report body.<br><br>**Separation.** The rule owner may hold no other role, so one key cannot sign both reviews. |
+| **D. Checkout guard** | `--execute` needed only a clean tracked tree and `HEAD` on `origin/staging`. | **The guard** (`checkout.ts`) needs:<br>- no modified, staged or untracked path;<br>- `HEAD` exactly `origin/staging`;<br>- `origin/staging` equal to the remote branch now (`git ls-remote`);<br>- `HEAD` equal to the tip the authority and trust root were read at.<br><br>**The recheck.** It is checked again inside the `service_role` transaction, against the head the operator signed, immediately before the one call. A failure rolls back. |
+
+**Related weaknesses found by the audit, and fixed within this scope:**
+
+- **G1 and the coverage inventory** are derived from the reviewed file (G1 approved by its approver, and no unreviewed area), not taken from the record's boolean.
+- **P22** is derived from the trust root.
+- **Corpus over-restriction and excess constraints.** Each needs the rule owner's explained acceptance, and the command cannot verify that. So activation is refused while the corpus has any. It has none today.
+- **Files are compared as committed.** The command reads files from git as exact bytes, refusing invalid UTF-8, so the bytes verified are the bytes signed.
+- **Evidence paths** refuse `..` and hidden segments.
+- **The measurement** refuses a product sampled twice, and an engine decision that its pool cannot hold.
+
+**Unchanged:**
+
+- the staging-only target, verified TLS and the database identity check before `service_role`;
+- one fixed statement per operation, with rollback on any failure;
+- every database check (0067 and 0068 are untouched);
+- the gitignored local folder and its deletion;
+- P15 and P26;
+- the Meta V1 policy content.
+
+**Outstanding owner action.** The trust root lists no key, so every operation is refused (fail closed). The owner must provision:
+
+- the rule owner's key;
+- the P22 second reviewer's key;
+- source reviewers' keys, when a freshness review is due.
+
+Each person generates their own key. The owner confirms each fingerprint directly with its holder, and merges the entries through a PR (README, "Provisioning the trust root"). Protecting `architecture/policy-approvals/**` and `scripts/ops/policy/**` with a code owner's required review is recommended, and is the owner's to configure.
+
+**What this does not prevent:**
+
+- the holder of the `service_role` credential calling the functions directly, where only the database's checks apply;
+- anyone who can merge into `staging` changing the trust root or the verifier;
+- a compromised operator machine.
+
+**Verification:**
+
+- **Unit tests:** `pnpm exec vitest run scripts/ops/policy/ src/platform/boundaries.test.ts`: 7 files, 131 tests passed. By file:
+  - `authority.test.ts` 7 and `checkout.test.ts` 6 (both new);
+  - `operator-core.test.ts` 34;
+  - `sample-core.test.ts` 17;
+  - `sample-report.test.ts` 16 (new);
+  - `staging.test.ts` 9;
+  - `boundaries.test.ts` 42.
+
+  Every signature in these tests is real (`ssh-keygen`), made with throwaway keys generated for the run. The checkout tests use temporary git repositories.
+- **DB test** on a throwaway local Postgres 17 (`127.0.0.1:55434`), built with `provision.mjs --baseline-only` and `migrate.mjs up` through 0068, then removed: `ruleset.db.test.ts`, 4 passed. It runs the full lifecycle with signed records and a signed, validated sample report.
+- **Types, lint and whitespace:** `npx tsc --noEmit -p .`, `pnpm exec eslint` on the changed files, and `git diff --check` are clean.
+- **Skipped:**
+  - the full unit and DB suites, which CI runs;
+  - `src/modules/policy`: unchanged;
+  - `pnpm build`: no route, page or configuration changed;
+  - AI evaluations: no prompt or model change.
+- **Not touched:** staging (no read and no write), Shopify, model calls, migrations and deployments.
+- **Not done:** registration, approval, activation, retirement, review and the lock.
+
+**G2 is not complete.** It stays held.
 
 ## Approval record
 
@@ -1988,3 +2065,20 @@ No review file was written, because the sample was empty.
   - Staging had 0 eligible products, so the sample was 0 of 150 and no review was possible.
   - The corpus passes P15.
   - G2 is held: nothing was registered, approved or activated, and no lock was committed. The owner's options are under "What G2 needs from the owner".
+- **2026-12-15 (PR #104 remediation):** The independent review of PR #104 at `c8b3f47` required four remediations on the same branch, with no new PR:
+  - verifiable owner authority for the five operations;
+  - strict validation of the committed sample report;
+  - an authenticated P22 second reviewer;
+  - a strict `--execute` checkout guard.
+
+  They are made as described under "PR #104 remediation", which also lists the related weaknesses the audit found. No key, identity or signature was invented: the trust root is empty, so every operation is refused until the owner provisions the rule owner's and P22's keys.
+
+  Not done:
+  - staging access of any kind;
+  - Shopify writes and model calls;
+  - migrations and deployments;
+  - registration, approval, activation, retirement or review of a ruleset;
+  - the lock;
+  - a change to P15, P26 or any Meta V1 policy decision.
+
+  PR #104 stays open and unmerged; merging needs separate owner authorisation. G2 is held.
