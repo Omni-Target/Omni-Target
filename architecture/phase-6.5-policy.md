@@ -1912,7 +1912,7 @@ The independent review of PR #104 found four gaps, remediated on the same branch
 | Finding | What was wrong | What it is now |
 |---|---|---|
 | **A. Authority** | The record carried the rule owner's name in `signed_by`, and the operator supplied a name with `--actor`. Neither authenticated anyone. | **Record v2** (`omnitarget.policy.ruleset-authority.v2`): `signed_by` is gone, and the record has an `expires_at` at most 30 days after `signed_at`.<br><br>**The rule owner's signature.** An OpenSSH signature over the record's exact committed bytes, in `<record>.sig`, verified under the key the trust root assigns to the named rule owner.<br><br>**The trust root**, `architecture/policy-approvals/trusted-signers.json`, is read from the `origin/staging` tip. The record must still be there unchanged.<br><br>**The operator** signs an execution challenge with the rule owner's key at `--execute`. The challenge binds the call, the record and its SHA-256, the ruleset, the staging head, the database, the time and a fresh nonce.<br><br>**What is not authority:** a merge, a GitHub approval, a name or the credential. |
-| **B. G2 evidence** | Activation accepted a sample report whose `gate.passed` was `true`, with only its ruleset hash and reconciliation counts checked. | **Report v2** (`omnitarget.policy.sample-report.v2`): aggregate counts only, signed by both reviewers.<br><br>**The validator** (`sample-report.ts`) recomputes, rather than reads:<br>- the selection, from the eligible counts;<br>- every measure, rate, denominator and bound, from the cells;<br>- the per-group and per-vertical totals;<br>- the reconciliation and acceptance accounting;<br>- the gate.<br><br>A report whose gate disagrees with its counts is refused. An empty sample, an empty pool D, or no reviewed positive product fails. |
+| **B. G2 evidence** | Activation accepted a sample report whose `gate.passed` was `true`, with only its ruleset hash and reconciliation counts checked. | **Report v2** (`omnitarget.policy.sample-report.v2`): aggregate counts only, signed by both reviewers.<br><br>**The validator** (`sample-report.ts`) recomputes, rather than reads:<br>- the selection, from the eligible counts;<br>- every measure, rate, denominator and bound, from the cells;<br>- every pool's, group's and vertical's results, from the same cross-tab, matched key for key (PR #104 follow-up, below);<br>- the reconciliation and acceptance accounting;<br>- the gate.<br><br>A report whose gate disagrees with its counts is refused. An empty sample, an empty pool D, or no reviewed positive product fails. |
 | **C. P22** | The second reviewer was a name in the record. | **The second reviewer** is the trust root's one `p22_second_reviewer`. Each reviewer attests their own completed blind review with their own key before any reconciliation exists, bound to the run, seed, ruleset, population digest, sample record and their review file's digest. Both sign the final report body.<br><br>**Separation.** The rule owner may hold no other role, so one key cannot sign both reviews. |
 | **D. Checkout guard** | `--execute` needed only a clean tracked tree and `HEAD` on `origin/staging`. | **The guard** (`checkout.ts`) needs:<br>- no modified, staged or untracked path;<br>- `HEAD` exactly `origin/staging`;<br>- `origin/staging` equal to the remote branch now (`git ls-remote`);<br>- `HEAD` equal to the tip the authority and trust root were read at.<br><br>**The recheck.** It is checked again inside the `service_role` transaction, against the head the operator signed, immediately before the one call. A failure rolls back. |
 
@@ -1970,6 +1970,52 @@ Each person generates their own key. The owner confirms each fingerprint directl
 - **Not done:** registration, approval, activation, retirement, review and the lock.
 
 **G2 is not complete.** It stays held.
+
+#### PR #104 follow-up: group and vertical results verifiable
+
+**The gap.** The review of the remediation at `419e87f` found that the report's cells were aggregated by pool. So `by_group` and `by_vertical` were checked only for their sample counts and grand totals. A signed report could move an outcome from one group or vertical to another, keep every total, and still validate.
+
+**What it is now** (schema unchanged, `omnitarget.policy.sample-report.v2`: no v2 report has ever been produced):
+
+- **One cross-tab.** `measurement.cells` holds one cell per pool × group × vertical × expected decision × engine decision × outcome, with a count. A cell names no product, review or label.
+- **Derived, not read.** `measuresFromCells` derives, from the cells alone:
+  - every pool's, `<pool>:<group>`'s and vertical's sample size, unsafe, over-restriction and excess-constraint counts;
+  - the four measures;
+  - every rate, denominator and 3/n bound.
+
+  It counts by outcome class, apart from `measureSample`'s count product by product. A test asserts the two agree on four synthetic samples.
+- **Matched exactly.** `by_pool`, `by_group` and `by_vertical` must equal the derived results key for key. A missing, extra or different key is refused; matching grand totals are not enough.
+- **Bound to the selection.** Each selected group's cells must count exactly the products selected for it.
+- **Well-formed.** The cells must be unique and in their one order. A cell must:
+  - name a selected group (in pool C, its own vertical);
+  - be a possible outcome;
+  - hold an engine decision its pool can hold.
+- **Unchanged:** the thresholds, the selection checks, reconciliation, acceptance, attestations and signatures. A reviewer's signature never substitutes for consistent counts.
+
+**What a reviewer reads before signing.** `sample.ts sign-report --run <folder> --role <role>` validates the measured body with every check but the two report signatures (`validateReportBody`). It refuses one that fails. It prints:
+
+- the whole aggregate report: every pool, group and vertical, the cross-tab, the measures with rates, denominators, thresholds and bounds, reconciliation, acceptance and the gate derived by the validator;
+- the body's SHA-256;
+- the role, person and trusted key fingerprints that are to sign.
+
+The reviewer signs only by repeating that SHA-256 as `--confirm`. The command signs the same body that `report` later validates, and refuses a `report-body.json` that differs from the one recomputed from the local files. The display holds aggregate counts only: no product fact, review ID or label.
+
+**The adversarial tests.** Each test alters a synthetic report and re-signs it with both throwaway reviewer keys, so both signatures verify. Each asserts that the refusal names the breakdown, that no signature or attestation problem is reported, and that the derived gate fails. The tests:
+
+- move pool D's over-restriction between its groups, in the published results or in the cells;
+- redistribute an unsafe result across groups, and across pools;
+- redistribute an excess constraint across verticals, in the published results or in the cells;
+- change group and vertical sample sizes with the overall size unchanged, including a consistent rewrite of everything but the cells;
+- duplicate, omit, merge, misplace or reorder cells with the grand total unchanged.
+
+**Verification:**
+
+- `pnpm exec vitest run scripts/ops/policy/sample-report.test.ts scripts/ops/policy/sample-core.test.ts`: 41 passed (`sample-report.test.ts` 24, 8 of them new; `sample-core.test.ts` 17).
+- `pnpm exec vitest run scripts/ops/policy/operator-core.test.ts`: 34 passed. Activation validates sample reports.
+- `npx tsc --noEmit -p .`, `pnpm exec eslint` on the changed files, and `git diff --check` are clean.
+- **Not run locally:** `ruleset.db.test.ts`. It needs migrations on a throwaway database, which this follow-up excluded; CI's Database job runs it.
+
+No staging access, migration, Shopify write, model call, key, trust-root entry, ruleset operation or lock. G2 stays held.
 
 ## Approval record
 
@@ -2082,3 +2128,4 @@ Each person generates their own key. The owner confirms each fingerprint directl
   - a change to P15, P26 or any Meta V1 policy decision.
 
   PR #104 stays open and unmerged; merging needs separate owner authorisation. G2 is held.
+- **2026-12-15 (PR #104 follow-up):** The review of the remediation at `419e87f` required group and vertical sample results to be independently verifiable. This was done on the same branch, as described under "PR #104 follow-up". Thresholds, decisions, the empty trust root and G2 held are unchanged. PR #104 stays open and unmerged.

@@ -143,8 +143,8 @@ Corpus over-restrictions and excess constraints: each must be explained and acce
 - the run's identity and digests;
 - the P26 design and the P15 thresholds;
 - each pool's eligible and selected counts by group;
-- the measurement, as cells of expected decision × engine decision × outcome, with a count;
-- per-group and per-vertical totals;
+- the measurement, as one cross-tab of cells: pool × group × vertical × expected decision × engine decision × outcome, with a count. A cell carries no product, review ID or label;
+- per-pool, per-group and per-vertical results (sample size, unsafe, over-restriction and excess constraint);
 - the reconciliation and acceptance counts with their files' digests;
 - the two reviewers' attestations and their two signatures over the body.
 
@@ -164,6 +164,8 @@ No product, merchant, customer, review ID or individual label is committed.
 - That command refuses once the reconciliation has begun, and refuses a second attestation of the same review.
 - Labels changed after an attestation no longer match its digest, and are refused.
 - Both reviewers then sign the final report body, so neither can change a count without breaking the other's signature.
+- Each runs `sample.ts sign-report --run <folder> --role <role>` first. It prints the whole aggregate report as validated (every pool, group and vertical, the cross-tab, the measures, rates, denominators and bounds, reconciliation, acceptance and the derived gate), the body's SHA-256, and the role, person and trusted key that are to sign. It refuses a report that does not validate.
+- The reviewer then signs with `--signing-key <own key> --confirm <that SHA-256>`. A different body is refused, and `report` validates the same body.
 
 **What the activation validator recomputes** (`scripts/ops/policy/sample-report.ts`). The report's own `gate` is an outcome to compare, not evidence. The validator recomputes:
 
@@ -174,10 +176,11 @@ No product, merchant, customer, review ID or individual label is committed.
   - unmet minimums, and each group's floor (at least 5 per area in A and B, one per vertical in C, proportional allocation in D);
   - pool A holds only the six high-risk areas, and pool D only prohibited, unresolved and requirement-outstanding withholds (never a not-covered product or a ruleset problem);
   - the excluded counts add up.
-- **Measurement,** from the cells:
-  - every cell is possible, and every engine decision is one its pool can hold;
+- **Measurement,** from the cross-tab:
+  - the cells are unique and in their one order; every cell is possible, names a selected group (in pool C, its own vertical), and holds an engine decision its pool can hold;
+  - each selected group's cells count exactly the products selected for it;
   - unsafe (pools A to C), over-restriction (pool D), excess constraints (constrained products in A and B), correctly constrained, every rate and denominator, and the 95% bounds (3/n);
-  - the per-group and per-vertical totals.
+  - every pool's, group's and vertical's sample size and outcome counts, which must equal the published ones exactly, key for key. Matching grand totals are not enough.
 - **Reconciliation:** every disagreement is reconciled.
 - **Acceptance:** every over-restriction and excess constraint is explained and decided by the rule owner. A rejected one fails the gate.
 - **Signatures:** both attestations, and both signatures over the body.
