@@ -1,15 +1,15 @@
 # Phase 6.5: advertising policy eligibility and intelligence
 
-**Status: Revision 3.2 approved on 2026-12-07, with P21 and P25 as recorded. Task 6.5-1 is complete (PR #99, merged into `staging`). Task 6.5-2 is complete (PR #100, merged into `staging` as `c2d7885`). Task 6.5-3 is complete (migrations 0067 and 0068, both applied to the staging database; PR #101, merged into `staging` as `71ed724`). Task 6.5-4 is complete (no migration; PR #102, merged into `staging` as `96f583e`). Task 6.5-5 is implemented and in review (no migration); it is not merged. Task 6.5-6 is not authorised. The product owner's G1 decisions of 2026-12-08 are recorded below, including the close-out: G1 is complete except P22, which stays open for the 6.5-6 gate. Physical gaming equipment is excluded from P21-2, and the gambling signal vocabulary keeps only the six exact P21-2 phrases (G1-15-A1). G2 has not taken place: the Meta ruleset is a draft, no database holds it, and nothing activates it. Completing G1 approves no future capability, and each task needs its own authorisation (P24).**
+**Status: Revision 3.2 approved on 2026-12-07, with P21 and P25 as recorded. Task 6.5-1 is complete (PR #99, merged into `staging`). Task 6.5-2 is complete (PR #100, merged into `staging` as `c2d7885`). Task 6.5-3 is complete (migrations 0067 and 0068, both applied to the staging database; PR #101, merged into `staging` as `71ed724`). Task 6.5-4 is complete (no migration; PR #102, merged into `staging` as `96f583e`). Task 6.5-5 is complete (no migration; PR #103, merged into `staging` as `44f699f`). Task 6.5-6 is implemented and in review (no migration); it is not merged. Its G2 is held at the pre-activation state, because staging has no product the sample could draw. The product owner's G1 decisions of 2026-12-08 are recorded below, including the close-out: G1 is complete except P22, which stays open for the 6.5-6 gate. Physical gaming equipment is excluded from P21-2, and the gambling signal vocabulary keeps only the six exact P21-2 phrases (G1-15-A1). G2 has not taken place: the Meta ruleset is a draft, no database holds it, and nothing activates it. Completing G1 approves no future capability, and each task needs its own authorisation (P24).**
 
 - **Authoritative specification:** the Revision 3.2 proposal (71 pages). This document records task results and decisions; it does not restate the specification.
 - **Task 6.5-1** (sources, census, coverage inventory, interpretation register, map, questions, evidence requirements, manifest, channel registry and corpus): branch `phase6.5/task1-sources-coverage`, from `staging` at `4bccd87`. No migration.
 - **Task 6.5-2** (pinned taxonomy, engine, decision procedure, corpus harness, property and mutation tests): branch `phase6.5/task2-engine-harness`, from `staging` at `c5923c5`. No migration. Merged into `staging` as `c2d7885` (PR #100).
 - **Task 6.5-3** (the six policy tables, their write functions, permissions, append-only triggers and compliance deletion): branch `phase6.5/task3-policy-tables`, from `staging` at `c2d7885`. Migration `0067_policy_tables`, corrected forward by `0068_policy_corrections` after the independent audit of PR #101. Merged into `staging` as `71ed724` (PR #101).
 - **Task 6.5-4** (the policy evidence extension and the on-demand assessment service): branch `phase6.5/task4-service-extension`, from `staging` at `71ed724`. No migration. Merged into `staging` as `96f583e` (PR #102).
-- **Task 6.5-5** (the owner's backend endpoints for policy questions, answers and typed authorisation records): branch `phase6.5/task5-owner-endpoints`, from `staging` at `96f583e`. No migration.
-- **The Meta ruleset is a draft.** Nothing activates it, and no `rulesets/activated.json` exists. The 6.5-4 service calls the engine on demand, but no route, page or job calls the service, and it refuses every database ruleset while no lock is committed. The 6.5-5 owner endpoints resolve the same chain, so until 6.5-6 activates a ruleset they show no questions and record no answer or authorisation record. Migration 0067 creates the ruleset tables but registers no ruleset.
-- Task 6.5-6 needs its own authorisation.
+- **Task 6.5-5** (the owner's backend endpoints for policy questions, answers and typed authorisation records): branch `phase6.5/task5-owner-endpoints`, from `staging` at `96f583e`. No migration. Merged into `staging` as `44f699f` (PR #103).
+- **Task 6.5-6** (the rule owner's operator command, the read-only staging census and sample, the blind review tooling, the corpus measurement and the coverage report; G2): branch `phase6.5/task6-sample-activation`, from `staging` at `44f699f`. No migration. G2 is held: see "Task 6.5-6" and [the coverage report](phase-6.5-coverage-report.md).
+- **The Meta ruleset is a draft.** Nothing activates it, and no `rulesets/activated.json` exists. The 6.5-4 service calls the engine on demand, but no route, page or job calls the service, and it refuses every database ruleset while no lock is committed. The 6.5-5 owner endpoints resolve the same chain, so until G2 activates a ruleset they show no questions and record no answer or authorisation record. No ruleset is registered in the staging database.
 
 ## Task results
 
@@ -1704,6 +1704,196 @@ Messages are client-safe. A validation refusal names the field at fault, and not
   - AI evaluations and live tests: no prompt, model or external integration changed.
 - **No staging database operation.**
 
+### Task 6.5-6: operator command, staging census and sample, coverage report; G2 held (no migration)
+
+Authorised on 2026-12-15, together with the PR #103 merge. In brief:
+
+- **Built.** The rule owner's operator command for the five ruleset lifecycle functions. The read-only staging census and seeded sample. The blind review, reconciliation and acceptance files and their checks. The sample measurement.
+- **Staging has no eligible product.** The census found 2 covered products on the two shops and no stored Task 4 evidence package, so the draw selected 0 of 150 products.
+- **The corpus passes P15.** No human review was possible, and P22 stays open.
+- **G2 is held.** Nothing is registered, approved or activated, and no lock exists.
+
+The numbers are in [the coverage report](phase-6.5-coverage-report.md).
+
+#### Module layout
+
+| File | Role |
+|---|---|
+| `scripts/ops/policy/staging.ts` | The one database target, and how the commands reach it: target refusal, the verified-TLS session pooler, the database's identity check, and the read-only or `service_role` transaction. |
+| `scripts/ops/policy/operator-core.ts` | The operator command's rules, pure: the command allowlist, the authority record, who may act, preconditions, the single planned call, the corpus gate, the lock and the grants. |
+| `scripts/ops/policy/ruleset.ts` | The command: git reads of the record and the reviewed file, read-only database reads, the plan, and `--execute`. |
+| `scripts/ops/policy/sample-core.ts` | The sample's rules, pure: pools, the seeded draw, review files, label, reconciliation and acceptance checks, measurement and the sample gate. |
+| `scripts/ops/policy/sample.ts` | `census`, `draw` and `measure`. |
+| `src/modules/policy/engine.ts` | Adds `categoryCoverage`, a category's coverage and engaged areas from the map alone; `evaluatePolicy` is unchanged. |
+| `src/modules/policy/corpus/harness.ts` | Exports `classify`, which the sample measurement reuses; no logic change. |
+| `architecture/policy-approvals/README.md` | The authority record. |
+| `architecture/phase-6.5-coverage-report.md` | The coverage and limitations report. |
+
+`.gitignore` adds `/evals/policy/.local/`. `vitest.config.ts` and `vitest.db.config.mjs` run `scripts/ops/policy/**/*.test.ts` in Verify and `*.db.test.ts` in Database.
+
+#### The operator command
+
+Run from a checkout: `pnpm exec tsx --tsconfig scripts/ops/policy/tsconfig.json scripts/ops/policy/ruleset.ts <command> …`.
+
+| Command | What it does |
+|---|---|
+| `status` | Read-only: the rulesets, their reviews, and who may execute the five functions |
+| `lock` | Read-only: prints `rulesets/activated.json` for the active rulesets, validated by the service's `prepareLock`; writes nothing |
+| `verify` | Read-only: resolves a channel through the assessment service's own `resolveRuleset` (database row, committed lock and committed file) |
+| `register`, `approve`, `activate`, `retire`, `review` | Plans one call; makes it only with `--execute` |
+
+**Target.** Credentials come only from the env file the operator names. The operator names the expected project, which must be staging. Every reference in the database and Supabase URLs must be staging, and the production reference is refused by name. The connection uses the session pooler, with TLS verified against the pinned roots. Before any work, the database must identify itself: exactly the two test shops, with 0067 and 0068 applied. Nothing prints a credential.
+
+**Who may act (the rule owner and the approval reference).** A service-role credential only proves that the caller can reach the database. So every operation needs an authority record (see [the README](policy-approvals/README.md)):
+
+- **Where it lives.** A JSON file under `architecture/policy-approvals/`, merged into `origin/staging`, so it went through a reviewed PR merged on the owner's authorisation.
+- **How it is named.** As `<path>@<commit>`, which the database records as the approval reference.
+- **The author and rule owner.** It names them exactly as the reviewed file's `approval` block does (`author_is_approver: false`), and the rule owner signs it.
+- **The operator.** `--actor` must be the rule owner, and `--confirm` must repeat the content SHA-256.
+
+**Checked before any call:**
+
+- the arguments, against a per-command allowlist;
+- the record's schema, its merge, and its operation, channel, version, path, commit and hash;
+- the reviewed file at the ruleset commit: merged, the same hash, channel and version, and canonical text that hashes to it;
+- self-approval, including a respelled name;
+- the row's state for the transition, and its hash, commit, path, author and approver.
+
+Each operation adds its own conditions:
+
+- **Approval** needs the corpus gate (P15), computed entirely at the ruleset commit.
+- **Activation** needs the G2 sign-off:
+  - the nine gates;
+  - a second reviewer, who is neither the rule owner nor the author;
+  - the limitations statement and its hash;
+  - the committed coverage report and sample report, each matching its hash, with the sample report measured on this ruleset, passed and reconciled;
+  - the corpus gate;
+  - fresh sources.
+- **A review** needs a reviewer who is not the approver, and every source once.
+
+`--execute` runs only from a clean checkout whose `HEAD` is on `origin/staging`. It makes the one fixed statement, as `service_role`, after the identity check. A database refusal is reported by its policy code (raised exceptions only), and anything else by SQLSTATE.
+
+**The database keeps its own checks.** 0067 and 0068 are unchanged, and the DB test bypasses the command to show that each check still refuses:
+
+- hash recomputation (`policy_ruleset_hash_mismatch`);
+- self-approval;
+- approver and commit match;
+- transitions;
+- `policy_ruleset_not_reviewable`;
+- review self-approval and sources;
+- `policy_ruleset_stale`;
+- immutable content and no deletion;
+- EXECUTE for `service_role` only. `authenticated` and `anon` get SQLSTATE 42501.
+
+**Never reachable from the application** (`boundaries.test.ts`):
+
+- no file under `src/` imports `scripts/ops`;
+- outside migrations and database tests, only `operator-core.ts` names the five functions;
+- each operation is one fixed statement, executed only through `withServiceRole` after the identity check;
+- only `--execute` writes.
+
+There is no UI, route, page or job. Subagents may not run `scripts/ops` (the guard hook).
+
+**Read-only on staging, 2026-12-15:**
+
+- `status`: no ruleset registered, and the grants are as 0068 sets them: `service_role` may execute the five functions, `anon` and `authenticated` may not, with no grant problem;
+- `verify --channel meta`: `missing`;
+- `lock`: `activated: []`.
+
+No operation was planned or executed against staging.
+
+#### The staging census and sample
+
+**What is assessed.**
+- The draft ruleset is evaluated in memory, for corpus evaluation, as the corpus is. It is not registered.
+- A product is assessed only with its own latest stored Task 4 package and a policy evidence extension, built in memory from the mirror, that describes the same product sync. Nothing is rebuilt or invented; E1 stays deferred to A1.
+- No owner answers or authorisation records exist on staging (checked), so a product that needs one withholds as `unresolved`.
+- The census and draw run in one read-only transaction (`transaction_read_only = on` is asserted) and write nothing to staging.
+
+**The pools** (spec "Staging sample"):
+- **A:** a positive decision in a category whose map path engages exactly one high-risk area: tobacco, weapons, drugs, health and wellness, alcohol or hazardous goods. At least 5 per area.
+- **B:** other `allow_with_constraints`, at least 5 per primary restricted area.
+- **C:** other `allow`, one per vertical, largest first.
+- **D:** withheld, in proportion to the primary reason, excluding `not_covered` and the stale step.
+- **Order and seed.** A, B, C and D fill in that order; spare slots pass to A, B, C, D; there is one recorded seed. No product is in two pools or selected twice.
+
+**Result.** 2 covered products on staging, 0 assessed (no stored package), 0 eligible in every pool. The draw used seed `p656-2026-12-15-s1` (run `p656-20261215T094734Z`), selected 0 and wrote nothing.
+
+#### Blind review, reconciliation and acceptance (tooling; not used)
+
+- **The draw's files.** `draw` writes three files, only inside `evals/policy/.local/<run>/` and only after `git check-ignore` confirms the path, each with mode 600, never overwriting:
+  - `sample.json`, with the engine's results, for measurement only;
+  - `review-rule_owner.json`;
+  - `review-second_reviewer.json`.
+- **What a review file holds.** The product's facts and the ruleset's reference: areas, constraint rules, questions. It has no engine result, pool, group or other reviewer's label, and each reviewer gets their own seeded order. Each label records:
+  - the expected decision and primary reason;
+  - the expected constraint rules;
+  - the reasoning;
+  - whether it is ambiguous, with a note.
+- **What `measure` requires.**
+  - Two completed reviews, by two different named reviewers, covering exactly the sample, every label complete.
+  - Disagreements go to a reconciliation file. The command writes the template only after both reviews are complete. Both reviewers' names must match their reviews; each original label stays unchanged beside the reconciled one; every item needs a note.
+  - Every over-restriction and excess constraint needs the rule owner's explanation and decision.
+  - Nothing is resolved silently, and only an aggregate report (`omnitarget.policy.sample-report.v1`) leaves the local folder.
+
+No review file was written, because the sample was empty.
+
+#### Data handling
+
+- `/evals/policy/.local/` is ignored by git. This was verified with `git check-ignore` before any staging read.
+- The folder is empty at closure: no sample, review or label file was created.
+- The scratch census check ran outside the repository and has been deleted.
+- Only aggregates are committed (the coverage report).
+- No regression arose, so no synthetic corpus case was added.
+
+#### Thresholds and G2
+
+- **Corpus (P15):** passed. 682 cases, 0 unsafe, 0% over-restriction overall and in every area, 0% excess, 105 of 105 correctly constrained.
+- **Sample:** not measurable, with 0 sampled. No unsafe rate, over-restriction, excess, disagreement or statistical bound can be reported.
+- **G2:** gates 1, 3, 4, 5 and 8 are unmet and gate 6 is only partly met; see the coverage report, section 7. G2 is held at the pre-activation state: there is no partial activation, no registration and no lock.
+
+#### What G2 needs from the owner
+
+- **Products the sample can draw.** One of these, each needing its own authorisation:
+  1. **A bounded, categorised dev-store sample on omni-dev, with brief generation for those products.** Generating briefs stores Task 4 packages. This was the owner's stated preference on 2026-12-08. It needs Shopify writes to the dev store, and model calls and credits under the Phase 6 Task 2 billing restriction.
+  2. **A1 (package persistence before the brief gate).** It removes the need to generate briefs, but still needs categorised products.
+  3. **A specification amendment (P15, P26)** to activate V1 on corpus evidence alone and measure staging later. This changes what G2 means.
+
+  Recommended: option 1, with or without option 2.
+- **In every case:**
+  - the rule owner's and the second reviewer's (P22) blind reviews;
+  - reconciliation and acceptance;
+  - the signed limitations statement;
+  - the authority records, merged through a PR before the command runs.
+
+#### Interpretations and decisions for review
+
+1. **Pool A.** "A vertical the ruleset maps to exactly one high-risk area" is read as the product's category path engaging exactly one of the six areas through the map: a rule, a requirement or a grey zone, not a plain exclusion.
+   - It is category-only. Product evidence (a bundle, a weak signal) can raise more areas in the assessment without moving a product into A.
+   - A category engaging two or more high-risk areas goes to B, C or D. Apparel engages four.
+2. **Pool B's "primary restricted area"** is the first restricted area in the ruleset's area order.
+3. **Reviewers label the state at sampling time**, with no owner answers: where V1 needs an answer, the expected outcome is withhold `unresolved`.
+4. **Every operation needs a record signed by the rule owner, not only activation and freshness review.** Registration, approval and retirement need one too. Approval also needs the corpus gate.
+5. **The lock is committed by a PR after activation.** Between activation and that merge, the service refuses the active ruleset (fail closed).
+   - That PR also changes `committedGovernance`, which still uses `NO_ACTIVATED_RULESETS`, to import the committed `rulesets/activated.json`.
+   - This task does not make that change: a build cannot import a lock file that does not exist yet, and committing an empty lock would contradict the 6.5-1 tests, which treat its absence as "nothing activated".
+6. **The rule owner's identity** is the name the reviewed file's `approval.approver` gives ("product owner"), checked against `--actor` and the record. The command cannot authenticate a person. It relies on the reviewed, owner-merged record, and on the guard hook keeping subagents from running it.
+
+#### Verification
+
+- **Unit tests:**
+  - `pnpm exec vitest run scripts/ops/policy/`: 3 files, 45 tests passed (`operator-core.test.ts` 20, `sample-core.test.ts` 16, `staging.test.ts` 9);
+  - `pnpm exec vitest run src/modules/policy`: 12 files, 244 passed, because `engine.ts` and `harness.ts` changed. This includes `engine.test.ts` (32), which checks `categoryCoverage` against `evaluatePolicy` on every corpus case;
+  - `pnpm exec vitest run src/platform/boundaries.test.ts`: 41 passed.
+- **DB test** on a throwaway local Postgres 17 (`127.0.0.1:55434`), built with `provision.mjs --baseline-only` and then `migrate.mjs up` through 0068: `ruleset.db.test.ts`, 4 passed. It covers the full lifecycle through the planned calls, the lock and `resolveRuleset` reaching `ready`, the database's own refusals and the grants.
+- **Types and lint:** `npx tsc --noEmit -p .` and `pnpm exec eslint` on the changed files are clean.
+- **Staging (read-only only):** `sample.ts census`, `sample.ts draw`, and `ruleset.ts status`, `verify` and `lock`. Every refused target (`--expect-ref` naming production) was refused before connecting. No staging write.
+- **Skipped:**
+  - the full unit and DB suites, which CI Verify and Database run on the final head;
+  - `service.db.test.ts` and `owner.db.test.ts`: the service, repository and owner modules did not change;
+  - `pnpm build`: no route, page or Next.js configuration changed; CI runs it;
+  - AI evaluations and live tests: no prompt, model or external integration changed.
+
 ## Approval record
 
 - **2026-12-07:** Revision 3.2 approved, with P21 and P25 as recorded. Task 6.5-1 authorised: research, census, coverage inventory and the G1 deliverables, with one PR into `staging`. Tasks 6.5-2 to 6.5-6 each need separate authorisation.
@@ -1766,3 +1956,35 @@ Messages are client-safe. A validation refusal names the field at fault, and not
   - Task 6.5-6.
 
   The Task 6.5-5 PR is not to be merged without separate owner authorisation.
+- **2026-12-15 (PR #103 merge; Task 6.5-6):** The product owner authorised merging PR #103 and implementing Task 6.5-6.
+
+  PR #103 was revalidated before merging: open, base `staging`, head `a2e9f75`, merge state clean, Verify and Database green in run 49502797900. It was merged with a merge commit, `44f699f`, whose tree equals the PR head's. Post-merge CI run 49508179455 was green (Verify and Database). Vercel's build step ignored the commit, `main` is unchanged, and there was no staging database operation.
+
+  Task 6.5-6 scope:
+  - a genuinely restricted operator command for the five ruleset lifecycle functions;
+  - the read-only staging census and sample, with the reviewed draft as an in-memory input;
+  - blind human review by the rule owner and the second reviewer (P22);
+  - the corpus and sample thresholds, and the coverage and limitations report;
+  - the G2 activation process.
+
+  The authorisation is not a pre-signed approval of results not yet reviewed. The ruleset is not to be activated, and no active lock created, until the human reviews and G2 approval are complete. If a gate is unmet, the task stops at the pre-activation state and reports the blocker.
+
+  Not authorised:
+  - A1 and A2;
+  - E1;
+  - stale precedence;
+  - Phase 6 Task 6;
+  - metaobject field-type changes;
+  - new migrations or tables;
+  - UI;
+  - Google, TikTok or Pinterest rulesets;
+  - production access;
+  - the `migrate.mjs` TLS hardening task.
+
+  The Task 6.5-6 PR is not to be merged without separate owner authorisation.
+
+  **Outcome:**
+  - The operator command and the sample tooling are built.
+  - Staging had 0 eligible products, so the sample was 0 of 150 and no review was possible.
+  - The corpus passes P15.
+  - G2 is held: nothing was registered, approved or activated, and no lock was committed. The owner's options are under "What G2 needs from the owner".
