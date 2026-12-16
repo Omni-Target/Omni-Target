@@ -12,12 +12,14 @@
  *         --channel meta --version 1 --actor "<rule owner>" \
  *         --record architecture/policy-approvals/<file>.json@<commit> --confirm <content sha256> \
  *         [--execute --signing-key <the rule owner's key>]
+ *   (activate also takes --sample-report evals/policy/.local/<run id>/fetched-sample-report.json: the private report's
+ *   verified local copy, written by sample.ts fetch; the record signs its plaintext SHA-256 and size and its summary)
  *
  * status, lock and verify only read, in one read-only transaction. An operation first checks its authority from git
  * alone (operator-core.ts checkAuthority): the record and its signatures at the record's commit, the record unchanged on
  * the current origin/staging tip, and the trust root on that tip (authority.ts); without it the command does not
- * connect. It then evaluates the corpus at the ruleset commit (approval and activation) and the G2 evidence at the
- * record's commit (activation), reads the database row read-only, and prints the single call it would make, or every
+ * connect. It then evaluates the corpus at the ruleset commit (approval and activation) and the G2 evidence
+ * (activation: the coverage report at the record's commit, and the private sample report's local copy), reads the database row read-only, and prints the single call it would make, or every
  * reason it may not. Only with --execute, and only from a fully clean checkout whose HEAD is exactly the remote staging
  * tip (checkout.ts), does it ask the operator to sign an execution challenge with the rule owner's key (ssh-keygen: the
  * passphrase or the security key's touch), verify that signature under the trust root, and then make that one call as
@@ -29,8 +31,8 @@
  */
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type pg from "pg";
 import { canonicalJson, sha256Hex } from "@/modules/briefs/evidence-package/canonical";
@@ -44,11 +46,12 @@ import { NAMESPACES, parseTrustRoot, sshKeygenSign, sshKeygenVerifier, TRUST_ROO
 import { checkoutProblems, readCheckout } from "./checkout";
 import {
   authenticateOperator, checkAuthority, CommandRefused, corpusGate, GRANT_ROLES, grantProblems, lockContent, OPERATOR_FUNCTIONS, OPERATOR_ROLE, operatorStatement,
-  operatorStatementText, parseCommand, parseRecordRef, parseVersion, planOperation, sha256Text, SIGNING_KEY_FLAG, signaturePaths, trustedSigners,
+  operatorStatementText, parseCommand, parseRecordRef, parseVersion, planOperation, SAMPLE_REPORT_FLAG, sha256Text, SIGNING_KEY_FLAG, signaturePaths, trustedSigners,
   PUBLIC_GRANTEE, type AclEntry, type ActivationEvidence, type ActiveRow, type AuthorityInput, type AuthorityRecord, type CorpusGate, type GrantRow,
   type Grants, type Operation, type PlannedCall,
   type ReviewedRuleset, type RulesetRow,
 } from "./operator-core";
+import { MAX_PLAINTEXT_BYTES } from "./evidence-envelope";
 import { connectStaging, readEnvFile, stagingTarget, withOperatorRole, withReadOnly, type Query } from "./staging";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
@@ -147,19 +150,34 @@ function corpusAt(ruleset: ReviewedRuleset, channel: string, version: number): C
   return corpusGate(evaluateCorpus(state.ruleset, { registry, ruleset: state }, files));
 }
 
-/** The G2 evidence files at the record's commit (not the tip, not the working tree): what the sign-off's hashes name. */
-function evidenceAt(commit: string, record: Extract<AuthorityRecord, { operation: "activate" }>): Omit<ActivationEvidence, "corpus"> {
-  const coverage = gitShow(commit, record.evidence.coverage_report.path);
-  const sample = gitShow(commit, record.evidence.sample_report.path);
-  let json: unknown = null;
+/**
+ * The private sample report's local copy (--sample-report): a regular file, not a link, inside the gitignored
+ * evals/policy/.local/, readable by its owner only, at most MAX_PLAINTEXT_BYTES. Its bytes are checked against the signed
+ * record by planOperation (sampleReportProblems); nothing of it is printed.
+ */
+function localSampleReport(path: string): Buffer {
+  const local = join(ROOT, "evals/policy/.local");
+  let real: string;
   try {
-    json = sample === undefined ? null : JSON.parse(sample);
+    real = realpathSync(resolve(path));
   } catch {
-    json = null;
+    throw new CommandRefused(`${SAMPLE_REPORT_FLAG}: no such file`);
   }
+  const rel = existsSync(local) ? relative(realpathSync(local), real) : "..";
+  if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) throw new CommandRefused(`${SAMPLE_REPORT_FLAG} must be a file inside evals/policy/.local/ (sample.ts fetch writes it there)`);
+  const stat = lstatSync(real);
+  if (!stat.isFile()) throw new CommandRefused(`${SAMPLE_REPORT_FLAG} is not a regular file`);
+  if ((stat.mode & 0o077) !== 0) throw new CommandRefused(`${SAMPLE_REPORT_FLAG} can be read by others: it must be mode 0600`);
+  if (stat.size === 0 || stat.size > MAX_PLAINTEXT_BYTES) throw new CommandRefused(`${SAMPLE_REPORT_FLAG} is not 1 to ${MAX_PLAINTEXT_BYTES} bytes`);
+  return readFileSync(real);
+}
+
+/** The coverage report at the record's commit (not the tip, not the working tree), and the sample report's local copy. */
+function evidenceFor(commit: string, record: Extract<AuthorityRecord, { operation: "activate" }>, sampleReport: Buffer): Omit<ActivationEvidence, "corpus"> {
+  const coverage = gitShow(commit, record.evidence.coverage_report.path);
   return {
     coverage_report: coverage === undefined ? null : { sha256: sha256Text(coverage) },
-    sample_report: sample === undefined ? null : { sha256: sha256Text(sample), json },
+    sample_report: { bytes: sampleReport },
   };
 }
 
@@ -324,7 +342,8 @@ async function operate(operation: Operation, flags: ReadonlyMap<string, string>,
   const record = authority.record;
   const ruleset = reviewedRuleset(record.ruleset_commit, record.ruleset_path);
   const corpus = ruleset && channel && version && (operation === "approve" || operation === "activate") ? corpusAt(ruleset, channel, version) : undefined;
-  const evidence = record.operation === "activate" && corpus ? { ...evidenceAt(ref.commit, record), corpus } : undefined;
+  const sampleReport = operation === "activate" ? localSampleReport(flags.get(SAMPLE_REPORT_FLAG) as string) : undefined;
+  const evidence = record.operation === "activate" && corpus && sampleReport ? { ...evidenceFor(ref.commit, record, sampleReport), corpus } : undefined;
 
   return connected(flags, async (client) => {
     const read = await withReadOnly(client, async (query, identity) => ({

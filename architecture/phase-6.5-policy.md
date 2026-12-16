@@ -1,6 +1,6 @@
 # Phase 6.5: advertising policy eligibility and intelligence
 
-**Status: Revision 3.2 approved on 2026-12-07, with P21 and P25 as recorded. Task 6.5-1 is complete (PR #99, merged into `staging`). Task 6.5-2 is complete (PR #100, merged into `staging` as `c2d7885`). Task 6.5-3 is complete (migrations 0067 and 0068, both applied to the staging database; PR #101, merged into `staging` as `71ed724`). Task 6.5-4 is complete (no migration; PR #102, merged into `staging` as `96f583e`). Task 6.5-5 is complete (no migration; PR #103, merged into `staging` as `44f699f`). Task 6.5-6 is complete (no migration; PR #104, merged into `staging` as `1b2906d`). PR 1 of its close-out is in review: decision D1, approved by the owner on 2026-12-16, with migration 0069 and the `policy_operator` role. It is not merged. 0069 was applied to staging on 2026-12-16, under the owner's standing staging authorisation, and verified (see "Staging application of 0069"). Its G2 is held at the pre-activation state, because staging has no product the sample could draw. The product owner's G1 decisions of 2026-12-08 are recorded below, including the close-out: G1 is complete except P22, which stays open for the 6.5-6 gate. Physical gaming equipment is excluded from P21-2, and the gambling signal vocabulary keeps only the six exact P21-2 phrases (G1-15-A1). G2 has not taken place: the Meta ruleset is a draft, no database holds it, and nothing activates it. Completing G1 approves no future capability, and each task needs its own authorisation (P24).**
+**Status: Revision 3.2 approved on 2026-12-07, with P21 and P25 as recorded. Task 6.5-1 is complete (PR #99, merged into `staging`). Task 6.5-2 is complete (PR #100, merged into `staging` as `c2d7885`). Task 6.5-3 is complete (migrations 0067 and 0068, both applied to the staging database; PR #101, merged into `staging` as `71ed724`). Task 6.5-4 is complete (no migration; PR #102, merged into `staging` as `96f583e`). Task 6.5-5 is complete (no migration; PR #103, merged into `staging` as `44f699f`). Task 6.5-6 is complete (no migration; PR #104, merged into `staging` as `1b2906d`). Its G2 close-out is the active work package, authorised by the owner on 2026-12-16 (decisions D2, D3, D4, D6, D7 and D8; see the approval record). PR 1 of it is complete: decision D1, migration 0069 and the `policy_operator` role, merged into `staging` as `328e50d` (PR #106), with 0069 applied to staging and verified (49 of 49 checks). PR 2, the private sample evidence, is in review. G2 is held at the pre-activation state: staging has no product the sample could draw, no signer or evidence recipient is provisioned, and every ruleset lifecycle operation and the runtime lock stay separately gated. The product owner's G1 decisions of 2026-12-08 are recorded below, including the close-out: G1 is complete except P22, which stays open for the 6.5-6 gate. Physical gaming equipment is excluded from P21-2, and the gambling signal vocabulary keeps only the six exact P21-2 phrases (G1-15-A1). G2 has not taken place: the Meta ruleset is a draft, no database holds it, and nothing activates it. Completing G1 approves no future capability, and each task needs its own authorisation (P24).**
 
 - **Authoritative specification:** the Revision 3.2 proposal (71 pages). This document records task results and decisions; it does not restate the specification.
 - **Task 6.5-1** (sources, census, coverage inventory, interpretation register, map, questions, evidence requirements, manifest, channel registry and corpus): branch `phase6.5/task1-sources-coverage`, from `staging` at `4bccd87`. No migration.
@@ -9,7 +9,8 @@
 - **Task 6.5-4** (the policy evidence extension and the on-demand assessment service): branch `phase6.5/task4-service-extension`, from `staging` at `71ed724`. No migration. Merged into `staging` as `96f583e` (PR #102).
 - **Task 6.5-5** (the owner's backend endpoints for policy questions, answers and typed authorisation records): branch `phase6.5/task5-owner-endpoints`, from `staging` at `96f583e`. No migration. Merged into `staging` as `44f699f` (PR #103).
 - **Task 6.5-6** (the rule owner's operator command, the read-only staging census and sample, the blind review tooling, the corpus measurement and the coverage report; G2): branch `phase6.5/task6-sample-activation`, from `staging` at `44f699f`. No migration. Merged into `staging` as `1b2906d` (PR #104). G2 is held: see "Task 6.5-6" and [the coverage report](phase-6.5-coverage-report.md).
-- **Task 6.5-6 close-out, PR 1** (decision D1: the lifecycle functions move to `policy_operator`, and the `--execute` checkout guard is hardened): branch `phase6.5/pr1-policy-operator-role`, from `staging` at `5385c12`. Migration `0069_policy_operator_role`, applied to staging on 2026-12-16 and verified; the PR is not merged. See "Task 6.5-6 close-out, PR 1".
+- **Task 6.5-6 close-out, PR 1** (decision D1: the lifecycle functions move to `policy_operator`, and the `--execute` checkout guard is hardened): branch `phase6.5/pr1-policy-operator-role`, from `staging` at `5385c12`. Migration `0069_policy_operator_role`, applied to staging on 2026-12-16 and verified. Merged into `staging` as `328e50d` (PR #106, head `171d776`) on 2026-12-16; post-merge CI run 49689104955 green. See "Task 6.5-6 close-out, PR 1".
+- **Task 6.5-6 close-out, PR 2** (decisions D2 to D4: the sample report stays private, encrypted and archived; the authority record carries its digest and its exact public summary): branch `phase6.5/pr2-private-evidence`, from `staging` at `328e50d`. No migration. In review. See "Task 6.5-6 close-out, PR 2".
 - **The Meta ruleset is a draft.** Nothing activates it, and no `rulesets/activated.json` exists. The 6.5-4 service calls the engine on demand, but no route, page or job calls the service, and it refuses every database ruleset while no lock is committed. The 6.5-5 owner endpoints resolve the same chain, so until G2 activates a ruleset they show no questions and record no answer or authorisation record. No ruleset is registered in the staging database.
 
 ## Task results
@@ -2206,7 +2207,7 @@ These rules are in `supabase/migrations/README.md` ("0069 and the policy operato
 
 #### Staging application of 0069 (2026-12-16)
 
-Under the owner's standing staging authorisation of 2026-12-16 (see the approval record). PR #106 is not merged, and no ruleset operation ran.
+Under the owner's standing staging authorisation of 2026-12-16 (see the approval record). PR #106 was not yet merged then (it was merged later that day, as `328e50d`), and no ruleset operation ran.
 
 - **Target, verified before each operation:**
   - the local configuration names only the staging project `eraycbxedmufsdvhtrvk`, never the production reference;
@@ -2235,6 +2236,63 @@ Under the owner's standing staging authorisation of 2026-12-16 (see the approval
 - **The role switch on staging:** in a read-only transaction, `SET LOCAL ROLE policy_operator` gave `current_user = policy_operator`, and reading the ledger as it was refused (42501). The next transaction ran as `postgres` again.
 - **The operator command:** `ruleset.ts status` (read-only) from the PR head reported the staging identity with last migration 0069, no rulesets, and an empty `grantProblems` over all 25 grant rows. The trust root still has no signers.
 - **Not run on staging:** the down script, any write outside the migration, the DB tests (they perform lifecycle calls), and any lifecycle function call, refused or not.
+
+### Task 6.5-6 close-out, PR 2: the private sample evidence (no migration; decisions D2 to D4)
+
+Under the owner's G2 close-out authorisation of 2026-12-16. This PR builds and tests the tooling only. It provisions nothing, draws no sample, writes to no store or bucket, holds no credential and changes no threshold, quota, design, gate or validator.
+
+**Why.** The full sample report holds reviewer names, work timestamps, signatures and small counts, and this repository is public. So the report is never committed (D2): it is encrypted on the operator's machine and archived in a private R2 bucket. Only its exact public summary is committed, inside the signed activation record (D4).
+
+| File | What it is |
+|---|---|
+| `scripts/ops/policy/evidence-envelope.ts` | Client-side envelope encryption (D3): a fresh 256-bit data key and IV per report, AES-256-GCM with the whole header authenticated, and the data key wrapped per recipient with age. Recipients come from the reviewed `architecture/policy-approvals/evidence-recipients.json`, which lists nobody yet, so everything fails closed. A recipient is never an SSH key, so signing and encryption keys stay separate. No identity is read by the code. |
+| `scripts/ops/policy/evidence-store.ts` | The archive protocol (design section 3): write journal, create-only writes with the SDK's retries off, reconciliation by write ID, verification after decryption, the lock probe, receipts; `fetch` and `close`. Explicit credential loading from the operator's own env file, never the process environment. A local `--store-dir` stand-in for tests. |
+| `scripts/ops/policy/evidence-acceptance.ts` | Stage C's live acceptance checks, run by the owner (412, 409, 403, deletion, bucket configuration, other buckets, other credentials). |
+| `scripts/ops/policy/sample-summary.ts` | The exact public summary, `omnitarget.policy.sample-summary.v1` (D4): only from a report that validates, every figure recomputed from the cross-tab, never a report rate copied. |
+| `scripts/ops/policy/operator-core.ts`, `ruleset.ts` | Authority record v3. Activation reads the private report's verified local copy (`--sample-report`, inside `evals/policy/.local/`, mode 0600) and checks it against the record. |
+| `scripts/ops/policy/sample.ts` | No report content on the console. The report is written to `sample-report.json`, and the subcommands `summary`, `limitations`, `recipients-check`, `recipient-proof`, `archive`, `fetch`, `close`, `evidence-acceptance` and `evidence-probe` are added. |
+| `architecture/policy-approvals/README.md`, `scripts/ops/runbooks/policy-evidence.md` | Custody, encryption, recipients, personal data, the archive flow, retention and the key-loss risks; Stage C provisioning and acceptance for the owner. |
+| `scripts/ops/policy/sample-report.ts`, `sample-core.ts`, `authority.ts` | Comments, and the reviewers' report view, now say the report is private rather than committed. No logic changes. |
+
+**Authority record v3.** The activation record's `evidence` holds:
+- the coverage report, as before;
+- the private report's `schema`, the canonical plaintext's `sha256` and `size`, and its `archive` (`store` `r2`, `bucket`, `key` = `sample-reports/<sha256>.envelope.json`, and the envelope's schema, SHA-256 and size);
+- `sample_summary`.
+
+Activation refuses:
+- a local file whose bytes are not the signed SHA-256 and size;
+- a file that is not canonical;
+- a report that does not validate in full or whose derived gate fails;
+- a summary that differs in anything, compared as canonical JSON.
+
+v2 records are refused. No record of either version exists.
+
+**The archive, in short.**
+- An upload that returned success is not evidence. Every success is downloaded, decrypted with the operator's own identity, and checked against the plaintext SHA-256 and size, the canonical form and the full validation.
+- A 404 never settles an uncertain write.
+- The lock must refuse an overwrite of the identical bytes with `ObjectLockedByBucketPolicy` before a receipt is written.
+- `close` re-verifies and re-probes before it removes the run's local files.
+
+**The public summary.** The identity and design constants, then overall, pool-level, cross-pool and statistical figures, exactly the D4 inventory. Never a group, vertical or cell figure, an identifier, the seed, a reviewer's name or time, an attestation or a signature. A report rate the validator accepts within 1e-12 does not reach it: rates are `count/n` and bounds `3/n`, recomputed. `sample.ts limitations` names, without counts, the covered areas and taxonomy verticals with no eligible product, for the signed limitations statement.
+
+**Tests and checks** (all offline; no credential, store, bucket or staging write):
+
+| Check | Result |
+|---|---|
+| `pnpm exec vitest run scripts/ops/policy src/platform/boundaries.test.ts`: 11 files, the new `evidence-store` (the T1 to T33 failure matrix against a fake R2 and the local store, and the R2 client's own classification and single request per attempt), `evidence-envelope` (with age itself where installed; it is not in CI, where those cases skip), `evidence-acceptance` and `sample-summary` included | 249 passed |
+| `TEST_DATABASE_URL=<throwaway local postgres:17, baseline then migrate up> pnpm exec vitest run --config vitest.db.config.mjs scripts/ops/policy/ruleset.db.test.ts`: the lifecycle through activation with a v3 record and the private report's bytes | 5 passed |
+| `pnpm exec tsc --noEmit -p scripts/ops/policy/tsconfig.json` | clean |
+| `pnpm exec eslint` on every changed file | clean |
+
+**Still open, each gated or the owner's:**
+- **Stage C:** Cloudflare provisioning and live acceptance (the runbook).
+- **The recipients and trust-root pull requests:** public keys only, each confirmed with its holder.
+- **The recovery decision:** spare identities.
+- **D7:** confirming that the nominated P22 reviewer is a different individual from the rule owner.
+- **Stage D:** the development-store population.
+- **The sample, the reviews and the AI pre-review.**
+- **The real archive.**
+- **The final activation approval.**
 
 ## Approval record
 
@@ -2376,3 +2434,30 @@ Under the owner's standing staging authorisation of 2026-12-16 (see the approval
   - anything else the roadmap designates.
 
   For staging, this replaces the D1 entry's "applying 0069 to staging, or any shared or hosted database access". The owner then directed the 0069 staging application, recorded in "Staging application of 0069". Merging PR #106 still needs separate approval.
+
+- **2026-12-16 (PR #106 merged):** On the owner's authorisation, PR #106 was merged into `staging` with a merge commit, as `328e50d` from head `171d776`. Post-merge CI run 49689104955 is green. D1 and PR 1 are complete.
+- **2026-12-16 (Task 6 G2 close-out):** The owner authorised the complete G2 close-out as one work package, which stops at the final activation approval. Approved:
+  - **D2:** the sample evidence in private Cloudflare R2;
+  - **D3:** custody and retention:
+    - a short-lived, rule-owner-only write credential, revoked after the archive is verified;
+    - separate, expiring read credentials for the rule owner, the P22 reviewer and named auditors;
+    - bucket administration through the owner's hardware-key account access, with no standing admin token and no emergency administrator;
+    - two-year lock-enforced retention, never indefinite;
+    - client-side envelope encryption with recipient-specific wrapping and keys kept out of the repository, application, CI, Trigger.dev and Claude's environment, with recovery proved before the first real archive;
+    - no second copy, its availability and key-loss risks reported;
+  - **D4:** the exact public summary, compared by canonical JSON equality, with per-area P15 results Reported through the signed private report and a limitations statement naming areas and verticals without counts;
+  - **D6:** hardware-backed signing keys for two independent people, each holding their own;
+  - **D7:** a nominated P22 reviewer, whose appointment needs confirmation that they are a different individual from the rule owner;
+  - **D8:** a development-store sample with generated briefs, with the necessary writes to the designated development store and the paid model calls the briefs need, never production stores or data.
+
+  Also authorised:
+  - Cloudflare inventory, provisioning and acceptance;
+  - development-store preparation;
+  - those bounded paid calls.
+
+  The owner added an independent AI technical pre-review of the evidence package before the formal P22 attestation; it does not replace either human review. Still separately gated:
+  - registration, approval, freshness review and activation of the ruleset;
+  - the activation-lock pull request;
+  - loading the lock into the runtime.
+
+  G2 is held.

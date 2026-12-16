@@ -457,3 +457,48 @@ describe("the ruleset lifecycle is an operator command, never an app route (Phas
     expect(checkout).toMatch(/problems\.push\(\.\.\.state\.integrity\.map\(/);
   });
 });
+
+describe("the private sample evidence stays private (Phase 6.5, task 6 close-out, PR 2; D2 to D4)", () => {
+  // The staging-sample report is encrypted and archived in a private bucket (scripts/ops/policy/evidence-store.ts); only
+  // its public summary reaches the repository, inside the signed authority record. The evidence credentials are read
+  // from the operator's own env files, never configured for the application, CI, Trigger.dev or Vercel.
+  const ROOT = process.cwd();
+  const walk = (dir: string, keep: (name: string) => boolean): string[] => readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (name === "node_modules" || name.startsWith(".")) return [];
+    return statSync(path).isDirectory() ? walk(path, keep) : keep(name) ? [path] : [];
+  });
+
+  it("names the evidence credentials, in code and configuration, only in the archive module and its tests", () => {
+    const CREDENTIAL = /POLICY_EVIDENCE_R2_/;
+    const isCode = (name: string) => /\.(?:ts|tsx|mts|cts|js|mjs|cjs|json|ya?ml|sh)$/.test(name);
+    const code = [...walk(join(ROOT, "src"), isCode), ...walk(join(ROOT, "scripts"), isCode), ...walk(join(ROOT, "evals"), isCode), ...walk(join(ROOT, "supabase"), isCode)]
+      .filter((path) => !path.endsWith("platform/boundaries.test.ts") && CREDENTIAL.test(readFileSync(path, "utf8")))
+      .map((path) => relative(ROOT, path)).sort();
+    expect(code).toEqual(["scripts/ops/policy/evidence-store.test.ts", "scripts/ops/policy/evidence-store.ts"]);
+    const config = [...readdirSync(join(ROOT, ".github/workflows")).map((name) => join(ROOT, ".github/workflows", name)),
+      ...["vercel.json", "vercel.ts", "trigger.config.ts", ".env.example", "package.json"].map((name) => join(ROOT, name))]
+      .filter((path) => { try { return CREDENTIAL.test(readFileSync(path, "utf8")); } catch { return false; } });
+    expect(config).toEqual([]);
+    const store = readFileSync(join(ROOT, "scripts/ops/policy/evidence-store.ts"), "utf8");
+    expect(store).not.toMatch(/process\.env\.POLICY_EVIDENCE|process\.env\[/);
+    expect(store).toMatch(/maxAttempts: 1,/);
+  });
+
+  it("commits no sample report: no tracked JSON outside the tests carries the report schema", () => {
+    const reports = walk(ROOT, (name) => name.endsWith(".json"))
+      .filter((path) => readFileSync(path, "utf8").includes('"omnitarget.policy.sample-report.v2"'))
+      .map((path) => relative(ROOT, path));
+    expect(reports).toEqual([]);
+  });
+
+  it("prints no report content: what a reviewer reads goes to a private file, and the report to sample-report.json", () => {
+    const sample = readFileSync(join(ROOT, "scripts/ops/policy/sample.ts"), "utf8");
+    expect(sample.match(/process\.stdout\.write\(/g)).toHaveLength(1);
+    for (const line of sample.split("\n").filter((l) => /renderReportBody\(/.test(l) && !/^import|^\s+labelAttestationProblems/.test(l))) {
+      expect(line).toMatch(/privately\(/);
+    }
+    expect(sample).not.toMatch(/process\.stderr\.write\([^)]*(?:JSON\.stringify\(statement|renderReportBody)/);
+    expect(sample).toMatch(/writeFileSync\(localPath\(path\), text, \{ mode: 0o600, flag: "wx" \}\)/);
+  });
+});

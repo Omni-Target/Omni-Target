@@ -18,12 +18,14 @@ import { canonicalJson, sha256Hex } from "@/modules/briefs/evidence-package/cano
 import { prepareRegistry } from "@/modules/policy/registry";
 import { NO_ACTIVATED_RULESETS, prepareLock, resolveRuleset, type PolicyGovernance } from "@/modules/policy/service";
 import { prepareTaxonomy } from "@/modules/policy/taxonomy";
-import { NAMESPACES, sshKeygenVerifier, type Namespace } from "./authority";
+import { NAMESPACES, parseTrustRoot, sshKeygenVerifier, type Namespace } from "./authority";
+import { evidenceKey } from "./evidence-store";
 import {
   AUTHORITY_SCHEMA, FUNCTION_SQL, G2_GATES, grantProblems, lockContent, OPERATOR_FUNCTIONS, planOperation, sha256Text,
   type CorpusGate, type Operation, type PlannedCall, type RulesetRow,
 } from "./operator-core";
 import { chainRepository, executePlan, hashTaken, readActive, readGrants, readRulesetRow } from "./ruleset";
+import { sampleSummary } from "./sample-summary";
 import type { Query } from "./staging";
 import { signedReport, signerEntry, syntheticBody, testKeys, trustRootJson } from "./test-kit";
 
@@ -101,9 +103,14 @@ function testRuleset(sourcesAgeDays = 5) {
   }
   const canonical = canonicalJson(content);
   const sha256 = sha256Hex(canonical);
-  /** A complete sample report on this ruleset, signed by both reviewers' test keys. */
+  /** A complete sample report on this ruleset, signed by both reviewers' test keys: its canonical bytes and public summary. */
   const report = signedReport(syntheticBody({ contentSha256: sha256, channel, people: { ruleOwner: OWNER, secondReviewer: SECOND }, signAs }), signAs);
-  return { channel, path: `${channel}/v1.json`, content, canonical, sha256, report, reportSha256: sha256Text(JSON.stringify(report)) };
+  const reportText = canonicalJson(report);
+  const trust = parseTrustRoot(TRUST);
+  if (!trust.ok) throw new Error(trust.problems.join("; "));
+  const summary = sampleSummary(report, { channel, version: 1, contentSha256: sha256, ruleOwner: OWNER, secondReviewer: SECOND, trust: trust.root, verify: sshKeygenVerifier });
+  if (!summary.ok) throw new Error(summary.problems.join("; "));
+  return { channel, path: `${channel}/v1.json`, content, canonical, sha256, reportText, reportSha256: sha256Text(reportText), summary: summary.summary };
 }
 type TestRuleset = ReturnType<typeof testRuleset>;
 
@@ -118,7 +125,14 @@ function record(t: TestRuleset, operation: Operation, extra: Json = {}): Json {
     activate: {
       second_reviewer: SECOND, limitations_statement: LIMITATIONS, limitations_statement_sha256: sha256Text(LIMITATIONS),
       gates: Object.fromEntries(G2_GATES.map((gate) => [gate, true])),
-      evidence: { coverage_report: { path: "architecture/test-coverage.md", sha256: "a".repeat(64) }, sample_report: { path: "evals/policy/test-report.json", sha256: t.reportSha256 } },
+      evidence: {
+        coverage_report: { path: "architecture/test-coverage.md", sha256: "a".repeat(64) },
+        sample_report: {
+          schema: "omnitarget.policy.sample-report.v2", sha256: t.reportSha256, size: Buffer.byteLength(t.reportText, "utf8"),
+          archive: { store: "r2", bucket: "omnitarget-policy-evidence", key: evidenceKey(t.reportSha256), envelope_schema: "omnitarget.policy.evidence-envelope.v1", envelope_sha256: "e".repeat(64), envelope_size: 9000 },
+        },
+        sample_summary: t.summary,
+      },
     },
     retire: { reason: "synthetic retirement" },
     review: {
@@ -147,7 +161,7 @@ async function plan(t: TestRuleset, operation: Operation, o: { recordExtra?: Jso
     trustRoot: TRUST, verify: sshKeygenVerifier,
     ruleset: { path: t.path, commit: RULESET_COMMIT, content: t.content, canonical: t.canonical, sha256: t.sha256 }, rulesetMerged: true,
     row: await readRulesetRow(q, t.channel, 1), hashTaken: await hashTaken(q, t.sha256), corpus: PASSING,
-    evidence: { coverage_report: { sha256: "a".repeat(64) }, sample_report: { sha256: t.reportSha256, json: t.report }, corpus: PASSING },
+    evidence: { coverage_report: { sha256: "a".repeat(64) }, sample_report: { bytes: Buffer.from(t.reportText, "utf8") }, corpus: PASSING },
     now: new Date(),
   });
 }

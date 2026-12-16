@@ -22,9 +22,11 @@
  *   - at --execute, the operator's own signature, made then, over an execution challenge binding the record, the
  *     ruleset, the staging head and the database (operatorStatement), verified under the rule owner's key: the operator
  *     is authenticated by holding the rule owner's key, not by --actor, which only states intent;
- *   - for activation (G2): the P22 second reviewer is the trust root's, and the committed sample report is validated
- *     from its counts and its reviewers' signatures (sample-report.ts), the corpus is evaluated at the ruleset commit, G1
- *     and the coverage inventory are read from the reviewed file, and the sources' freshness is computed. The nine gate
+ *   - for activation (G2): the P22 second reviewer is the trust root's, and the private sample report (a local file the
+ *     operator fetched from the archive, checked against the plaintext SHA-256 and size the record signs) is validated
+ *     from its counts and its reviewers' signatures (sample-report.ts), and its public summary equals the record's; the
+ *     corpus is evaluated at the ruleset commit, G1 and the coverage inventory are read from the reviewed file, and the
+ *     sources' freshness is computed. The nine gate
  *     booleans in the record are the rule owner's signed statement; every one that can be derived is derived, and a
  *     derived failure refuses whatever the record says.
  * The <path>@<commit> reference is what the database records as the approval reference. The database's own checks
@@ -42,7 +44,10 @@ import type { CorpusReport } from "@/modules/policy/corpus/harness";
 import {
   NAMESPACES, parseTrustRoot, personFor, samePerson, trustSummary, verifySigned, type Signer, type TrustRoot, type Verifier,
 } from "./authority";
-import { validateSampleReport } from "./sample-report";
+import { ENVELOPE_SCHEMA, MAX_ENVELOPE_BYTES, MAX_PLAINTEXT_BYTES } from "./evidence-envelope";
+import { BUCKET_NAME, evidenceKey } from "./evidence-store";
+import { SAMPLE_REPORT_SCHEMA, validateSampleReport } from "./sample-report";
+import { sampleSummary, sampleSummarySchema, summaryMatches } from "./sample-summary";
 
 export { samePerson } from "./authority";
 
@@ -50,7 +55,7 @@ export const OPERATIONS = ["register", "approve", "activate", "retire", "review"
 export type Operation = (typeof OPERATIONS)[number];
 export const READ_COMMANDS = ["status", "lock", "verify"] as const;
 
-export const AUTHORITY_SCHEMA = "omnitarget.policy.ruleset-authority.v2";
+export const AUTHORITY_SCHEMA = "omnitarget.policy.ruleset-authority.v3";
 export const RECORD_PATH = /^architecture\/policy-approvals\/[a-z0-9][a-z0-9._-]{0,120}\.json$/;
 /** The rule owner's signature beside a record, and a freshness review's source-reviewer co-signature. */
 export const signaturePaths = (recordPath: string) => ({ owner: `${recordPath}.sig`, reviewer: `${recordPath}.reviewer.sig` });
@@ -93,6 +98,24 @@ const evidenceFile = z.strictObject({
   path: z.string().regex(EVIDENCE_PATH).refine((p) => p.split("/").every((segment) => segment !== ".." && !segment.startsWith(".")), "no .. or hidden segments"),
   sha256: sha,
 });
+/**
+ * The private sample report, as the rule owner signs it (PR 2, D2 to D4): its canonical plaintext's schema, SHA-256 and
+ * size, which every copy is checked against after decryption, and where its encrypted envelope is archived. The report
+ * itself is never committed; the record carries its exact public summary instead.
+ */
+const archivedReport = z.strictObject({
+  schema: z.literal(SAMPLE_REPORT_SCHEMA),
+  sha256: sha,
+  size: z.number().int().min(1).max(MAX_PLAINTEXT_BYTES),
+  archive: z.strictObject({
+    store: z.literal("r2"),
+    bucket: z.string().regex(BUCKET_NAME),
+    key: z.string().max(200),
+    envelope_schema: z.literal(ENVELOPE_SCHEMA),
+    envelope_sha256: sha,
+    envelope_size: z.number().int().min(1).max(MAX_ENVELOPE_BYTES),
+  }),
+}).refine((r) => r.archive.key === evidenceKey(r.sha256), { message: "the archive key is not the evidence key of the report's SHA-256", path: ["archive", "key"] });
 const base = {
   schema: z.literal(AUTHORITY_SCHEMA),
   channel: z.string().regex(CHANNEL),
@@ -127,7 +150,7 @@ export const authoritySchema = z.discriminatedUnion("operation", [
     limitations_statement: z.string().trim().min(1).max(20000),
     limitations_statement_sha256: sha,
     gates,
-    evidence: z.strictObject({ coverage_report: evidenceFile, sample_report: evidenceFile }),
+    evidence: z.strictObject({ coverage_report: evidenceFile, sample_report: archivedReport, sample_summary: sampleSummarySchema }),
   }),
   z.strictObject({ operation: z.literal("retire"), ...base, reason: z.string().trim().min(1).max(2000) }),
   z.strictObject({
@@ -188,10 +211,14 @@ export interface RulesetRow {
   oldest_source_review_at: string | null;
 }
 
-/** What ruleset.ts read for an activation: the evidence files at the record's commit, and the corpus at the ruleset commit. */
+/**
+ * What ruleset.ts read for an activation: the coverage report at the record's commit, the private sample report's exact
+ * bytes from the operator's local file (fetched from the archive, decrypted and verified by `sample.ts fetch`, and checked
+ * again here against the signed record), and the corpus at the ruleset commit.
+ */
 export interface ActivationEvidence {
   coverage_report: { sha256: string } | null;
-  sample_report: { sha256: string; json: unknown } | null;
+  sample_report: { bytes: Buffer } | null;
   corpus: CorpusGate;
 }
 
@@ -324,7 +351,7 @@ export type AuthorityCheck =
  * Whether the rule owner authorised this exact record, and it is still in force. Checked before any database
  * connection, and again inside planOperation:
  *   - the record exists at its commit, that commit is on origin/staging, and the current tip holds the same bytes;
- *   - it parses as a v2 record for this operation, inside its validity window (at most 30 days);
+ *   - it parses as a v3 record for this operation, inside its validity window (at most 30 days);
  *   - the rule owner's signature over its exact bytes verifies under the trust root's rule_owner key for the person the
  *     record names (no key provisioned: refused), and, for a freshness review, the source reviewer's co-signature
  *     under a source_reviewer key for the named reviewer.
@@ -376,6 +403,40 @@ export function checkAuthority(input: AuthorityInput): AuthorityCheck {
   }
   if (problems.length > 0 || !owner.ok) return { ok: false, problems };
   return { ok: true, record, trust: trust.root, owner: owner.signer, reviewer };
+}
+
+// ------------------------------------------------------------------------------------------- the private sample report
+
+type ActivationRecord = Extract<AuthorityRecord, { operation: "activate" }>;
+
+/**
+ * The sample report activation is given (a local file the operator fetched), checked against the signed record: its
+ * exact bytes are the record's (SHA-256 and size), in canonical form, of the record's schema; the full report validation
+ * (counts, cross-tab, both attestations and both signatures) passes and its derived gate passes; and the public summary
+ * computed from it equals the record's exactly, as canonical JSON. Nothing in the file is trusted for having decrypted.
+ */
+export function sampleReportProblems(bytes: Buffer, record: ActivationRecord, ctx: Parameters<typeof validateSampleReport>[1]): string[] {
+  const signed = record.evidence.sample_report;
+  if (bytes.length !== signed.size || createHash("sha256").update(bytes).digest("hex") !== signed.sha256) {
+    return ["the sample report file is not the one the sign-off names (its SHA-256 and size differ)"];
+  }
+  const text = bytes.toString("utf8");
+  if (!Buffer.from(text, "utf8").equals(bytes)) return ["the sample report file is not UTF-8"];
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return ["the sample report file is not JSON"];
+  }
+  if (canonicalJson(json) !== text) return ["the sample report file is not in canonical form"];
+  if ((json as { schema?: unknown } | null)?.schema !== signed.schema) return [`the sample report is not ${signed.schema}`];
+  const validation = validateSampleReport(json, ctx);
+  if (validation.problems.length > 0) return validation.problems;
+  if (!validation.gate.passed) return validation.gate.failures.map((f) => `sample gate: ${f}`);
+  const summary = sampleSummary(json, ctx);
+  if (!summary.ok) return summary.problems;
+  if (!summaryMatches(record.evidence.sample_summary, summary.summary)) return ["the sign-off's sample summary is not, exactly, the summary computed from the sample report"];
+  return [];
 }
 
 // ---------------------------------------------------------------------------------------------------------- the plan
@@ -488,15 +549,10 @@ export function planOperation(input: PlanInput): Plan {
       else {
         if (!evidence.coverage_report) problems.push(`no coverage report at ${record.evidence.coverage_report.path} in the record's commit`);
         else if (evidence.coverage_report.sha256 !== record.evidence.coverage_report.sha256) problems.push("the coverage report does not hash to the sign-off's SHA-256");
-        if (!evidence.sample_report) problems.push(`no sample report at ${record.evidence.sample_report.path} in the record's commit`);
-        else {
-          if (evidence.sample_report.sha256 !== record.evidence.sample_report.sha256) problems.push("the sample report does not hash to the sign-off's SHA-256");
-          const validation = validateSampleReport(evidence.sample_report.json, {
-            channel, version, contentSha256: record.content_sha256, ruleOwner: record.rule_owner, secondReviewer: record.second_reviewer, trust, verify: input.verify,
-          });
-          problems.push(...validation.problems);
-          if (validation.problems.length === 0 && !validation.gate.passed) problems.push(...validation.gate.failures.map((f) => `sample gate: ${f}`));
-        }
+        if (!evidence.sample_report) problems.push("no sample report: give the verified local copy with --sample-report (sample.ts fetch writes it)");
+        else problems.push(...sampleReportProblems(evidence.sample_report.bytes, record, {
+          channel, version, contentSha256: record.content_sha256, ruleOwner: record.rule_owner, secondReviewer: record.second_reviewer, trust, verify: input.verify,
+        }));
         corpusMust(evidence.corpus);
         const { over_restriction_cases: over, excess_constraint_cases: excess } = evidence.corpus.measured;
         if (over + excess > 0) problems.push(`corpus: ${over} over-restriction(s) and ${excess} excess constraint(s) need the rule owner's explained acceptance, which this command cannot verify: activation refused`);
@@ -617,6 +673,12 @@ export class CommandRefused extends Error {}
 const TARGET_FLAGS = ["--env-file", "--expect-ref"] as const;
 const OPERATION_FLAGS = [...TARGET_FLAGS, "--channel", "--version", "--actor", "--record", "--confirm"] as const;
 
+/**
+ * --sample-report (activation only): the private sample report's verified local copy, inside the gitignored
+ * evals/policy/.local/ (sample.ts fetch writes it from the archive). The report is never committed.
+ */
+export const SAMPLE_REPORT_FLAG = "--sample-report";
+
 /** The allowlist: each command's required flags. Only the five operations take --execute; without it they only plan. */
 export const COMMAND_FLAGS: Readonly<Record<Command, readonly string[]>> = Object.freeze({
   status: TARGET_FLAGS,
@@ -624,7 +686,7 @@ export const COMMAND_FLAGS: Readonly<Record<Command, readonly string[]>> = Objec
   verify: [...TARGET_FLAGS, "--channel"],
   register: OPERATION_FLAGS,
   approve: OPERATION_FLAGS,
-  activate: OPERATION_FLAGS,
+  activate: [...OPERATION_FLAGS, SAMPLE_REPORT_FLAG],
   retire: OPERATION_FLAGS,
   review: OPERATION_FLAGS,
 });

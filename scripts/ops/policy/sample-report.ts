@@ -1,8 +1,10 @@
 /**
- * Phase 6.5, task 6.5-6 (PR #104 remediation): the committed staging-sample report and its independent validation (spec
- * "Human-reviewed staging sample", "Sample measurements", "Reported limitations", P15, P22 and P26).
+ * Phase 6.5, task 6.5-6 (PR #104 remediation): the staging-sample report and its independent validation (spec
+ * "Human-reviewed staging sample", "Sample measurements", "Reported limitations", P15, P22 and P26). Since the close-out's
+ * PR 2 (D2 to D4) the report is private, never committed: it is encrypted and archived (evidence-store.ts), and the
+ * activation record carries its plaintext SHA-256 and size and its exact public summary (sample-summary.ts).
  *
- * What is committed. Aggregate counts only: the run's identity and digests, the pool design, each pool's eligible and
+ * What it holds. Aggregate counts only: the run's identity and digests, the pool design, each pool's eligible and
  * selected counts by group (high-risk area, restricted area, vertical or withhold reason), the measurement as a
  * cross-tab (cells of pool x group x vertical x expected decision x engine decision x outcome class x primary-reason
  * mismatch, each with a count) and the pool, group, vertical and overall figures derived from it, the reconciliation and
@@ -10,7 +12,7 @@
  * cell names categories, decisions and whether a correct withhold was for another reason, never a product. A small cell
  * still describes few products: see "Small counts" in architecture/policy-approvals/README.md before sharing a report.
  * The raw sample, the review files with their labels, the reconciliation and the acceptance stay in the gitignored local
- * folder and are deleted at closure; the report commits to them only by SHA-256.
+ * folder and are removed at closure (sample.ts close); the report commits to them only by SHA-256.
  *
  * Who vouches for it, by signature against the trust root (authority.ts), never by a name in the file:
  *   - each reviewer's label attestation: made before the reconciliation exists (sample.ts refuses otherwise), binding the
@@ -178,7 +180,7 @@ export function labelAttestationProblems(raw: unknown, expected: AttestationExpe
   return problems;
 }
 
-/** The committed selection: everything but the selected review IDs. */
+/** The selection as the report states it: everything but the selected review IDs. */
 export const selectionSummary = (s: Pick<SampleSelection, "size" | "shortfall" | "pools">) => ({ size: s.size, shortfall: s.shortfall, pools: s.pools });
 
 /** The report body, from the local measurement and the reviewers' attestations. Deterministic: no clock. */
@@ -471,7 +473,7 @@ export function validateReportBody(json: unknown, ctx: ReportContext): ReportVal
 }
 
 /**
- * Validates a committed sample report for activation. Returns every problem found, and the gate derived from the
+ * Validates a sample report for activation (the private report's verified local copy). Returns every problem found, and the gate derived from the
  * counts. Activation needs no problem and a passed derived gate. Nothing in the report is trusted for being there: a
  * zero-sized sample, a missing denominator, an impossible or misplaced cell, a pool, group or vertical figure other than
  * its cells give, a rate that is not its count over its denominator, a threshold or design other than P15 and P26, a
@@ -568,7 +570,7 @@ export function renderReportBody(body: ReportBody, gate: ReportValidation["gate"
   for (const c of m.cells) lines.push(`  ${c.pool} / ${c.group} / ${c.vertical}: ${c.expected} -> ${c.engine} = ${c.outcome}${c.primary_reason_mismatch ? " (for another primary reason)" : ""} x ${c.count}`);
   lines.push(
     "",
-    `Small counts: no identifier is committed, but a count this small describes one or a few products' reviewed outcome to anyone who can tell which products were sampled. Check before signing, sharing or committing (see "Small counts" in architecture/policy-approvals/README.md):`,
+    `Small counts: the report is private (encrypted, archived, never committed) and holds no identifier, but a count this small describes one or a few products' reviewed outcome to anyone who can tell which products were sampled. Keep it out of anything public; only the public summary is published (see "Small counts" in architecture/policy-approvals/README.md):`,
     `  cells: ${small.cells.one} of ${small.cells.of} hold one product, ${small.cells.few} hold 2 to ${SMALL_COUNT - 1}`,
     `  groups: ${small.groups.one} of ${small.groups.of} hold one product, ${small.groups.few} hold 2 to ${SMALL_COUNT - 1}`,
     `  verticals: ${small.verticals.one} of ${small.verticals.of} hold one product, ${small.verticals.few} hold 2 to ${SMALL_COUNT - 1}`,
