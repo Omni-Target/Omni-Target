@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { canonicalJson } from "@/modules/briefs/evidence-package/canonical";
 import {
   AGE_RECIPIENT, ageKem, ENVELOPE_SCHEMA, envelopeSchema, heldRecipients, MAX_ENVELOPE_BYTES, MAX_PLAINTEXT_BYTES, open, parseRecipients, recipientProblems,
@@ -257,24 +257,34 @@ const ageInstalled = (() => {
   }
 })();
 
+// A skipped describe's body still runs at collection, so nothing here touches age until beforeAll (where age is absent,
+// as in CI, the block is skipped and beforeAll never runs).
 describe.skipIf(!ageInstalled)("with age itself (skipped where age is not installed)", () => {
-  const dir = mkdtempSync(join(tmpdir(), "omnitarget-age-"));
-  afterAll(() => rmSync(dir, { recursive: true, force: true }));
-  const identity = (name: string) => {
+  type Key = { path: string; recipient: string };
+  let dir = "";
+  let ownerKey: Key, spareKey: Key, p22Key: Key, outsiderKey: Key;
+  let recipients: Recipient[] = [];
+  const identity = (name: string): Key => {
     const path = join(dir, `${name}.agekey`);
     execFileSync("age-keygen", ["-o", path], { stdio: "ignore" });
     chmodSync(path, 0o600);
     return { path, recipient: ageKem.recipientsOf(path)[0] };
   };
-  const ownerKey = identity("rule-owner");
-  const spareKey = identity("rule-owner-spare");
-  const p22Key = identity("p22");
-  const outsiderKey = identity("outsider");
-  const recipients: Recipient[] = [
-    { person: "product owner", role: "rule_owner", recipient: ownerKey.recipient },
-    { person: "product owner", role: "rule_owner", recipient: spareKey.recipient },
-    { person: "synthetic P22 reviewer", role: "p22_second_reviewer", recipient: p22Key.recipient },
-  ];
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), "omnitarget-age-"));
+    ownerKey = identity("rule-owner");
+    spareKey = identity("rule-owner-spare");
+    p22Key = identity("p22");
+    outsiderKey = identity("outsider");
+    recipients = [
+      { person: "product owner", role: "rule_owner", recipient: ownerKey.recipient },
+      { person: "product owner", role: "rule_owner", recipient: spareKey.recipient },
+      { person: "synthetic P22 reviewer", role: "p22_second_reviewer", recipient: p22Key.recipient },
+    ];
+  });
+  afterAll(() => {
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  });
   const ageSealed = () => seal({ plaintext: PLAINTEXT, contentSchema: SCHEMA, recipients, kem: ageKem });
 
   it("derives a native identity's recipient without this code reading the identity", () => {
