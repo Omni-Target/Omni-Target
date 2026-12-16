@@ -4,7 +4,8 @@ import { join } from "node:path";
 import type pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 import { TEST_SHOP_DOMAINS } from "../../../evals/brief/config.mjs";
-import { PRODUCTION_REF, readEnvFile, STAGING_REF, stagingTarget, TargetRefused, verifyStagingIdentity, withReadOnly, withServiceRole, type Query } from "./staging";
+import { OPERATOR_ROLE as CORE_OPERATOR_ROLE } from "./operator-core";
+import { OPERATOR_ROLE, PRODUCTION_REF, readEnvFile, REQUIRED_MIGRATIONS, STAGING_REF, stagingTarget, TargetRefused, verifyStagingIdentity, withOperatorRole, withReadOnly, type Query } from "./staging";
 
 /**
  * Phase 6.5, task 6.5-6: the operator commands reach only staging, positively identified, or refuse. Offline: the
@@ -80,18 +81,23 @@ describe("the env file: only the two target variables, never the process environ
 });
 
 /** A database that answers the identity queries and records every statement. */
-function fakeDatabase(o: { shops?: string[]; migrations?: string[]; readOnly?: string; failOn?: RegExp } = {}) {
+function fakeDatabase(o: { shops?: string[]; migrations?: string[]; readOnly?: string; failOn?: RegExp; currentUser?: string } = {}) {
   const statements: string[] = [];
+  // The connection's role: the migration role until a SET LOCAL ROLE switches it (`currentUser` simulates a switch that did not take).
+  let role = "postgres";
   const rows = (sql: string): Record<string, unknown>[] => {
     if (/from public\.shops/.test(sql)) return (o.shops ?? [...TEST_SHOP_DOMAINS]).map((myshopify_domain) => ({ myshopify_domain }));
-    if (/from public\.schema_migrations/.test(sql)) return (o.migrations ?? ["0066_x", "0067_policy_tables", "0068_policy_corrections"]).map((id) => ({ id }));
+    if (/from public\.schema_migrations/.test(sql)) return (o.migrations ?? ["0066_x", "0067_policy_tables", "0068_policy_corrections", "0069_policy_operator_role"]).map((id) => ({ id }));
     if (/show transaction_read_only/.test(sql)) return [{ transaction_read_only: o.readOnly ?? "on" }];
+    if (/select current_user/.test(sql)) return [{ role: o.currentUser ?? role }];
     return [{ result: "ok" }];
   };
   const client = {
     query: async (sql: string) => {
       statements.push(sql);
       if (o.failOn?.test(sql)) throw new Error("synthetic failure");
+      const switched = /^set local role (\w+)$/.exec(sql);
+      if (switched) role = switched[1];
       return { rows: rows(sql) };
     },
   } as unknown as pg.Client;
@@ -101,7 +107,10 @@ function fakeDatabase(o: { shops?: string[]; migrations?: string[]; readOnly?: s
 
 describe("the database must identify itself as staging before any work", () => {
   it("needs exactly the two authorised test shops and the policy migrations", async () => {
-    await expect(verifyStagingIdentity(fakeDatabase().query)).resolves.toEqual({ ref: STAGING_REF, shops: 2, last_migration: "0068_policy_corrections" });
+    await expect(verifyStagingIdentity(fakeDatabase().query)).resolves.toEqual({ ref: STAGING_REF, shops: 2, last_migration: "0069_policy_operator_role" });
+    expect(REQUIRED_MIGRATIONS).toEqual(["0067_policy_tables", "0068_policy_corrections", "0069_policy_operator_role"]);
+    // Without 0069 the lifecycle functions are still service_role's: refused before any work.
+    await expect(verifyStagingIdentity(fakeDatabase({ migrations: ["0066_x", "0067_policy_tables", "0068_policy_corrections"] }).query)).rejects.toThrow(/policy migrations/);
     await expect(verifyStagingIdentity(fakeDatabase({ shops: [TEST_SHOP_DOMAINS[0]] }).query)).rejects.toThrow(/exactly the two/);
     await expect(verifyStagingIdentity(fakeDatabase({ shops: [...TEST_SHOP_DOMAINS, "real-merchant.myshopify.com"] }).query)).rejects.toThrow(/exactly the two/);
     await expect(verifyStagingIdentity(fakeDatabase({ migrations: ["0066_x", "0067_policy_tables"] }).query)).rejects.toThrow(/policy migrations/);
@@ -126,19 +135,40 @@ describe("the database must identify itself as staging before any work", () => {
     expect(ran).toBe(false);
   });
 
-  it("writes only as service_role after the identity check, committing only on success", async () => {
+  it("writes only as policy_operator after the identity check, never as service_role, committing only on success", async () => {
+    // The role staging.ts switches to is the one operator-core.ts verifies the grants for.
+    expect(OPERATOR_ROLE).toBe("policy_operator");
+    expect(CORE_OPERATOR_ROLE).toBe(OPERATOR_ROLE);
     const db = fakeDatabase();
-    await withServiceRole(db.client, async (query) => query("select public.policy_approve_ruleset($1) as result"));
-    const roleAt = db.statements.indexOf("set local role service_role");
+    await withOperatorRole(db.client, async (query) => query("select public.policy_approve_ruleset($1) as result"));
+    const roleAt = db.statements.indexOf("set local role policy_operator");
     expect(db.statements[0]).toBe("begin");
-    expect(roleAt).toBeGreaterThan(db.statements.findIndex((s) => /public\.shops/.test(s)));
+    expect(roleAt).toBeGreaterThan(db.statements.findIndex((s) => /public\.schema_migrations/.test(s)));
+    expect(db.statements.findIndex((s) => /select current_user/.test(s))).toBeGreaterThan(roleAt);
+    expect(db.statements.findIndex((s) => /policy_approve_ruleset/.test(s))).toBeGreaterThan(roleAt);
+    expect(db.statements.some((s) => /service_role/.test(s))).toBe(false);
     expect(db.statements.at(-1)).toBe("commit");
 
     const failing = fakeDatabase({ failOn: /policy_approve_ruleset/ });
-    await expect(withServiceRole(failing.client, async () => {
+    await expect(withOperatorRole(failing.client, async () => {
       await failing.client.query("select public.policy_approve_ruleset($1) as result");
     })).rejects.toThrow(/synthetic failure/);
     expect(failing.statements.at(-1)).toBe("rollback");
     expect(failing.statements).not.toContain("commit");
+  });
+
+  it("refuses before any work if the switch to policy_operator did not take, or the database lacks 0069", async () => {
+    for (const db of [fakeDatabase({ currentUser: "postgres" }), fakeDatabase({ currentUser: "service_role" })]) {
+      let ran = false;
+      await expect(withOperatorRole(db.client, async () => {
+        ran = true;
+      })).rejects.toThrow(/not policy_operator/);
+      expect(ran).toBe(false);
+      expect(db.statements.at(-1)).toBe("rollback");
+    }
+    const old = fakeDatabase({ migrations: ["0067_policy_tables", "0068_policy_corrections"] });
+    await expect(withOperatorRole(old.client, async () => "never")).rejects.toThrow(/policy migrations/);
+    expect(old.statements).not.toContain("set local role policy_operator");
+    expect(old.statements.at(-1)).toBe("rollback");
   });
 });

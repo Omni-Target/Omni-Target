@@ -352,9 +352,10 @@ describe("the policy service's I/O layer (Phase 6.5, tasks 6.5-4 and 6.5-5)", ()
   });
 });
 
-describe("the ruleset lifecycle is an operator command, never an app route (Phase 6.5, task 3; 0068)", () => {
-  // 0068 grants service_role EXECUTE on the ruleset lifecycle and freshness-review functions, as the specification's
-  // permissions require. Only the operator command (task 6.5-6) may call them: no route, page, job, module or library.
+describe("the ruleset lifecycle is an operator command, never an app route (Phase 6.5, task 3; 0068, 0069)", () => {
+  // 0069 (decision D1) grants EXECUTE on the ruleset lifecycle and freshness-review functions to policy_operator alone;
+  // service_role, the application's runtime role, is refused them by permission. Only the operator command (task 6.5-6)
+  // may call them, as policy_operator: no route, page, job, module or library.
   const OPERATOR = /\bpolicy_(?:register|approve|activate|retire)_ruleset\b|\bpolicy_record_ruleset_review\b/;
 
   it("names none of the five operator functions anywhere in the application source", () => {
@@ -389,22 +390,28 @@ describe("the ruleset lifecycle is an operator command, never an app route (Phas
     expect(outside).toEqual(["scripts/ops/policy/operator-core.ts"]);
   });
 
-  it("makes each operation one fixed statement, executed only as service_role after the staging identity check", () => {
+  it("makes each operation one fixed statement, executed only as policy_operator after the staging identity check, never as service_role", () => {
     const core = readFileSync(join(OPS, "operator-core.ts"), "utf8");
     const command = readFileSync(join(OPS, "ruleset.ts"), "utf8");
     const staging = readFileSync(join(OPS, "staging.ts"), "utf8");
     // The SQL text of an operation comes only from FUNCTION_SQL; executePlan runs the planned call, and only inside
-    // withServiceRole, whose identity check precedes `set local role service_role`.
+    // withOperatorRole, whose identity check precedes `set local role policy_operator`, confirmed before any work. The
+    // checkout and the exact 0069 grants are checked again inside it, immediately before the call.
     expect(core.match(/select public\.policy_[a-z_]+\(/g)).toHaveLength(5);
     expect(command).not.toMatch(/policy_(?:register|approve|activate|retire)_ruleset|policy_record_ruleset_review/);
     expect(command.match(/executePlan\(/g)).toHaveLength(2); // its definition and its one call
-    expect(command.match(/withServiceRole\(/g)).toHaveLength(1);
-    expect(command).toMatch(/withServiceRole\(client, async \(query\) => \{\n\s+const problems = checkoutProblems\(readCheckout\(ROOT\), statement\.staging_head\);\n\s+if \(problems\.length > 0\) throw new CommandRefused\([^\n]*\);\n\s+return executePlan\(query, plan\.call\);\n\s+\}\)/);
-    expect(staging).toMatch(/const identity = await verifyStagingIdentity\(query\);\n\s+await client\.query\("set local role service_role"\);/);
+    expect(command.match(/withOperatorRole\(/g)).toHaveLength(1);
+    expect(command).toMatch(/withOperatorRole\(client, async \(query\) => \{\n\s+const problems = \[\.\.\.checkoutProblems\(readCheckout\(ROOT\), statement\.staging_head\), \.\.\.grantProblems\(await readGrants\(query\)\)\.map\([^\n]*\)\];\n\s+if \(problems\.length > 0\) throw new CommandRefused\([^\n]*\);\n\s+return executePlan\(query, plan\.call\);\n\s+\}\)/);
+    expect(staging).toMatch(/const identity = await verifyStagingIdentity\(query\);\n\s+await client\.query\("set local role policy_operator"\);\n\s+const \[\{ role \}\] = await query<\{ role: string \}>\("select current_user as role"\);\n\s+if \(role !== OPERATOR_ROLE\) throw new TargetRefused\(/);
+    expect(staging).toMatch(/export const REQUIRED_MIGRATIONS = Object\.freeze\(\[[^\]]*"0069_policy_operator_role"\]\);/);
+    // No operator code switches to service_role, or to any role but policy_operator.
+    const sources = tree(OPS).filter((path) => !/\.(db\.)?test\.ts$/.test(path)).map((path) => readFileSync(path, "utf8"));
+    expect(sources.flatMap((text) => text.match(/set (?:local |session )?role [a-z_]+/gi) ?? [])).toEqual(["set local role policy_operator"]);
+    expect(command).not.toMatch(/withServiceRole|service_role/);
     expect(command).toMatch(/if \(!execute\) \{\n\s+return \{\n\s+dry_run: true/);
   });
 
-  it("authorises an operation by the rule owner's signatures, never by the credential: authority before connecting, the operator before service_role (PR #104 remediation)", () => {
+  it("authorises an operation by the rule owner's signatures, never by the credential: authority before connecting, the operator before policy_operator (PR #104 remediation, PR 1)", () => {
     const command = readFileSync(join(OPS, "ruleset.ts"), "utf8");
     const operate = command.slice(command.indexOf("async function operate("), command.indexOf("async function main("));
     const at = (text: string) => {
@@ -416,8 +423,11 @@ describe("the ruleset lifecycle is an operator command, never an app route (Phas
     expect(operate).toMatch(/trustRoot: trustRootAt\(tip\)/);
     expect(at("checkAuthority(authorityInput)")).toBeLessThan(at("connected(flags, async (client)"));
     expect(at("if (!authority.ok) return")).toBeLessThan(at("connected(flags, async (client)"));
+    // The grants are exactly 0069's before anything is planned or signed (PR 1).
+    expect(at("grants: grantProblems(await readGrants(query))")).toBeLessThan(at("const plan = planOperation({"));
+    expect(at("if (!plan.ok || grantIssues.length > 0) return")).toBeLessThan(at("if (!execute) {"));
     // --execute: the exact staging checkout, then the operator signs the challenge with the rule owner's key, then it
-    // is verified, then (and only then) service_role.
+    // is verified, then (and only then) policy_operator.
     expect(at("if (!execute) {")).toBeLessThan(at("readCheckout(ROOT)"));
     // The head executed is the tip the authority and the trust root were read at.
     expect(at("const tip = stagingTip();")).toBeLessThan(at("trustRoot: trustRootAt(tip)"));
@@ -425,7 +435,7 @@ describe("the ruleset lifecycle is an operator command, never an app route (Phas
     expect(at("readCheckout(ROOT)")).toBeLessThan(at("sshKeygenSign("));
     expect(at("sshKeygenSign(")).toBeLessThan(at("authenticateOperator("));
     expect(at("authenticateOperator(")).toBeLessThan(at("if (!operator.ok) return"));
-    expect(at("if (!operator.ok) return")).toBeLessThan(at("withServiceRole(client"));
+    expect(at("if (!operator.ok) return")).toBeLessThan(at("withOperatorRole(client"));
     // The checkout guard: every untracked file counts, and HEAD must be exactly the freshly verified remote staging tip.
     const checkout = readFileSync(join(OPS, "checkout.ts"), "utf8");
     expect(checkout).toMatch(/"--porcelain=v1", "--untracked-files=all"/);
@@ -434,5 +444,16 @@ describe("the ruleset lifecycle is an operator command, never an app route (Phas
     expect(checkout).toMatch(/--execute needs a fully clean checkout/);
     expect(checkout).toMatch(/--execute runs only from a checkout whose HEAD is exactly \$\{STAGING_REMOTE\}\/\$\{STAGING_BRANCH\}/);
     expect(checkout).toMatch(/if \(state\.head && state\.tracked && state\.head !== state\.tracked\)/);
+    // PR 1 (C1 to C4): local settings overridden and the index never written; index flags, HEAD's own content and HEAD's
+    // own ignore rules checked, not git status alone.
+    expect(checkout).toMatch(/"-c", "core\.fsmonitor=false", "-c", "core\.untrackedCache=false", "-c", "core\.checkStat=default", "-c", "core\.trustctime=true",\n\s+"-c", "core\.ignoreStat=false",/);
+    expect(checkout).toMatch(/execFileSync\("git", \[\.\.\.GIT_OVERRIDES, \.\.\.args\]/);
+    expect(checkout).toMatch(/env: \{ \.\.\.process\.env, GIT_OPTIONAL_LOCKS: "0" \}/);
+    expect(checkout).toMatch(/\["ls-files", "-v", "-z"\]/);
+    expect(checkout).toMatch(/\["ls-tree", "-r", "-z", "--full-tree", "HEAD"\]/);
+    expect(checkout).toMatch(/\["ls-files", "-z", "--others", `--exclude-from=\$\{file\}`\]/);
+    expect(checkout).not.toMatch(/--exclude-standard/);
+    expect(checkout).toMatch(/integrity: integrityProblems\(cwd\)/);
+    expect(checkout).toMatch(/problems\.push\(\.\.\.state\.integrity\.map\(/);
   });
 });

@@ -131,12 +131,22 @@ migrations:
   granted to `service_role`; internal helpers are revoked from it too, since
   default privileges would otherwise grant them. Test new functions as
   `service_role` (see `supabase/tests/workspaces.db.test.mjs`).
+- The one exception to "granted to `service_role`" (0069): the five ruleset
+  lifecycle functions are granted to `policy_operator` only, and
+  `service_role` is refused them. Never grant them to `service_role` or any
+  other API role again. See "0069 and the policy operator role" below.
 
 Verify any environment (read-only, exits non-zero on a violation):
 
 ```bash
 node scripts/ops/assert-rls-lockdown.mjs --env-file .env.local
 ```
+
+Known stale, review deferred (operational hardening, Phase 8 backlog): its check 5
+expects `service_role` to execute every function in `public`. The internal helpers
+(revoked from `service_role` by design) already fail it, and since 0069 so do the
+five lifecycle functions. Read check 5's failures against those documented
+exceptions until the script is reviewed.
 
 ### Applying 0012 to an environment (production needs separate approval)
 
@@ -165,3 +175,97 @@ ones the migration role controls. The assert script reports the platform-owned
 defaults as a WARN and still FAILS on any actual object that lacks RLS or has
 client-role grants — run it after every schema change made outside these
 migrations.
+
+## 0069 and the policy operator role (Phase 6.5, PR 1; decision D1)
+
+0068 let `service_role`, the application's runtime role, execute the five ruleset lifecycle functions:
+`policy_register_ruleset`, `policy_approve_ruleset`, `policy_activate_ruleset`, `policy_retire_ruleset` and
+`policy_record_ruleset_review`. Anything holding the service-role key could therefore change the policy rulesets
+through the REST API, outside the operator command (finding B-1). 0069 moves them to `policy_operator`:
+
+- **The role.** `policy_operator` can't log in and inherits nothing. It holds only USAGE on `public` and EXECUTE on the
+  five functions, so it reads no table and calls no other function.
+- **Who can become it.** Only the migration role (`postgres`) can switch to it, by an explicit `SET ROLE`. Its
+  membership has SET and not INHERIT, so `postgres` gets nothing from the role without the switch. No API role can
+  switch to it: `authenticator`, `anon`, `authenticated` or `service_role`.
+- **What doesn't change.** The functions stay owned by `postgres` and stay `security definer`, with their bodies
+  unchanged. `service_role` keeps every runtime function, including the service's freshness read
+  `policy_ruleset_oldest_source_review`.
+- **The operator command.** `scripts/ops/policy/ruleset.ts` connects as `postgres` and runs
+  `set local role policy_operator` for its one call. It refuses to plan or call unless the grants are exactly 0069's.
+- **Refusing a wrong state.** The migration fails, and so rolls back, if `policy_operator` already exists with
+  unexpected attributes, members, memberships or owned objects. Once its grants are made, it also fails unless each of
+  the five functions' ACLs (read with the default ACL when none is stored) holds, besides the owner's entry, exactly
+  `policy_operator`'s EXECUTE without grant option: PUBLIC, any other grantee or privilege, a grant option or a
+  missing entry stops it. And it fails unless the role's privilege on `public` is USAGE without grant option, since a
+  pre-existing role's extra privilege would survive the grants. It also fails if the role has effective CREATE on
+  `public` (`has_schema_privilege`), which CREATE held by PUBLIC would give it with no entry of its own.
+  `supabase/tests/policy.db.test.mjs` shows each of these refusals rolls the whole migration back.
+
+**Verifying.** `supabase/tests/sql/0069_policy_operator_role.verify.sql` is one read-only SELECT, and every row must
+have `ok = true`. A role the database lacks is skipped: CI has no `authenticator`. CI runs it in
+`supabase/tests/policy.db.test.mjs`. On a local database:
+
+```bash
+psql "<local database url>" -v ON_ERROR_STOP=1 -f supabase/tests/sql/0069_policy_operator_role.verify.sql
+```
+
+**The Supabase-model check (manual, local only, never a shared database).** CI's plain Postgres runs migrations as a
+superuser and has no `authenticator`. Two things exist only on the Supabase image: PostgreSQL 17's automatic ADMIN
+membership for a non-superuser creator, and the supautils reserved roles. To check them:
+
+1. Start `public.ecr.aws/supabase/postgres:17.11.0.004` locally, and give `postgres` a throwaway password as
+   `supabase_admin`.
+2. As non-superuser `postgres`, apply `supabase/baseline/0017_schema.sql` without its
+   `ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin` lines, which only `supabase_admin` may run. Then run
+   `node supabase/migrate.mjs up`.
+3. Run the verification SQL as `postgres`. Expect 49 rows, all `ok`.
+4. As `supabase_admin`, confirm the session path:
+   - `SET SESSION AUTHORIZATION authenticator; SET ROLE service_role;` can't call any of the five functions, and
+     `SET ROLE policy_operator` is refused from `authenticator` and from `service_role`;
+   - `SET SESSION AUTHORIZATION postgres; SET LOCAL ROLE policy_operator;` reaches a function's own checks.
+
+**Applying to staging.** Since 2026-12-16, the owner's standing staging authorisation covers applying a migration
+the active roadmap task requires. It never covers production, and it is never part of CI. 0069 was applied to
+staging on 2026-12-16: see `architecture/phase-6.5-policy.md`, "Staging application of 0069".
+- Use the hardened runner (verified TLS since PR 0): `node supabase/migrate.mjs up --only 0069`. Staging's direct
+  host `db.<ref>.supabase.co` resolves only to IPv6. From a machine without IPv6, give the runner the same project's
+  Session pooler URI in `SUPABASE_DB_URL` (user `postgres.<ref>`), as its own guidance shows.
+- **Before:** confirm the staging identity, never the production reference. Confirm that the latest migration is 0068,
+  that `policy_operator` doesn't exist, and that each of the five functions has exactly `postgres=X` and
+  `service_role=X`. Confirm that PUBLIC holds no CREATE on schema `public`: 0069 refuses that state. Save a snapshot of the function permissions and role memberships.
+- **After:** run the verification SQL (every row `ok`, `authenticator` included) and check the membership. Confirm
+  that `service_role` still runs the freshness read.
+- The operator command refuses any database without 0069.
+
+**Rolling 0069 back reopens B-1.** `0069_policy_operator_role.down.sql` grants the five functions back to
+`service_role` and drops `policy_operator`.
+- While it is in force, anything holding the service-role key can register, approve, activate and retire rulesets and
+  record freshness reviews through the REST API, outside the operator command. That means the deployed application on
+  Vercel and Trigger.dev, or anyone who obtains the key.
+- The operator command fails closed meanwhile.
+- `supabase/tests/policy.db.test.mjs` runs the down script in a transaction it undoes, and shows `service_role`
+  reaching a lifecycle function's own checks again.
+
+Never run it against staging or production unless all of the following hold:
+
+1. The owner has authorised it in writing, with the reason and a time limit. An agent or CI never decides it.
+2. No forward fix can be made in time. A later migration that keeps `service_role` revoked is preferred.
+3. G2 stays held, and no ruleset operation runs during the window.
+4. No ruleset is active, unless the owner explicitly accepts reopening B-1 on a live ruleset.
+5. The re-apply, or the forward fix, is authorised together with the rollback.
+
+**Read-only checks before a rollback:**
+- the target's identity;
+- 0069 is applied, and no later migration refers to `policy_operator`;
+- the role's dependencies (`pg_shdepend`) are only EXECUTE on the five functions and USAGE on `public`;
+- `postgres` is its only member, and no operator run is in progress;
+- no ruleset is active, unless accepted as above.
+
+Save a snapshot of the lifecycle tables (row counts and the latest rows per channel) and of the function permissions.
+
+**After a rollback:**
+- Confirm that each function has exactly `postgres=X` and `service_role=X` and that the role is gone.
+- Log when the exposure began.
+- At the re-apply, compare the lifecycle tables with the snapshot. Any lifecycle row written during the window is an
+  incident.

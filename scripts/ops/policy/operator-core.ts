@@ -3,11 +3,14 @@
  * access: ruleset.ts reads the inputs and passes them in, with the signature verifier (authority.ts), and the tests call
  * these directly.
  *
- * Who may act. 0068 grants the five lifecycle functions (policy_register_ruleset, policy_approve_ruleset,
- * policy_activate_ruleset, policy_retire_ruleset, policy_record_ruleset_review) to service_role only. A service-role
- * credential proves only that the caller can reach the database as that role; it says nothing about who the operator is
- * or what the rule owner approved, and neither does a name typed on the command line or written in a file. Every
- * operation therefore needs (PR #104 remediation):
+ * Who may act. 0069 grants the five lifecycle functions (policy_register_ruleset, policy_approve_ruleset,
+ * policy_activate_ruleset, policy_retire_ruleset, policy_record_ruleset_review) to policy_operator only: a role that
+ * cannot log in and that only the migration role (postgres) can become, by an explicit SET ROLE. No API role
+ * (service_role, anon, authenticated, authenticator) can execute the functions or become that role. The command
+ * connects with the migration role's credential and switches to policy_operator for the one call (staging.ts
+ * withOperatorRole), refusing unless the grants are exactly that (grantProblems). The credential proves only that the
+ * caller can reach the database; it says nothing about who the operator is or what the rule owner approved, and neither
+ * does a name typed on the command line or written in a file. Every operation therefore needs (PR #104 remediation):
  *   - an authority record: a JSON file under architecture/policy-approvals/, merged into origin/staging and still there,
  *     byte for byte, on the current tip (withdrawing or changing it revokes it), named as <path>@<commit>; it binds the
  *     operation, channel, version, registry path, the commit the ruleset file was reviewed at and the content's
@@ -26,9 +29,11 @@
  *     derived failure refuses whatever the record says.
  * The <path>@<commit> reference is what the database records as the approval reference. The database's own checks
  * still run underneath (hash recomputation, self-approval, approver and commit match, transitions, freshness, review
- * sources), and nothing here relaxes them. Someone holding the service-role credential can still call the functions
- * directly, outside this command: only the database's checks apply then, which is why the credential belongs to the rule
- * owner alone (architecture/policy-approvals/README.md).
+ * sources), and nothing here relaxes them. Since 0069 the application's service-role credential is refused the five
+ * functions by permission (SQLSTATE 42501), so the deployed runtime cannot call them. Someone holding the migration
+ * role's credential (postgres, which owns the functions) can still switch to policy_operator, or call them as the
+ * owner, outside this command: only the database's checks apply then, which is why that credential stays with the
+ * database administrators and is never configured in the application runtime (architecture/policy-approvals/README.md).
  */
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -687,17 +692,72 @@ export function lockContent(rows: readonly ActiveRow[]) {
 // ----------------------------------------------------------------------------------------------------- the grants
 
 export const OPERATOR_FUNCTIONS = Object.freeze(Object.values(FUNCTION_SQL).map((entry) => entry.fn));
-export const APPLICATION_ROLES = Object.freeze(["anon", "authenticated"]);
+/** The one role that may execute the five functions (0069). */
+export const OPERATOR_ROLE = "policy_operator";
+/** The API roles: none may execute the five functions or become policy_operator. authenticator exists on Supabase only. */
+export const API_ROLES = Object.freeze(["service_role", "anon", "authenticated", "authenticator"]);
+const OPTIONAL_ROLES: readonly string[] = Object.freeze(["authenticator"]);
+/** Every role whose EXECUTE the command checks, in the order readGrants reports them. */
+export const GRANT_ROLES = Object.freeze([OPERATOR_ROLE, ...API_ROLES]);
+/** How readGrants names grantee 0 in a function's ACL. */
+export const PUBLIC_GRANTEE = "PUBLIC";
 
-/** Who may execute the five functions: service_role only (0068); no application role, and not PUBLIC. */
-export function grantProblems(rows: ReadonlyArray<{ fn: string; role: string; execute: boolean }>): string[] {
+/**
+ * The grants on the five functions, as readGrants (ruleset.ts) reads them:
+ *   - roles: for each function and each of GRANT_ROLES, whether the role exists, may execute the function
+ *     (has_function_privilege, so a PUBLIC grant or an inherited one counts), and can become policy_operator
+ *     (pg_has_role MEMBER, so a SET-only membership counts);
+ *   - acl: every entry of each function's ACL other than its owner's, with the default ACL when none is stored, and
+ *     grantee 0 as PUBLIC.
+ */
+export interface GrantRow {
+  fn: string;
+  role: string;
+  exists: boolean;
+  execute: boolean;
+  becomes_operator: boolean;
+}
+export interface AclEntry {
+  fn: string;
+  grantee: string;
+  privilege: string;
+  grantable: boolean;
+}
+export interface Grants {
+  roles: readonly GrantRow[];
+  acl: readonly AclEntry[];
+}
+
+/**
+ * The exact 0069 matrix, or every way it differs: policy_operator executes each of the five functions; service_role,
+ * anon, authenticated and (where it exists) authenticator execute none and cannot become policy_operator; and each
+ * function's ACL names no one but its owner and policy_operator, with EXECUTE only and no grant option: not PUBLIC, not
+ * any other role. A missing row is a problem, never a pass.
+ */
+export function grantProblems(grants: Grants): string[] {
   const problems: string[] = [];
   for (const fn of OPERATOR_FUNCTIONS) {
-    for (const role of [...APPLICATION_ROLES, "service_role"]) {
-      const row = rows.find((r) => r.fn === fn && r.role === role);
-      if (!row) problems.push(`${fn}: no grant row for ${role}`);
-      else if (row.execute !== (role === "service_role")) problems.push(`${fn}: ${role} ${row.execute ? "may" : "may not"} execute`);
+    for (const role of GRANT_ROLES) {
+      const rows = grants.roles.filter((r) => r.fn === fn && r.role === role);
+      if (rows.length === 0) problems.push(`${fn}: no grant row for ${role}`);
+      for (const row of rows) {
+        if (!row.exists) {
+          if (!OPTIONAL_ROLES.includes(role)) problems.push(`${fn}: the role ${role} does not exist${role === OPERATOR_ROLE ? " (0069 is not applied)" : ""}`);
+        } else if (row.execute !== (role === OPERATOR_ROLE)) {
+          problems.push(`${fn}: ${role} ${row.execute ? "may" : "may not"} execute`);
+        }
+      }
     }
+    const entries = grants.acl.filter((e) => e.fn === fn);
+    if (!entries.some((e) => e.grantee === OPERATOR_ROLE)) problems.push(`${fn}: no ACL entry for ${OPERATOR_ROLE}`);
+    for (const entry of entries) {
+      const held = `${entry.privilege}${entry.grantable ? " with grant option" : ""}`;
+      if (entry.grantee !== OPERATOR_ROLE) problems.push(`${fn}: ${entry.grantee} holds ${held}; only the owner and ${OPERATOR_ROLE} may`);
+      else if (entry.privilege !== "EXECUTE" || entry.grantable) problems.push(`${fn}: ${OPERATOR_ROLE} holds ${held}; EXECUTE only`);
+    }
+  }
+  for (const role of API_ROLES) {
+    if (grants.roles.some((r) => r.role === role && r.exists && r.becomes_operator)) problems.push(`${role} can become ${OPERATOR_ROLE}`);
   }
   return problems;
 }

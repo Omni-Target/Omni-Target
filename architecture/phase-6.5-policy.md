@@ -1,6 +1,6 @@
 # Phase 6.5: advertising policy eligibility and intelligence
 
-**Status: Revision 3.2 approved on 2026-12-07, with P21 and P25 as recorded. Task 6.5-1 is complete (PR #99, merged into `staging`). Task 6.5-2 is complete (PR #100, merged into `staging` as `c2d7885`). Task 6.5-3 is complete (migrations 0067 and 0068, both applied to the staging database; PR #101, merged into `staging` as `71ed724`). Task 6.5-4 is complete (no migration; PR #102, merged into `staging` as `96f583e`). Task 6.5-5 is complete (no migration; PR #103, merged into `staging` as `44f699f`). Task 6.5-6 is implemented and in review (no migration); it is not merged. Its G2 is held at the pre-activation state, because staging has no product the sample could draw. The product owner's G1 decisions of 2026-12-08 are recorded below, including the close-out: G1 is complete except P22, which stays open for the 6.5-6 gate. Physical gaming equipment is excluded from P21-2, and the gambling signal vocabulary keeps only the six exact P21-2 phrases (G1-15-A1). G2 has not taken place: the Meta ruleset is a draft, no database holds it, and nothing activates it. Completing G1 approves no future capability, and each task needs its own authorisation (P24).**
+**Status: Revision 3.2 approved on 2026-12-07, with P21 and P25 as recorded. Task 6.5-1 is complete (PR #99, merged into `staging`). Task 6.5-2 is complete (PR #100, merged into `staging` as `c2d7885`). Task 6.5-3 is complete (migrations 0067 and 0068, both applied to the staging database; PR #101, merged into `staging` as `71ed724`). Task 6.5-4 is complete (no migration; PR #102, merged into `staging` as `96f583e`). Task 6.5-5 is complete (no migration; PR #103, merged into `staging` as `44f699f`). Task 6.5-6 is complete (no migration; PR #104, merged into `staging` as `1b2906d`). PR 1 of its close-out is in review: decision D1, approved by the owner on 2026-12-16, with migration 0069 and the `policy_operator` role. It is not merged. 0069 was applied to staging on 2026-12-16, under the owner's standing staging authorisation, and verified (see "Staging application of 0069"). Its G2 is held at the pre-activation state, because staging has no product the sample could draw. The product owner's G1 decisions of 2026-12-08 are recorded below, including the close-out: G1 is complete except P22, which stays open for the 6.5-6 gate. Physical gaming equipment is excluded from P21-2, and the gambling signal vocabulary keeps only the six exact P21-2 phrases (G1-15-A1). G2 has not taken place: the Meta ruleset is a draft, no database holds it, and nothing activates it. Completing G1 approves no future capability, and each task needs its own authorisation (P24).**
 
 - **Authoritative specification:** the Revision 3.2 proposal (71 pages). This document records task results and decisions; it does not restate the specification.
 - **Task 6.5-1** (sources, census, coverage inventory, interpretation register, map, questions, evidence requirements, manifest, channel registry and corpus): branch `phase6.5/task1-sources-coverage`, from `staging` at `4bccd87`. No migration.
@@ -8,7 +8,8 @@
 - **Task 6.5-3** (the six policy tables, their write functions, permissions, append-only triggers and compliance deletion): branch `phase6.5/task3-policy-tables`, from `staging` at `c2d7885`. Migration `0067_policy_tables`, corrected forward by `0068_policy_corrections` after the independent audit of PR #101. Merged into `staging` as `71ed724` (PR #101).
 - **Task 6.5-4** (the policy evidence extension and the on-demand assessment service): branch `phase6.5/task4-service-extension`, from `staging` at `71ed724`. No migration. Merged into `staging` as `96f583e` (PR #102).
 - **Task 6.5-5** (the owner's backend endpoints for policy questions, answers and typed authorisation records): branch `phase6.5/task5-owner-endpoints`, from `staging` at `96f583e`. No migration. Merged into `staging` as `44f699f` (PR #103).
-- **Task 6.5-6** (the rule owner's operator command, the read-only staging census and sample, the blind review tooling, the corpus measurement and the coverage report; G2): branch `phase6.5/task6-sample-activation`, from `staging` at `44f699f`. No migration. G2 is held: see "Task 6.5-6" and [the coverage report](phase-6.5-coverage-report.md).
+- **Task 6.5-6** (the rule owner's operator command, the read-only staging census and sample, the blind review tooling, the corpus measurement and the coverage report; G2): branch `phase6.5/task6-sample-activation`, from `staging` at `44f699f`. No migration. Merged into `staging` as `1b2906d` (PR #104). G2 is held: see "Task 6.5-6" and [the coverage report](phase-6.5-coverage-report.md).
+- **Task 6.5-6 close-out, PR 1** (decision D1: the lifecycle functions move to `policy_operator`, and the `--execute` checkout guard is hardened): branch `phase6.5/pr1-policy-operator-role`, from `staging` at `5385c12`. Migration `0069_policy_operator_role`, applied to staging on 2026-12-16 and verified; the PR is not merged. See "Task 6.5-6 close-out, PR 1".
 - **The Meta ruleset is a draft.** Nothing activates it, and no `rulesets/activated.json` exists. The 6.5-4 service calls the engine on demand, but no route, page or job calls the service, and it refuses every database ruleset while no lock is committed. The 6.5-5 owner endpoints resolve the same chain, so until G2 activates a ruleset they show no questions and record no answer or authorisation record. No ruleset is registered in the staging database.
 
 ## Task results
@@ -1075,7 +1076,7 @@ The change touched comments only, and no executable engine behaviour changed. Th
   - the extension and ruleset against the shop and the active ruleset.
 
   Answers and authorisation records are therefore owner-only, a second check after the route's.
-- **Operator functions (EXECUTE for `service_role` only, since 0068; command-only):** `policy_register_ruleset`, `policy_approve_ruleset`, `policy_activate_ruleset`, `policy_retire_ruleset` and `policy_record_ruleset_review`.
+- **Operator functions (EXECUTE for `service_role` only, since 0068; command-only):** `policy_register_ruleset`, `policy_approve_ruleset`, `policy_activate_ruleset`, `policy_retire_ruleset` and `policy_record_ruleset_review`. **Since 0069 (PR 1, decision D1), `policy_operator` only; `service_role` is refused them.** See "Task 6.5-6 close-out, PR 1".
   - They run only from the rule owner's operator command (Task 6.5-6, not built), never from an app route. No route, service or job calls them, and a boundary test fails if any application source names one.
   - Each recomputes the stored hash and requires the expected one.
   - Approval and activation refuse self-approval.
@@ -1187,7 +1188,7 @@ This is a corrective follow-up within Task 6.5-3, not new scope. 0067 is applied
 | Internal: `policy_owner_shop`, `policy_check_package`, `policy_ruleset_for_operation`, `erase_policy_shop_records`, `guard_policy_ruleset`, `guard_policy_shop_record` | no | no | no | no |
 | Deletion path: `delete_shop_synced_data`, `shop_synced_row_count` (unchanged) | no | no | no | no |
 
-**Operator operations stay command-only.** The grant lets the Task 6.5-6 operator command run as `service_role`. It doesn't make the functions part of the application:
+**Operator operations stay command-only.** The grant lets the Task 6.5-6 operator command run as `service_role`. (0069 later moved the grant to `policy_operator`: see "Task 6.5-6 close-out, PR 1".) It doesn't make the functions part of the application:
 - no route, service or job calls them;
 - `src/platform/boundaries.test.ts` fails if any non-test `.ts` or `.tsx` file under `src/` names one of the five;
 - the operator command is Task 6.5-6, which is not authorised and not built.
@@ -1719,7 +1720,7 @@ The numbers are in [the coverage report](phase-6.5-coverage-report.md).
 
 | File | Role |
 |---|---|
-| `scripts/ops/policy/staging.ts` | The one database target, and how the commands reach it: target refusal, the verified-TLS session pooler, the database's identity check, and the read-only or `service_role` transaction. |
+| `scripts/ops/policy/staging.ts` | The one database target, and how the commands reach it: target refusal, the verified-TLS session pooler, the database's identity check, and the read-only or the `policy_operator` transaction (`service_role` before PR 1). |
 | `scripts/ops/policy/operator-core.ts` | The operator command's rules, pure: the command allowlist, the authority record and its signatures, who may act, preconditions, the single planned call, the corpus gate, the operator's execution challenge, the lock and the grants. |
 | `scripts/ops/policy/authority.ts` | The trust root and the OpenSSH signature checks (PR #104 remediation). |
 | `scripts/ops/policy/checkout.ts` | The `--execute` checkout guard (PR #104 remediation). |
@@ -1747,9 +1748,9 @@ Run from a checkout: `pnpm exec tsx --tsconfig scripts/ops/policy/tsconfig.json 
 | `verify` | Read-only: resolves a channel through the assessment service's own `resolveRuleset` (database row, committed lock and committed file) |
 | `register`, `approve`, `activate`, `retire`, `review` | Plans one call; makes it only with `--execute` |
 
-**Target.** Credentials come only from the env file the operator names. The operator names the expected project, which must be staging. Every reference in the database and Supabase URLs must be staging, and the production reference is refused by name. The connection uses the session pooler, with TLS verified against the pinned roots. Before any work, the database must identify itself: exactly the two test shops, with 0067 and 0068 applied. Nothing prints a credential.
+**Target.** Credentials come only from the env file the operator names. The operator names the expected project, which must be staging. Every reference in the database and Supabase URLs must be staging, and the production reference is refused by name. The connection uses the session pooler, with TLS verified against the pinned roots. Before any work, the database must identify itself: exactly the two test shops, with 0067, 0068 and, since PR 1, 0069 applied. Nothing prints a credential.
 
-**Who may act (the rule owner and the approval reference).** A service-role credential only proves that the caller can reach the database. So every operation needs an authority record and the rule owner's signatures, as the PR #104 remediation made them (see [the README](policy-approvals/README.md) and "PR #104 remediation" below):
+**Who may act (the rule owner and the approval reference).** A database credential only proves that the caller can reach the database. So every operation needs an authority record and the rule owner's signatures, as the PR #104 remediation made them (see [the README](policy-approvals/README.md) and "PR #104 remediation" below):
 
 - **Where it lives.** A JSON file under `architecture/policy-approvals/`, merged into `origin/staging` and still there unchanged on the tip. A merge makes it visible; it authorises nothing.
 - **How it is named.** As `<path>@<commit>`, which the database records as the approval reference.
@@ -1778,7 +1779,7 @@ Each operation adds its own conditions:
   - fresh sources.
 - **A review** needs a reviewer who is not the approver, the source reviewer's co-signature, and every source once.
 
-`--execute` needs `--signing-key`, a fully clean checkout (untracked files included), and `HEAD` exactly `origin/staging`, which must equal the remote's `staging` branch now and the tip the authority was read at. The operator signs the execution challenge, the signature is verified, and the command makes the one fixed statement, as `service_role`, after the identity check, with the checkout checked again inside that transaction. A database refusal is reported by its policy code (raised exceptions only), and anything else by SQLSTATE.
+`--execute` needs `--signing-key`, a checkout that is exactly `HEAD` (untracked files included; hardened in PR 1), and `HEAD` exactly `origin/staging`, which must equal the remote's `staging` branch now and the tip the authority was read at. The operator signs the execution challenge, the signature is verified, and the command makes the one fixed statement, as `policy_operator` (`service_role` before PR 1), after the identity check, with the checkout and, since PR 1, the grants checked again inside that transaction. A database refusal is reported by its policy code (raised exceptions only), and anything else by SQLSTATE.
 
 **The database keeps its own checks.** 0067 and 0068 are unchanged, and the DB test bypasses the command to show that each check still refuses:
 
@@ -1790,15 +1791,15 @@ Each operation adds its own conditions:
 - review self-approval and sources;
 - `policy_ruleset_stale`;
 - immutable content and no deletion;
-- EXECUTE for `service_role` only. `authenticated` and `anon` get SQLSTATE 42501.
+- EXECUTE for `policy_operator` only since 0069 (for `service_role` only before it). `service_role`, `authenticated` and `anon` get SQLSTATE 42501.
 
 **Never reachable from the application** (`boundaries.test.ts`):
 
 - no file under `src/` imports `scripts/ops`;
 - outside migrations and database tests, only `operator-core.ts` names the five functions;
-- each operation is one fixed statement, executed only through `withServiceRole` after the identity check;
+- each operation is one fixed statement, executed only through `withOperatorRole` (`withServiceRole` before PR 1) after the identity check;
 - only `--execute` writes;
-- the authority is checked before any connection, and the operator authenticated before `withServiceRole`, with the checkout checked again inside it (PR #104 remediation).
+- the authority is checked before any connection, and the operator authenticated before `withOperatorRole`, with the checkout and the grants checked again inside it (PR #104 remediation, PR 1).
 
 There is no UI, route, page or job. Subagents may not run `scripts/ops` (the guard hook).
 
@@ -2078,6 +2079,163 @@ It still signs only the body it validated and displayed, by its SHA-256, and ref
 
 No staging access, database write, migration, Shopify write, model call, real sample, key, trust-root entry, ruleset operation or lock. G2 stays held.
 
+### Task 6.5-6 close-out, PR 1: the `policy_operator` role (migration 0069; decision D1)
+
+The owner approved D1 on 2026-12-16 and authorised this implementation. D1 covers the Permissions and FR26 amendment below, the rollback rules and the TLS path for 0069. Not authorised:
+- applying 0069 to staging;
+- merging this PR;
+- PR 2;
+- any ruleset operation;
+- signer provisioning;
+- G2.
+
+**Why (B-1).** 0068 granted the five ruleset lifecycle functions to `service_role`, the application's runtime role. Every deployed process holding the service-role key could register, approve, activate and retire rulesets and record freshness reviews through the REST API, outside the operator command and its authority checks. A related weakness (B-2): the `--execute` checkout guard trusted `git status`, which local settings can make look clean.
+
+#### The amendment to the specification (D1)
+
+P15, P21, P22, P25 and P26 are untouched.
+
+| Specification location | Revision 3.2 text | Amended text (D1) |
+|---|---|---|
+| Database and module architecture | "Every write goes through a security-definer function that only the service role can execute." | "Every write goes through a security-definer function. The service role alone executes the runtime functions. The policy operator role alone executes the five ruleset lifecycle functions." |
+| Permissions › Functions | "Every write is a security-definer function owned by the migration role, with search_path set to public, pg_temp. EXECUTE is revoked from public, anon and authenticated and granted only to the service role." | "Every write is a security-definer function owned by the migration role, with search_path set to public, pg_temp. EXECUTE is revoked from PUBLIC, anon and authenticated. The runtime functions are granted only to the service role. The five ruleset lifecycle functions (`policy_register_ruleset`, `policy_approve_ruleset`, `policy_activate_ruleset`, `policy_retire_ruleset`, `policy_record_ruleset_review`) are also revoked from the service role, and granted only to `policy_operator`. That role cannot log in and holds no table privilege. Only the migration role can assume it, by an explicit SET ROLE and without inheriting it. No API role (authenticator, anon, authenticated, service_role) is, or can become, a member." |
+| Permissions › Activation and freshness review | "These run only from an operator command used by the rule owner, never from an app route. They record the approver and approval reference, and refuse self-approval or a hash mismatch." | "These run only from the operator command used by the rule owner, never from an app route, and only as `policy_operator` inside the command's verified transaction. The application's service-role credential is refused them by permission. They record the approver and approval reference, and refuse self-approval or a hash mismatch. The migration role's credential, which owns the functions, is held only by database administrators and never configured in the application runtime." |
+| FR26 acceptance criterion | "Cross-workspace attempts fail on both shops. Only the service role executes functions or reads tables" | "Cross-workspace attempts fail on both shops. Only the service role executes the runtime functions and reads tables. Only `policy_operator` executes the five lifecycle functions, and the service role is refused them by permission." |
+
+#### Migration 0069
+
+`supabase/migrations/0069_policy_operator_role.sql`, with `0069_policy_operator_role.down.sql`. 0067 and 0068 are applied to staging and are not edited. The 0069 header corrects 0067's comment "operator only: no application role may call them".
+
+- **The role.** `policy_operator` is NOLOGIN and NOINHERIT, with no other attribute. It is created, or validated if it already exists. An existing role with unexpected attributes, a membership, a member other than `postgres`, or owned objects stops the migration.
+- **Membership.** `grant policy_operator to postgres with inherit false, set true`. On the Supabase model, PostgreSQL 17 also gives `postgres` an automatic ADMIN membership, without SET or INHERIT, because a non-superuser created the role.
+- **Grants.** USAGE on `public`. The five functions are revoked from PUBLIC, `anon`, `authenticated` and `service_role`, and EXECUTE is granted to `policy_operator`.
+- **Unchanged.** The functions stay owned by `postgres` and SECURITY DEFINER, with their bodies unchanged. The runtime functions keep `service_role`, the freshness read `policy_ruleset_oldest_source_review` included. The internal helpers stay unexecutable by every application role.
+- **Self-check.** The migration fails, and so rolls back, unless all of the following hold:
+  - each function is security-definer, owned by `postgres` and executable by `policy_operator`;
+  - no API role can execute it: `service_role`, `anon`, `authenticated`, and `authenticator` where it exists;
+  - its ACL, read with the default ACL when none is stored, holds exactly one entry besides the owner's: `policy_operator`'s EXECUTE without grant option. PUBLIC, any other grantee, any other privilege, a grant option or a missing entry stops it;
+  - `policy_operator`'s privilege on `public` is USAGE without grant option, and nothing more;
+  - `policy_operator` has no effective CREATE on `public` (`has_schema_privilege`). This catches CREATE held by PUBLIC, which the direct ACL check above can't see;
+  - `service_role` keeps the freshness read;
+  - `postgres` is the only member, with SET and without INHERIT, and `policy_operator` is a member of nothing;
+  - no API role can become it;
+  - its only privileges (`pg_shdepend`) are USAGE on `public` and EXECUTE on the five.
+- **Residual.** As their owner, `postgres` can still execute or re-grant the five functions. That is the database administrator's boundary.
+
+**Permissions after 0069** (EXECUTE):
+
+| Functions | `policy_operator` | `service_role` | `anon` | `authenticated` | `authenticator` | `PUBLIC` |
+|---|---|---|---|---|---|---|
+| Runtime (six, the freshness read included) | no | yes | no | no | no | no |
+| Operator: the five lifecycle functions | **yes (0069)** | **no (since 0069)** | no | no | no | no |
+| Internal (four) and the two trigger functions | no | no | no | no | no | no |
+
+No API role can switch to `policy_operator`, and `policy_operator` reads no table.
+
+#### The operator command
+
+- **`staging.ts`.** `withServiceRole` is replaced by `withOperatorRole`. It runs the identity check, then `set local role policy_operator`, then confirms `current_user` before any work. The switch is SET LOCAL, so it ends with the transaction. `REQUIRED_MIGRATIONS` adds `0069_policy_operator_role`, so the command refuses a database without it.
+- **Grant verification** (`operator-core.ts` `grantProblems`, `ruleset.ts` `readGrants`). The exact matrix:
+  - `policy_operator` executes each of the five;
+  - `service_role`, `anon`, `authenticated`, and `authenticator` where it exists, execute none and can't become `policy_operator`. A SET-only membership counts;
+  - each function's ACL, read with the default ACL when none is stored, names no one but its owner and `policy_operator`, with EXECUTE only and no grant option. PUBLIC counts as a grantee;
+  - a missing row is a problem, never a pass.
+
+  `operate` checks the grants in the read-only transaction, so wrong grants mean nothing is planned and the operator signs nothing. It checks them again inside the `policy_operator` transaction, with the checkout, immediately before the call. `status` reports the same matrix.
+- **The checkout guard** (`checkout.ts`):
+  - **C1.** Every git call overrides `core.fsmonitor`, `core.untrackedCache`, `core.checkStat`, `core.trustctime` and `core.ignoreStat`, and runs with `GIT_OPTIONAL_LOCKS=0`, so it never writes the index.
+  - **C2.** Every `git ls-files -v` tag must be `H`. Assume-unchanged, skip-worktree and unmerged entries are refused.
+  - **C3.** The index entries must be exactly `HEAD`'s tree. Every file in the tree must be a regular file with mode 100644 or 100755: not a symlink, a submodule or a file reached through a symlinked directory. Its bytes, hashed as a git blob in Node, must equal the tree's object, and its executable bit must match.
+  - **C4.** `git ls-files --others`, with only `HEAD`'s root `.gitignore` as rules (copied to a private temporary file), must list nothing. `HEAD` may hold no other `.gitignore`.
+  - **C5.** The existing checks stay: status clean, and `HEAD` equal to `origin/staging`, equal to the remote tip. The in-transaction check re-runs C2 to C5.
+
+  A working checkout with local tool output hidden by `.git/info/exclude` is refused, so the operator should use a dedicated clean clone.
+
+#### Rolling back reopens B-1
+
+The down script grants the five functions back to `service_role` and drops the role. While it is in force, B-1 is open again, and the operator command fails closed. Rolling back needs:
+- the owner's written authorisation, with the reason and a time limit;
+- a forward fix, preferred where one can be made in time;
+- G2 held, with no ruleset operation during the window;
+- the owner's explicit acceptance once any ruleset is active;
+- the read-only checks before and after it;
+- the re-apply authorised together with it.
+
+These rules are in `supabase/migrations/README.md` ("0069 and the policy operator role"), and the release checklist refers to them. A DB test runs the down script in a transaction it undoes and shows `service_role` reaching a lifecycle function's own checks again.
+
+#### Verification (local; CI runs on the pull request)
+
+- **Unit tests:** `pnpm exec vitest run scripts/ops/policy/checkout.test.ts scripts/ops/policy/staging.test.ts scripts/ops/policy/operator-core.test.ts src/platform/boundaries.test.ts`.
+  - The checkout tests build real throwaway repositories for the nine tampering cases:
+    1. assume-unchanged;
+    2. skip-worktree;
+    3. a lying fsmonitor;
+    4. a same-size edit with its timestamp restored;
+    5. a file hidden by `.git/info/exclude`;
+    6. a global excludes file;
+    7. a self-ignoring untracked `.gitignore`;
+    8. a symlinked tracked file;
+    9. a staged `update-index --cacheinfo` change.
+  - In cases 1 to 7 and in the committed-symlink variant of case 8, plain `git status` shows nothing, and the guard refuses. A clean checkout passes, and the guard never writes `.git/index`.
+- **The CI model.** A disposable `postgres:17`: `provision.mjs --baseline-only`, then `migrate.mjs up` through 0069, then the targeted DB files `policy.db.test.mjs`, `ruleset.db.test.ts`, `owner.db.test.ts`, `service.db.test.ts` and `commerce.db.test.mjs`.
+  - They cover the grant matrix, the 42501 refusals, the refused role switches, an emulated `authenticator` switching to `service_role`, the runtime read, the rollback and the tracked verification SQL.
+  - With 0069 rolled back, 25 of these 59 tests fail, so they depend on it.
+  - **A pre-existing `policy_operator` with one privilege too many** (added after the independent review of PR #106). The test starts from the state before 0069 in a transaction it undoes: the down script, and no ledger row. It creates the role with the expected attributes. Then, in three cases, it gives the role EXECUTE WITH GRANT OPTION on `policy_retire_ruleset`, or CREATE on schema `public`, or nothing of its own while PUBLIC is given CREATE on `public`. It then applies 0069 as `migrate.mjs` does: the file and its ledger row in one transaction. 0069 must abort with the matching refusal, and everything 0069 changes or checks must be as it was:
+    - the role, its attributes, its privileges and its memberships;
+    - the five ACLs and `service_role`'s EXECUTE on them;
+    - schema `public`'s ACL, with the role's direct entries and PUBLIC's;
+    - the role's effective CREATE on `public`;
+    - the ledger.
+
+    Each case fails against a migration without its check: the first two against 0069 as first reviewed, and the PUBLIC case against `dd8435f`, whose direct ACL check alone let it through.
+  - The round trip of `down --only 0069` then `up --only 0069` restores exactly `{postgres=X, service_role=X}`, then 0069's grants again.
+- **The Supabase model.** Supabase Postgres 17.11, built as non-superuser `postgres`:
+  - the verification SQL passes all 49 checks, `authenticator` included;
+  - as `supabase_admin`, `authenticator` → `service_role` is refused all five functions, and neither can switch to `policy_operator`;
+  - `postgres` reaches a function's own checks as `policy_operator`, and `policy_operator` reads no table or helper;
+  - rollback and re-apply are clean;
+  - a pre-existing `policy_operator` with `service_role` as a member, and an extra grantee on a function, each stop the migration, which rolls back;
+  - through the real runner, as `postgres`: a pre-existing `policy_operator` holding EXECUTE WITH GRANT OPTION on `policy_retire_ruleset`, or CREATE on `public`, or nothing of its own while PUBLIC holds CREATE on `public`, stops `migrate.mjs up --only 0069`. Everything 0069 changes or checks is as before, the ledger's latest entry stays 0068, and after the test role and grant are removed 0069 applies and passes all 49 checks. The same run passes on the CI model.
+- **Open before the staging application, verified by it (2026-12-16):** these behave on staging (PostgreSQL 17.6, through its session pooler) as on the Supabase model:
+  - `postgres` has CREATEROLE;
+  - PostgreSQL 17 adds its automatic ADMIN membership;
+  - `SET LOCAL ROLE policy_operator` works through the pooler;
+  - the pinned roots verify the pooler host the apply used.
+- **Still not verified:** the direct host `db.<ref>.supabase.co`. It resolves only to IPv6 and is unreachable from the operator's machine, so TLS to it has never been exercised.
+- **Deferred (operational hardening, Phase 8 backlog; not part of PR 1).** `scripts/ops/assert-rls-lockdown.mjs` check 5 expects `service_role` to execute every function in `public`. It already fails at 0068 on the internal helpers, which are revoked from `service_role` by design. Since 0069 it also lists the five lifecycle functions. The script is unchanged here. Its review is deferred, and until then, read check 5's failures against the documented exceptions.
+
+#### Staging application of 0069 (2026-12-16)
+
+Under the owner's standing staging authorisation of 2026-12-16 (see the approval record). PR #106 is not merged, and no ruleset operation ran.
+
+- **Target, verified before each operation:**
+  - the local configuration names only the staging project `eraycbxedmufsdvhtrvk`, never the production reference;
+  - its database URL is the direct host `db.eraycbxedmufsdvhtrvk.supabase.co`, which resolves only to IPv6 and is unreachable from the operator's machine, so no connection was made there;
+  - every connection, the migration's included, used the same project's session pooler `aws-0-eu-west-1.pooler.supabase.com:5432` as pooler user `postgres.eraycbxedmufsdvhtrvk`, as 0067, 0068 and the operator command do. TLS was verified against the pinned roots through the runner's own `migrationClientConfig`;
+  - inside each read-only transaction, the database held exactly the two authorised staging test shops.
+- **Staging branch:** `staging` was `5385c12` before and after. The migration came from PR #106's reviewed head `237d13d` (migration blob `e41d780`).
+- **Before, read-only:** every precondition held:
+  - 68 applied, latest `0068_policy_corrections`; `0069_policy_operator_role` the only pending migration;
+  - no `policy_operator` role;
+  - each of the five functions had exactly `postgres=X/postgres service_role=X/postgres`, owned by `postgres`, SECURITY DEFINER with `search_path=public, pg_temp`;
+  - PUBLIC had USAGE but no CREATE on `public`;
+  - `postgres` had CREATEROLE and no superuser;
+  - no API role was a superuser or had CREATEROLE, and no role was a member of `postgres`;
+  - all five policy tables were empty.
+- **Applied:** `node supabase/migrate.mjs up --only 0069`, the runner unchanged, given the pooler URI in its environment. The runner's own guidance recommends that URI form. Output: `0069_policy_operator_role ... done`, exit 0. The migration's in-transaction self-check passed.
+- **After:** 69 applied, latest `0069_policy_operator_role`, recorded exactly once, nothing pending.
+- **Checked read-only:**
+  - the tracked verification SQL passed all 49 checks, `authenticator` included;
+  - `policy_operator` is NOLOGIN and NOINHERIT. Its only member is `postgres`: SET without INHERIT, plus PostgreSQL 17's automatic ADMIN membership without SET or INHERIT. No API role can become it;
+  - each of the five functions now has exactly `postgres=X/postgres policy_operator=X/postgres`, with bodies (by MD5), owner, SECURITY DEFINER and `search_path` unchanged;
+  - `service_role`, `anon`, `authenticated`, `authenticator` and PUBLIC can execute none of the five, and `service_role` keeps exactly the six runtime functions;
+  - on `public`, the only new entry is `policy_operator=U`, and neither PUBLIC nor `policy_operator` has effective CREATE;
+  - the role's only privileges are USAGE on `public` and EXECUTE on the five functions;
+  - default privileges, event triggers, every other membership, every other policy function's ACL and body, and the policy tables (all empty) are unchanged.
+- **The role switch on staging:** in a read-only transaction, `SET LOCAL ROLE policy_operator` gave `current_user = policy_operator`, and reading the ledger as it was refused (42501). The next transaction ran as `postgres` again.
+- **The operator command:** `ruleset.ts status` (read-only) from the PR head reported the staging identity with last migration 0069, no rulesets, and an empty `grantProblems` over all 25 grant rows. The trust root still has no signers.
+- **Not run on staging:** the down script, any write outside the migration, the DB tests (they perform lifecycle calls), and any lifecycle function call, refused or not.
+
 ## Approval record
 
 - **2026-12-07:** Revision 3.2 approved, with P21 and P25 as recorded. Task 6.5-1 authorised: research, census, coverage inventory and the G1 deliverables, with one PR into `staging`. Tasks 6.5-2 to 6.5-6 each need separate authorisation.
@@ -2191,3 +2349,30 @@ No staging access, database write, migration, Shopify write, model call, real sa
   PR #104 stays open and unmerged; merging needs separate owner authorisation. G2 is held.
 - **2026-12-15 (PR #104 follow-up):** The review of the remediation at `419e87f` required group and vertical sample results to be independently verifiable. This was done on the same branch, as described under "PR #104 follow-up". Thresholds, decisions, the empty trust root and G2 held are unchanged. PR #104 stays open and unmerged.
 - **2026-12-15 (PR #104 final remediation):** The review of `5622e27` required `withheld_for_another_reason` to be derived from the cells. This was done on the same branch, as described under "PR #104 final remediation". The small-count disclosure is recorded for owner review before any real sample. Thresholds, decisions, the empty trust root and G2 held are unchanged. PR #104 stays open and unmerged.
+- **2026-12-16 (D1 and PR 1):** The owner approved D1 (the Permissions and FR26 amendment, the rollback rules and the TLS path for 0069) and authorised the PR 1 implementation: the `policy_operator` role (migration 0069), the operator command's role and grant verification, the checkout hardening, tests and documentation, in one pull request into `staging` that stays open and unmerged. Not authorised:
+  - applying 0069 to staging, or any shared or hosted database access;
+  - merging PR 1, or starting PR 2;
+  - any ruleset lifecycle operation;
+  - keys or trust-root changes;
+  - G2 or an activation.
+- **2026-12-16 (standing staging authorisation; 0069 on staging):** The owner granted standing permission, not limited to this task, to use staging as the testing sandbox. Under it, Claude may:
+  - connect to staging and inspect it read-only;
+  - run targeted, integration and DB tests and verification scripts against it;
+  - apply and verify the migrations the active roadmap task requires;
+  - create and clean up staging fixtures and test data;
+  - exercise staging workflows within the task's scope.
+
+  The safeguards: positively identify staging by its project and host before any database operation, and stop if that isn't conclusive. Never touch production, its credentials or its data. Keep staging changes to what the active task needs.
+
+  Every other approval gate is unchanged:
+  - merging pull requests;
+  - production deployments or changes;
+  - R2 or other separately gated provisioning;
+  - ruleset lifecycle operations;
+  - real sample draws, reviewer records, signer keys and the trusted-signers file;
+  - G2 activation or close-out decisions;
+  - Shopify writes;
+  - separately gated paid model or API use;
+  - anything else the roadmap designates.
+
+  For staging, this replaces the D1 entry's "applying 0069 to staging, or any shared or hosted database access". The owner then directed the 0069 staging application, recorded in "Staging application of 0069". Merging PR #106 still needs separate approval.

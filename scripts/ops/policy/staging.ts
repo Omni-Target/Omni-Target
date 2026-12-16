@@ -11,7 +11,11 @@
  * The connection goes through the session pooler with TLS verified against the pinned Supabase roots and the pooler's
  * name (the Phase 6 Task 2 pattern), so a server that fails verification never receives the password. Once connected,
  * and before any work, the database must positively identify itself as staging: it holds exactly the two authorised
- * test shops and the policy migrations (0067, 0068). Nothing here prints the URL, the password or any key.
+ * test shops and the policy migrations (0067, 0068, 0069). Nothing here prints the URL, the password or any key.
+ *
+ * The connection is the migration role (postgres), which owns the policy functions. A lifecycle call never runs as it:
+ * withOperatorRole switches to policy_operator (migration 0069), the only role granted EXECUTE on the five ruleset
+ * lifecycle functions, which only postgres can become and which no API role (service_role included) can.
  */
 import { readFileSync } from "node:fs";
 import pg from "pg";
@@ -21,7 +25,9 @@ import { loadPinnedCas, verifiedTls } from "../../../evals/brief/stages/pooler-t
 export const STAGING_REF = "eraycbxedmufsdvhtrvk";
 /** Named only to be refused. */
 export const PRODUCTION_REF = "bafwrcyruaxzojwofxym";
-export const REQUIRED_MIGRATIONS = Object.freeze(["0067_policy_tables", "0068_policy_corrections"]);
+export const REQUIRED_MIGRATIONS = Object.freeze(["0067_policy_tables", "0068_policy_corrections", "0069_policy_operator_role"]);
+/** The role a lifecycle call runs as (0069). */
+export const OPERATOR_ROLE = "policy_operator";
 const STATEMENT_TIMEOUT_MS = 120_000;
 
 /** A refusal before or at connection. Its message never contains a credential. */
@@ -156,16 +162,19 @@ export async function withReadOnly<T>(client: pg.Client, work: (query: Query, id
 }
 
 /**
- * One operator write: the identity check, then the call as service_role (the only role granted EXECUTE on the ruleset
- * functions, migration 0068), committed only if `work` succeeds.
+ * One operator write: the identity check, then the call as policy_operator (the only role granted EXECUTE on the ruleset
+ * lifecycle functions, migration 0069; service_role is refused them), committed only if `work` succeeds. The switch is
+ * SET LOCAL, so it ends with the transaction, and it is confirmed before `work` runs.
  */
-export async function withServiceRole<T>(client: pg.Client, work: (query: Query, identity: StagingIdentity) => Promise<T>): Promise<T> {
+export async function withOperatorRole<T>(client: pg.Client, work: (query: Query, identity: StagingIdentity) => Promise<T>): Promise<T> {
   const query = queryOf(client);
   await client.query("begin");
   try {
     await client.query(`set local statement_timeout = ${STATEMENT_TIMEOUT_MS}`);
     const identity = await verifyStagingIdentity(query);
-    await client.query("set local role service_role");
+    await client.query("set local role policy_operator");
+    const [{ role }] = await query<{ role: string }>("select current_user as role");
+    if (role !== OPERATOR_ROLE) throw new TargetRefused(`the transaction runs as ${role}, not ${OPERATOR_ROLE}`);
     const result = await work(query, identity);
     await client.query("commit");
     return result;

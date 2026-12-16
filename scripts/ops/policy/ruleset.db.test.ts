@@ -1,7 +1,8 @@
 /**
  * Real Postgres tests for the ruleset operator command (Phase 6.5, task 6.5-6): the command's plans, executed as the
- * command executes them (one fixed call, as service_role), against 0067/0068's lifecycle functions; the database's own
- * refusals when the command's checks are bypassed; the grants; the lock the command prints; and the assessment
+ * command executes them (one fixed call, as policy_operator since 0069), against 0067/0068's lifecycle functions; the
+ * database's own refusals when the command's checks are bypassed; the grants, exactly 0069's, and the command's refusal
+ * when they are not; the lock the command prints; and the assessment
  * service's ruleset chain over the result. Each test uses its own isolated test channel (t_<tag>) with content derived
  * from meta v1 in this throwaway database only. The real Meta ruleset is never registered, and nothing here reaches
  * staging: staging.ts's target checks are covered offline (staging.test.ts). Every authority record is signed with
@@ -19,7 +20,7 @@ import { NO_ACTIVATED_RULESETS, prepareLock, resolveRuleset, type PolicyGovernan
 import { prepareTaxonomy } from "@/modules/policy/taxonomy";
 import { NAMESPACES, sshKeygenVerifier, type Namespace } from "./authority";
 import {
-  AUTHORITY_SCHEMA, FUNCTION_SQL, G2_GATES, grantProblems, lockContent, planOperation, sha256Text,
+  AUTHORITY_SCHEMA, FUNCTION_SQL, G2_GATES, grantProblems, lockContent, OPERATOR_FUNCTIONS, planOperation, sha256Text,
   type CorpusGate, type Operation, type PlannedCall, type RulesetRow,
 } from "./operator-core";
 import { chainRepository, executePlan, hashTaken, readActive, readGrants, readRulesetRow } from "./ruleset";
@@ -34,8 +35,8 @@ const pool = new pg.Pool({ connectionString: url, max: 4 });
 afterAll(() => pool.end());
 const q: Query = async (sql, params = []) => (await pool.query(sql, params)).rows;
 
-/** One transaction as a role, as withServiceRole runs the command's call (after its identity check, which is staging-only). */
-async function asRole<T>(role: "service_role" | "authenticated" | "anon", work: (query: Query) => Promise<T>): Promise<T> {
+/** One transaction as a role, as withOperatorRole runs the command's call (after its identity check, which is staging-only). */
+async function asRole<T>(role: "policy_operator" | "service_role" | "authenticated" | "anon", work: (query: Query) => Promise<T>): Promise<T> {
   const client = await pool.connect();
   try {
     await client.query("begin");
@@ -50,7 +51,8 @@ async function asRole<T>(role: "service_role" | "authenticated" | "anon", work: 
     client.release();
   }
 }
-const execute = (call: PlannedCall) => asRole("service_role", (query) => executePlan(query, call));
+const execute = (call: PlannedCall) => asRole("policy_operator", (query) => executePlan(query, call));
+const FUNCTIONS = [...OPERATOR_FUNCTIONS];
 const raw = (operation: Operation, params: unknown[]): PlannedCall => ({ operation, fn: FUNCTION_SQL[operation].fn, sql: FUNCTION_SQL[operation].sql, params, summary: {} });
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -173,7 +175,7 @@ const refusal = async (promise: Promise<unknown>) => {
   throw new Error("not refused");
 };
 
-describe("the operator command's lifecycle (0067/0068 functions, as service_role)", () => {
+describe("the operator command's lifecycle (0067/0068 functions, as policy_operator since 0069)", () => {
   it("registers, approves, activates, reviews and retires a ruleset, one planned call each, and the service's chain resolves it once the lock names it", async () => {
     const t = testRuleset();
     await run(t, "register");
@@ -254,13 +256,41 @@ describe("the database refuses on its own when the command's checks are bypassed
     expect(await refusal(execute(raw("activate", [stale.channel, 1, stale.sha256, RULESET_COMMIT, OWNER, LIMITATIONS])))).toBe("refused by the database: policy_ruleset_stale");
   });
 
-  it("grants the five functions to service_role only: an application role is refused by permission, never by policy", async () => {
+  it("grants the five functions to policy_operator only (0069): service_role and the application roles are refused by permission, never by policy", async () => {
+    // The command's own verification, read as the command reads it: in the read-only transaction and as policy_operator.
     expect(grantProblems(await readGrants(q))).toEqual([]);
+    expect(grantProblems(await asRole("policy_operator", readGrants))).toEqual([]);
+    const grants = await readGrants(q);
+    expect(grants.acl).toEqual(FUNCTIONS.map((fn) => ({ fn, grantee: "policy_operator", privilege: "EXECUTE", grantable: false })).sort((a, b) => a.fn.localeCompare(b.fn)));
+    expect(grants.roles.filter((r) => r.execute).map((r) => r.role)).toEqual(FUNCTIONS.map(() => "policy_operator"));
     const t = testRuleset();
-    for (const role of ["authenticated", "anon"] as const) {
+    for (const role of ["service_role", "authenticated", "anon"] as const) {
       const message = await refusal(asRole(role, (query) => executePlan(query, raw("register", [t.channel, 1, t.canonical, t.sha256, RULESET_COMMIT, t.path, t.content.taxonomy.snapshot_sha256, AUTHOR]))));
       expect(message, role).toBe("refused by the database: SQLSTATE 42501");
     }
     expect(await status(t)).toBeNull();
+  });
+
+  it("refuses before any call when the grants are not 0069's: the rollback's 0068 state, read in a transaction that is undone", async () => {
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      await client.query(readFileSync(join(process.cwd(), "supabase/migrations/0069_policy_operator_role.down.sql"), "utf8"));
+      const query: Query = async (sql, params = []) => (await client.query(sql, params)).rows;
+      const problems = grantProblems(await readGrants(query));
+      for (const fn of FUNCTIONS) {
+        expect(problems).toEqual(expect.arrayContaining([
+          `${fn}: the role policy_operator does not exist (0069 is not applied)`,
+          `${fn}: service_role may execute`,
+          `${fn}: service_role holds EXECUTE; only the owner and policy_operator may`,
+        ]));
+      }
+      // And the command's role switch fails closed: the role is gone.
+      await expect(client.query("set local role policy_operator")).rejects.toThrow(/role "policy_operator" does not exist/);
+    } finally {
+      await client.query("rollback").catch(() => {});
+      client.release();
+    }
+    expect(grantProblems(await readGrants(q))).toEqual([]);
   });
 });
