@@ -34,7 +34,13 @@ import { useCredits, CREDITS_QUERY_KEY } from "@/hooks/useCredits";
 import { useQueryClient } from "@tanstack/react-query";
 import { PurchaseDialog } from "@/components/pricing";
 import { getPackById, type CreditPack } from "@/lib/credit-packs";
-import { compareProductsForTest, selectGatewayTestCandidate } from "@/lib/gateway-decision";
+import {
+  compareProductsForTest,
+  describeGatewaySnapshotCoverage,
+  gatewaySnapshotScope,
+  listGatewayTestCandidates,
+  type GatewayTestCandidate,
+} from "@/lib/gateway-decision";
 import type { StorePrespendIntelligence } from "@/lib/store-data";
 import { isFallbackCountryEntry } from "@/lib/market-geography";
 
@@ -51,17 +57,22 @@ function relativeTime(iso?: string): string {
 
 function readinessSubtext(
   readiness: ReturnType<typeof deriveAdReadiness>,
-  topProductName?: string,
-  topProductReadiness?: string,
+  topCandidate: GatewayTestCandidate<StoreProductLike> | null,
+  snapshotScope: string,
 ): string {
+  const topProductName = topCandidate?.product.name;
   switch (readiness.readiness) {
     case "ready":
     case "ready_with_warnings":
+      // A rank is a rank within the evaluated snapshot; a candidate whose readiness is not planning_candidate is never
+      // presented as ready (OT-ONEOFF-01, PR A).
       return topProductName
-        ? topProductReadiness === "planning_candidate"
-          ? `${topProductName} is a ready gateway candidate based on identified first orders. Review its evidence before a focused cold-acquisition test.`
-          : `${topProductName} has your strongest first-order purchase signal. Review its stock and margins below before testing.`
-        : "There is not yet enough ready gateway evidence for a top cold-acquisition recommendation. Review the product evidence below.";
+        ? topCandidate?.readiness === "planning_candidate"
+          ? `${topProductName} is the top gateway test candidate among ${snapshotScope}, based on identified first orders. Review its evidence before a focused cold-acquisition test.`
+          : topCandidate?.readiness === "review"
+            ? `${topProductName} is the top gateway test candidate among ${snapshotScope}, but its readiness needs review before any test. Check its readiness notes, stock and margins below.`
+            : `${topProductName} has the strongest first-order purchase signal among ${snapshotScope}, but this snapshot has no readiness assessment for it. Review its stock and margins below before testing.`
+        : `There is not yet enough ready gateway evidence among ${snapshotScope} for a top cold-acquisition recommendation. Review the product evidence below.`;
     case "caution":
       return readiness.hasRecentOrders
         ? "Several of your best-selling styles are currently sold out. Restock your winners to start advertising."
@@ -313,7 +324,18 @@ function DashboardContent() {
   const intelligenceProducts = [...outOfStockGateways, ...inStockProducts]
     .sort(compareProductsForTest)
     .slice(0, 6);
-  const gatewayTestCandidate = selectGatewayTestCandidate(products);
+  // The shared, deterministic candidate list (OT-ONEOFF-01, PR A): its first entry is the top candidate, its readiness
+  // says whether the product may be shown as ready, and the coverage scopes the rank to this snapshot.
+  const topGatewayEntry = listGatewayTestCandidates(products).candidates[0] ?? null;
+  const gatewayTestCandidate = topGatewayEntry?.product ?? null;
+  const gatewaySnapshotScopeText = gatewaySnapshotScope(
+    describeGatewaySnapshotCoverage({
+      products,
+      store: storeData?.store as { total_products?: number } | undefined,
+      generated_at: storeData?.generated_at as string | undefined,
+      data_quality: storeData?.data_quality as { ingestion_complete?: boolean } | undefined,
+    }),
+  );
 
   const topInStockProduct =
     gatewayTestCandidate?.name;
@@ -395,13 +417,15 @@ function DashboardContent() {
             readiness={readiness.readiness}
             subtext={readinessSubtext(
               readiness,
-              topInStockProduct,
-              gatewayTestCandidate?.product_decision?.test_readiness,
+              topGatewayEntry,
+              gatewaySnapshotScopeText,
             )}
             healthScore={healthScore}
             onSync={refreshStoreData}
             syncing={refreshing || shopifyReconnected}
             topProduct={topInStockProduct}
+            topProductReady={topGatewayEntry?.readiness === "planning_candidate"}
+            topProductScope={gatewaySnapshotScopeText}
           />
 
           {needsReauth && (
@@ -532,6 +556,8 @@ function DashboardContent() {
                       gatewayTestCandidate != null &&
                       String(gatewayTestCandidate.id) === String(p.id)
                     }
+                    topGatewayReady={topGatewayEntry?.readiness === "planning_candidate"}
+                    topGatewayScope={gatewaySnapshotScopeText}
                     onCreateBrief={onCreateBrief}
                     shop={activeShop}
                   />
