@@ -142,6 +142,12 @@ Verify any environment (read-only, exits non-zero on a violation):
 node scripts/ops/assert-rls-lockdown.mjs --env-file .env.local
 ```
 
+Known stale, review deferred (operational hardening, Phase 8 backlog): its check 5
+expects `service_role` to execute every function in `public`. The internal helpers
+(revoked from `service_role` by design) already fail it, and since 0069 so do the
+five lifecycle functions. Read check 5's failures against those documented
+exceptions until the script is reviewed.
+
 ### Applying 0012 to an environment (production needs separate approval)
 
 1. **Keep-alive first.** Scheduled workflows run from `main`. The old
@@ -188,8 +194,12 @@ through the REST API, outside the operator command (finding B-1). 0069 moves the
 - **The operator command.** `scripts/ops/policy/ruleset.ts` connects as `postgres` and runs
   `set local role policy_operator` for its one call. It refuses to plan or call unless the grants are exactly 0069's.
 - **Refusing a wrong state.** The migration fails, and so rolls back, if `policy_operator` already exists with
-  unexpected attributes, members, memberships or owned objects. It also fails if any of the five functions has a
-  grantee other than its owner and `policy_operator` once its grants are made.
+  unexpected attributes, members, memberships or owned objects. Once its grants are made, it also fails unless each of
+  the five functions' ACLs (read with the default ACL when none is stored) holds, besides the owner's entry, exactly
+  `policy_operator`'s EXECUTE without grant option: PUBLIC, any other grantee or privilege, a grant option or a
+  missing entry stops it. And it fails unless the role's privilege on `public` is USAGE without grant option, since a
+  pre-existing role's extra privilege would survive the grants. `supabase/tests/policy.db.test.mjs` shows both
+  refusals roll the whole migration back.
 
 **Verifying.** `supabase/tests/sql/0069_policy_operator_role.verify.sql` is one read-only SELECT, and every row must
 have `ok = true`. A role the database lacks is skipped: CI has no `authenticator`. CI runs it in
@@ -208,7 +218,7 @@ membership for a non-superuser creator, and the supautils reserved roles. To che
 2. As non-superuser `postgres`, apply `supabase/baseline/0017_schema.sql` without its
    `ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin` lines, which only `supabase_admin` may run. Then run
    `node supabase/migrate.mjs up`.
-3. Run the verification SQL as `postgres`. Expect 47 rows, all `ok`.
+3. Run the verification SQL as `postgres`. Expect 48 rows, all `ok`.
 4. As `supabase_admin`, confirm the session path:
    - `SET SESSION AUTHORIZATION authenticator; SET ROLE service_role;` can't call any of the five functions, and
      `SET ROLE policy_operator` is refused from `authenticator` and from `service_role`;

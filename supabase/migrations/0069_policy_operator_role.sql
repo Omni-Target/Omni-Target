@@ -27,7 +27,9 @@
 -- postgres is a superuser and no automatic membership is created.
 --
 -- The migration fails, and so rolls back, rather than leave a wrong grant: an existing policy_operator with unexpected
--- attributes, memberships or privileges is refused, and the self-check at the end verifies the exact matrix.
+-- attributes, memberships or privileges is refused, and the self-check at the end verifies the exact matrix: each
+-- function's ACL holds, besides the owner's entry, only policy_operator's EXECUTE without grant option, and the role's
+-- privilege on schema public is USAGE without grant option.
 --
 -- Rolling back (0069_policy_operator_role.down.sql) grants the five functions back to service_role and so REOPENS B-1.
 -- See supabase/migrations/README.md, "0069 and the policy operator role", for the governance a rollback needs.
@@ -91,6 +93,8 @@ declare
     'public.policy_retire_ruleset(text, integer, text, text)',
     'public.policy_record_ruleset_review(text, integer, text, text, text, text, jsonb, text)'];
   api_roles text[] := array['service_role', 'anon', 'authenticated', 'authenticator'];
+  unexpected text;
+  expected int;
 begin
   foreach fn in array lifecycle loop
     if not exists (select 1 from pg_proc p where p.oid = fn::regprocedure and p.prosecdef
@@ -105,12 +109,39 @@ begin
         raise exception '% is still executable by %', fn, role;
       end if;
     end loop;
-    -- Exactly two grantees: the owner and policy_operator. Not PUBLIC (grantee 0), not any other role.
-    if exists (select 1 from pg_proc p, aclexplode(p.proacl) a
-                where p.oid = fn::regprocedure and a.grantee <> p.proowner and a.grantee <> operator) then
-      raise exception '% is executable by a role other than its owner and policy_operator', fn;
+    -- The ACL, read with the default when none is stored (a NULL ACL means PUBLIC executes): besides the owner's entry,
+    -- exactly one, policy_operator's EXECUTE without grant option. Not PUBLIC (grantee 0), no other role, no other
+    -- privilege, and no grant option, which an existing policy_operator could hold and the grant above would keep.
+    select string_agg(format('%s %s%s', case when a.grantee = 0 then 'PUBLIC' else pg_get_userbyid(a.grantee) end,
+                             a.privilege_type, case when a.is_grantable then ' with grant option' else '' end),
+                      ', ' order by a.grantee, a.privilege_type)
+             filter (where not (a.grantee = operator and a.privilege_type = 'EXECUTE' and not a.is_grantable)),
+           count(*) filter (where a.grantee = operator and a.privilege_type = 'EXECUTE' and not a.is_grantable)
+      into unexpected, expected
+      from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+     where p.oid = fn::regprocedure and a.grantee <> p.proowner;
+    if unexpected is not null then
+      raise exception '%: the ACL is not exact: % (besides the owner, only policy_operator EXECUTE without grant option)',
+        fn, unexpected;
+    end if;
+    if expected <> 1 then
+      raise exception '%: the ACL is not exact: % policy_operator EXECUTE entries without grant option, not 1', fn, expected;
     end if;
   end loop;
+
+  -- Schema public: policy_operator holds USAGE without grant option and nothing more (an existing role could hold
+  -- CREATE or the grant option, which the grant above would keep).
+  select string_agg(format('%s%s', a.privilege_type, case when a.is_grantable then ' with grant option' else '' end),
+                    ', ' order by a.privilege_type)
+           filter (where a.privilege_type <> 'USAGE' or a.is_grantable),
+         count(*) filter (where a.privilege_type = 'USAGE' and not a.is_grantable)
+    into unexpected, expected
+    from pg_namespace n, aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) a
+   where n.oid = 'public'::regnamespace and a.grantee = operator;
+  if unexpected is not null or expected = 0 then
+    raise exception 'policy_operator''s privileges on schema public are not exactly USAGE without grant option: %',
+      coalesce(unexpected, 'no USAGE');
+  end if;
 
   if not has_function_privilege('service_role', 'public.policy_ruleset_oldest_source_review(bigint)', 'execute') then
     raise exception 'service_role lost the runtime freshness read';

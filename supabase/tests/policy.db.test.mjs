@@ -292,6 +292,8 @@ describe("0069: the policy_operator role (decision D1)", () => {
   const LIFECYCLE = ["policy_activate_ruleset", "policy_approve_ruleset", "policy_record_ruleset_review", "policy_register_ruleset", "policy_retire_ruleset"];
   const VERIFY = join(process.cwd(), "supabase/tests/sql/0069_policy_operator_role.verify.sql");
   const DOWN = join(process.cwd(), "supabase/migrations/0069_policy_operator_role.down.sql");
+  const UP = join(process.cwd(), "supabase/migrations/0069_policy_operator_role.sql");
+  const MIGRATION = "0069_policy_operator_role";
   /** One call of each lifecycle function, naming no ruleset: each is either refused or reaches the function's own checks. */
   const CALLS = {
     policy_register_ruleset: ["t_nothing", 1, "{}", hex("0"), COMMIT, "t_nothing/v1.json", TAXONOMY, "nobody"],
@@ -342,8 +344,8 @@ describe("0069: the policy_operator role (decision D1)", () => {
 
   it("passes every check of the tracked verification SQL", async () => {
     const rows = await q(readFileSync(VERIFY, "utf8"));
-    // 41 checks without authenticator (CI); 47 where it exists.
-    expect(rows.length).toBeGreaterThanOrEqual(41);
+    // 42 checks without authenticator (CI); 48 where it exists.
+    expect(rows.length).toBeGreaterThanOrEqual(42);
     expect(rows.filter((row) => row.ok !== true)).toEqual([]);
   });
 
@@ -404,6 +406,74 @@ describe("0069: the policy_operator role (decision D1)", () => {
       await client.query("set local role service_role");
       await expect(client.query(invocation(...retireNothing), retireNothing[1])).rejects.toMatchObject({ code: "P0001", message: expect.stringMatching(/^policy_/) });
       await client.query("rollback to savepoint b1");
+    } finally {
+      await client.query("rollback").catch(() => {});
+      client.release();
+    }
+    // Undone: 0069's matrix holds again.
+    expect((await q(readFileSync(VERIFY, "utf8"))).filter((row) => row.ok !== true)).toEqual([]);
+  });
+
+  /** Everything 0069 changes or checks: the role, its memberships and privileges, the five ACLs and service_role's reach, schema public's ACL, the ledger. */
+  const STATE = `select
+      (select row_to_json(r)::text from (select rolname, rolcanlogin, rolinherit, rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls
+                                           from pg_roles where rolname = 'policy_operator') r) as role,
+      (select string_agg(format('%s in %s admin=%s inherit=%s set=%s', pg_get_userbyid(m.member), pg_get_userbyid(m.roleid), m.admin_option, m.inherit_option, m.set_option),
+                         '; ' order by m.roleid, m.member, m.grantor)
+         from pg_auth_members m join pg_roles r on r.rolname = 'policy_operator' where r.oid in (m.roleid, m.member)) as memberships,
+      (select string_agg(format('%s %s %s', d.classid::regclass, d.objid, d.deptype), '; ' order by d.classid, d.objid, d.deptype)
+         from pg_shdepend d join pg_roles r on r.rolname = 'policy_operator' where d.refclassid = 'pg_authid'::regclass and d.refobjid = r.oid) as dependencies,
+      (select string_agg(format('%s %s service_role=%s', p.proname, array_to_string(p.proacl, ' '), has_function_privilege('service_role', p.oid, 'execute')), '; ' order by p.proname)
+         from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = any($1)) as functions,
+      (select array_to_string(nspacl, ' ') from pg_namespace where nspname = 'public') as schema_acl,
+      exists (select 1 from public.schema_migrations where id = $2) as recorded`;
+
+  it.each([
+    {
+      held: "EXECUTE WITH GRANT OPTION",
+      tamper: "grant execute on function public.policy_retire_ruleset(text, integer, text, text) to policy_operator with grant option",
+      seen: (state) => expect(state.functions).toMatch(/policy_retire_ruleset [^;]*policy_operator=X\*\//),
+      refusal: /policy_retire_ruleset\(text, integer, text, text\): the ACL is not exact: policy_operator EXECUTE with grant option /,
+    },
+    {
+      held: "CREATE on schema public",
+      tamper: "grant create on schema public to policy_operator",
+      seen: (state) => expect(state.schema_acl).toMatch(/policy_operator=C\//),
+      refusal: /privileges on schema public are not exactly USAGE without grant option: CREATE$/,
+    },
+  ])("aborts over a pre-existing policy_operator holding $held, and the runner's rolled-back transaction leaves nothing behind", async ({ tamper, seen, refusal }) => {
+    const client = await pool.connect();
+    const state = async () => (await client.query(STATE, [LIFECYCLE, MIGRATION])).rows[0];
+    try {
+      await client.query("begin");
+      // Before 0069, inside this transaction: its down script (0068's grants, no policy_operator), and no ledger row.
+      await client.query(readFileSync(DOWN, "utf8"));
+      await client.query("delete from public.schema_migrations where id = $1", [MIGRATION]);
+      // A policy_operator someone made beforehand: the expected restrictive attributes, and one privilege too many.
+      await client.query("create role policy_operator nologin noinherit nosuperuser nocreatedb nocreaterole noreplication nobypassrls");
+      await client.query(tamper);
+      const before = await state();
+      seen(before);
+      expect(before.recorded).toBe(false);
+      expect(before.functions.split("; ").map((fn) => fn.endsWith("service_role=t"))).toEqual(LIFECYCLE.map(() => true));
+
+      // Applied as supabase/migrate.mjs applies it: the file, then its ledger row, in one transaction (a savepoint
+      // here) that an error rolls back.
+      await client.query("savepoint migration");
+      let failure;
+      try {
+        await client.query(readFileSync(UP, "utf8"));
+        await client.query("insert into public.schema_migrations (id) values ($1)", [MIGRATION]);
+      } catch (error) {
+        failure = error;
+      }
+      await client.query("rollback to savepoint migration");
+      expect(failure?.code).toBe("P0001");
+      expect(failure?.message).toMatch(refusal);
+
+      // Nothing partial: the role keeps its attributes and its one privilege, postgres has no new membership, schema
+      // public no USAGE grant, service_role its pre-0069 EXECUTE on all five, and the ledger no row.
+      expect(await state()).toEqual(before);
     } finally {
       await client.query("rollback").catch(() => {});
       client.release();

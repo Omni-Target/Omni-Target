@@ -82,5 +82,13 @@ with lifecycle(fn) as (
                                      and ((d.classid = 'pg_namespace'::regclass and d.objid = 'public'::regnamespace)
                                           or (d.classid = 'pg_proc'::regclass and d.objid in (select fn from lifecycle))))),
          ''
+  union all
+  select 14, 'policy_operator''s privilege on schema public: USAGE only, without grant option',
+         exists (select 1 from operator o, pg_namespace n, aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) e
+                  where n.oid = 'public'::regnamespace and e.grantee = o.oid and e.privilege_type = 'USAGE' and not e.is_grantable)
+         and not exists (select 1 from operator o, pg_namespace n, aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) e
+                          where n.oid = 'public'::regnamespace and e.grantee = o.oid
+                            and (e.privilege_type <> 'USAGE' or e.is_grantable)),
+         coalesce((select array_to_string(n.nspacl, ' ') from pg_namespace n where n.oid = 'public'::regnamespace), '')
 )
 select check_name as check, ok, detail from checks order by seq, check_name;
