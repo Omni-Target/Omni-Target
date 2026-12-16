@@ -894,30 +894,192 @@ export function compareProductsForTest(
 }
 
 /**
- * Selects the top gateway test candidate. Prioritizes ready/marketable Gateways by their
- * composite Cold-Acquisition Election Score, with graceful fallback to emerging gateways
- * when a store is still accumulating lifetime history. Products on hold (out of stock)
- * are never selected as active test candidates.
+ * The version of the Gateway candidate list's order (OT-ONEOFF-01, PR A): `compareProductsForTest` followed by the
+ * product-ID tie-break below. It is not `GATEWAY_RULE_VERSION`: the list changes neither roles, scores, readiness nor
+ * confidence. Any change to the order, the tie-break included, must raise it, because a position in the list is only
+ * meaningful under the order that produced it.
  */
-export function selectGatewayTestCandidate<
-  T extends {
-    gateway_classification?: string;
-    product_decision?: ProductDecisionEvidence;
-    in_stock?: boolean;
-    revenue?: number;
-  },
->(products: T[]): T | null {
-  const candidates = products
-    .filter((product) => {
-      const role = product.product_decision?.role || product.gateway_classification;
-      const isGatewayOrEmerging =
-        role === "Gateway" ||
-        product.product_decision?.acquisition_momentum?.is_emerging_gateway === true;
-      const notOnHold =
-        product.in_stock !== false && product.product_decision?.test_readiness !== "hold";
-      return isGatewayOrEmerging && notOnHold;
-    })
-    .sort(compareProductsForTest);
+export const GATEWAY_CANDIDATE_ORDER_VERSION = 1 as const;
 
-  return candidates[0] || null;
+/** Why a Gateway or emerging-Gateway product is held out of the candidate list. Both can apply. */
+export type GatewayCandidateHoldReason = "out_of_stock" | "readiness_hold";
+
+/** What the candidate list reads from a product. */
+export interface GatewayCandidateInput {
+  id?: string | number | null;
+  gateway_classification?: string;
+  product_decision?: ProductDecisionEvidence;
+  in_stock?: boolean;
+  revenue?: number;
+}
+
+export interface GatewayTestCandidate<T> {
+  product: T;
+  /** 1-based position in this list. It ranks the products of the evaluated snapshot only, never a whole catalogue. */
+  rank: number;
+  /**
+   * The product decision's own test readiness, unchanged. `review`: the decision lists readiness reasons that need
+   * review before a test, so the product is never presented as ready. `null`: the snapshot carries no decision for the
+   * product (an older snapshot), so its readiness is unknown and it is not presented as ready either.
+   */
+  readiness: "planning_candidate" | "review" | null;
+}
+
+export interface GatewayHeldProduct<T> {
+  product: T;
+  reasons: GatewayCandidateHoldReason[];
+}
+
+export interface GatewayTestCandidateList<T> {
+  order_version: typeof GATEWAY_CANDIDATE_ORDER_VERSION;
+  /** Gateway and emerging-Gateway products that are not on hold, in test order. */
+  candidates: GatewayTestCandidate<T>[];
+  /** Gateway and emerging-Gateway products held out of the list, in the same order, with the reasons. */
+  held: GatewayHeldProduct<T>[];
+}
+
+const DECIMAL_ID = /^[1-9][0-9]*$/;
+
+/**
+ * A product ID as an exact decimal string, or null when it is not a positive integer ID. A string is never converted to
+ * a number, so an ID above Number.MAX_SAFE_INTEGER keeps every digit; a number is accepted only when it is a safe
+ * integer, because a larger one has already lost digits and no longer names one product.
+ */
+export function canonicalProductId(id: unknown): string | null {
+  if (typeof id === "string") return DECIMAL_ID.test(id) ? id : null;
+  if (typeof id === "number" && Number.isSafeInteger(id) && id > 0) return String(id);
+  return null;
+}
+
+/**
+ * Orders two products by ID exactly: valid IDs by numeric value (decimal strings without leading zeros compare by length,
+ * then digit by digit), then IDs that are not valid, after them, by their text. 0 only for the same ID.
+ */
+export function compareProductIds(a: unknown, b: unknown): number {
+  const left = canonicalProductId(a);
+  const right = canonicalProductId(b);
+  if (left !== null && right !== null) {
+    if (left.length !== right.length) return left.length - right.length;
+    return left < right ? -1 : left > right ? 1 : 0;
+  }
+  if (left !== null) return -1;
+  if (right !== null) return 1;
+  const leftText = a === undefined || a === null ? "" : String(a);
+  const rightText = b === undefined || b === null ? "" : String(b);
+  return leftText < rightText ? -1 : leftText > rightText ? 1 : 0;
+}
+
+const isGatewayOrEmerging = (product: GatewayCandidateInput) => {
+  const role = product.product_decision?.role || product.gateway_classification;
+  return role === "Gateway" || product.product_decision?.acquisition_momentum?.is_emerging_gateway === true;
+};
+
+const holdReasons = (product: GatewayCandidateInput): GatewayCandidateHoldReason[] => [
+  ...(product.in_stock === false ? (["out_of_stock"] as const) : []),
+  ...(product.product_decision?.test_readiness === "hold" ? (["readiness_hold"] as const) : []),
+];
+
+/**
+ * Puts products in test order: the existing comparator, then the product ID for exact ties. The products are first put
+ * in ID order, so the result does not depend on the order they arrive in, even where the comparator cannot separate two
+ * products consistently (it compares election scores only when both products have one).
+ */
+function sortForTest<T extends GatewayCandidateInput>(products: readonly T[]): T[] {
+  return [...products]
+    .sort((a, b) => compareProductIds(a.id, b.id))
+    .sort((a, b) => compareProductsForTest(a, b) || compareProductIds(a.id, b.id));
+}
+
+/**
+ * The Gateway test candidates of one store snapshot, in a deterministic order (OT-ONEOFF-01, PR A). Membership is
+ * `selectGatewayTestCandidate`'s, unchanged: a Gateway or emerging-Gateway product that is not out of stock and not on
+ * readiness hold. Gateway and emerging-Gateway products that fail only the hold test are reported in `held` with their
+ * reasons. Nothing here assesses, re-scores or reclassifies a product; the list is a rank within the products given,
+ * which for a stored snapshot is the snapshot's own product list (see `describeGatewaySnapshotCoverage`).
+ */
+export function listGatewayTestCandidates<T extends GatewayCandidateInput>(
+  products: readonly T[],
+): GatewayTestCandidateList<T> {
+  const gateways = products.filter(isGatewayOrEmerging);
+  const candidates = sortForTest(gateways.filter((product) => holdReasons(product).length === 0));
+  const held = sortForTest(gateways.filter((product) => holdReasons(product).length > 0));
+  return {
+    order_version: GATEWAY_CANDIDATE_ORDER_VERSION,
+    candidates: candidates.map((product, index) => {
+      const readiness = product.product_decision?.test_readiness;
+      return {
+        product,
+        rank: index + 1,
+        readiness: readiness === "planning_candidate" || readiness === "review" ? readiness : null,
+      };
+    }),
+    held: held.map((product) => ({ product, reasons: holdReasons(product) })),
+  };
+}
+
+/**
+ * Selects the top gateway test candidate: the first entry of `listGatewayTestCandidates`. Prioritizes ready/marketable
+ * Gateways by their composite Cold-Acquisition Election Score, with graceful fallback to emerging gateways when a store
+ * is still accumulating lifetime history. Products on hold (out of stock) are never selected as active test candidates.
+ * Since the list it reads breaks exact ties by product ID, the winner of a tie no longer depends on input order.
+ */
+export function selectGatewayTestCandidate<T extends GatewayCandidateInput>(products: readonly T[]): T | null {
+  return listGatewayTestCandidates(products).candidates[0]?.product ?? null;
+}
+
+/**
+ * What a candidate list ranked: the products of one stored snapshot, compared with the catalogue size the snapshot
+ * recorded. Read from the snapshot's existing fields only; the snapshot builder is unchanged.
+ */
+export interface GatewaySnapshotCoverage {
+  /** When the evaluated snapshot was built, as the snapshot records it. */
+  generated_at: string | null;
+  /** Products in the snapshot: the only products a candidate list over it ranks. */
+  snapshot_products: number;
+  /** The store's active catalogue size as the snapshot recorded it, or null when it recorded none. */
+  catalogue_products: number | null;
+  /**
+   * complete: the snapshot holds every catalogue product it counted. partial: it holds fewer (the builder keeps its
+   * top-selling and active products only). unknown: it recorded no catalogue size.
+   */
+  status: "complete" | "partial" | "unknown";
+  /** false when the snapshot records that the sync building it did not finish; null when it records nothing. */
+  sync_complete: boolean | null;
+}
+
+export function describeGatewaySnapshotCoverage(snapshot: {
+  products?: readonly unknown[] | null;
+  store?: { total_products?: number | null } | null;
+  generated_at?: string | null;
+  data_quality?: { ingestion_complete?: boolean | null } | null;
+}): GatewaySnapshotCoverage {
+  const snapshotProducts = snapshot.products?.length ?? 0;
+  const recorded = snapshot.store?.total_products;
+  const catalogueProducts =
+    typeof recorded === "number" && Number.isSafeInteger(recorded) && recorded >= 0 ? recorded : null;
+  const ingestion = snapshot.data_quality?.ingestion_complete;
+  return {
+    generated_at: typeof snapshot.generated_at === "string" ? snapshot.generated_at : null,
+    snapshot_products: snapshotProducts,
+    catalogue_products: catalogueProducts,
+    status: catalogueProducts === null ? "unknown" : catalogueProducts > snapshotProducts ? "partial" : "complete",
+    sync_complete: typeof ingestion === "boolean" ? ingestion : null,
+  };
+}
+
+/**
+ * The set a candidate's rank is relative to, as words for a sentence such as "ranks first among …". Every displayed
+ * rank uses it, so no claim reaches past the evaluated snapshot.
+ */
+export function gatewaySnapshotScope(coverage: GatewaySnapshotCoverage): string {
+  const count = (n: number) => n.toLocaleString("en-US");
+  const products = (n: number) => `${count(n)} product${n === 1 ? "" : "s"}`;
+  const snapshot = `the ${products(coverage.snapshot_products)} in your latest store snapshot`;
+  const base =
+    coverage.status === "partial"
+      ? `${snapshot} (of ${count(coverage.catalogue_products ?? 0)} in your catalogue)`
+      : coverage.status === "complete"
+        ? snapshot
+        : `${snapshot} (catalogue size not recorded)`;
+  return coverage.sync_complete === false ? `${base}, whose sync did not finish` : base;
 }

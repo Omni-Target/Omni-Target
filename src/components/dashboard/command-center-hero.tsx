@@ -54,6 +54,10 @@ export interface CommandCenterHeroProps {
   onSync: () => void;
   syncing?: boolean;
   topProduct?: string;
+  /** True only when the top candidate's readiness is planning_candidate; otherwise it is labelled for review. */
+  topProductReady?: boolean;
+  /** The evaluated snapshot the candidate's rank is relative to (gatewaySnapshotScope). */
+  topProductScope?: string;
 }
 
 export function CommandCenterHero({
@@ -65,6 +69,8 @@ export function CommandCenterHero({
   onSync,
   syncing,
   topProduct,
+  topProductReady = false,
+  topProductScope,
 }: CommandCenterHeroProps) {
   const { title, tone, Icon } = readinessMap[readiness];
 
@@ -94,9 +100,13 @@ export function CommandCenterHero({
               Store Intelligence
             </span>
             {topProduct && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-white/90">
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-white/90"
+                title={topProductScope ? `Ranked first among ${topProductScope}` : undefined}
+              >
                 <Zap className="size-3.5 text-brand-300" />
-                #1 Gateway Product: <strong className="font-semibold text-white">{topProduct}</strong>
+                {topProductReady ? "Top Gateway candidate" : "Top Gateway candidate, review first"}:{" "}
+                <strong className="font-semibold text-white">{topProduct}</strong>
               </span>
             )}
           </div>

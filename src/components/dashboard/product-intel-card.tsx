@@ -17,6 +17,10 @@ export interface ProductIntelCardProps {
   currency: string;
   variant?: Variant;
   isTopGateway?: boolean;
+  /** True only when the top candidate's readiness is planning_candidate; otherwise its badge asks for review first. */
+  topGatewayReady?: boolean;
+  /** The evaluated snapshot the top candidate's rank is relative to (gatewaySnapshotScope). */
+  topGatewayScope?: string;
   onCreateBrief?: (product: StoreProductLike, isNewLaunch: boolean) => void;
   shop?: string | null;
 }
@@ -26,6 +30,8 @@ function roleBadge(
   isTopGateway?: boolean,
   isEmergingGateway?: boolean,
   isOutOfStock?: boolean,
+  topGatewayReady?: boolean,
+  topGatewayScope?: string,
 ) {
   const normalized = (role || "").toLowerCase();
   if (isOutOfStock && normalized === "gateway") {
@@ -37,10 +43,16 @@ function roleBadge(
     );
   }
   if (isTopGateway && !isOutOfStock) {
-    return (
-      <Badge variant="brand" size="sm">
+    const scope = topGatewayScope ? `Ranked first among ${topGatewayScope}` : undefined;
+    return topGatewayReady ? (
+      <Badge variant="brand" size="sm" title={scope}>
         <Sparkles className="size-3" />
-        #1 Pick for New Buyers
+        Top Gateway Candidate
+      </Badge>
+    ) : (
+      <Badge variant="warning" size="sm" title={scope}>
+        <Sparkles className="size-3" />
+        Top Candidate · Review First
       </Badge>
     );
   }
@@ -80,6 +92,8 @@ export function ProductIntelCard({
   currency,
   variant = "intelligence",
   isTopGateway = false,
+  topGatewayReady = false,
+  topGatewayScope,
   onCreateBrief,
   shop,
 }: ProductIntelCardProps) {
@@ -226,6 +240,8 @@ export function ProductIntelCard({
                 isTopGateway,
                 isEmergingGateway,
                 isOutOfStock,
+                topGatewayReady,
+                topGatewayScope,
               )}
           </div>
         </div>

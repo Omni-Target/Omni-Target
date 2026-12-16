@@ -19,11 +19,18 @@ import {
   type ProductRow,
   type ProductLabel,
 } from "@/components/products";
-import { compareProductsForTest, selectGatewayTestCandidate } from "@/lib/gateway-decision";
+import {
+  compareProductsForTest,
+  describeGatewaySnapshotCoverage,
+  gatewaySnapshotScope,
+  listGatewayTestCandidates,
+} from "@/lib/gateway-decision";
 
 interface StoreData {
-  store?: { currency?: string };
+  store?: { currency?: string; total_products?: number };
   products?: ProductRow[];
+  generated_at?: string;
+  data_quality?: { ingestion_complete?: boolean };
 }
 
 function getProductLabel(product: ProductRow, maxSold: number): ProductLabel {
@@ -101,9 +108,15 @@ export default function ProductsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inStockProducts, sort, search]);
 
-  const topGatewayCandidate = useMemo(
-    () => selectGatewayTestCandidate(inStockProducts),
+  // The shared, deterministic candidate list (OT-ONEOFF-01, PR A), over the same in-stock products as before.
+  const topGatewayEntry = useMemo(
+    () => listGatewayTestCandidates(inStockProducts).candidates[0] ?? null,
     [inStockProducts],
+  );
+  const topGatewayCandidate = topGatewayEntry?.product ?? null;
+  const topGatewayScope = useMemo(
+    () => gatewaySnapshotScope(describeGatewaySnapshotCoverage(storeData ?? {})),
+    [storeData],
   );
 
   const filteredOut = outOfStockProducts.filter(matchesSearch);
@@ -234,6 +247,8 @@ export default function ProductsPage() {
                       topGatewayCandidate != null &&
                       String(topGatewayCandidate.id) === String(product.id)
                     }
+                    topGatewayReady={topGatewayEntry?.readiness === "planning_candidate"}
+                    topGatewayScope={topGatewayScope}
                     label={getProductLabel(product, maxSold)}
                     priceLabel={formatPrice(product.price ?? 0)}
                     revenueLabel={formatPrice(Math.round(product.revenue ?? 0))}

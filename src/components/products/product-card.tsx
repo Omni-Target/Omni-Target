@@ -19,7 +19,7 @@ function classificationBadge(c?: string, isTopGateway?: boolean) {
   const isConsideration = c.toLowerCase() === "consideration";
   const isHybrid = c.toLowerCase() === "hybrid";
 
-  if (isGateway && isTopGateway) return null; // Shown as #1 Pick for New Buyers on the image overlay
+  if (isGateway && isTopGateway) return null; // Shown as the top Gateway candidate badge on the image overlay
 
   const variant = isGateway ? "brand" : isConsideration || isHybrid ? "info" : "neutral";
   const label = isGateway
@@ -40,6 +40,8 @@ function classificationBadge(c?: string, isTopGateway?: boolean) {
 export function ProductCard({
   product,
   isTopGateway = false,
+  topGatewayReady = false,
+  topGatewayScope,
   label,
   priceLabel,
   revenueLabel,
@@ -47,6 +49,10 @@ export function ProductCard({
 }: {
   product: ProductRow;
   isTopGateway?: boolean;
+  /** True only when the top candidate's readiness is planning_candidate; otherwise its badge asks for review first. */
+  topGatewayReady?: boolean;
+  /** The evaluated snapshot the top candidate's rank is relative to (gatewaySnapshotScope). */
+  topGatewayScope?: string;
   label: ProductLabel;
   priceLabel: string;
   revenueLabel: string;
@@ -107,8 +113,13 @@ export function ProductCard({
             </Badge>
           )}
           {isTopGateway && (
-            <Badge variant="brand" size="sm">
-              <Sparkles className="size-3" /> #1 Pick for New Buyers
+            <Badge
+              variant={topGatewayReady ? "brand" : "warning"}
+              size="sm"
+              title={topGatewayScope ? `Ranked first among ${topGatewayScope}` : undefined}
+            >
+              <Sparkles className="size-3" />{" "}
+              {topGatewayReady ? "Top Gateway Candidate" : "Top Candidate · Review First"}
             </Badge>
           )}
           {label.best && !isTopGateway && (
