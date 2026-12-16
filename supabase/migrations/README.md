@@ -198,8 +198,9 @@ through the REST API, outside the operator command (finding B-1). 0069 moves the
   the five functions' ACLs (read with the default ACL when none is stored) holds, besides the owner's entry, exactly
   `policy_operator`'s EXECUTE without grant option: PUBLIC, any other grantee or privilege, a grant option or a
   missing entry stops it. And it fails unless the role's privilege on `public` is USAGE without grant option, since a
-  pre-existing role's extra privilege would survive the grants. `supabase/tests/policy.db.test.mjs` shows both
-  refusals roll the whole migration back.
+  pre-existing role's extra privilege would survive the grants. It also fails if the role has effective CREATE on
+  `public` (`has_schema_privilege`), which CREATE held by PUBLIC would give it with no entry of its own.
+  `supabase/tests/policy.db.test.mjs` shows each of these refusals rolls the whole migration back.
 
 **Verifying.** `supabase/tests/sql/0069_policy_operator_role.verify.sql` is one read-only SELECT, and every row must
 have `ok = true`. A role the database lacks is skipped: CI has no `authenticator`. CI runs it in
@@ -218,7 +219,7 @@ membership for a non-superuser creator, and the supautils reserved roles. To che
 2. As non-superuser `postgres`, apply `supabase/baseline/0017_schema.sql` without its
    `ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin` lines, which only `supabase_admin` may run. Then run
    `node supabase/migrate.mjs up`.
-3. Run the verification SQL as `postgres`. Expect 48 rows, all `ok`.
+3. Run the verification SQL as `postgres`. Expect 49 rows, all `ok`.
 4. As `supabase_admin`, confirm the session path:
    - `SET SESSION AUTHORIZATION authenticator; SET ROLE service_role;` can't call any of the five functions, and
      `SET ROLE policy_operator` is refused from `authenticator` and from `service_role`;
@@ -228,7 +229,7 @@ membership for a non-superuser creator, and the supautils reserved roles. To che
 - Use the hardened runner (verified TLS since PR 0): `node supabase/migrate.mjs up --only 0069`.
 - **Before:** confirm the staging identity, never the production reference. Confirm that the latest migration is 0068,
   that `policy_operator` doesn't exist, and that each of the five functions has exactly `postgres=X` and
-  `service_role=X`. Save a snapshot of the function permissions and role memberships.
+  `service_role=X`. Confirm that PUBLIC holds no CREATE on schema `public`: 0069 refuses that state. Save a snapshot of the function permissions and role memberships.
 - **After:** run the verification SQL (every row `ok`, `authenticator` included) and check the membership. Confirm
   that `service_role` still runs the freshness read.
 - The operator command refuses any database without 0069.

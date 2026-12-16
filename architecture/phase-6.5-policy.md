@@ -2115,6 +2115,7 @@ P15, P21, P22, P25 and P26 are untouched.
   - no API role can execute it: `service_role`, `anon`, `authenticated`, and `authenticator` where it exists;
   - its ACL, read with the default ACL when none is stored, holds exactly one entry besides the owner's: `policy_operator`'s EXECUTE without grant option. PUBLIC, any other grantee, any other privilege, a grant option or a missing entry stops it;
   - `policy_operator`'s privilege on `public` is USAGE without grant option, and nothing more;
+  - `policy_operator` has no effective CREATE on `public` (`has_schema_privilege`). This catches CREATE held by PUBLIC, which the direct ACL check above can't see;
   - `service_role` keeps the freshness read;
   - `postgres` is the only member, with SET and without INHERIT, and `policy_operator` is a member of nothing;
   - no API role can become it;
@@ -2179,21 +2180,22 @@ These rules are in `supabase/migrations/README.md` ("0069 and the policy operato
 - **The CI model.** A disposable `postgres:17`: `provision.mjs --baseline-only`, then `migrate.mjs up` through 0069, then the targeted DB files `policy.db.test.mjs`, `ruleset.db.test.ts`, `owner.db.test.ts`, `service.db.test.ts` and `commerce.db.test.mjs`.
   - They cover the grant matrix, the 42501 refusals, the refused role switches, an emulated `authenticator` switching to `service_role`, the runtime read, the rollback and the tracked verification SQL.
   - With 0069 rolled back, 25 of these 59 tests fail, so they depend on it.
-  - **A pre-existing `policy_operator` with one privilege too many** (added after the independent review of PR #106). The test starts from the state before 0069 in a transaction it undoes: the down script, and no ledger row. It creates the role with the expected attributes and gives it either EXECUTE WITH GRANT OPTION on `policy_retire_ruleset` or CREATE on schema `public`. It then applies 0069 as `migrate.mjs` does: the file and its ledger row in one transaction. 0069 must abort with its ACL refusal, and everything 0069 changes or checks must be as it was:
-    - the role, its attributes, its one privilege and its memberships;
+  - **A pre-existing `policy_operator` with one privilege too many** (added after the independent review of PR #106). The test starts from the state before 0069 in a transaction it undoes: the down script, and no ledger row. It creates the role with the expected attributes. Then, in three cases, it gives the role EXECUTE WITH GRANT OPTION on `policy_retire_ruleset`, or CREATE on schema `public`, or nothing of its own while PUBLIC is given CREATE on `public`. It then applies 0069 as `migrate.mjs` does: the file and its ledger row in one transaction. 0069 must abort with the matching refusal, and everything 0069 changes or checks must be as it was:
+    - the role, its attributes, its privileges and its memberships;
     - the five ACLs and `service_role`'s EXECUTE on them;
-    - schema `public`'s ACL;
+    - schema `public`'s ACL, with the role's direct entries and PUBLIC's;
+    - the role's effective CREATE on `public`;
     - the ledger.
 
-    Against the migration as first reviewed, both cases applied cleanly: the test fails there.
+    Each case fails against a migration without its check: the first two against 0069 as first reviewed, and the PUBLIC case against `dd8435f`, whose direct ACL check alone let it through.
   - The round trip of `down --only 0069` then `up --only 0069` restores exactly `{postgres=X, service_role=X}`, then 0069's grants again.
 - **The Supabase model.** Supabase Postgres 17.11, built as non-superuser `postgres`:
-  - the verification SQL passes all 48 checks, `authenticator` included;
+  - the verification SQL passes all 49 checks, `authenticator` included;
   - as `supabase_admin`, `authenticator` → `service_role` is refused all five functions, and neither can switch to `policy_operator`;
   - `postgres` reaches a function's own checks as `policy_operator`, and `policy_operator` reads no table or helper;
   - rollback and re-apply are clean;
   - a pre-existing `policy_operator` with `service_role` as a member, and an extra grantee on a function, each stop the migration, which rolls back;
-  - through the real runner, as `postgres`: a pre-existing `policy_operator` holding EXECUTE WITH GRANT OPTION on `policy_retire_ruleset`, or CREATE on `public`, stops `migrate.mjs up --only 0069`. Everything 0069 changes or checks is as before, the ledger's latest entry stays 0068, and after the test role is removed 0069 applies and passes all 48 checks. The same run passes on the CI model.
+  - through the real runner, as `postgres`: a pre-existing `policy_operator` holding EXECUTE WITH GRANT OPTION on `policy_retire_ruleset`, or CREATE on `public`, or nothing of its own while PUBLIC holds CREATE on `public`, stops `migrate.mjs up --only 0069`. Everything 0069 changes or checks is as before, the ledger's latest entry stays 0068, and after the test role and grant are removed 0069 applies and passes all 49 checks. The same run passes on the CI model.
 - **Not verified:**
   - staging's PostgreSQL 17.6 and its session pooler. 0069 is not applied there, and its apply is separately authorised;
   - whether the pinned roots verify the host the apply would use. They are confirmed for the pooler only.

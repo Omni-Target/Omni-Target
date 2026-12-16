@@ -344,8 +344,8 @@ describe("0069: the policy_operator role (decision D1)", () => {
 
   it("passes every check of the tracked verification SQL", async () => {
     const rows = await q(readFileSync(VERIFY, "utf8"));
-    // 42 checks without authenticator (CI); 48 where it exists.
-    expect(rows.length).toBeGreaterThanOrEqual(42);
+    // 43 checks without authenticator (CI); 49 where it exists.
+    expect(rows.length).toBeGreaterThanOrEqual(43);
     expect(rows.filter((row) => row.ok !== true)).toEqual([]);
   });
 
@@ -414,7 +414,10 @@ describe("0069: the policy_operator role (decision D1)", () => {
     expect((await q(readFileSync(VERIFY, "utf8"))).filter((row) => row.ok !== true)).toEqual([]);
   });
 
-  /** Everything 0069 changes or checks: the role, its memberships and privileges, the five ACLs and service_role's reach, schema public's ACL, the ledger. */
+  /**
+   * Everything 0069 changes or checks: the role, its memberships and privileges, the five ACLs and service_role's reach,
+   * schema public's ACL (the role's direct entries and PUBLIC's among them) and the role's effective CREATE there, the ledger.
+   */
   const STATE = `select
       (select row_to_json(r)::text from (select rolname, rolcanlogin, rolinherit, rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls
                                            from pg_roles where rolname = 'policy_operator') r) as role,
@@ -426,6 +429,13 @@ describe("0069: the policy_operator role (decision D1)", () => {
       (select string_agg(format('%s %s service_role=%s', p.proname, array_to_string(p.proacl, ' '), has_function_privilege('service_role', p.oid, 'execute')), '; ' order by p.proname)
          from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = any($1)) as functions,
       (select array_to_string(nspacl, ' ') from pg_namespace where nspname = 'public') as schema_acl,
+      (select string_agg(format('%s%s', e.privilege_type, case when e.is_grantable then '*' else '' end), ' ' order by e.privilege_type)
+         from pg_namespace n cross join lateral aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) e, pg_roles r
+        where n.nspname = 'public' and r.rolname = 'policy_operator' and e.grantee = r.oid) as operator_schema,
+      (select string_agg(format('%s%s', e.privilege_type, case when e.is_grantable then '*' else '' end), ' ' order by e.privilege_type)
+         from pg_namespace n cross join lateral aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) e
+        where n.nspname = 'public' and e.grantee = 0) as public_schema,
+      (select has_schema_privilege(r.oid, 'public', 'CREATE') from pg_roles r where r.rolname = 'policy_operator') as operator_creates,
       exists (select 1 from public.schema_migrations where id = $2) as recorded`;
 
   it.each([
@@ -441,6 +451,13 @@ describe("0069: the policy_operator role (decision D1)", () => {
       seen: (state) => expect(state.schema_acl).toMatch(/policy_operator=C\//),
       refusal: /privileges on schema public are not exactly USAGE without grant option: CREATE$/,
     },
+    {
+      // No direct entry at all: the role gets CREATE only because PUBLIC holds it, which the direct ACL check cannot see.
+      held: "no privilege of its own, while PUBLIC holds CREATE on schema public",
+      tamper: "grant create on schema public to public",
+      seen: (state) => expect(state).toMatchObject({ operator_schema: null, public_schema: expect.stringMatching(/(^| )CREATE( |$)/), operator_creates: true }),
+      refusal: /^policy_operator has effective CREATE on schema public /,
+    },
   ])("aborts over a pre-existing policy_operator holding $held, and the runner's rolled-back transaction leaves nothing behind", async ({ tamper, seen, refusal }) => {
     const client = await pool.connect();
     const state = async () => (await client.query(STATE, [LIFECYCLE, MIGRATION])).rows[0];
@@ -449,7 +466,8 @@ describe("0069: the policy_operator role (decision D1)", () => {
       // Before 0069, inside this transaction: its down script (0068's grants, no policy_operator), and no ledger row.
       await client.query(readFileSync(DOWN, "utf8"));
       await client.query("delete from public.schema_migrations where id = $1", [MIGRATION]);
-      // A policy_operator someone made beforehand: the expected restrictive attributes, and one privilege too many.
+      // A policy_operator someone made beforehand: the expected restrictive attributes, and one privilege too many, its own
+      // or PUBLIC's.
       await client.query("create role policy_operator nologin noinherit nosuperuser nocreatedb nocreaterole noreplication nobypassrls");
       await client.query(tamper);
       const before = await state();

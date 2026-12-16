@@ -90,5 +90,10 @@ with lifecycle(fn) as (
                           where n.oid = 'public'::regnamespace and e.grantee = o.oid
                             and (e.privilege_type <> 'USAGE' or e.is_grantable)),
          coalesce((select array_to_string(n.nspacl, ' ') from pg_namespace n where n.oid = 'public'::regnamespace), '')
+  union all
+  -- Effective, not direct: CREATE held by PUBLIC (or a role policy_operator belongs to) reaches it too.
+  select 15, 'policy_operator has no effective CREATE on schema public, PUBLIC''s privileges included',
+         coalesce((select not has_schema_privilege(o.oid, 'public', 'CREATE') from operator o), false),
+         coalesce((select array_to_string(n.nspacl, ' ') from pg_namespace n where n.oid = 'public'::regnamespace), '')
 )
 select check_name as check, ok, detail from checks order by seq, check_name;

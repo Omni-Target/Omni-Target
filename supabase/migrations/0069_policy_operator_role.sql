@@ -29,7 +29,7 @@
 -- The migration fails, and so rolls back, rather than leave a wrong grant: an existing policy_operator with unexpected
 -- attributes, memberships or privileges is refused, and the self-check at the end verifies the exact matrix: each
 -- function's ACL holds, besides the owner's entry, only policy_operator's EXECUTE without grant option, and the role's
--- privilege on schema public is USAGE without grant option.
+-- privilege on schema public is USAGE without grant option, with no effective CREATE there (PUBLIC's included).
 --
 -- Rolling back (0069_policy_operator_role.down.sql) grants the five functions back to service_role and so REOPENS B-1.
 -- See supabase/migrations/README.md, "0069 and the policy operator role", for the governance a rollback needs.
@@ -141,6 +141,10 @@ begin
   if unexpected is not null or expected = 0 then
     raise exception 'policy_operator''s privileges on schema public are not exactly USAGE without grant option: %',
       coalesce(unexpected, 'no USAGE');
+  end if;
+  -- And its effective privilege: the direct check above cannot see CREATE that PUBLIC holds, which every role has.
+  if has_schema_privilege('policy_operator', 'public', 'CREATE') then
+    raise exception 'policy_operator has effective CREATE on schema public (through PUBLIC or a role it belongs to)';
   end if;
 
   if not has_function_privilege('service_role', 'public.policy_ruleset_oldest_source_review(bigint)', 'execute') then
