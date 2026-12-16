@@ -1,0 +1,5 @@
+{
+ "schema": "omnitarget.policy.evidence-recipients.v1",
+ "note": "Who can decrypt the private staging-sample evidence (Phase 6.5, task 6 close-out, PR 2; owner decision D3). It lists no recipient: until the owner adds them, every archive, fetch and recipient proof fails closed. Each entry is a public age recipient only (age1..., an X25519 key or an age plugin key such as a hardware key's), never a private key and never an SSH key, added through a reviewed PR into staging; see architecture/policy-approvals/README.md (The private sample evidence). Each entry: person (exactly as the ruleset's approval block or the trust root's P22 entry names them), role (rule_owner, p22_second_reviewer or auditor) and recipient. A person may list a spare key; a named auditor is added only when an audit is authorised.",
+ "recipients": []
+}

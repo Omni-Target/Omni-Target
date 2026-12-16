@@ -52,7 +52,7 @@ The trust root is the only place a key is tied to a person and a role. The comma
 **Roles:**
 
 - `rule_owner`: signs authority records, runs the command, and is the first sample reviewer.
-- `p22_second_reviewer`: the second sample reviewer (P22, the CEO).
+- `p22_second_reviewer`: the second sample reviewer (P22): the independent reviewer the owner appoints (D7), never the rule owner.
 - `source_reviewer`: co-signs freshness reviews.
 
 **Rules the command enforces:**
@@ -82,18 +82,18 @@ The signatures are OpenSSH signatures: `ssh-keygen -Y sign` and `ssh-keygen -Y v
 | `omnitarget-policy-authority-v1` | the record file's exact committed bytes | the rule owner | `<record>.sig`, beside the record |
 | `omnitarget-policy-source-review-v1` | the same bytes, for a freshness review | the source reviewer the record names | `<record>.reviewer.sig` |
 | `omnitarget-policy-operator-v1` | the execution challenge (canonical JSON) | the rule owner, at `--execute` | not stored; verified before the call |
-| `omnitarget-policy-sample-labels-v1` | a reviewer's label attestation | each sample reviewer, with their own key | in the committed sample report |
-| `omnitarget-policy-sample-report-v1` | the sample report body (canonical JSON) | both sample reviewers | in the committed sample report |
+| `omnitarget-policy-sample-labels-v1` | a reviewer's label attestation | each sample reviewer, with their own key | in the private sample report |
+| `omnitarget-policy-sample-report-v1` | the sample report body (canonical JSON) | both sample reviewers | in the private sample report |
 
 ## The record
 
-The record is JSON with schema `omnitarget.policy.ruleset-authority.v2`, and no other field is accepted. Version 1 records, which carried a `signed_by` name and no signature, are refused.
+The record is JSON with schema `omnitarget.policy.ruleset-authority.v3`, and no other field is accepted. Version 1 records, which carried a `signed_by` name and no signature, are refused. Version 2 records, whose activation named a committed sample report, are refused too: the report is private since PR 2 (see "The private sample evidence").
 
 Every record has:
 
 | Field | Meaning |
 |---|---|
-| `schema` | `omnitarget.policy.ruleset-authority.v2` |
+| `schema` | `omnitarget.policy.ruleset-authority.v3` |
 | `operation` | `register`, `approve`, `activate`, `retire` or `review` |
 | `channel`, `version` | for example `meta`, `1` |
 | `ruleset_path` | the registry path, for example `meta/v1.json` |
@@ -108,7 +108,10 @@ Each operation adds fields:
   - `second_reviewer`: the trust root's one P22 second reviewer, who is neither the rule owner nor the author;
   - `limitations_statement` and its `limitations_statement_sha256`;
   - `gates`: all nine G2 gates, each `true`;
-  - `evidence`: the coverage report and the sample report (`evals/policy/` or `architecture/`), each as a path and SHA-256, committed at the record's commit.
+  - `evidence`:
+    - `coverage_report`: a path (`evals/policy/` or `architecture/`) and SHA-256, committed at the record's commit;
+    - `sample_report`: the private report's `schema` (`omnitarget.policy.sample-report.v2`), the `sha256` and `size` of its canonical plaintext, and its `archive`: `store` (`r2`), `bucket`, `key` (which must be `sample-reports/<sha256>.envelope.json`), `envelope_schema`, `envelope_sha256` and `envelope_size`;
+    - `sample_summary`: the report's exact public summary (`omnitarget.policy.sample-summary.v1`).
 - **`retire`** adds `reason`.
 - **`review`** adds:
   - `reviewer`;
@@ -120,7 +123,7 @@ The nine `gates` are the rule owner's signed statement. The command derives ever
 - G1 and the coverage inventory, from the reviewed file: G1 is approved by the file's approver, and no area is left unreviewed;
 - P22, from the trust root;
 - the corpus result, evaluated at the ruleset commit;
-- the sample result (see "G2: the sample report");
+- the sample result (see "G2: the sample report"), from the private report's verified local copy, given as `--sample-report`. Its bytes must be the SHA-256 and size the record signs, in canonical form; it must validate in full, with a passing derived gate; and the summary computed from it must equal the record's `sample_summary` exactly, as canonical JSON;
 - the sources' freshness.
 
 The coverage report is checked by its SHA-256 only.
@@ -138,7 +141,7 @@ Corpus over-restrictions and excess constraints: each must be explained and acce
 
 ## G2: the sample report
 
-**What is committed:** aggregate counts only (schema `omnitarget.policy.sample-report.v2`):
+**What the private report holds:** aggregate counts, the reviewers' attestations and their signatures (schema `omnitarget.policy.sample-report.v2`). It is never committed: it is encrypted and archived (see "The private sample evidence"), and only its public summary is committed, inside the activation record. It holds:
 
 - the run's identity and digests;
 - the P26 design and the P15 thresholds;
@@ -148,14 +151,14 @@ Corpus over-restrictions and excess constraints: each must be explained and acce
 - the reconciliation and acceptance counts with their files' digests;
 - the two reviewers' attestations and their two signatures over the body.
 
-**What stays local:** in the gitignored `evals/policy/.local/<run id>/`, deleted at closure:
+**What stays local:** in the gitignored `evals/policy/.local/<run id>/`, removed by `sample.ts close` once the archive is verified:
 
 - the sample;
 - the product facts and engine outputs;
 - each reviewer's labels;
 - the reconciliation and the acceptance.
 
-No product, merchant, customer, review ID, individual label or reason value is committed. A small cell can still describe one product's reviewed outcome: see "Small counts" below.
+No product, merchant, customer, review ID, individual label or reason value is in the report. A small cell can still describe one product's reviewed outcome: see "Small counts" below.
 
 **How the reviewers are authenticated:**
 
@@ -164,8 +167,8 @@ No product, merchant, customer, review ID, individual label or reason value is c
 - That command refuses once the reconciliation has begun, and refuses a second attestation of the same review.
 - Labels changed after an attestation no longer match its digest, and are refused.
 - Both reviewers then sign the final report body, so neither can change a count without breaking the other's signature.
-- Each runs `sample.ts sign-report --run <folder> --role <role>` first. It prints the whole aggregate report as validated (every pool, group and vertical, the cross-tab, the measures, rates, denominators and bounds, the count withheld for another reason with its correctly withheld denominator by pool D group, the small counts, reconciliation, acceptance and the derived gate), the body's SHA-256, and the role, person and trusted key that are to sign. It refuses a report that does not validate.
-- The reviewer then signs with `--signing-key <own key> --confirm <that SHA-256>`. A different body is refused, and `report` validates the same body.
+- Each runs `sample.ts sign-report --run <folder> --role <role>` first. It writes the whole aggregate report as validated (every pool, group and vertical, the cross-tab, the measures, rates, denominators and bounds, the count withheld for another reason with its correctly withheld denominator by pool D group, the small counts, reconciliation, acceptance and the derived gate), with the role, person and trusted key that are to sign, to `report-view-<role>.txt` in the run's folder (mode 0600), and prints only that path and the body's SHA-256. It refuses a report that does not validate.
+- The reviewer reads that file, then signs with `--signing-key <own key> --confirm <that SHA-256>`. A different body is refused, and `report` validates the same body and writes it, with both signatures, to `sample-report.json` (canonical JSON, mode 0600).
 
 **What the activation validator recomputes** (`scripts/ops/policy/sample-report.ts`). The report's own `gate` is an outcome to compare, not evidence. The validator recomputes:
 
@@ -191,11 +194,11 @@ A zero-sized sample, an empty pool D, or no reviewed positive product fails the 
 
 The validator checks that a report is consistent, not that its cells are true. The cells are the evidence, bound by both reviewers' signatures over the body each has read in full before signing.
 
-### Small counts: what a committed report can still disclose
+### Small counts: why the report is private
 
-**Owner review is needed before any real sample is drawn.** This records the limitation; it changes no G2 criterion.
+**Decided (D2 to D4, 2026-12-16):** the full report stays private, encrypted in a private bucket; only its exact public summary, at pool level, is committed. This changes no G2 criterion: the private report is validated in full, as before.
 
-- **Where a report goes.** Activation reads the sample report from git, and this repository is public (checked on 2026-12-15). A committed report is therefore published.
+- **Where a report would have gone.** This repository is public (checked on 2026-12-15), so a committed report would have been published. That is why it is no longer committed.
 - **What a cell of one discloses.** The report holds no product, merchant, customer, review ID, label text, constraint rule or reason value. But every figure is exact, so a cell of one product gives that product's:
   - reviewers' decision and engine decision;
   - outcome class;
@@ -209,10 +212,10 @@ The validator checks that a report is consistent, not that its cells are true. T
   - pool C takes one product per vertical first, so with many verticals most pool C groups hold one or two products, and their published group results already disclose them;
   - pool D's cells are split by vertical, and the mismatch flag can split a pool D cell in two, leaving a cell of one where there was a cell of two or more. Its added disclosure is one bit per correctly withheld product.
 - **Why the counts are not suppressed.** Suppressing, rounding or adding noise to small cells would stop the published figures being derivable from the cells, which is what the validator relies on. Coarsening the dimensions would drop the group and vertical consistency the review required. The spec's per-group and per-vertical results disclose small groups in any case. No method found reduces this while keeping every figure exactly derivable.
-- **What the tooling does.** `sample.ts sign-report` prints, before signing, how many cells, groups and verticals hold one product and how many hold two to four.
-- **The restriction, until the owner decides:**
-  - draw no real sample, and commit or share no real sample report, until the owner decides whether its small counts may be published in this public repository. The options (accept them, keep the evidence private, or change the evidence model) are each a separate, authorised decision; none is made here;
-  - never post a real report, or the sign-report display, in pull requests, issues, chat or shared logs.
+- **What the tooling does.** `sample.ts sign-report` shows, in the reviewer's private view, how many cells, groups and verticals hold one product and how many hold two to four. Nothing prints the report, the seed, a group or vertical figure, an attestation or a signature to the console.
+- **The rule:** never post a real report, a reviewer's view, the seed, the cross-tab, a signature or a detailed validation message in pull requests, issues, chat or shared logs. The public summary is the only part that is published.
+- **Per-area P15 results.** Over-restriction within one covered area, and excess constraints by area, are "Reported" for the staging sample by being in the signed private report, validated exactly, with its hash in the public record (owner decision D4). They are not published as small counts.
+- **The limitations statement** names the covered areas and the verticals with no eligible staging product, without counts. `sample.ts limitations --run <folder>` lists them from the run (D4).
 
 ## Running it
 
@@ -237,7 +240,51 @@ The validator checks that a report is consistent, not that its cells are true. T
   7. The checkout and the grants are checked again, against the head you signed.
   8. The one call is made. Any failure rolls the transaction back.
 - **Fetch `origin` first.**
+- **Activation takes `--sample-report <file>`:** the private report's local copy, inside `evals/policy/.local/`, mode 0600, that `sample.ts fetch` restored from the archive. It is checked against the record, never trusted for having decrypted.
 - **After an activation,** `ruleset.ts lock` prints `src/modules/policy/rulesets/activated.json`, to commit through a pull request. Until the lock is committed, the assessment service refuses the active ruleset.
+
+## The private sample evidence (D2, D3, D4)
+
+**Personal data.** The full report contains personal data: the two reviewers' names, when each finished their review, and their signatures, each embedding a public key the trust root links to a named person. The names are already public in the authority record; the work timestamps, the signatures and the link between each named person and the detailed results are not. The report has no field for a product, merchant, shop or customer, but its seed and sample digest, with staging access, reproduce which products were sampled. So the report is confidential, holds personal data, and is kept for a limited time.
+
+**Where it is kept (D2).** In a private Cloudflare R2 bucket, encrypted on the operator's machine before upload, under the key `sample-reports/<plaintext sha256>.envelope.json`. The bucket is never public. Provisioning and its acceptance tests are in `scripts/ops/runbooks/policy-evidence.md`.
+
+**Encryption (D3)** (`scripts/ops/policy/evidence-envelope.ts`, schema `omnitarget.policy.evidence-envelope.v1`):
+
+- a fresh 256-bit data key and 96-bit IV for every report, from the operating system's random source; the data key is never written or printed, and is zeroed after use;
+- AES-256-GCM over the canonical report, with the whole header authenticated (the content's schema, SHA-256 and size, the IV, and every recipient with its wrapped key);
+- the data key wrapped separately for each recipient with age, as the database backups already do (`scripts/ops/runbooks/backups.md`). Each recipient decrypts with their own age identity, independently. An identity can be a native age key kept offline or a hardware key through an age plugin;
+- recipients are public age keys in `evidence-recipients.json`, through a reviewed pull request. It lists nobody today, so archive, fetch and recipient proofs fail closed. The rule owner and the P22 reviewer must each have one; a named auditor is added only when an audit is authorised. A recipient is never an SSH key, so the signing keys (`trusted-signers.json`) and the encryption keys stay separate;
+- no private key or data key is ever in the repository, the application's environment, CI, Trigger.dev or the principal agent's environment.
+
+Ciphertext integrity is not evidence. Every copy is decrypted and checked against the plaintext SHA-256 and size that the signed record carries, then for canonical form and the full report validation.
+
+**Who holds which credential (D3):**
+
+| Credential | Scope | Used by | Custody |
+|---|---|---|---|
+| Evidence write | Object Read & Write on the evidence bucket only, preferably only `sample-reports/` | `sample.ts archive` and `close` | The rule owner only. Short-lived, with an expiry; in an env file outside the repository, mode 0600, named with `--write-env`; revoked once `close` has verified the archive |
+| Evidence read | Object Read only, on the evidence bucket | `sample.ts fetch` (and `--read-env` verification) | One per person: the rule owner, the P22 reviewer, and named auditors limited to what their audit needs. Each separately revocable, with an expiry |
+| Bucket administration | Account access that can change the bucket, its lock and its tokens | Provisioning only | The owner, through account sign-in with a hardware second factor. No standing administrative token on the operator's machine. No emergency administrator |
+
+The application, Vercel, Trigger.dev, GitHub Actions, CI, Claude and its subagents hold none of them. The env files hold only `POLICY_EVIDENCE_R2_ENDPOINT`, `_BUCKET`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY` (and an optional `_SESSION_TOKEN`). The command refuses a file inside the repository or readable by others, and refuses to run if any `POLICY_EVIDENCE_` name is set in the process environment: it never falls back to it.
+
+**The flow,** after `sample.ts report` and `summary`:
+
+1. Each recipient proves, once per key (spares included), that their identity decrypts what is sealed to the reviewed list: `sample.ts recipient-proof --identity <own identity>` (add `--as <own recipient>` for a hardware identity). This proves recovery before the first real archive.
+2. The rule owner archives: `sample.ts archive --run <folder> --write-env <file> [--read-env <file>] --identity <own identity>`. The command validates the report, encrypts it, records a write ID before the first request, writes create-only with the SDK's retries off and the same bytes and write ID on every attempt, reconciles a 412 or 409 by the write ID and the decrypted report (a 404 never settles an uncertain write), downloads and decrypts what is stored and checks it in full, confirms the lock (an overwrite of the identical bytes must be refused with `ObjectLockedByBucketPolicy`), and only then writes `archive-receipt.json`. An upload that returned success is not evidence.
+3. Before activation, the rule owner fetches with the read credential: `sample.ts fetch --sha256 <sha> --size <bytes> --out evals/policy/.local/<run>/fetched-sample-report.json --read-env <file> --identity <own identity>`. The download is decrypted and checked in memory, and only then written, create-only, mode 0600. Each recipient can fetch independently.
+4. The rule owner closes the run: `sample.ts close --run <folder> --write-env <file> --identity <own identity>`. It needs the receipt, downloads and verifies the evidence again, probes the lock again, and only then removes the run's local files, keeping the receipt, the public summary and `closed.json`. Then the owner revokes the write credential.
+
+`--store-dir <dir>` replaces the bucket with a local create-only folder for rehearsals and tests, never for real evidence. CI never holds an evidence credential.
+
+**Retention (D3).** Two years, enforced by a bucket lock rule on `sample-reports/`: proposed as 731 days, so the period covers two calendar years whatever the leap day, then a lifecycle rule deletes the object at 732 days. Retention starts when the object is written (R2 measures a lock rule's age from the object's creation) and ends 731 days later. Until then no credential can overwrite or delete it; afterwards the lifecycle rule removes it, so it is never kept indefinitely. A lock rule can still be removed or shortened by an account administrator: the controls are few administrators, the lock probe at `archive` and `close`, a recorded read of the lock configuration before archiving and before activation, and the account's audit log.
+
+**Availability and key loss (no second copy, D3).** There is one encrypted copy:
+
+- If the object is deleted, or the account is lost, the evidence is gone. Activation can't proceed without a verified copy, and any later audit can't recover it. Tampering is still detected: the record in git carries the plaintext SHA-256 and size.
+- If every recipient's identity is lost, the archive can't be decrypted. Each person's spare key, proved with `recipient-proof`, is the only mitigation; the rule owner and the P22 reviewer decide their own spares.
+- These risks are accepted by D3 and reported, not mitigated further.
 
 ## Provisioning the trust root (outstanding: owner action)
 
@@ -248,7 +295,7 @@ Nothing has been provisioned. The principal agent must not create, supply or cha
    - or, without a security key: `ssh-keygen -t ed25519 -C "" -f ~/.ssh/omnitarget-rule-owner`
 
    The private key never leaves that machine and is never committed.
-2. **The P22 second reviewer** (the CEO) does the same with their own key. So does each source reviewer, before a freshness review is needed.
+2. **The P22 second reviewer** (appointed under D7, once confirmed to be a different person from the rule owner) does the same with their own key. So does each source reviewer, before a freshness review is needed.
 3. **Add the entries through a pull request.** Add each person to `signers` with:
    - `person`, spelt exactly as the ruleset and the records will name them;
    - a `principal`;

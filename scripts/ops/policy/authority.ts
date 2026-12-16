@@ -42,7 +42,7 @@ export const NAMESPACES = Object.freeze({
   operator: "omnitarget-policy-operator-v1",
   /** A sample reviewer's attestation of their own completed, blind labels. */
   sample_labels: "omnitarget-policy-sample-labels-v1",
-  /** Both reviewers' signatures over the committed sample report's body. */
+  /** Both reviewers' signatures over the sample report's body (the report is private: PR 2, D2). */
   sample_report: "omnitarget-policy-sample-report-v1",
 });
 export type Namespace = (typeof NAMESPACES)[keyof typeof NAMESPACES];

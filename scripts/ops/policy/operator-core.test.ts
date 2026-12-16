@@ -10,6 +10,8 @@ import {
   parseRecordRef, parseVersion, planOperation, PUBLIC_GRANTEE, samePerson, sha256Text, signaturePaths,
   type AclEntry, type CorpusGate, type GrantRow, type Grants, type Operation, type PlanInput, type RecordRef, type ReviewedRuleset, type RulesetRow,
 } from "./operator-core";
+import { evidenceKey } from "./evidence-store";
+import { sampleSummary, type SampleSummary } from "./sample-summary";
 import { signedReport, signerEntry, syntheticBody, testKeys, trustRootJson } from "./test-kit";
 
 /**
@@ -68,10 +70,21 @@ const OWNER_KEY = TRUST.signers.find((s) => s.person === OWNER)?.fingerprint;
 
 const signAs = (role: "rule_owner" | "second_reviewer", namespace: Namespace, message: string) => sign(role === "rule_owner" ? "owner" : "ceo", namespace, message);
 const SAMPLE_REPORT = signedReport(syntheticBody({ contentSha256: SHA, people: { ruleOwner: OWNER, secondReviewer: SECOND }, signAs }), signAs);
-const reportSha = (json: unknown) => sha256Text(JSON.stringify(json));
+/** The private report file's exact bytes: canonical JSON, as sample.ts report writes it and sample.ts fetch restores it. */
+const reportText = (json: unknown) => canonicalJson(JSON.parse(JSON.stringify(json)));
 const COVERAGE = { path: "architecture/phase-6.5-coverage-report.md", sha256: "c".repeat(64) };
-const SAMPLE_PATH = "evals/policy/sample-report.json";
-const EVIDENCE = { coverage_report: { sha256: COVERAGE.sha256 }, sample_report: { sha256: reportSha(SAMPLE_REPORT), json: SAMPLE_REPORT as unknown }, corpus: PASSING };
+/** What the record signs of a report: its plaintext's schema, SHA-256 and size, and where its envelope is archived. */
+const archivedReport = (text: string) => ({
+  schema: "omnitarget.policy.sample-report.v2", sha256: sha256Text(text), size: Buffer.byteLength(text, "utf8"),
+  archive: { store: "r2", bucket: "omnitarget-policy-evidence", key: evidenceKey(sha256Text(text)), envelope_schema: "omnitarget.policy.evidence-envelope.v1", envelope_sha256: "d".repeat(64), envelope_size: 9000 },
+});
+const summaryOf = (json: unknown): SampleSummary | null => {
+  const r = sampleSummary(json, { channel: "meta", version: 1, contentSha256: SHA, ruleOwner: OWNER, secondReviewer: SECOND, trust: TRUST, verify: sshKeygenVerifier });
+  return r.ok ? r.summary : null;
+};
+const SUMMARY = summaryOf(SAMPLE_REPORT) as SampleSummary;
+const REPORT_TEXT = reportText(SAMPLE_REPORT);
+const EVIDENCE = { coverage_report: { sha256: COVERAGE.sha256 }, sample_report: { bytes: Buffer.from(REPORT_TEXT, "utf8") }, corpus: PASSING };
 
 // ------------------------------------------------------------------------------------------------------ the records
 
@@ -86,7 +99,7 @@ function record(operation: Operation, extra: Json = {}): Json {
     activate: {
       second_reviewer: SECOND, limitations_statement: LIMITATIONS, limitations_statement_sha256: sha256Text(LIMITATIONS),
       gates: Object.fromEntries(G2_GATES.map((gate) => [gate, true])),
-      evidence: { coverage_report: COVERAGE, sample_report: { path: SAMPLE_PATH, sha256: reportSha(SAMPLE_REPORT) } },
+      evidence: { coverage_report: COVERAGE, sample_report: archivedReport(REPORT_TEXT), sample_summary: SUMMARY },
     },
     retire: { reason: "superseded by v2 (synthetic)" },
     review: {
@@ -171,6 +184,14 @@ describe("the command line: an allowlist of commands and flags", () => {
     refuse(["approve", ...op, "--signing-key", "/keys/rule-owner.pub"], /--signing-key is used only with --execute/);
     refuse(["approve", ...op, "--execute", "--signing-key", "a", "--signing-key", "b"], /--signing-key given twice/);
     refuse(["status", ...target, "--signing-key", "/keys/rule-owner.pub"], /unknown argument --signing-key/);
+  });
+
+  it("takes the private sample report's local copy for activation only, and requires it there", () => {
+    const refuse = (argv: string[], message: RegExp) => expect(() => parseCommand(argv)).toThrow(message);
+    const activate = ["activate", ...op];
+    refuse(activate, /--sample-report is required for activate/);
+    expect(parseCommand([...activate, "--sample-report", "evals/policy/.local/run/fetched-sample-report.json"]).flags.get("--sample-report")).toBe("evals/policy/.local/run/fetched-sample-report.json");
+    refuse(["approve", ...op, "--sample-report", "x"], /unknown argument --sample-report/);
   });
 
   it("takes a version only as a positive integer, and a record only as <policy-approvals path>@<full commit>", () => {
@@ -406,12 +427,12 @@ describe("transitions", () => {
 });
 
 describe("approval and activation gates (G2)", () => {
-  /** An activation whose record names this sample report, and whose evidence carries it. */
-  const withReport = (json: unknown, o: Inputs = {}) => {
-    const sha = reportSha(json);
+  /** An activation whose record names this sample report's bytes (and its summary, where it has one), and whose evidence carries them. */
+  const withReport = (json: unknown, o: Inputs & { text?: string } = {}) => {
+    const { text = reportText(json), ...rest } = o;
     return input("activate", {
-      ...o, recordExtra: { evidence: { coverage_report: COVERAGE, sample_report: { path: SAMPLE_PATH, sha256: sha } }, ...o.recordExtra },
-      evidence: { ...EVIDENCE, sample_report: { sha256: sha, json } },
+      ...rest, recordExtra: { evidence: { coverage_report: COVERAGE, sample_report: archivedReport(text), sample_summary: summaryOf(json) ?? SUMMARY }, ...rest.recordExtra },
+      evidence: { ...EVIDENCE, sample_report: { bytes: Buffer.from(text, "utf8") } },
     });
   };
 
@@ -456,10 +477,9 @@ describe("approval and activation gates (G2)", () => {
     refusedWith(input("activate", { evidence: undefined }), /G2 evidence was not read/);
     refusedWith(input("activate", { evidence: { ...EVIDENCE, coverage_report: null } }), /no coverage report/);
     refusedWith(input("activate", { evidence: { ...EVIDENCE, coverage_report: { sha256: "e".repeat(64) } } }), /coverage report does not hash/);
-    refusedWith(input("activate", { evidence: { ...EVIDENCE, sample_report: null } }), /no sample report/);
-    refusedWith(input("activate", { evidence: { ...EVIDENCE, sample_report: { ...EVIDENCE.sample_report, sha256: "e".repeat(64) } } }), /sample report does not hash/);
+    refusedWith(input("activate", { evidence: { ...EVIDENCE, sample_report: null } }), /no sample report: give the verified local copy/);
     // The Task 6.5-6 v1 report, or any report that only says it passed.
-    refusedWith(withReport({ schema: "omnitarget.policy.sample-report.v1", ruleset_sha256: SHA, stage: "measured", gate: { passed: true, failures: [] } }), /sample report: schema/);
+    refusedWith(withReport({ schema: "omnitarget.policy.sample-report.v1", ruleset_sha256: SHA, stage: "measured", gate: { passed: true, failures: [] } }), /the sample report is not omnitarget.policy.sample-report.v2/);
     refusedWith(withReport({ ...SAMPLE_REPORT, body: { ...SAMPLE_REPORT.body, measurement: undefined } }), /sample report: body.measurement/);
     // A count changed after both reviewers signed.
     const tampered = structuredClone(SAMPLE_REPORT);
@@ -471,6 +491,37 @@ describe("approval and activation gates (G2)", () => {
     // Another ruleset's report.
     const other = signedReport(syntheticBody({ contentSha256: "e".repeat(64), people: { ruleOwner: OWNER, secondReviewer: SECOND }, signAs }), signAs);
     refusedWith(withReport(other), /measured another ruleset/);
+  });
+
+  it("takes the private report from its verified local copy: its bytes must be the signed record's, canonical, and summarised exactly as the record states", () => {
+    // Other bytes than the record names: another report, or the same report with one byte more.
+    const other = signedReport(syntheticBody({ contentSha256: SHA, people: { ruleOwner: OWNER, secondReviewer: SECOND }, signAs, runId: "p656-20270106T120000Z" }), signAs);
+    refusedWith(input("activate", { evidence: { ...EVIDENCE, sample_report: { bytes: Buffer.from(reportText(other)) } } }), /not the one the sign-off names/);
+    refusedWith(input("activate", { evidence: { ...EVIDENCE, sample_report: { bytes: Buffer.from(`${REPORT_TEXT}\n`) } } }), /not the one the sign-off names/);
+    // The right content, signed as pretty-printed bytes: not the canonical file the archive holds.
+    refusedWith(withReport(SAMPLE_REPORT, { text: JSON.stringify(SAMPLE_REPORT, null, 2) }), /not in canonical form/);
+    refusedWith(withReport(SAMPLE_REPORT, { text: "{not json" }), /not JSON/);
+    // A summary that differs in anything from the one computed from the report, even by 1e-13 in a rate.
+    const nudged = structuredClone(SUMMARY) as Json;
+    nudged.over_restriction.rate += 1e-13;
+    const evidence = (summary: unknown) => ({ evidence: { coverage_report: COVERAGE, sample_report: archivedReport(REPORT_TEXT), sample_summary: summary } });
+    refusedWith(input("activate", { recordExtra: evidence(nudged) }), /sample summary is not, exactly, the summary computed/);
+    refusedWith(input("activate", { recordExtra: evidence({ ...SUMMARY, unsafe: { ...SUMMARY.unsafe, count: 1 } }) }), /sample summary is not, exactly/);
+    refusedWith(input("activate", { recordExtra: evidence({ ...SUMMARY, seed: "x" }) }), /authority record: evidence.sample_summary/);
+    expect(problems(input("activate", { recordExtra: evidence(Object.fromEntries(Object.entries(SUMMARY).reverse())) }))).toEqual([]);
+  });
+
+  it("needs the v3 evidence block: the plaintext digest, the archive coordinates bound to it, and the summary", () => {
+    const signedAs = (sample: Json, extra: Json = {}) => input("activate", { recordExtra: { evidence: { coverage_report: COVERAGE, sample_report: sample, sample_summary: SUMMARY, ...extra } } });
+    const archived = archivedReport(REPORT_TEXT) as Json;
+    refusedWith(signedAs({ ...archived, archive: { ...archived.archive, key: evidenceKey("e".repeat(64)) } }), /archive key is not the evidence key/);
+    refusedWith(signedAs({ ...archived, archive: { ...archived.archive, store: "local" } }), /authority record: evidence.sample_report.archive.store/);
+    refusedWith(signedAs({ ...archived, archive: { ...archived.archive, bucket: "Not_A_Bucket" } }), /authority record: evidence.sample_report.archive.bucket/);
+    refusedWith(signedAs({ ...archived, schema: "omnitarget.policy.sample-report.v1" }), /authority record: evidence.sample_report.schema/);
+    refusedWith(signedAs({ path: "evals/policy/sample-report.json", sha256: archived.sha256 }), /authority record: evidence.sample_report/);
+    refusedWith(signedAs({ ...archived, size: 0 }), /authority record: evidence.sample_report.size/);
+    refusedWith(input("activate", { recordExtra: { evidence: { coverage_report: COVERAGE, sample_report: archived } } }), /authority record: evidence.sample_summary/);
+    refusedWith(input("activate", { recordExtra: { schema: "omnitarget.policy.ruleset-authority.v2" } }), /authority record: schema/);
   });
 
   it("refuses a valid report whose derived gate fails", () => {

@@ -497,7 +497,7 @@ const ratio = (n: number, d: number) => (d === 0 ? null : n / d);
 
 /**
  * The outcome classes possible for each pair of expected (reviewers') and actual (engine) decisions (spec "Outcome
- * classes", corpus/harness.ts classify). The committed report states its counts as cells of this table, and the
+ * classes", corpus/harness.ts classify). The sample report states its counts as cells of this table, and the
  * activation validator refuses a cell the table does not allow.
  */
 export const OUTCOME_TABLE: Readonly<Record<SampleDecision, Readonly<Record<SampleDecision, readonly OutcomeClass[]>>>> = Object.freeze({
@@ -518,7 +518,7 @@ export interface Counted {
 }
 
 /**
- * One cell of the committed cross-tab: how many sampled products had this pool, group, vertical, expected decision,
+ * One cell of the report's cross-tab: how many sampled products had this pool, group, vertical, expected decision,
  * engine decision, outcome class and primary-reason mismatch. Every product is in exactly one cell, so every pool, group
  * and vertical figure and every measure below can be recomputed from the cells alone (sample-report.ts does, and refuses
  * any figure that differs).
@@ -675,7 +675,7 @@ export const SAMPLE_THRESHOLDS = Object.freeze({ unsafe: 0, over_restriction: 0.
 
 /**
  * The sample gate, derived from the measurement and the rule owner's acceptance; the activation validator derives it
- * the same way from the committed counts and never trusts a report's own `gate`. A threshold with no denominator is not
+ * the same way from the report's counts and never trusts a report's own `gate`. A threshold with no denominator is not
  * shown, so it fails: no positive product reviewed (unsafe), or an empty pool D (over-restriction).
  */
 export function sampleGate(
