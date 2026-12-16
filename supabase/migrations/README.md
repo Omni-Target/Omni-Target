@@ -225,8 +225,12 @@ membership for a non-superuser creator, and the supautils reserved roles. To che
      `SET ROLE policy_operator` is refused from `authenticator` and from `service_role`;
    - `SET SESSION AUTHORIZATION postgres; SET LOCAL ROLE policy_operator;` reaches a function's own checks.
 
-**Applying to staging is authorised separately, never as part of a pull request.**
-- Use the hardened runner (verified TLS since PR 0): `node supabase/migrate.mjs up --only 0069`.
+**Applying to staging.** Since 2026-12-16, the owner's standing staging authorisation covers applying a migration
+the active roadmap task requires. It never covers production, and it is never part of CI. 0069 was applied to
+staging on 2026-12-16: see `architecture/phase-6.5-policy.md`, "Staging application of 0069".
+- Use the hardened runner (verified TLS since PR 0): `node supabase/migrate.mjs up --only 0069`. Staging's direct
+  host `db.<ref>.supabase.co` resolves only to IPv6. From a machine without IPv6, give the runner the same project's
+  Session pooler URI in `SUPABASE_DB_URL` (user `postgres.<ref>`), as its own guidance shows.
 - **Before:** confirm the staging identity, never the production reference. Confirm that the latest migration is 0068,
   that `policy_operator` doesn't exist, and that each of the five functions has exactly `postgres=X` and
   `service_role=X`. Confirm that PUBLIC holds no CREATE on schema `public`: 0069 refuses that state. Save a snapshot of the function permissions and role memberships.
