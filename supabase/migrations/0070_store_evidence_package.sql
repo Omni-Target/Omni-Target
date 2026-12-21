@@ -17,6 +17,9 @@
 -- For the merchant flow only. It is not used for G2, and it is applied to staging only after the G2 report is
 -- archived, as a separately approved step (OA-6).
 --
+-- 0066's grant comment ("Written only by commit_brief_generation") predates this function and is left as applied:
+-- since 0070, brief_evidence_packages is written by commit_brief_generation and store_evidence_package.
+--
 -- Additive: one function. Existing rows and functions are unchanged. Down drops the function; packages stored by it
 -- stay (they are append-only, and compliance deletion covers them).
 

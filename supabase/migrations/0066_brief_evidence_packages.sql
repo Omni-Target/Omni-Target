@@ -51,7 +51,7 @@ create index brief_evidence_packages_shop_idx on public.brief_evidence_packages 
 
 alter table public.brief_evidence_packages enable row level security;
 revoke all on table public.brief_evidence_packages from public, anon, authenticated, service_role;
--- Read for re-validation and regeneration. Written only by commit_brief_generation and, since 0070, store_evidence_package.
+-- Read for re-validation and regeneration. Written only by commit_brief_generation.
 grant select on table public.brief_evidence_packages to service_role;
 
 comment on table public.brief_evidence_packages is
