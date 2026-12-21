@@ -85,8 +85,8 @@ export async function GET() {
   const researchCandidate = rankedInStock[0] || null;
   const rankScope = gatewayRankScope({
     coverage: describeGatewaySnapshotCoverage(snapshot),
-    eligibleCandidates: gatewayList.candidates.length,
-    inStockOnly: true,
+    list: gatewayList,
+    inputInStockOnly: true,
   });
 
   // ── Gateway stock risk check ──────────────────────────────────────────────
@@ -121,10 +121,11 @@ export async function GET() {
           ? "Unit costs are recorded — verify your target margin covers fulfillment before launching."
           : "Make sure your unit profit margin leaves healthy room for ad spend before launching.";
 
-      const rankText = rankScope.top_phrase;
+      // Where the rank came from, and that it is not an ad-policy check (OT-ONEOFF-01, PR A); readiness is said below.
+      const rankText = [`${rankScope.top_phrase}.`, rankScope.order_note, rankScope.policy_note].filter(Boolean).join(" ");
       if (topGatewayEntry?.readiness === "planning_candidate") {
         positives.push(
-          `Test candidate: "${bestProduct.name}", ${rankText}. ${conversionText} ${stockText} ${marginText}`
+          `Test candidate: "${bestProduct.name}", ${rankText} ${conversionText} ${stockText} ${marginText}`
         );
       } else {
         const reviewText =
@@ -132,11 +133,14 @@ export async function GET() {
             ? `Its readiness needs review before any test${decision?.readiness_reasons?.length ? `: ${decision.readiness_reasons.join("; ")}` : ""}.`
             : "This snapshot has no readiness assessment for it, so review its stock, costs, and buyer evidence before any test.";
         positives.push(
-          `Gateway candidate to review first: "${bestProduct.name}", ${rankText}. ${conversionText} ${reviewText} ${stockText} ${marginText}`
+          `${topGatewayEntry?.readiness === "review" ? "Gateway candidate to review first" : "Gateway candidate, readiness unknown"}: "${bestProduct.name}", ${rankText} ${conversionText} ${reviewText} ${stockText} ${marginText}`
         );
       }
+  } else if (gatewayList.status === "identity_invalid" && rankScope.candidates > 0) {
+    // Candidates exist but their IDs cannot order them: say so, and name no product (OT-ONEOFF-01, PR A).
+    positives.push(`${rankScope.sentence} Review the product evidence before choosing a product to test.`);
   } else if (researchCandidate) {
-    positives.push(`No eligible in-stock Gateway candidate ${rankScope.snapshot_phrase} has enough historical evidence for a top cold-acquisition recommendation. "${researchCandidate.name}" can be considered as an initial test hypothesis; review its stock, costs, and buyer evidence before spending.`);
+    positives.push(`No ${rankScope.population_singular} ${rankScope.snapshot_phrase} has enough historical evidence for a top cold-acquisition recommendation. "${researchCandidate.name}" can be considered as an initial test hypothesis; review its stock, costs, and buyer evidence before spending.`);
   }
 
   if (orders30d >= 10) {

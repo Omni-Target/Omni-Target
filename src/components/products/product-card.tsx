@@ -4,6 +4,7 @@ import { useId } from "react";
 import Image from "next/image";
 import { Flame, ArrowRight, ImageIcon, TrendingUp, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import type { GatewayReadiness } from "@/lib/gateway-decision";
 import { cn } from "@/lib/utils";
 import type { ProductRow, ProductLabel } from "./types";
 
@@ -41,7 +42,7 @@ function classificationBadge(c?: string, isTopGateway?: boolean) {
 export function ProductCard({
   product,
   isTopGateway = false,
-  topGatewayReady = false,
+  topGatewayReadiness = null,
   topGatewayScope,
   label,
   priceLabel,
@@ -50,8 +51,11 @@ export function ProductCard({
 }: {
   product: ProductRow;
   isTopGateway?: boolean;
-  /** True only when the top candidate's readiness is planning_candidate; otherwise its badge asks for review first. */
-  topGatewayReady?: boolean;
+  /**
+   * The top candidate's readiness: only planning_candidate is labelled a Top Gateway Candidate; review asks for review
+   * first, and null (no readiness assessment) says readiness is unknown. None of them is an ad-policy or launch approval.
+   */
+  topGatewayReadiness?: GatewayReadiness;
   /** What the top candidate's rank compares (gatewayRankScope's sentence), shown as a visible note on the card. */
   topGatewayScope?: string;
   label: ProductLabel;
@@ -117,12 +121,16 @@ export function ProductCard({
           )}
           {isTopGateway && (
             <Badge
-              variant={topGatewayReady ? "brand" : "warning"}
+              variant={topGatewayReadiness === "planning_candidate" ? "brand" : "warning"}
               size="sm"
               aria-describedby={showScope ? scopeId : undefined}
             >
               <Sparkles className="size-3" />{" "}
-              {topGatewayReady ? "Top Gateway Candidate" : "Top Candidate · Review First"}
+              {topGatewayReadiness === "planning_candidate"
+                ? "Top Gateway Candidate"
+                : topGatewayReadiness === "review"
+                  ? "Top Candidate · Review First"
+                  : "Top Candidate · Readiness Unknown"}
             </Badge>
           )}
           {label.best && !isTopGateway && (

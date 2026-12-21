@@ -109,7 +109,7 @@ export default function ProductsPage() {
   }, [inStockProducts, sort, search]);
 
   // The shared, deterministic candidate list (OT-ONEOFF-01, PR A), over the same in-stock products as before; its scope
-  // names the eligible in-stock candidates the rank was taken among and the snapshot's catalogue coverage.
+  // names the in-stock Gateway candidates the rank was taken among, the top one's readiness and the snapshot's coverage.
   const gatewayList = useMemo(() => listGatewayTestCandidates(inStockProducts), [inStockProducts]);
   const topGatewayEntry = gatewayList.candidates[0] ?? null;
   const topGatewayCandidate = topGatewayEntry?.product ?? null;
@@ -117,8 +117,8 @@ export default function ProductsPage() {
     () =>
       gatewayRankScope({
         coverage: describeGatewaySnapshotCoverage(storeData ?? {}),
-        eligibleCandidates: gatewayList.candidates.length,
-        inStockOnly: true,
+        list: gatewayList,
+        inputInStockOnly: true,
       }).sentence,
     [storeData, gatewayList],
   );
@@ -251,7 +251,7 @@ export default function ProductsPage() {
                       topGatewayCandidate != null &&
                       String(topGatewayCandidate.id) === String(product.id)
                     }
-                    topGatewayReady={topGatewayEntry?.readiness === "planning_candidate"}
+                    topGatewayReadiness={topGatewayEntry?.readiness ?? null}
                     topGatewayScope={topGatewayScope}
                     label={getProductLabel(product, maxSold)}
                     priceLabel={formatPrice(product.price ?? 0)}

@@ -65,15 +65,18 @@ function readinessSubtext(
   switch (readiness.readiness) {
     case "ready":
     case "ready_with_warnings":
-      // A rank is a rank among the snapshot's eligible candidates, whose counts and coverage the hero states beside it;
-      // a candidate whose readiness is not planning_candidate is never presented as ready (OT-ONEOFF-01, PR A).
-      return topProductName
+      // A rank is a rank among the candidates of this snapshot, whose count, kind and coverage the hero states beside it;
+      // a candidate whose readiness is not planning_candidate is never presented as ready, and an unknown readiness is
+      // said to be unknown (OT-ONEOFF-01, PR A).
+      return topProductName && rankScope.position_phrase
         ? topCandidate?.readiness === "planning_candidate"
-          ? `${topProductName} is the top-ranked eligible Gateway candidate in your latest store snapshot, based on identified first orders. Review its evidence before a focused cold-acquisition test.`
+          ? `${topProductName} ${rankScope.position_phrase} in your latest store snapshot, based on identified first orders. Review its evidence before a focused cold-acquisition test.`
           : topCandidate?.readiness === "review"
-            ? `${topProductName} is the top-ranked eligible Gateway candidate in your latest store snapshot, but its readiness needs review before any test. Check its readiness notes, stock and margins below.`
-            : `${topProductName} is the top-ranked eligible Gateway candidate in your latest store snapshot by first-order signal, but this snapshot has no readiness assessment for it. Review its stock and margins below before testing.`
-        : `There is not yet enough ready gateway evidence for a top cold-acquisition recommendation. ${rankScope.sentence} Review the product evidence below.`;
+            ? `${topProductName} ${rankScope.position_phrase} in your latest store snapshot, but its readiness needs review before any test. Check its readiness notes, stock and margins below.`
+            : `${topProductName} ${rankScope.position_phrase} in your latest store snapshot by first-order signal, but its readiness is unknown: this snapshot has no readiness assessment for it. Review its stock and margins below before testing.`
+        : rankScope.candidates > 0
+          ? `${rankScope.sentence} Review the product evidence below.`
+          : `There is not yet enough ready gateway evidence for a top cold-acquisition recommendation. ${rankScope.sentence} Review the product evidence below.`;
     case "caution":
       return readiness.hasRecentOrders
         ? "Several of your best-selling styles are currently sold out. Restock your winners to start advertising."
@@ -327,7 +330,9 @@ function DashboardContent() {
     .slice(0, 6);
   // The shared, deterministic candidate list (OT-ONEOFF-01, PR A): its first entry is the top candidate, its readiness
   // says whether the product may be shown as ready, and the coverage scopes the rank to this snapshot.
-  const gatewayList = listGatewayTestCandidates(products);
+  // Memoised on the snapshot's products: the order compares every pair of candidates, so it is not redone per render.
+  const snapshotProducts = storeData?.products as StoreProductLike[] | undefined;
+  const gatewayList = React.useMemo(() => listGatewayTestCandidates(snapshotProducts ?? []), [snapshotProducts]);
   const topGatewayEntry = gatewayList.candidates[0] ?? null;
   const gatewayTestCandidate = topGatewayEntry?.product ?? null;
   const gatewayRank = gatewayRankScope({
@@ -337,8 +342,9 @@ function DashboardContent() {
       generated_at: storeData?.generated_at as string | undefined,
       data_quality: storeData?.data_quality as { ingestion_complete?: boolean; product_coverage?: unknown } | undefined,
     }),
-    eligibleCandidates: gatewayList.candidates.length,
-    inStockOnly: false,
+    list: gatewayList,
+    // Every product is given here, so the candidates' kind is read from them (see gatewayRankScope).
+    inputInStockOnly: false,
   });
 
   const topInStockProduct =
@@ -428,7 +434,7 @@ function DashboardContent() {
             onSync={refreshStoreData}
             syncing={refreshing || shopifyReconnected}
             topProduct={topInStockProduct}
-            topProductReady={topGatewayEntry?.readiness === "planning_candidate"}
+            topProductReadiness={topGatewayEntry?.readiness ?? null}
             topProductScope={gatewayRank.sentence}
           />
 
@@ -560,7 +566,7 @@ function DashboardContent() {
                       gatewayTestCandidate != null &&
                       String(gatewayTestCandidate.id) === String(p.id)
                     }
-                    topGatewayReady={topGatewayEntry?.readiness === "planning_candidate"}
+                    topGatewayReadiness={topGatewayEntry?.readiness ?? null}
                     topGatewayScope={gatewayRank.sentence}
                     onCreateBrief={onCreateBrief}
                     shop={activeShop}

@@ -16,6 +16,7 @@ import { DonutGauge } from "@/components/charts/donut-gauge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { AdReadiness } from "./derive";
+import type { GatewayReadiness } from "@/lib/gateway-decision";
 
 const readinessMap: Record<
   AdReadiness,
@@ -55,8 +56,11 @@ export interface CommandCenterHeroProps {
   onSync: () => void;
   syncing?: boolean;
   topProduct?: string;
-  /** True only when the top candidate's readiness is planning_candidate; otherwise it is labelled for review. */
-  topProductReady?: boolean;
+  /**
+   * The top candidate's readiness: only planning_candidate is shown as a Top Gateway candidate without a qualifier;
+   * review asks for review first, and null (no readiness assessment) says readiness is unknown.
+   */
+  topProductReadiness?: GatewayReadiness;
   /** What the candidate's rank compares (gatewayRankScope's sentence), shown as a visible caption under it. */
   topProductScope?: string;
 }
@@ -70,7 +74,7 @@ export function CommandCenterHero({
   onSync,
   syncing,
   topProduct,
-  topProductReady = false,
+  topProductReadiness = null,
   topProductScope,
 }: CommandCenterHeroProps) {
   const { title, tone, Icon } = readinessMap[readiness];
@@ -107,7 +111,11 @@ export function CommandCenterHero({
                 aria-describedby={topProductScope ? scopeId : undefined}
               >
                 <Zap className="size-3.5 text-brand-300" />
-                {topProductReady ? "Top Gateway candidate" : "Top Gateway candidate, review first"}:{" "}
+                {topProductReadiness === "planning_candidate"
+                  ? "Top Gateway candidate"
+                  : topProductReadiness === "review"
+                    ? "Top Gateway candidate, review first"
+                    : "Top Gateway candidate, readiness unknown"}:{" "}
                 <strong className="font-semibold text-white">{topProduct}</strong>
               </span>
             )}

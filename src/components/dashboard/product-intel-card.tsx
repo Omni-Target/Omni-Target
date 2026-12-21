@@ -4,6 +4,7 @@ import { useId } from "react";
 import Image from "next/image";
 import { ImageIcon, ArrowRight, Sparkles, ExternalLink, Zap } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import type { GatewayReadiness } from "@/lib/gateway-decision";
 import { cn } from "@/lib/utils";
 import { formatCurrency } from "@/lib/currency";
 import {
@@ -18,8 +19,11 @@ export interface ProductIntelCardProps {
   currency: string;
   variant?: Variant;
   isTopGateway?: boolean;
-  /** True only when the top candidate's readiness is planning_candidate; otherwise its badge asks for review first. */
-  topGatewayReady?: boolean;
+  /**
+   * The top candidate's readiness: only planning_candidate is labelled a Top Gateway Candidate; review asks for review
+   * first, and null (no readiness assessment) says readiness is unknown. None of them is an ad-policy or launch approval.
+   */
+  topGatewayReadiness?: GatewayReadiness;
   /** What the top candidate's rank compares (gatewayRankScope's sentence), shown as a visible note on the card. */
   topGatewayScope?: string;
   onCreateBrief?: (product: StoreProductLike, isNewLaunch: boolean) => void;
@@ -31,7 +35,7 @@ function roleBadge(
   isTopGateway?: boolean,
   isEmergingGateway?: boolean,
   isOutOfStock?: boolean,
-  topGatewayReady?: boolean,
+  topGatewayReadiness?: GatewayReadiness,
   scopeId?: string,
 ) {
   const normalized = (role || "").toLowerCase();
@@ -44,7 +48,7 @@ function roleBadge(
     );
   }
   if (isTopGateway && !isOutOfStock) {
-    return topGatewayReady ? (
+    return topGatewayReadiness === "planning_candidate" ? (
       <Badge variant="brand" size="sm" aria-describedby={scopeId}>
         <Sparkles className="size-3" />
         Top Gateway Candidate
@@ -52,7 +56,7 @@ function roleBadge(
     ) : (
       <Badge variant="warning" size="sm" aria-describedby={scopeId}>
         <Sparkles className="size-3" />
-        Top Candidate · Review First
+        {topGatewayReadiness === "review" ? "Top Candidate · Review First" : "Top Candidate · Readiness Unknown"}
       </Badge>
     );
   }
@@ -92,7 +96,7 @@ export function ProductIntelCard({
   currency,
   variant = "intelligence",
   isTopGateway = false,
-  topGatewayReady = false,
+  topGatewayReadiness = null,
   topGatewayScope,
   onCreateBrief,
   shop,
@@ -243,7 +247,7 @@ export function ProductIntelCard({
                 isTopGateway,
                 isEmergingGateway,
                 isOutOfStock,
-                topGatewayReady,
+                topGatewayReadiness,
                 showScope ? scopeId : undefined,
               )}
           </div>
