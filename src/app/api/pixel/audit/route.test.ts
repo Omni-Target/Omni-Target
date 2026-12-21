@@ -39,12 +39,22 @@ const gateway = (id: string, name: string, readiness: "planning_candidate" | "re
   product_decision: decision(readiness, reasons),
 });
 
-const snapshot = (products: unknown[], total_products: number) => ({
-  store: { total_products },
+/** A schema 10 snapshot whose catalogue count is known and whose product read was complete or truncated. */
+const snapshot = (products: unknown[], activeProducts: number, product_read: "complete" | "truncated" = "complete") => ({
+  store: { total_products: Math.max(activeProducts, products.length) },
   orders: { orders_last_30_days: 3, repeat_customer_rate: 0.1 },
   products,
   generated_at: "2026-12-16T10:00:00.000Z",
-  data_quality: { schema_version: 9, ingestion_complete: true },
+  data_quality: {
+    schema_version: 10,
+    ingestion_complete: true,
+    product_coverage: {
+      catalogue_count: { status: "known", active_products: activeProducts, source: "mirror_active_count" },
+      product_read,
+      products_evaluated: products.length,
+      snapshot_cap: 1_000,
+    },
+  },
 });
 
 const audit = async (data: unknown) => {
@@ -62,7 +72,7 @@ describe("the readiness audit names its Gateway candidate within the evaluated s
   it("names a planning_candidate as the test candidate, ranked within the snapshot", async () => {
     const body = await audit(snapshot([gateway("11", "Linen Shirt", "planning_candidate"), { id: "12", name: "Socks", in_stock: true, units_sold: 50 }], 2));
     expect(body.positives[0]).toBe(
-      'Test candidate: "Linen Shirt", the top Gateway candidate among the 2 products in your latest store snapshot. ' +
+      'Test candidate: "Linen Shirt", the only eligible in-stock Gateway candidate in your latest store snapshot of 2 products (covers your whole active catalogue). ' +
         "8 of 20 identified first orders (40%) contained this product. In stock and ready to promote. " +
         "Make sure your unit profit margin leaves healthy room for ad spend before launching.",
     );
@@ -70,14 +80,32 @@ describe("the readiness audit names its Gateway candidate within the evaluated s
   });
 
   it("never names a review candidate as ready or recommends testing it before review", async () => {
-    const body = await audit(snapshot([gateway("21", "Wool Coat", "review", ["Elevated return risk"])], 1_400));
-    expect(body.positives[0]).toMatch(/^Gateway candidate to review first: "Wool Coat", the top Gateway candidate among the 1 product in your latest store snapshot \(of 1,400 in your catalogue\)\./);
+    const body = await audit(snapshot([gateway("21", "Wool Coat", "review", ["Elevated return risk"])], 1_400, "truncated"));
+    expect(body.positives[0]).toMatch(
+      /^Gateway candidate to review first: "Wool Coat", the only eligible in-stock Gateway candidate in your latest store snapshot of 1 product \(1,400 active products in your catalogue; the rest were not ranked\)\./,
+    );
     expect(body.positives[0]).toContain("Its readiness needs review before any test: Elevated return risk.");
     expect(body.positives.join(" ")).not.toContain("Test candidate:");
     expect(body.recommendations[0]).toBe(
       'Review the readiness of "Wool Coat" before testing it. Once it is ready, keep the first test focused on one product so its results are interpretable.',
     );
     expect(body.recommendations.join(" ")).not.toMatch(/Test "Wool Coat"|Start with a focused test on "Wool Coat"/);
+  });
+
+  it("counts the eligible in-stock candidates apart from the snapshot's products (R-OT3)", async () => {
+    const outOfStock = { ...gateway("31", "Sold-out Scarf", "planning_candidate"), in_stock: false };
+    const body = await audit(snapshot([
+      gateway("32", "Canvas Tote", "planning_candidate"), gateway("33", "Wool Socks", "planning_candidate"), outOfStock,
+      { id: "34", name: "Gift Card", in_stock: true, units_sold: 3 },
+    ], 4));
+    expect(body.positives[0]).toMatch(
+      /^Test candidate: "(Canvas Tote|Wool Socks)", the top-ranked of 2 eligible in-stock Gateway candidates in your latest store snapshot of 4 products \(covers your whole active catalogue\)\./,
+    );
+  });
+
+  it("does not describe an older snapshot without provenance as covering the catalogue", async () => {
+    const legacy = { ...snapshot([gateway("41", "Old Bag", "planning_candidate")], 1), data_quality: { schema_version: 9, ingestion_complete: true } };
+    expect((await audit(legacy)).positives[0]).toContain("in your latest store snapshot of 1 product (whether it covers your whole catalogue is unknown)");
   });
 
   it("breaks an exact tie by product ID, whatever order the snapshot lists the products in", async () => {

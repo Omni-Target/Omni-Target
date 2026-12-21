@@ -22,7 +22,7 @@ import {
 import {
   compareProductsForTest,
   describeGatewaySnapshotCoverage,
-  gatewaySnapshotScope,
+  gatewayRankScope,
   listGatewayTestCandidates,
 } from "@/lib/gateway-decision";
 
@@ -30,7 +30,7 @@ interface StoreData {
   store?: { currency?: string; total_products?: number };
   products?: ProductRow[];
   generated_at?: string;
-  data_quality?: { ingestion_complete?: boolean };
+  data_quality?: { ingestion_complete?: boolean; product_coverage?: unknown };
 }
 
 function getProductLabel(product: ProductRow, maxSold: number): ProductLabel {
@@ -108,15 +108,19 @@ export default function ProductsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inStockProducts, sort, search]);
 
-  // The shared, deterministic candidate list (OT-ONEOFF-01, PR A), over the same in-stock products as before.
-  const topGatewayEntry = useMemo(
-    () => listGatewayTestCandidates(inStockProducts).candidates[0] ?? null,
-    [inStockProducts],
-  );
+  // The shared, deterministic candidate list (OT-ONEOFF-01, PR A), over the same in-stock products as before; its scope
+  // names the eligible in-stock candidates the rank was taken among and the snapshot's catalogue coverage.
+  const gatewayList = useMemo(() => listGatewayTestCandidates(inStockProducts), [inStockProducts]);
+  const topGatewayEntry = gatewayList.candidates[0] ?? null;
   const topGatewayCandidate = topGatewayEntry?.product ?? null;
   const topGatewayScope = useMemo(
-    () => gatewaySnapshotScope(describeGatewaySnapshotCoverage(storeData ?? {})),
-    [storeData],
+    () =>
+      gatewayRankScope({
+        coverage: describeGatewaySnapshotCoverage(storeData ?? {}),
+        eligibleCandidates: gatewayList.candidates.length,
+        inStockOnly: true,
+      }).sentence,
+    [storeData, gatewayList],
   );
 
   const filteredOut = outOfStockProducts.filter(matchesSearch);

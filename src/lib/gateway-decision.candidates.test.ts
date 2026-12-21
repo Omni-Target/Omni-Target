@@ -7,7 +7,7 @@ import {
   compareProductIds,
   compareProductsForTest,
   describeGatewaySnapshotCoverage,
-  gatewaySnapshotScope,
+  gatewayRankScope,
   listGatewayTestCandidates,
   selectGatewayTestCandidate,
   type GatewayCandidateInput,
@@ -61,6 +61,20 @@ const previousMembership = (p: GatewayCandidateInput) => {
   return isGatewayOrEmerging && notOnHold;
 };
 
+/** Every ordering of the given items. */
+const permutations = <T,>(items: readonly T[]): T[][] =>
+  items.length <= 1 ? [[...items]] : items.flatMap((item, i) => permutations([...items.slice(0, i), ...items.slice(i + 1)]).map((rest) => [item, ...rest]));
+
+/** True when some three products are ordered a before b, b before c and c before a by the comparator. */
+const hasCycle = (set: readonly GatewayCandidateInput[]) =>
+  permutations(set).some(([a, b, c]) => c !== undefined && compareProductsForTest(a, b) < 0 && compareProductsForTest(b, c) < 0 && compareProductsForTest(c, a) < 0);
+
+/**
+ * The old `.sort(compareProductsForTest)` result for each input order of the mixed-score set (see R-OT2 below), as
+ * Node's sort produces it: three different answers, and three different top products, for one set of products.
+ */
+const OLD_ORDERS_BY_INPUT: Record<string, string> = { ABC: "CBA", ACB: "ACB", BAC: "BAC", BCA: "ACB", CAB: "BAC", CBA: "CBA" };
+
 const emerging = { velocity_trend: "accelerating", is_emerging_gateway: true } as unknown as ProductDecisionEvidence["acquisition_momentum"];
 
 const mixedCatalogue: Product[] = [
@@ -87,10 +101,12 @@ describe("listGatewayTestCandidates (OT-ONEOFF-01, PR A)", () => {
     expect(list.candidates.map((entry) => entry.rank)).toEqual(list.candidates.map((_, index) => index + 1));
   });
 
-  it("orders by the existing comparator wherever it decides, unchanged", () => {
+  it("matches the old comparator order on a set the comparator orders consistently", () => {
+    const members = mixedCatalogue.filter(previousMembership);
+    // Consistent here: no three members form a cycle, so the old sort had one answer whatever the input order.
+    expect(hasCycle(members)).toBe(false);
     const list = listGatewayTestCandidates(mixedCatalogue);
-    const comparatorOrder = mixedCatalogue.filter(previousMembership).sort(compareProductsForTest).map((p) => p.id);
-    expect(ids(list.candidates)).toEqual(comparatorOrder);
+    expect(ids(list.candidates)).toEqual([...members].sort(compareProductsForTest).map((p) => p.id));
   });
 
   it("does not change roles, scores, readiness or confidence: it returns the products it was given", () => {
@@ -135,14 +151,31 @@ describe("listGatewayTestCandidates (OT-ONEOFF-01, PR A)", () => {
     }
   });
 
-  it("is deterministic even where the comparator cannot separate products consistently (an election score on one side only)", () => {
-    const set = [
-      product("7", { revenue: 10 }, { election_score: score(90) }),
-      product("8", { revenue: 500 }, { election_score: undefined, follow_up_60d: { eligible_first_order_buyers: 0, buyers_with_another_order: 0, repeat_rate: null } }),
-      product("9", { revenue: 900 }, { election_score: score(20) }),
-    ];
-    const orders = [set, [...set].reverse(), [set[1], set[0], set[2]], [set[2], set[0], set[1]]].map((input) => ids(listGatewayTestCandidates(input).candidates));
-    for (const order of orders) expect(order).toEqual(orders[0]);
+  describe("a legacy mixed-score set, where the comparator is not a strict weak order (R-OT2)", () => {
+    // Every comparator dimension equal except the election score (B has none) and revenue, as in the review's example.
+    const A = product("7", { revenue: 10 }, { election_score: score(90) });
+    const B = product("8", { revenue: 500 }, { election_score: undefined });
+    const C = product("9", { revenue: 900 }, { election_score: score(20) });
+    const name = (p: { id?: unknown }) => ({ "7": "A", "8": "B", "9": "C" })[String(p.id)];
+
+    it("forms a cycle: B before A by revenue, C before B by revenue, A before C by election score", () => {
+      expect(compareProductsForTest(B, A)).toBeLessThan(0);
+      expect(compareProductsForTest(C, B)).toBeLessThan(0);
+      expect(compareProductsForTest(A, C)).toBeLessThan(0);
+      expect(hasCycle([A, B, C])).toBe(true);
+    });
+
+    it("gives one order for all six input permutations, where the old sort's answer depended on the input order", () => {
+      const inputs = permutations([A, B, C]);
+      expect(inputs).toHaveLength(6);
+      const newOrders = inputs.map((input) => ids(listGatewayTestCandidates(input).candidates).map((id) => name({ id })).join(""));
+      const oldOrders = inputs.map((input) => [...input].sort(compareProductsForTest).map(name).join(""));
+      expect(new Set(newOrders)).toEqual(new Set(["CBA"]));
+      expect(new Set(newOrders.map((_, i) => selectGatewayTestCandidate(inputs[i])?.id))).toEqual(new Set(["9"]));
+      // The old behaviour: one answer per input order, not one per set (pinned to document the OA-1 impact).
+      expect(Object.fromEntries(inputs.map((input, i) => [input.map(name).join(""), oldOrders[i]]))).toEqual(OLD_ORDERS_BY_INPUT);
+      expect(new Set(oldOrders).size).toBeGreaterThan(1);
+    });
   });
 
   it("keeps every digit of IDs above Number.MAX_SAFE_INTEGER", () => {
@@ -205,44 +238,128 @@ describe("listGatewayTestCandidates (OT-ONEOFF-01, PR A)", () => {
   });
 });
 
-describe("describeGatewaySnapshotCoverage and gatewaySnapshotScope (OT-ONEOFF-01, PR A)", () => {
+describe("describeGatewaySnapshotCoverage (R-OT1)", () => {
   const items = (n: number) => Array.from({ length: n }, (_, i) => ({ id: String(i + 1) }));
-
-  it("reports a snapshot holding every catalogue product it counted as complete", () => {
-    const coverage = describeGatewaySnapshotCoverage({
-      products: items(150),
-      store: { total_products: 150 },
-      generated_at: "2026-12-16T10:00:00.000Z",
-      data_quality: { ingestion_complete: true },
-    });
-    expect(coverage).toEqual({
-      generated_at: "2026-12-16T10:00:00.000Z",
-      snapshot_products: 150,
-      catalogue_products: 150,
-      status: "complete",
-      sync_complete: true,
-    });
-    expect(gatewaySnapshotScope(coverage)).toBe("the 150 products in your latest store snapshot");
+  type Recorded = {
+    catalogue_count: { status: "known"; active_products: number; source: "shopify_count_api" | "mirror_active_count" } | { status: "unavailable" };
+    product_read: "complete" | "truncated" | "failed";
+    products_evaluated: number;
+    snapshot_cap: number;
+  };
+  const known = (active_products: number, source: "shopify_count_api" | "mirror_active_count" = "shopify_count_api") =>
+    ({ status: "known", active_products, source }) as const;
+  const unavailable = { status: "unavailable" } as const;
+  const snapshot = (products: number, coverage: Partial<Recorded>, ingestion_complete: boolean | undefined = true, total_products = products) => ({
+    products: items(products),
+    // store.total_products keeps its older meaning; the helper must not read it once provenance is recorded.
+    store: { total_products },
+    generated_at: "2026-12-21T10:00:00.000Z",
+    data_quality: {
+      ingestion_complete,
+      product_coverage: { catalogue_count: unavailable, product_read: "complete", products_evaluated: products, snapshot_cap: 1_000, ...coverage },
+    },
   });
 
-  it("reports a truncated snapshot (the builder's top products only) as partial, with both counts", () => {
-    const coverage = describeGatewaySnapshotCoverage({ products: items(1_000), store: { total_products: 2_400 } });
-    expect(coverage).toEqual({ generated_at: null, snapshot_products: 1_000, catalogue_products: 2_400, status: "partial", sync_complete: null });
-    expect(gatewaySnapshotScope(coverage)).toBe("the 1,000 products in your latest store snapshot (of 2,400 in your catalogue)");
+  it("a known count and a complete read: complete, with the count", () => {
+    expect(describeGatewaySnapshotCoverage(snapshot(150, { catalogue_count: known(150) }))).toEqual({
+      generated_at: "2026-12-21T10:00:00.000Z", snapshot_products: 150, catalogue_products: 150, status: "complete", sync_complete: true, basis: "recorded",
+    });
   });
 
-  it("does not guess a catalogue size the snapshot did not record", () => {
-    for (const total_products of [undefined, null, Number.NaN, -1, 1.5]) {
-      const coverage = describeGatewaySnapshotCoverage({ products: items(1), store: { total_products } });
-      expect(coverage).toMatchObject({ catalogue_products: null, status: "unknown" });
-      expect(gatewaySnapshotScope(coverage)).toBe("the 1 product in your latest store snapshot (catalogue size not recorded)");
+  it("a known count of zero is a count, not a missing one", () => {
+    expect(describeGatewaySnapshotCoverage(snapshot(0, { catalogue_count: known(0) }))).toMatchObject({ catalogue_products: 0, status: "complete" });
+  });
+
+  it("a failed count is never replaced by the products read: complete only when the read reached the end and the sync finished", () => {
+    // total_products here is the fallback (the products read); it is ignored.
+    expect(describeGatewaySnapshotCoverage(snapshot(40, { catalogue_count: unavailable }, true, 40))).toMatchObject({ catalogue_products: null, status: "complete" });
+    expect(describeGatewaySnapshotCoverage(snapshot(40, { catalogue_count: unavailable }, false, 40))).toMatchObject({ catalogue_products: null, status: "unknown", sync_complete: false });
+    expect(describeGatewaySnapshotCoverage(snapshot(0, { catalogue_count: unavailable, product_read: "failed" }, false, 0))).toMatchObject({ status: "unknown" });
+  });
+
+  it("a truncated product read is never complete, even with ingestion_complete true and a matching total", () => {
+    expect(describeGatewaySnapshotCoverage(snapshot(250, { catalogue_count: known(900), product_read: "truncated" }, true, 900))).toMatchObject({ catalogue_products: 900, status: "partial" });
+    expect(describeGatewaySnapshotCoverage(snapshot(250, { catalogue_count: known(250), product_read: "truncated" }, true, 250))).toMatchObject({ status: "partial" });
+  });
+
+  it("a failed count and a truncated read together: partial, with no catalogue size", () => {
+    expect(describeGatewaySnapshotCoverage(snapshot(250, { catalogue_count: unavailable, product_read: "truncated" }, true, 250))).toMatchObject({ catalogue_products: null, status: "partial" });
+  });
+
+  it("products cut by the snapshot cap make it partial", () => {
+    expect(describeGatewaySnapshotCoverage(snapshot(1_000, { catalogue_count: known(1_400), products_evaluated: 1_400 }, true, 1_400))).toMatchObject({ catalogue_products: 1_400, status: "partial" });
+  });
+
+  it("a failed read with a known positive count is partial", () => {
+    expect(describeGatewaySnapshotCoverage(snapshot(0, { catalogue_count: known(12), product_read: "failed" }, false, 12))).toMatchObject({ status: "partial", catalogue_products: 12 });
+  });
+
+  it("a mirror count stands for the catalogue only while the import is complete", () => {
+    expect(describeGatewaySnapshotCoverage(snapshot(30, { catalogue_count: known(30, "mirror_active_count") }, true))).toMatchObject({ catalogue_products: 30, status: "complete" });
+    expect(describeGatewaySnapshotCoverage(snapshot(30, { catalogue_count: known(30, "mirror_active_count") }, false))).toMatchObject({ catalogue_products: null, status: "unknown" });
+  });
+
+  it("an older snapshot without provenance is never complete, and its total is never a catalogue size", () => {
+    const legacy = (products: number, total_products?: number) => describeGatewaySnapshotCoverage({ products: items(products), store: { total_products }, data_quality: { ingestion_complete: true } });
+    expect(legacy(150, 150)).toMatchObject({ basis: "legacy", catalogue_products: null, status: "unknown" });
+    expect(legacy(1_000, 2_400)).toMatchObject({ basis: "legacy", catalogue_products: null, status: "partial" });
+    expect(legacy(5)).toMatchObject({ basis: "legacy", status: "unknown" });
+    expect(describeGatewaySnapshotCoverage({})).toMatchObject({ snapshot_products: 0, catalogue_products: null, status: "unknown", basis: "legacy" });
+  });
+
+  it("treats malformed provenance as not recorded", () => {
+    for (const product_coverage of [
+      { catalogue_count: { status: "known", active_products: -1, source: "shopify_count_api" }, product_read: "complete", products_evaluated: 3, snapshot_cap: 1_000 },
+      { catalogue_count: { status: "known", active_products: 3, source: "guess" }, product_read: "complete", products_evaluated: 3, snapshot_cap: 1_000 },
+      { catalogue_count: { status: "unavailable" }, product_read: "maybe", products_evaluated: 3, snapshot_cap: 1_000 },
+      { catalogue_count: { status: "unavailable" }, product_read: "complete", products_evaluated: 1.5, snapshot_cap: 1_000 },
+      "complete",
+    ]) {
+      expect(describeGatewaySnapshotCoverage({ products: items(3), store: { total_products: 3 }, data_quality: { ingestion_complete: true, product_coverage } })).toMatchObject({ basis: "legacy", status: "unknown" });
     }
-    expect(describeGatewaySnapshotCoverage({})).toMatchObject({ snapshot_products: 0, catalogue_products: null, status: "unknown" });
+  });
+});
+
+describe("gatewayRankScope (R-OT3)", () => {
+  const coverage = (status: "complete" | "partial" | "unknown", catalogue_products: number | null, snapshot_products = 150, sync_complete: boolean | null = true) =>
+    ({ generated_at: null, snapshot_products, catalogue_products, status, sync_complete, basis: "recorded" }) as const;
+
+  it("names the eligible candidates, the snapshot's size and its catalogue coverage", () => {
+    const scope = gatewayRankScope({ coverage: coverage("complete", 150), eligibleCandidates: 4, inStockOnly: true });
+    expect(scope.sentence).toBe("Ranked first of 4 eligible in-stock Gateway candidates in your latest store snapshot of 150 products (covers your whole active catalogue).");
+    expect(scope.top_phrase).toBe("the top-ranked of 4 eligible in-stock Gateway candidates in your latest store snapshot of 150 products (covers your whole active catalogue)");
+    expect(scope.eligible_candidates).toBe(4);
   });
 
-  it("says when the sync that built the snapshot did not finish", () => {
-    const coverage = describeGatewaySnapshotCoverage({ products: items(2), store: { total_products: 2 }, data_quality: { ingestion_complete: false } });
-    expect(coverage.sync_complete).toBe(false);
-    expect(gatewaySnapshotScope(coverage)).toBe("the 2 products in your latest store snapshot, whose sync did not finish");
+  it("says when the snapshot is partial, with or without a catalogue size, and when coverage is unknown", () => {
+    expect(gatewayRankScope({ coverage: coverage("partial", 2_400, 1_000), eligibleCandidates: 12, inStockOnly: false }).sentence).toBe(
+      "Ranked first of 12 eligible Gateway candidates in your latest store snapshot of 1,000 products (2,400 active products in your catalogue; the rest were not ranked).",
+    );
+    expect(gatewayRankScope({ coverage: coverage("partial", null, 250), eligibleCandidates: 2, inStockOnly: true }).snapshot_phrase).toBe(
+      "in your latest store snapshot of 250 products (not your whole catalogue; the rest were not ranked)",
+    );
+    expect(gatewayRankScope({ coverage: coverage("unknown", null, 1), eligibleCandidates: 1, inStockOnly: true }).sentence).toBe(
+      "The only eligible in-stock Gateway candidate in your latest store snapshot of 1 product (whether it covers your whole catalogue is unknown).",
+    );
+  });
+
+  it("says when the sync did not finish, and words zero and one candidate without a rank", () => {
+    const unfinished = coverage("unknown", null, 20, false);
+    expect(gatewayRankScope({ coverage: unfinished, eligibleCandidates: 0, inStockOnly: false }).sentence).toBe(
+      "No eligible Gateway candidate in your latest store snapshot of 20 products (whether it covers your whole catalogue is unknown; built from a sync that did not finish).",
+    );
+    expect(gatewayRankScope({ coverage: unfinished, eligibleCandidates: 1, inStockOnly: false }).top_phrase).toMatch(/^the only eligible Gateway candidate in your latest store snapshot of 20 products/);
+  });
+
+  it("never claims a catalogue-wide rank", () => {
+    for (const status of ["complete", "partial", "unknown"] as const) {
+      for (const eligibleCandidates of [0, 1, 5]) {
+        const scope = gatewayRankScope({ coverage: coverage(status, status === "unknown" ? null : 300, 300), eligibleCandidates, inStockOnly: true });
+        for (const text of [scope.sentence, scope.top_phrase, scope.snapshot_phrase]) {
+          expect(text).toContain("latest store snapshot");
+          expect(text).not.toMatch(/best in your catalogue|#1|across your catalogue/i);
+        }
+      }
+    }
   });
 });

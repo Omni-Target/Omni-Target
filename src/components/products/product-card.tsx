@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import Image from "next/image";
 import { Flame, ArrowRight, ImageIcon, TrendingUp, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -51,7 +52,7 @@ export function ProductCard({
   isTopGateway?: boolean;
   /** True only when the top candidate's readiness is planning_candidate; otherwise its badge asks for review first. */
   topGatewayReady?: boolean;
-  /** The evaluated snapshot the top candidate's rank is relative to (gatewaySnapshotScope). */
+  /** What the top candidate's rank compares (gatewayRankScope's sentence), shown as a visible note on the card. */
   topGatewayScope?: string;
   label: ProductLabel;
   priceLabel: string;
@@ -59,6 +60,8 @@ export function ProductCard({
   onCreateCampaign: (product: ProductRow) => void;
 }) {
   const decision = product.product_decision;
+  const scopeId = useId();
+  const showScope = isTopGateway && Boolean(topGatewayScope);
   const hasEstablishedRole = Boolean(
     product.gateway_classification &&
     product.gateway_classification !== "Insufficient Data" &&
@@ -116,7 +119,7 @@ export function ProductCard({
             <Badge
               variant={topGatewayReady ? "brand" : "warning"}
               size="sm"
-              title={topGatewayScope ? `Ranked first among ${topGatewayScope}` : undefined}
+              aria-describedby={showScope ? scopeId : undefined}
             >
               <Sparkles className="size-3" />{" "}
               {topGatewayReady ? "Top Gateway Candidate" : "Top Candidate · Review First"}
@@ -162,6 +165,12 @@ export function ProductCard({
             </span>
           )}
         </div>
+        {showScope && (
+          // Visible on every device, not a hover title: what the rank compares and how much of the catalogue that is.
+          <p id={scopeId} className="mt-1.5 text-[11px] leading-snug text-muted-foreground">
+            {topGatewayScope}
+          </p>
+        )}
 
         {(bridge?.top_next_product_name || (basketMultiplier != null && basketMultiplier >= 1.2)) && (
           <div className="mt-2 rounded-lg bg-brand-50/50 px-2.5 py-1.5 text-[11px] leading-snug text-brand-900">

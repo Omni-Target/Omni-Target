@@ -37,8 +37,9 @@ import { getPackById, type CreditPack } from "@/lib/credit-packs";
 import {
   compareProductsForTest,
   describeGatewaySnapshotCoverage,
-  gatewaySnapshotScope,
+  gatewayRankScope,
   listGatewayTestCandidates,
+  type GatewayRankScope,
   type GatewayTestCandidate,
 } from "@/lib/gateway-decision";
 import type { StorePrespendIntelligence } from "@/lib/store-data";
@@ -58,21 +59,21 @@ function relativeTime(iso?: string): string {
 function readinessSubtext(
   readiness: ReturnType<typeof deriveAdReadiness>,
   topCandidate: GatewayTestCandidate<StoreProductLike> | null,
-  snapshotScope: string,
+  rankScope: GatewayRankScope,
 ): string {
   const topProductName = topCandidate?.product.name;
   switch (readiness.readiness) {
     case "ready":
     case "ready_with_warnings":
-      // A rank is a rank within the evaluated snapshot; a candidate whose readiness is not planning_candidate is never
-      // presented as ready (OT-ONEOFF-01, PR A).
+      // A rank is a rank among the snapshot's eligible candidates, whose counts and coverage the hero states beside it;
+      // a candidate whose readiness is not planning_candidate is never presented as ready (OT-ONEOFF-01, PR A).
       return topProductName
         ? topCandidate?.readiness === "planning_candidate"
-          ? `${topProductName} is the top gateway test candidate among ${snapshotScope}, based on identified first orders. Review its evidence before a focused cold-acquisition test.`
+          ? `${topProductName} is the top-ranked eligible Gateway candidate in your latest store snapshot, based on identified first orders. Review its evidence before a focused cold-acquisition test.`
           : topCandidate?.readiness === "review"
-            ? `${topProductName} is the top gateway test candidate among ${snapshotScope}, but its readiness needs review before any test. Check its readiness notes, stock and margins below.`
-            : `${topProductName} has the strongest first-order purchase signal among ${snapshotScope}, but this snapshot has no readiness assessment for it. Review its stock and margins below before testing.`
-        : `There is not yet enough ready gateway evidence among ${snapshotScope} for a top cold-acquisition recommendation. Review the product evidence below.`;
+            ? `${topProductName} is the top-ranked eligible Gateway candidate in your latest store snapshot, but its readiness needs review before any test. Check its readiness notes, stock and margins below.`
+            : `${topProductName} is the top-ranked eligible Gateway candidate in your latest store snapshot by first-order signal, but this snapshot has no readiness assessment for it. Review its stock and margins below before testing.`
+        : `There is not yet enough ready gateway evidence for a top cold-acquisition recommendation. ${rankScope.sentence} Review the product evidence below.`;
     case "caution":
       return readiness.hasRecentOrders
         ? "Several of your best-selling styles are currently sold out. Restock your winners to start advertising."
@@ -326,16 +327,19 @@ function DashboardContent() {
     .slice(0, 6);
   // The shared, deterministic candidate list (OT-ONEOFF-01, PR A): its first entry is the top candidate, its readiness
   // says whether the product may be shown as ready, and the coverage scopes the rank to this snapshot.
-  const topGatewayEntry = listGatewayTestCandidates(products).candidates[0] ?? null;
+  const gatewayList = listGatewayTestCandidates(products);
+  const topGatewayEntry = gatewayList.candidates[0] ?? null;
   const gatewayTestCandidate = topGatewayEntry?.product ?? null;
-  const gatewaySnapshotScopeText = gatewaySnapshotScope(
-    describeGatewaySnapshotCoverage({
+  const gatewayRank = gatewayRankScope({
+    coverage: describeGatewaySnapshotCoverage({
       products,
       store: storeData?.store as { total_products?: number } | undefined,
       generated_at: storeData?.generated_at as string | undefined,
-      data_quality: storeData?.data_quality as { ingestion_complete?: boolean } | undefined,
+      data_quality: storeData?.data_quality as { ingestion_complete?: boolean; product_coverage?: unknown } | undefined,
     }),
-  );
+    eligibleCandidates: gatewayList.candidates.length,
+    inStockOnly: false,
+  });
 
   const topInStockProduct =
     gatewayTestCandidate?.name;
@@ -418,14 +422,14 @@ function DashboardContent() {
             subtext={readinessSubtext(
               readiness,
               topGatewayEntry,
-              gatewaySnapshotScopeText,
+              gatewayRank,
             )}
             healthScore={healthScore}
             onSync={refreshStoreData}
             syncing={refreshing || shopifyReconnected}
             topProduct={topInStockProduct}
             topProductReady={topGatewayEntry?.readiness === "planning_candidate"}
-            topProductScope={gatewaySnapshotScopeText}
+            topProductScope={gatewayRank.sentence}
           />
 
           {needsReauth && (
@@ -557,7 +561,7 @@ function DashboardContent() {
                       String(gatewayTestCandidate.id) === String(p.id)
                     }
                     topGatewayReady={topGatewayEntry?.readiness === "planning_candidate"}
-                    topGatewayScope={gatewaySnapshotScopeText}
+                    topGatewayScope={gatewayRank.sentence}
                     onCreateBrief={onCreateBrief}
                     shop={activeShop}
                   />

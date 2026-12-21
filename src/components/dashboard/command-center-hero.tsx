@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import Link from "next/link";
 import {
   Sparkles,
@@ -56,7 +57,7 @@ export interface CommandCenterHeroProps {
   topProduct?: string;
   /** True only when the top candidate's readiness is planning_candidate; otherwise it is labelled for review. */
   topProductReady?: boolean;
-  /** The evaluated snapshot the candidate's rank is relative to (gatewaySnapshotScope). */
+  /** What the candidate's rank compares (gatewayRankScope's sentence), shown as a visible caption under it. */
   topProductScope?: string;
 }
 
@@ -73,6 +74,7 @@ export function CommandCenterHero({
   topProductScope,
 }: CommandCenterHeroProps) {
   const { title, tone, Icon } = readinessMap[readiness];
+  const scopeId = useId();
 
   return (
     <div className="relative overflow-hidden rounded-3xl border border-brand-400/20 bg-gradient-ink p-6 text-ink-foreground shadow-lg sm:p-8">
@@ -102,7 +104,7 @@ export function CommandCenterHero({
             {topProduct && (
               <span
                 className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-white/90"
-                title={topProductScope ? `Ranked first among ${topProductScope}` : undefined}
+                aria-describedby={topProductScope ? scopeId : undefined}
               >
                 <Zap className="size-3.5 text-brand-300" />
                 {topProductReady ? "Top Gateway candidate" : "Top Gateway candidate, review first"}:{" "}
@@ -110,6 +112,12 @@ export function CommandCenterHero({
               </span>
             )}
           </div>
+          {topProduct && topProductScope && (
+            // Visible on every device, not a hover title: what the rank compares and how much of the catalogue that is.
+            <p id={scopeId} className="-mt-2 text-xs leading-snug text-white/60">
+              {topProductScope}
+            </p>
+          )}
           <div className="space-y-2">
             <div className="flex items-center gap-2.5">
               <Icon className={cn("size-6", toneText[tone])} />

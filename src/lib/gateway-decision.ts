@@ -1,4 +1,5 @@
 import type {
+  StoreProductCoverage,
   ProductDecisionEvidence,
   StoreAcquisitionMomentum,
   StoreFirstOrderEconomics,
@@ -894,10 +895,10 @@ export function compareProductsForTest(
 }
 
 /**
- * The version of the Gateway candidate list's order (OT-ONEOFF-01, PR A): `compareProductsForTest` followed by the
- * product-ID tie-break below. It is not `GATEWAY_RULE_VERSION`: the list changes neither roles, scores, readiness nor
- * confidence. Any change to the order, the tie-break included, must raise it, because a position in the list is only
- * meaningful under the order that produced it.
+ * The version of the Gateway candidate list's order (OT-ONEOFF-01, PR A): products put in product-ID order, then
+ * sorted by `compareProductsForTest` with the product ID as the last tie-break (see `sortForTest`). It is not
+ * `GATEWAY_RULE_VERSION`: the list changes neither roles, scores, readiness nor confidence. Any change to the order, the
+ * ID normalisation and tie-break included, must raise it, because a position is only meaningful under its order.
  */
 export const GATEWAY_CANDIDATE_ORDER_VERSION = 1 as const;
 
@@ -980,9 +981,12 @@ const holdReasons = (product: GatewayCandidateInput): GatewayCandidateHoldReason
 ];
 
 /**
- * Puts products in test order: the existing comparator, then the product ID for exact ties. The products are first put
- * in ID order, so the result does not depend on the order they arrive in, even where the comparator cannot separate two
- * products consistently (it compares election scores only when both products have one).
+ * Puts products in test order: product-ID order first, then a stable sort by the existing comparator with the product
+ * ID as the last tie-break. The comparator is unchanged and is not a strict weak order: it compares election scores only
+ * when both products have one, so with some scores missing (older snapshots) it can rank A before C, C before B and B
+ * before A. The old `.sort(compareProductsForTest)` then picked an order that depended on input order. Normalising to
+ * ID order first makes the result one fixed order for a given set of products, whatever order they arrive in; for such
+ * a set that order can differ from the one the old code produced for a particular input order, beyond exact ties.
  */
 function sortForTest<T extends GatewayCandidateInput>(products: readonly T[]): T[] {
   return [...products]
@@ -1021,65 +1025,146 @@ export function listGatewayTestCandidates<T extends GatewayCandidateInput>(
  * Selects the top gateway test candidate: the first entry of `listGatewayTestCandidates`. Prioritizes ready/marketable
  * Gateways by their composite Cold-Acquisition Election Score, with graceful fallback to emerging gateways when a store
  * is still accumulating lifetime history. Products on hold (out of stock) are never selected as active test candidates.
- * Since the list it reads breaks exact ties by product ID, the winner of a tie no longer depends on input order.
+ * The list's order is fixed for a given set of products, so the winner no longer depends on input order: on an exact
+ * tie the lower product ID wins, and on an inconsistent mixed-score set (see `sortForTest`) the ID normalisation decides.
  */
 export function selectGatewayTestCandidate<T extends GatewayCandidateInput>(products: readonly T[]): T | null {
   return listGatewayTestCandidates(products).candidates[0]?.product ?? null;
 }
 
 /**
- * What a candidate list ranked: the products of one stored snapshot, compared with the catalogue size the snapshot
- * recorded. Read from the snapshot's existing fields only; the snapshot builder is unchanged.
+ * What a candidate list ranked: the products of one stored snapshot, set against the catalogue as the snapshot's
+ * producer recorded it. Read from the snapshot only; nothing is fetched.
  */
 export interface GatewaySnapshotCoverage {
   /** When the evaluated snapshot was built, as the snapshot records it. */
   generated_at: string | null;
-  /** Products in the snapshot: the only products a candidate list over it ranks. */
+  /** Products in the snapshot: the only products a candidate list over it can rank. */
   snapshot_products: number;
-  /** The store's active catalogue size as the snapshot recorded it, or null when it recorded none. */
+  /**
+   * An authoritative active-catalogue count, or null. Null when the count was unavailable, when it counted a mirror
+   * whose import was not complete, and for every snapshot older than schema 10. Never the snapshot's own product count.
+   */
   catalogue_products: number | null;
   /**
-   * complete: the snapshot holds every catalogue product it counted. partial: it holds fewer (the builder keeps its
-   * top-selling and active products only). unknown: it recorded no catalogue size.
+   * complete: positively established that the snapshot holds every active catalogue product (the product read reached
+   * the end, nothing was cut by the snapshot cap, and the sync finished). partial: positively established that it does
+   * not. unknown: neither can be established, including an unavailable count with nothing else to go on.
    */
   status: "complete" | "partial" | "unknown";
   /** false when the snapshot records that the sync building it did not finish; null when it records nothing. */
   sync_complete: boolean | null;
+  /** recorded: from the snapshot's product coverage (schema 10). legacy: an older snapshot, which records no provenance. */
+  basis: "recorded" | "legacy";
+}
+
+const isCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+
+/** The snapshot's product coverage if it is well formed; anything else is treated as not recorded. */
+function recordedProductCoverage(value: unknown): StoreProductCoverage | null {
+  if (!value || typeof value !== "object") return null;
+  const coverage = value as Partial<StoreProductCoverage>;
+  const count = coverage.catalogue_count as Partial<{ status: string; active_products: unknown; source: unknown }> | undefined;
+  const countOk =
+    count?.status === "unavailable" ||
+    (count?.status === "known" &&
+      isCount(count.active_products) &&
+      (count.source === "shopify_count_api" || count.source === "mirror_active_count"));
+  const readOk = coverage.product_read === "complete" || coverage.product_read === "truncated" || coverage.product_read === "failed";
+  return countOk && readOk && isCount(coverage.products_evaluated) && isCount(coverage.snapshot_cap)
+    ? (coverage as StoreProductCoverage)
+    : null;
 }
 
 export function describeGatewaySnapshotCoverage(snapshot: {
   products?: readonly unknown[] | null;
   store?: { total_products?: number | null } | null;
   generated_at?: string | null;
-  data_quality?: { ingestion_complete?: boolean | null } | null;
+  data_quality?: { ingestion_complete?: boolean | null; product_coverage?: unknown } | null;
 }): GatewaySnapshotCoverage {
   const snapshotProducts = snapshot.products?.length ?? 0;
-  const recorded = snapshot.store?.total_products;
-  const catalogueProducts =
-    typeof recorded === "number" && Number.isSafeInteger(recorded) && recorded >= 0 ? recorded : null;
   const ingestion = snapshot.data_quality?.ingestion_complete;
+  const syncComplete = typeof ingestion === "boolean" ? ingestion : null;
+  const generatedAt = typeof snapshot.generated_at === "string" ? snapshot.generated_at : null;
+  const recorded = recordedProductCoverage(snapshot.data_quality?.product_coverage);
+
+  if (!recorded) {
+    // An older snapshot: store.total_products is the larger of a count and the products read, so it can only show that
+    // the snapshot holds fewer products than were known. It is never taken as a catalogue count, and never as complete.
+    const total = snapshot.store?.total_products;
+    return {
+      generated_at: generatedAt,
+      snapshot_products: snapshotProducts,
+      catalogue_products: null,
+      status: isCount(total) && total > snapshotProducts ? "partial" : "unknown",
+      sync_complete: syncComplete,
+      basis: "legacy",
+    };
+  }
+
+  const count = recorded.catalogue_count;
+  const catalogueProducts =
+    count.status === "known" && (count.source === "shopify_count_api" || syncComplete === true) ? count.active_products : null;
+  const cutByCap = recorded.products_evaluated > snapshotProducts;
+  const partial =
+    recorded.product_read === "truncated" || cutByCap || (catalogueProducts !== null && catalogueProducts > snapshotProducts);
+  const complete = !partial && recorded.product_read === "complete" && syncComplete === true;
   return {
-    generated_at: typeof snapshot.generated_at === "string" ? snapshot.generated_at : null,
+    generated_at: generatedAt,
     snapshot_products: snapshotProducts,
     catalogue_products: catalogueProducts,
-    status: catalogueProducts === null ? "unknown" : catalogueProducts > snapshotProducts ? "partial" : "complete",
-    sync_complete: typeof ingestion === "boolean" ? ingestion : null,
+    status: partial ? "partial" : complete ? "complete" : "unknown",
+    sync_complete: syncComplete,
+    basis: "recorded",
   };
 }
 
+/** What a displayed Gateway rank is relative to, in words. */
+export interface GatewayRankScope {
+  /** Gateway candidates the rank was taken among (the list's candidates). */
+  eligible_candidates: number;
+  /** "in your latest store snapshot of 150 products (covers your whole active catalogue)" */
+  snapshot_phrase: string;
+  /** "the top-ranked of 4 eligible in-stock Gateway candidates in your latest store snapshot of …" */
+  top_phrase: string;
+  /** A standalone sentence for a visible caption or note: what the rank compares, and what it does not. */
+  sentence: string;
+}
+
 /**
- * The set a candidate's rank is relative to, as words for a sentence such as "ranks first among …". Every displayed
- * rank uses it, so no claim reaches past the evaluated snapshot.
+ * The scope of a displayed Gateway rank (OT-ONEOFF-01, PR A): how many eligible candidates it was taken among, how many
+ * products the snapshot holds, and how much of the catalogue that is. No wording here implies a catalogue-wide rank.
  */
-export function gatewaySnapshotScope(coverage: GatewaySnapshotCoverage): string {
+export function gatewayRankScope(input: {
+  coverage: GatewaySnapshotCoverage;
+  /** The number of candidates in the list the rank came from. */
+  eligibleCandidates: number;
+  /** True when only in-stock products were given to the list. */
+  inStockOnly: boolean;
+}): GatewayRankScope {
+  const { coverage, eligibleCandidates } = input;
   const count = (n: number) => n.toLocaleString("en-US");
-  const products = (n: number) => `${count(n)} product${n === 1 ? "" : "s"}`;
-  const snapshot = `the ${products(coverage.snapshot_products)} in your latest store snapshot`;
-  const base =
-    coverage.status === "partial"
-      ? `${snapshot} (of ${count(coverage.catalogue_products ?? 0)} in your catalogue)`
-      : coverage.status === "complete"
-        ? snapshot
-        : `${snapshot} (catalogue size not recorded)`;
-  return coverage.sync_complete === false ? `${base}, whose sync did not finish` : base;
+  const plural = (n: number, word: string) => `${count(n)} ${word}${n === 1 ? "" : "s"}`;
+  const kind = `eligible ${input.inStockOnly ? "in-stock " : ""}Gateway candidate`;
+  const extent =
+    coverage.status === "complete"
+      ? "covers your whole active catalogue"
+      : coverage.status === "partial"
+        ? coverage.catalogue_products !== null
+          ? `${count(coverage.catalogue_products)} active products in your catalogue; the rest were not ranked`
+          : "not your whole catalogue; the rest were not ranked"
+        : "whether it covers your whole catalogue is unknown";
+  const sync = coverage.sync_complete === false ? "; built from a sync that did not finish" : "";
+  const snapshotPhrase = `in your latest store snapshot of ${plural(coverage.snapshot_products, "product")} (${extent}${sync})`;
+  const topPhrase =
+    eligibleCandidates === 1
+      ? `the only ${kind} ${snapshotPhrase}`
+      : `the top-ranked of ${count(eligibleCandidates)} ${kind}s ${snapshotPhrase}`;
+  const sentence =
+    eligibleCandidates === 0
+      ? `No ${kind} ${snapshotPhrase}.`
+      : eligibleCandidates === 1
+        ? `The only ${kind} ${snapshotPhrase}.`
+        : `Ranked first of ${count(eligibleCandidates)} ${kind}s ${snapshotPhrase}.`;
+  return { eligible_candidates: eligibleCandidates, snapshot_phrase: snapshotPhrase, top_phrase: topPhrase, sentence };
 }

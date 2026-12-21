@@ -5,6 +5,7 @@ import { getMissingShopifyScopes } from "@/lib/shopify-config";
 import { loadStoreInsights } from "@/modules/insights/read";
 import { dispatchShopInsights, insightsWindow } from "@/modules/jobs/trigger";
 import { createLogger } from "@/platform/logger";
+import { STORE_SNAPSHOT_SCHEMA_VERSION } from "@/lib/store-data";
 
 export const dynamic = "force-dynamic";
 // Reads only: the snapshot is built by a worker from the canonical mirror (Phase 2, task 11).
@@ -34,7 +35,8 @@ const respond = (body: unknown, force: boolean, status = 200) =>
 
 // A snapshot older than this is rebuilt (by the worker) when read.
 const SNAPSHOT_MAX_AGE_MS = 60 * 60 * 1000;
-const SCHEMA_VERSION = 9;
+// Any other stored shape is rebuilt before it is answered (schema 10 adds product coverage, OT-ONEOFF-01 PR A).
+const SCHEMA_VERSION = STORE_SNAPSHOT_SCHEMA_VERSION;
 
 /**
  * The current workspace's store snapshot. Never syncs with Shopify: when the

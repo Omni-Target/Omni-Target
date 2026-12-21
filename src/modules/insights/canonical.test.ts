@@ -6,6 +6,7 @@ import {
   attributionSites, buildCanonicalStoreData, canonicalEnrichment, toShopifyOrder, toShopifyProduct, type CanonicalInsightsDeps, type CanonicalOrder, type CanonicalProduct,
   type MirrorReturnEvidence, type MirrorReturnSignal,
 } from "./canonical";
+import { describeGatewaySnapshotCoverage } from "@/lib/gateway-decision";
 
 const order = (id: number, at: string, lines: CanonicalOrder["lines"], extra: Partial<CanonicalOrder> = {}): CanonicalOrder => ({
   id, processed_at: at, total_price: "30.0000", subtotal: "25.0000", financial_status: "paid", source_name: "web", customer_id: 501,
@@ -145,7 +146,7 @@ describe("buildCanonicalStoreData (task 11)", () => {
     const { data, inputs } = await buildCanonicalStoreData("s.myshopify.com", d);
     expect(inputs).toMatchObject({ source: "canonical", orders: 5, ordersTruncated: false, products: 3, activeProducts: 2, productsWithImages: 3 });
     expect(data.orders.order_count).toBe(5);
-    expect(data.data_quality?.schema_version).toBe(9);
+    expect(data.data_quality?.schema_version).toBe(10);
     // The products the orders reference join the catalog, once each, with their images and the mirror's costs.
     expect(d.products).toHaveBeenCalledWith([7, 9, 8]);
     const lamp = data.products.find((p) => p.id === "7");
@@ -212,5 +213,33 @@ describe("buildCanonicalStoreData (task 11)", () => {
     expect((await buildCanonicalStoreData("s.myshopify.com", more, { orderLimit: 6 })).inputs).toMatchObject({ orders: 6, ordersTruncated: true });
     const first = (more.ordersPage.mock.calls[0] as unknown[]);
     expect(first).toEqual([null, 6]);
+  });
+
+  it("records the mirror's count, zero included, and whether its read reached the end (OT-ONEOFF-01 PR A, R-OT1)", async () => {
+    const complete = await buildCanonicalStoreData("s.myshopify.com", deps(many(2), [7, 8]));
+    expect(complete.data.data_quality?.schema_version).toBe(10);
+    expect(complete.data.data_quality?.product_coverage).toEqual({
+      catalogue_count: { status: "known", active_products: 2, source: "mirror_active_count" },
+      product_read: "complete",
+      products_evaluated: 2,
+      snapshot_cap: 1_000,
+    });
+    expect(describeGatewaySnapshotCoverage(complete.data)).toMatchObject({ catalogue_products: 2, status: "complete" });
+
+    const empty = await buildCanonicalStoreData("s.myshopify.com", deps([], [], 0));
+    expect(empty.data.data_quality?.product_coverage?.catalogue_count).toEqual({ status: "known", active_products: 0, source: "mirror_active_count" });
+    // total_products keeps its older meaning.
+    expect(empty.data.store.total_products).toBe(0);
+
+    // More active products than the read limit: the read stopped early, so the snapshot is partial, never complete.
+    const truncated = await buildCanonicalStoreData("s.myshopify.com", deps(many(2), [7], 3), { catalogLimit: 1 });
+    expect(truncated.data.data_quality?.product_coverage).toMatchObject({ product_read: "truncated" });
+    expect(describeGatewaySnapshotCoverage(truncated.data)).toMatchObject({ status: "partial" });
+
+    // An unfinished import: the mirror's count does not stand for the Shopify catalogue.
+    const unfinished = deps(many(2), [7, 8]);
+    unfinished.ingestionComplete.mockResolvedValue(false);
+    const built = await buildCanonicalStoreData("s.myshopify.com", unfinished);
+    expect(describeGatewaySnapshotCoverage(built.data)).toMatchObject({ catalogue_products: null, status: "unknown" });
   });
 });

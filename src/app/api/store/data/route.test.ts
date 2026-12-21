@@ -15,7 +15,7 @@ vi.mock("@/lib/shopify-token", () => ({ getValidShopifyToken: m.getValidShopifyT
 
 import { GET } from "./route";
 
-const snapshot = (label: string) => ({ label, data_quality: { schema_version: 9 }, orders: { orders_last_30_days: 1 }, products: [] });
+const snapshot = (label: string, schema_version = 10) => ({ label, data_quality: { schema_version }, orders: { orders_last_30_days: 1 }, products: [] });
 const stored = (label: string, ageMs = 0, grantedScopes: string[] = []) => ({
   connected: true, shopDomain: "s.myshopify.com", shopKey: 2, data: snapshot(label), computedAt: new Date(Date.now() - ageMs).toISOString(), grantedScopes,
 });
@@ -57,6 +57,12 @@ describe("the store snapshot is read, never synced, in the request (task 11)", (
     m.loadStoreInsights.mockResolvedValueOnce({ connected: false, shopDomain: null, shopKey: null, data: null, computedAt: null, grantedScopes: [] });
     expect(await (await call(false)).json()).toMatchObject({ connected: false });
     expect(await dispatched()).toEqual([]);
+  });
+
+  it("never answers an older snapshot shape as the current one: a schema 9 snapshot is rebuilt (OT-ONEOFF-01 PR A, R-OT1)", async () => {
+    m.loadStoreInsights.mockResolvedValueOnce({ ...stored("before-coverage"), data: snapshot("before-coverage", 9) });
+    expect(await (await call(false)).json()).toMatchObject({ connected: true, data: null, refreshing: true });
+    expect(await dispatched()).toEqual(["stale-window"]);
   });
 
   it("flags missing scopes only once the shop's granted scopes are known", async () => {

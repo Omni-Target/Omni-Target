@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { readStoreCache, writeStoreCache } from "@/lib/store-cache";
+import { STORE_SNAPSHOT_SCHEMA_VERSION } from "@/lib/store-data";
 
 /**
  * The shape returned by `/api/store/data`. `data` holds the store snapshot
@@ -34,7 +35,7 @@ function getInitialStoreSnapshot(): StoreDataResponse | undefined {
     parsed &&
     typeof parsed === "object" &&
     parsed.connected &&
-    parsed.data?.data_quality?.schema_version === 9
+    parsed.data?.data_quality?.schema_version === STORE_SNAPSHOT_SCHEMA_VERSION
   ) {
     return parsed;
   }

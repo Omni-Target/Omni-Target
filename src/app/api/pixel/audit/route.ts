@@ -6,7 +6,7 @@ import { calculateAdReadinessScore } from "@/lib/ad-readiness-score";
 import {
   compareProductsForTest,
   describeGatewaySnapshotCoverage,
-  gatewaySnapshotScope,
+  gatewayRankScope,
   listGatewayTestCandidates,
 } from "@/lib/gateway-decision";
 
@@ -79,10 +79,15 @@ export async function GET() {
 
   // The shared, deterministic candidate list (OT-ONEOFF-01, PR A): its rank is a rank within this snapshot, and a
   // candidate whose readiness is not planning_candidate is never named as a ready test candidate.
-  const topGatewayEntry = listGatewayTestCandidates(inStockProducts).candidates[0] ?? null;
+  const gatewayList = listGatewayTestCandidates(inStockProducts);
+  const topGatewayEntry = gatewayList.candidates[0] ?? null;
   const bestProduct = topGatewayEntry?.product ?? null;
   const researchCandidate = rankedInStock[0] || null;
-  const snapshotScope = gatewaySnapshotScope(describeGatewaySnapshotCoverage(snapshot));
+  const rankScope = gatewayRankScope({
+    coverage: describeGatewaySnapshotCoverage(snapshot),
+    eligibleCandidates: gatewayList.candidates.length,
+    inStockOnly: true,
+  });
 
   // ── Gateway stock risk check ──────────────────────────────────────────────
   const allGatewayProducts = products.filter((p) => p.gateway_classification === "Gateway");
@@ -116,7 +121,7 @@ export async function GET() {
           ? "Unit costs are recorded — verify your target margin covers fulfillment before launching."
           : "Make sure your unit profit margin leaves healthy room for ad spend before launching.";
 
-      const rankText = `the top Gateway candidate among ${snapshotScope}`;
+      const rankText = rankScope.top_phrase;
       if (topGatewayEntry?.readiness === "planning_candidate") {
         positives.push(
           `Test candidate: "${bestProduct.name}", ${rankText}. ${conversionText} ${stockText} ${marginText}`
@@ -131,7 +136,7 @@ export async function GET() {
         );
       }
   } else if (researchCandidate) {
-    positives.push(`No gateway among ${snapshotScope} is ready with enough historical evidence for a top cold-acquisition recommendation. "${researchCandidate.name}" can be considered as an initial test hypothesis; review its stock, costs, and buyer evidence before spending.`);
+    positives.push(`No eligible in-stock Gateway candidate ${rankScope.snapshot_phrase} has enough historical evidence for a top cold-acquisition recommendation. "${researchCandidate.name}" can be considered as an initial test hypothesis; review its stock, costs, and buyer evidence before spending.`);
   }
 
   if (orders30d >= 10) {

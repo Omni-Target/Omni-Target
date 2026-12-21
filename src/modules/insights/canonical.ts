@@ -321,6 +321,12 @@ export async function buildCanonicalStoreData(
     totalCatalogProductsCount: catalog.active || undefined,
     rawProducts: products.map((p) => toShopifyProduct(p, images.get(p.id))),
     productsTruncated: catalog.active > catalogLimit,
+    // The mirror's own count, zero included (OT-ONEOFF-01, PR A). It stands for the Shopify catalogue only while the
+    // import is complete, which the snapshot records as ingestion_complete.
+    catalogueCount: Number.isSafeInteger(catalog.active) && catalog.active >= 0
+      ? { status: "known", active_products: catalog.active, source: "mirror_active_count" }
+      : { status: "unavailable" },
+    productRead: catalog.active > catalogLimit ? "truncated" : "complete",
   }, { consolidateLocations: async () => ({}) });
 
   const signals = new Map<string, StoreReturnSignal[]>();
