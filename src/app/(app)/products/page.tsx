@@ -110,7 +110,8 @@ export default function ProductsPage() {
 
   // The shared, deterministic candidate list (OT-ONEOFF-01, PR A), over the same in-stock products as before; its scope
   // names the in-stock Gateway candidates the rank was taken among, the top one's readiness and the snapshot's coverage.
-  const gatewayList = useMemo(() => listGatewayTestCandidates(inStockProducts), [inStockProducts]);
+  // Keyed on the memoised snapshot products (inStockProducts is rebuilt each render); the same in-stock population.
+  const gatewayList = useMemo(() => listGatewayTestCandidates(products.filter((p) => p.in_stock)), [products]);
   const topGatewayEntry = gatewayList.candidates[0] ?? null;
   const topGatewayCandidate = topGatewayEntry?.product ?? null;
   const topGatewayScope = useMemo(
