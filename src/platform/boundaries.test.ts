@@ -230,10 +230,10 @@ describe("the brief's product comes from the server, and its package is sealed a
     expect(route).not.toMatch(/calculated\.(gateway|new_launch)/);
   });
 
-  it("stores a package outside the commit only through capture.ts, which calls no model, and nothing captures yet (OT-ONEOFF-01 PR B; RA-3)", () => {
+  it("stores a package outside the commit only through capture.ts, which calls no model, reached only by the Meta recommendation (OT-ONEOFF-01 PR B and PR D; RA-3)", () => {
     // store_evidence_package (0070) is called by the package repository alone, for capture.ts alone. Capture is for the
-    // merchant flow (the Meta recommendation orchestrator and the brief gate, later PRs, each after the channel-readiness
-    // precheck) and never for G2: no route, page, job, policy file or operator script reaches it in this PR.
+    // merchant flow and never for G2: since PR D the Meta recommendation's stages (meta-recommendation/deps.ts, after the
+    // channel-readiness precheck) call it, and no other route, page, job, policy file or operator script reaches it.
     expect(files.filter((file) => /\bstore_evidence_package\b/.test(withoutComments(file.text))).map((file) => file.path))
       .toEqual(["modules/briefs/evidence-package/repository.ts"]);
     expect(files.filter((file) => /\bstoreEvidencePackage\b/.test(withoutComments(file.text))).map((file) => file.path).sort())
@@ -243,7 +243,7 @@ describe("the brief's product comes from the server, and its package is sealed a
     expect([...capture.text.matchAll(/^import\s+(?:type\s+)?(?:[^"']*\sfrom\s+)?["']([^"']+)["']/gm)].map((m) => m[1]).sort())
       .toEqual(["./build", "./repository", "@/lib/store-data", "server-only"]);
     const users = files.filter((file) => file.path !== capture.path && /evidence-package\/capture["']|\bcaptureEvidencePackage\b/.test(file.text));
-    expect(users.map((file) => file.path)).toEqual([]);
+    expect(users.map((file) => file.path)).toEqual(["modules/meta-recommendation/deps.ts"]);
     const ops = join(process.cwd(), "scripts/ops");
     const opsFiles = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
       const path = join(dir, name);
@@ -287,18 +287,36 @@ describe("the policy engine is deterministic and offline (Phase 6.5, task 2; FR1
     expect(offenders).toEqual([]);
   });
 
-  it("is reached only by the owner endpoints, through owner.ts; no brief route, page or job assesses yet (the gate is amendment A1, pending approval)", () => {
-    // Task 6.5-5: the owner's questions, answers and authorisation records (/api/policy). The assessment service is
-    // reached by nothing outside the module: the brief-route gate (A1) is not implemented.
+  it("is reached by the owner endpoints through owner.ts and by the Meta recommendation through service.ts; no brief route, page or job assesses yet (the gate is A1, PR E)", () => {
+    // Task 6.5-5: the owner's questions, answers and authorisation records (/api/policy), through owner.ts. OT-ONEOFF-01
+    // PR D: the Meta recommendation's stages (meta-recommendation/deps.ts) call the assessment service, and its
+    // orchestrator reads the service's types only. The brief-route gate (A1) is not implemented.
     const users = files.filter((file) => !file.path.startsWith("modules/policy/") && /@\/modules\/policy\//.test(file.text));
-    expect(users.map((file) => file.path).sort()).toEqual([
+    const ownerUsers = [
       "app/api/policy/_shared/owner-route.ts", "app/api/policy/answers/revoke/route.ts", "app/api/policy/answers/route.ts",
       "app/api/policy/authorisations/revoke/route.ts", "app/api/policy/authorisations/route.ts", "app/api/policy/questions/route.ts",
-    ]);
+    ];
+    expect(users.map((file) => file.path).sort()).toEqual([...ownerUsers, "modules/meta-recommendation/deps.ts", "modules/meta-recommendation/orchestrator.ts"].sort());
     for (const file of users) {
-      expect(imports(file.text).filter((specifier) => specifier.startsWith("@/modules/policy/")), file.path).toEqual(["@/modules/policy/owner"]);
+      const expected = ownerUsers.includes(file.path) ? ["@/modules/policy/owner"] : ["@/modules/policy/service"];
+      expect(imports(file.text).filter((specifier) => specifier.startsWith("@/modules/policy/")), file.path).toEqual(expected);
     }
-    expect(files.filter((file) => /\bassessProductPolicy\b/.test(file.text) && !file.path.startsWith("modules/policy/")).map((file) => file.path)).toEqual([]);
+    const orchestrator = files.find((file) => file.path === "modules/meta-recommendation/orchestrator.ts")!;
+    expect(orchestrator.text).toMatch(/^import type \{[^}]*\} from "@\/modules\/policy\/service";$/m);
+    expect(files.filter((file) => /\bassessProductPolicy\b/.test(file.text) && !file.path.startsWith("modules/policy/")).map((file) => file.path))
+      .toEqual(["modules/meta-recommendation/deps.ts"]);
+  });
+
+  it("runs the Meta recommendation only on the merchant's POST: no page, component, job or other module reaches it (OT-ONEOFF-01 PR D)", () => {
+    const users = files.filter((file) => !file.path.startsWith("modules/meta-recommendation/") && /@\/modules\/meta-recommendation\//.test(file.text));
+    expect(users.map((file) => file.path)).toEqual(["app/api/meta/recommendation/route.ts"]);
+    const route = users[0].text;
+    expect([...withoutComments(route).matchAll(/^export\s+(?:async\s+)?(?:function|const)\s+(\w+)/gm)].map((m) => m[1])).toEqual(["POST"]);
+    // The orchestrator does no I/O of its own: every stage is injected (deps.ts, server-only), so it reads no database,
+    // environment or network and calls no model.
+    const orchestrator = files.find((file) => file.path === "modules/meta-recommendation/orchestrator.ts")!.text;
+    expect(imports(orchestrator).sort()).toEqual(["@/lib/gateway-decision", "@/lib/shopify-oauth", "@/lib/store-data", "@/modules/policy/service", "@/platform/logger", "node:crypto"]);
+    expect(files.find((file) => file.path === "modules/meta-recommendation/deps.ts")!.text).toMatch(/^import ["']server-only["'];/m);
   });
 
   it("derives the owner endpoints' workspace from the session: every route goes through ownerSession, which reads only the user's own workspace", () => {

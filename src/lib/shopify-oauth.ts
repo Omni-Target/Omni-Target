@@ -190,6 +190,13 @@ function verify(token: string | null | undefined, purpose: string): Record<strin
   }
 }
 
+/**
+ * The Meta recommendation cursor (OT-ONEOFF-01, PR D), signed as the cookies are, under its own subkey, so the browser
+ * carries it back unchanged: an altered, truncated or foreign cursor verifies as null.
+ */
+export const signRecommendationCursor = (payload: object): string => sign(payload, "meta-recommendation-cursor");
+export const verifyRecommendationCursor = (token: string): Record<string, unknown> | null => verify(token, "meta-recommendation-cursor");
+
 export function createOAuthState(
   input: {
     shop: string;

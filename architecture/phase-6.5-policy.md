@@ -1,6 +1,6 @@
 # Phase 6.5: advertising policy eligibility and intelligence
 
-**Status: Revision 3.2 approved on 2026-12-07, with P21 and P25 as recorded. Task 6.5-1 is complete (PR #99, merged into `staging`). Task 6.5-2 is complete (PR #100, merged into `staging` as `c2d7885`). Task 6.5-3 is complete (migrations 0067 and 0068, both applied to the staging database; PR #101, merged into `staging` as `71ed724`). Task 6.5-4 is complete (no migration; PR #102, merged into `staging` as `96f583e`). Task 6.5-5 is complete (no migration; PR #103, merged into `staging` as `44f699f`). Task 6.5-6 is complete (no migration; PR #104, merged into `staging` as `1b2906d`). Its G2 close-out is the active work package, authorised by the owner on 2026-12-16 (decisions D2, D3, D4, D6, D7 and D8; see the approval record). PR 1 of it is complete: decision D1, migration 0069 and the `policy_operator` role, merged into `staging` as `328e50d` (PR #106), with 0069 applied to staging and verified (49 of 49 checks). PR 2, the private sample evidence, is complete: merged into `staging` as `b9a47c8` (PR #107). OT-ONEOFF-01, a standalone item outside this phase's tasks, changes the policy service and the owner endpoints under approvals RA-3 and RA-6 (see "OT-ONEOFF-01: changes to the policy modules"). G2 is held at the pre-activation state: staging has no product the sample could draw, no signer or evidence recipient is provisioned, and every ruleset lifecycle operation and the runtime lock stay separately gated. The product owner's G1 decisions of 2026-12-08 are recorded below, including the close-out: G1 is complete except P22, which stays open for the 6.5-6 gate. Physical gaming equipment is excluded from P21-2, and the gambling signal vocabulary keeps only the six exact P21-2 phrases (G1-15-A1). G2 has not taken place: the Meta ruleset is a draft, no database holds it, and nothing activates it. Completing G1 approves no future capability, and each task needs its own authorisation (P24).**
+**Status: Revision 3.2 approved on 2026-12-07, with P21 and P25 as recorded. Task 6.5-1 is complete (PR #99, merged into `staging`). Task 6.5-2 is complete (PR #100, merged into `staging` as `c2d7885`). Task 6.5-3 is complete (migrations 0067 and 0068, both applied to the staging database; PR #101, merged into `staging` as `71ed724`). Task 6.5-4 is complete (no migration; PR #102, merged into `staging` as `96f583e`). Task 6.5-5 is complete (no migration; PR #103, merged into `staging` as `44f699f`). Task 6.5-6 is complete (no migration; PR #104, merged into `staging` as `1b2906d`). Its G2 close-out is the active work package, authorised by the owner on 2026-12-16 (decisions D2, D3, D4, D6, D7 and D8; see the approval record). PR 1 of it is complete: decision D1, migration 0069 and the `policy_operator` role, merged into `staging` as `328e50d` (PR #106), with 0069 applied to staging and verified (49 of 49 checks). PR 2, the private sample evidence, is complete: merged into `staging` as `b9a47c8` (PR #107). OT-ONEOFF-01, a standalone item outside this phase's tasks, changes the policy service and the owner endpoints under approvals RA-3 and RA-6, and its Meta recommendation (PR D; approvals RA-1, OA-2 and OA-3) calls the service (see "OT-ONEOFF-01: changes to the policy modules"). G2 is held at the pre-activation state: staging has no product the sample could draw, no signer or evidence recipient is provisioned, and every ruleset lifecycle operation and the runtime lock stay separately gated. The product owner's G1 decisions of 2026-12-08 are recorded below, including the close-out: G1 is complete except P22, which stays open for the 6.5-6 gate. Physical gaming equipment is excluded from P21-2, and the gambling signal vocabulary keeps only the six exact P21-2 phrases (G1-15-A1). G2 has not taken place: the Meta ruleset is a draft, no database holds it, and nothing activates it. Completing G1 approves no future capability, and each task needs its own authorisation (P24).**
 
 - **Authoritative specification:** the Revision 3.2 proposal (71 pages). This document records task results and decisions; it does not restate the specification.
 - **Task 6.5-1** (sources, census, coverage inventory, interpretation register, map, questions, evidence requirements, manifest, channel registry and corpus): branch `phase6.5/task1-sources-coverage`, from `staging` at `4bccd87`. No migration.
@@ -2300,13 +2300,102 @@ v2 records are refused. No record of either version exists.
 
 OT-ONEOFF-01 (Gateway recommendation and Meta advertising eligibility) is a standalone item, not a Phase 6.5 task. Its design (revision 1, revision 2 and revision 3) is kept privately; the master roadmap tracks it. It changes no policy decision, engine rule, ruleset, key or record function. This section only cross-references what it changes here.
 
-- **PR A** (PR #108): the shared Gateway candidate list. No policy module change.
-- **Batch B+C+H** (one PR into `staging`; approvals RA-3 and RA-6, 2026-12-21):
+- **PR A** (PR #108, merged into `staging` as `37ede10`): the shared Gateway candidate list. No policy module change.
+- **Batch B+C+H** (PR #109, merged into `staging` as `fc1d359`; approvals RA-3 and RA-6, 2026-12-21):
   - **Migration 0070** (`0070_store_evidence_package`): `store_evidence_package`, a security-definer function, EXECUTE for `service_role` only, with `brief_evidence_source`'s scope. It stores a Task 4 package outside `commit_brief_generation`, idempotently by hash; the table's checks still verify the hash and identity. Down drops the function and keeps stored rows. 0070 is applied to staging only after the G2 report is archived, as a separately approved step (OA-6).
-  - **Capture** (`src/modules/briefs/evidence-package/capture.ts`): builds the package the brief route would build (no merchant description, no model call, no credit) and stores it through 0070. Nothing calls it in this batch; its callers (the recommendation orchestrator and the brief gate, later PRs) capture only after the channel-readiness precheck.
+  - **Capture** (`src/modules/briefs/evidence-package/capture.ts`): builds the package the brief route would build (no merchant description, no model call, no credit) and stores it through 0070. Nothing called it in this batch; since PR D the Meta recommendation calls it, and the brief gate (PR E) will, each only after the channel-readiness precheck.
   - **Service** (`service.ts`): assesses a named package (6.5-4 interpretation 1, amended above); returns the answer and authorisation row IDs it read (`inputs`), outside the key and the record; `policyChannelReadiness`, a precheck that reads the registry and ruleset chain only and writes nothing; `assessmentRequest`, the request builder the service and the owner endpoints share.
   - **Owner endpoints** (`owner.ts`): actionable-only questions and the refusal of non-actionable answers (6.5-5, amended above).
 - **G2 protections** (revision 2, section 2.10): capture is for the merchant flow only and never for G2; no package is written while the Meta ruleset chain is not ready; 0070 waits for the G2 archive; the questionnaire is not used on the G2 shop until the archive.
+
+#### PR D: the Meta recommendation (approvals RA-1, OA-2 and OA-3, 2026-12-21)
+
+Branch `oneoff/ot-oneoff-01-pr-d-meta-recommendation`, from `staging` at `fc1d359`. No migration. Code: `src/app/api/meta/recommendation/route.ts` and `src/modules/meta-recommendation/` (`orchestrator.ts`, which does no I/O of its own; `deps.ts`, server-only, which binds each stage to the session).
+
+- **Endpoint:** `POST /api/meta/recommendation`, body `{ cursor?: string }` and nothing else (strict, at most 8 KiB). The workspace and shop are the signed-in user's own current ones (`currentWorkspaceFor`). Products come only from that shop's stored snapshot (`shop_insights`). Only on this explicit request: the route exports `POST` alone, and no page, component or job reaches the module.
+- **Order of work, per request:**
+  1. **Candidates:** PR A's `listGatewayTestCandidates` over the snapshot. Ranking is not reimplemented. A list that is `identity_invalid`, or has a candidate ID beyond the safe-integer range, is refused (`snapshot_ids_unsafe`): Phase 4, Phase 5 and policy take numeric IDs.
+  2. **Cursor checks** (below).
+  3. **Channel readiness:** `policyChannelReadiness("meta")`. Anything but `ready` (ruleset missing, invalid, unavailable or stale, a channel not assessed, or the check failing) gives 503 `policy_channel_unavailable` with `channel.ready: false`. This happens before any Phase 4, Phase 5, capture or policy work, and no product is shown as prohibited.
+  4. **The next batch of up to 5 candidates, in Gateway order:**
+     - **Phase 4:** one recorded economics run for the whole batch (`runAndRecordEconomics`, trigger `portfolio`; OA-2). Phase 4 is unchanged.
+     - **Phase 5:** for GO and PILOT only, the full recorded assessment (`assessAndRecordProduct`; OA-3). It researches Meta interests read-only and reuses research within 30 days. Phase 5 is unchanged.
+     - **Policy:** for products Phase 5 does not mark `NOT_READY`. The assessment is of the product's latest stored package. When that package is missing or inconsistent, a package is captured now and named, once only (PR B).
+- **Several recommendations per batch** (the owner's requirement of 2026-12-21; supersedes Revision 3's first-success early stop): the batch never stops at the first pass.
+  - `recommendations` lists every planning candidate of the batch that passed every check, in Gateway order.
+  - `products` details every candidate checked.
+  - A further request with `next_cursor` checks the next batch. There is no recommendation target and no whole-catalogue run.
+- **Review candidates (R3-4):** a `review` candidate, or one with unknown readiness, that passes every check is `recommendable_after_review`, with its `review_reasons`. It is never in `recommendations`.
+- **Response 200:**
+  - `order_version`;
+  - `coverage`: PR A's snapshot coverage, plus `candidates_total`, `held_total` and `checked_through_rank`;
+  - `channel` (`{ channel: "meta", ready: true }`);
+  - `recommendations` (`[{ product_id, rank }]`);
+  - `products`: `[{ product_id, rank, gateway_readiness, review_reasons, stopped_at, economics: { run_id, verdict, reasons }, readiness?: { assessment_id, status, holds_budget, blocking_checks } | null, meta }]`;
+  - `held` (`[{ product_id, reasons }]`);
+  - `next_cursor`.
+
+  Product IDs are decimal strings. `meta` carries `state`, a `reason` where the state needs one, and the recorded policy result exactly: `assessment_id`, `evidence_package_sha256`, `decision`, `primary_reason`, `decision_reasons` and `constraints`.
+- **Meta states:**
+
+  | Policy result | State |
+  |---|---|
+  | Phase 4 or 5 stopped the product, or it left the mirror before its check (`reason: product_not_in_catalogue`) | `not_checked` |
+  | `allow` | `recommendable` |
+  | `allow_with_constraints`, every constraint `min_age`, `excluded_countries` or `allowed_countries_only`, a non-empty permitted set, and a known Phase 5 target market inside it (an unknown one is absent evidence) | `recommendable_with_limits` |
+  | `allow_with_constraints` otherwise (`reason`: `constraint_unsupported`, `no_permitted_country` or `target_market_excluded`; R3-5) | `limits_not_supported` |
+  | `withhold`, `unresolved` | `needs_information` |
+  | `withhold`, `requirement_outstanding` | `requirement_outstanding` |
+  | `withhold`, `not_covered` | `not_covered` |
+  | `withhold`, `prohibited` | `prohibited` |
+
+  A positive state for a review candidate becomes `recommendable_after_review`.
+- **Failures:**
+  - **Economics run fails:** every product of the batch stops at economics (`verdict: null`, `economics_unavailable`).
+  - **Phase 5 fails:** `readiness: null`, `not_checked`, `assessment_unavailable`.
+  - **A policy-system failure:** a refusal other than product-not-found, capture failing, the named package missing or inconsistent again, a result that is not an assessment, or the ruleset going stale. The whole request is refused with 503 `policy_channel_unavailable`, and nothing of the batch is returned.
+- **Refusals:**
+
+  | Status | Code |
+  |---|---|
+  | 401 | not signed in |
+  | 404 | `shop_not_connected` |
+  | 400 | `invalid_request`: a body other than `{ cursor?: string }`, or a malformed, altered or out-of-range cursor |
+  | 409 | `cursor_incompatible`: another cursor version, order version or shop; it reveals nothing about that shop |
+  | 409 | `snapshot_changed`: the next request starts at rank 1 |
+  | 409 | `snapshot_ids_unsafe` |
+  | 429 | rate limit |
+  | 503 | `policy_channel_unavailable` |
+
+  Bodies carry no stack trace, policy problem text or other tenant's data.
+- **Cursor:** Revision 3's payload, `{ v: 1, order_version, shop_key, snapshot: { computed_at, candidates_sha256 }, next_rank }`. `candidates_sha256` is a SHA-256 over the ordered `[product_id, readiness]` pairs. The server recomputes both from the current snapshot and checks every field before any work.
+  - **Addition to R3-7:** the cursor is signed with the cookies' HMAC mechanism (`lib/shopify-oauth.ts`), under its own HKDF subkey of the existing Shopify client secret (no new secret or variable). Unsigned, the browser could set `next_rank` and skip ranks; signed, an altered cursor is a 400.
+  - **Secret rotation:** rotating the secret invalidates outstanding cursors, and the merchant starts again.
+- **Bounds:** 5 candidates per request (`META_RECOMMENDATION_BATCH_SIZE`) and 10 requests per user per hour (`META_RECOMMENDATION_RATE_LIMIT`). Both are **provisional** owner choices, kept as named constants in `orchestrator.ts`, as the project's other limits are. There is no adaptive limit.
+- **Reuse:** no table, cache or other persistence is added, and results and statuses are not stored.
+  - **Phase 4:** one economics run per request, never one per product.
+  - **Phase 5:** one assessment per GO or PILOT product per request (it is tied to the run). Interest research is reused within 30 days.
+  - **Policy:** capture only when the stored package is missing or inconsistent. Policy assessments are idempotent by key.
+- **Shared copy prompt:** the copy step's system prompt moved unchanged from the brief route to `src/lib/campaigns/copy-prompt.ts`, so a captured package records the prompt version the brief route sends. `promptVersion` was `sha256:353d2429af415b11` before and after the move.
+- **G2 protections:**
+  - **Readiness gates capture:** capture happens only after readiness, and readiness needs an activated Meta ruleset. The committed governance has none (no activation lock), and none can exist before G2 closes. So today the endpoint answers 503 before any work, in every environment.
+  - **Nothing else changes for G2:** 0070 stays unapplied to staging (OA-6). Nothing here uses the questionnaire, changes sample selection or the review method, alters the draft ruleset, or runs a lifecycle operation.
+  - **Fixtures only:** positive results exist only in local fixtures.
+- **Boundaries** (`boundaries.test.ts`):
+  - Outside the policy module, only `deps.ts` calls `assessProductPolicy`, and the orchestrator reads the service's types only.
+  - Only `deps.ts` captures.
+  - Only the route reaches the module, and it exports `POST` alone.
+- **Deferred:**
+  - the brief gate, brief-version policy records and constraint enforcement on briefs (PR E);
+  - a separately approved migration to emit mirror product IDs as text (the R3-7 audit finding);
+  - re-running Phase 4 and Phase 5 when the same batch is requested again (no reuse mechanism exists; bounded by the rate limit);
+  - the UI.
+- **Verification (local; CI on the pull request):**
+  - `orchestrator.test.ts`: 28 tests, owner tests 1 to 10 and 12, with fixture stages and research through memory ports and a counting fetch stub.
+  - `route.test.ts`: 7 tests, including test 11.
+  - `boundaries.test.ts`: 47 tests.
+  - The generate route, targeting route and `shopify-oauth` tests: 77.
+  - `tsc --noEmit` and `eslint` on the changed files.
 
 ## Approval record
 
@@ -2482,3 +2571,15 @@ OT-ONEOFF-01 (Gateway recommendation and Meta advertising eligibility) is a stan
   - **RA-6:** 6.5-5: actionable-only questions, the suppression rules (including while the ruleset is stale), and refusal of non-actionable answers.
 
   Still separately gated: applying 0070 to staging (OA-6, after the G2 archive); RA-1, RA-2, RA-4 and RA-5 and the OT-ONEOFF-01 PRs they cover; merging any OT-ONEOFF-01 PR; G2, registration and activation.
+- **2026-12-21 (OT-ONEOFF-01 PR D):** The owner approved, and authorised PR D under:
+  - **RA-1:** statuses come in the recommendation response, with no separate product-status endpoint, and checks are bounded and merchant-triggered;
+  - **OA-2:** the existing Phase 4 workflow, with trigger `portfolio`;
+  - **OA-3:** the full existing Phase 5 assessment, with read-only interest research for GO and PILOT reused within 30 days;
+  - **provisional bounds:** 5 candidates per request and 10 requests per user per hour;
+  - **several recommendations per batch:** every passing planning candidate of the batch is returned, which supersedes the first-success early stop.
+
+  **Merges, on the owner's instruction:**
+  - PR #108 was merged into `staging` as `37ede10` (head `4098955`; exact-head CI 50769594247 green).
+  - PR #109 was merged as `fc1d359`, after `0066` was restored exactly as applied (head `fc0ec08`; exact-head CI 50895973145 green).
+
+  Still separately gated: applying 0070 to staging (OA-6); merging PR D; PR E; G2, registration and activation.
