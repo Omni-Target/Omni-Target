@@ -1,9 +1,13 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { GATEWAY_RULE_VERSION, listGatewayTestCandidates } from "@/lib/gateway-decision";
 import { signRecommendationCursor } from "@/lib/shopify-oauth";
 import { researchProductInterests, type InterestResearchPorts, type NewInterestResearch } from "@/modules/intelligence/interest-research";
 import { canonicalJson, normaliseStoredResearch, type StoredInterestResearch } from "@/modules/intelligence/interests";
+import { loadRuleset, rulesetContentSha256 } from "@/modules/policy/ruleset";
 import type { ChannelReadiness, PolicyServiceResult } from "@/modules/policy/service";
+import { prepareTaxonomy } from "@/modules/policy/taxonomy";
 import {
   candidatesDigest, limitsSupport, recommendMetaCandidates, type MetaRecommendationDeps, type MetaRecommendationResponse, type MetaRecommendationResult,
   type PolicyConstraint,
@@ -304,13 +308,79 @@ describe("Meta outcomes stay distinct (test 6)", () => {
 
   it("supports only age and country limits, and judges an unknown target market as absent evidence", () => {
     expect(limitsSupport([limit({ type: "min_age", scope: "country", country: "CA", age: 19 })], null)).toEqual({ ok: true });
-    expect(limitsSupport([limit({ type: "excluded_countries", countries: ["NO"], reason: "x" })], null)).toEqual({ ok: true });
+    expect(limitsSupport([limit({ type: "excluded_countries", countries: ["NO"], reason: "x" })], "GB")).toEqual({ ok: true });
     expect(limitsSupport([limit({ type: "allowed_countries_only", countries: ["US", "CA"] }), limit({ type: "excluded_countries", countries: ["US", "CA"], reason: "x" })], null))
       .toEqual({ ok: false, reason: "no_permitted_country" });
     expect(limitsSupport([limit({ type: "allowed_countries_only", countries: ["US"] })], "us")).toEqual({ ok: true });
     expect(limitsSupport([limit({ type: "allowed_countries_only", countries: ["US"] })], "GB")).toEqual({ ok: false, reason: "target_market_excluded" });
     expect(limitsSupport([limit({ type: "external_authorisation", template: "t", issuer: ["i"], holder_type: "h" })], null)).toEqual({ ok: false, reason: "constraint_unsupported" });
     expect(limitsSupport([limit({ type: "excluded_countries", countries: "NO" })], null)).toEqual({ ok: false, reason: "constraint_unsupported" });
+  });
+});
+
+describe("permitted geography is established, never assumed (review D-1)", () => {
+  // No authoritative country domain exists: the ruleset schema admits any two capital letters (ruleset.ts) and no
+  // exclusion list is bounded. So with exclusions only, a country is known to remain only when a known Phase 5 target
+  // market lies outside every exclusion. Allowed-only lists give P exactly.
+  const policyFile = (path: string) => JSON.parse(readFileSync(join(process.cwd(), "src/modules/policy", path), "utf8"));
+  const v1 = policyFile("rulesets/meta/v1.json");
+  type RuleJson = { id: string; constraints: Array<Record<string, unknown> & { type: string }> };
+  const realConstraints = (ruleId: string, type: string) =>
+    (v1.rules as RuleJson[]).find((rule) => rule.id === ruleId)!.constraints.filter((c) => c.type === type).map((c) => limit(c));
+  const alcoholExclusions = realConstraints("alc.restricted", "excluded_countries");
+  const age = limit({ type: "min_age", scope: "global", age: 18 });
+  const allowA = limit({ type: "allowed_countries_only", countries: ["US", "CA", "MX"] });
+  const allowB = limit({ type: "allowed_countries_only", countries: ["CA", "MX", "BR"] });
+  const exclude = (...countries: string[]) => limit({ type: "excluded_countries", countries, reason: "fixture" });
+
+  it("keeps an ordinary exclusion-only result when a known target market is outside every exclusion", () => {
+    expect(alcoholExclusions.map((c) => (c.constraint.countries as string[]).length)).toEqual([17, 1]);
+    expect(limitsSupport(alcoholExclusions, "GB")).toEqual({ ok: true });
+    expect(limitsSupport([age, ...alcoholExclusions, ...realConstraints("gam.withheld", "excluded_countries")], "ng")).toEqual({ ok: true });
+    expect(limitsSupport([age], null)).toEqual({ ok: true });
+  });
+
+  it("fails closed on exclusions only with no known target market, without treating the unknown target as excluded", () => {
+    expect(limitsSupport(alcoholExclusions, null)).toEqual({ ok: false, reason: "permitted_geography_unknown" });
+    expect(limitsSupport([age, exclude("NO")], " ")).toEqual({ ok: false, reason: "permitted_geography_unknown" });
+  });
+
+  it("refuses the most restrictive exclusion the real schema admits: every two-letter code", () => {
+    const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+    const every = letters.flatMap((a) => letters.map((b) => a + b));
+    const content = structuredClone(v1);
+    const rule = (content.rules as RuleJson[]).find((r) => r.id === "alc.restricted")!;
+    rule.constraints.find((c) => c.type === "excluded_countries")!.countries = every;
+    const state = loadRuleset({ kind: "loaded", path: "meta/v1.json", content, recorded_sha256: rulesetContentSha256(content), lifecycle: "draft",
+      purpose: "corpus_evaluation" }, prepareTaxonomy(policyFile("taxonomy/2026-08.json")));
+    expect(state).toMatchObject({ kind: "ready" });
+    const everything = [limit({ type: "excluded_countries", countries: every, reason: "alcohol_ads_not_allowed" })];
+    expect(limitsSupport(everything, null)).toEqual({ ok: false, reason: "permitted_geography_unknown" });
+    expect(limitsSupport(everything, "US")).toEqual({ ok: false, reason: "target_market_excluded" });
+  });
+
+  it("computes allowed-only intersections with exclusions exactly; an unknown target market stays absent evidence", () => {
+    expect(limitsSupport([allowA, allowB], null)).toEqual({ ok: true });
+    expect(limitsSupport([allowA, allowB, exclude("CA")], null)).toEqual({ ok: true });
+    expect(limitsSupport([allowA, allowB, exclude("CA", "MX")], null)).toEqual({ ok: false, reason: "no_permitted_country" });
+    expect(limitsSupport([allowA, allowB, exclude("CA")], "mx")).toEqual({ ok: true });
+    expect(limitsSupport([allowA, allowB, exclude("CA")], "CA")).toEqual({ ok: false, reason: "target_market_excluded" });
+    expect(limitsSupport([allowA, allowB], "US")).toEqual({ ok: false, reason: "target_market_excluded" });
+    expect(limitsSupport(realConstraints("drg.rx_withheld", "allowed_countries_only"), null)).toEqual({ ok: true });
+  });
+
+  it("keeps an unestablished or excluded geography non-recommendable through the orchestrator", async () => {
+    const restricted = (constraints: PolicyConstraint[]): PolicySpec => ({ decision: "allow_with_constraints", primary: "restricted", constraints });
+    const w = world({ products: [product("4001", 90), product("4002", 89), product("4003", 88)],
+      policy: { "4001": restricted(alcoholExclusions), "4002": restricted(alcoholExclusions), "4003": restricted(alcoholExclusions) },
+      targets: { "4002": "NO", "4003": "GB" } });
+    const response = ok(await w.run());
+    expect(response.products.map((p) => [p.product_id, p.meta.state, p.meta.reason ?? null])).toEqual([
+      ["4001", "limits_not_supported", "permitted_geography_unknown"],
+      ["4002", "limits_not_supported", "target_market_excluded"],
+      ["4003", "recommendable_with_limits", null],
+    ]);
+    expect(response.recommendations).toEqual([{ product_id: "4003", rank: 3 }]);
   });
 });
 

@@ -84,6 +84,25 @@ describe("POST /api/meta/recommendation", () => {
     expect(metaRecommendationDeps).not.toHaveBeenCalled();
   });
 
+  it("caps the body at 8 KiB of bytes, not characters, before parsing (review finding)", async () => {
+    // 3,000 three-byte characters: 3,014 characters (under 8,192, and a cursor the schema would accept), 9,014 bytes.
+    const over = JSON.stringify({ cursor: "€".repeat(3_000) });
+    expect(over.length).toBeLessThan(8 * 1024);
+    expect(new TextEncoder().encode(over).byteLength).toBeGreaterThan(8 * 1024);
+    const refused = await post(over);
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toEqual({ error: "Invalid request: body", code: "invalid_request" });
+    expect(currentWorkspaceFor).not.toHaveBeenCalled();
+
+    // 2,000 of them: 6,014 bytes, under the cap, so the body is read and the cursor itself is what is refused.
+    const under = await post(JSON.stringify({ cursor: "€".repeat(2_000) }));
+    expect(await under.json()).toMatchObject({ error: "Invalid request: cursor", code: "invalid_request" });
+    expect(currentWorkspaceFor).toHaveBeenCalledTimes(1);
+
+    const invalidUtf8 = await POST(new Request("http://localhost/api/meta/recommendation", { method: "POST", body: new Uint8Array([0x7b, 0xff, 0x7d]) }));
+    expect(await invalidUtf8.json()).toEqual({ error: "Invalid request: body", code: "invalid_request" });
+  });
+
   it("passes the sign-in and rate-limit refusals through, doing nothing else", async () => {
     requireUser.mockResolvedValueOnce({ ok: false, response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) });
     expect((await post()).status).toBe(401);

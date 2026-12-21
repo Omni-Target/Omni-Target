@@ -72,9 +72,10 @@ export interface MetaStatus {
   /**
    * not_checked: `assessment_unavailable` (Phase 5 could not be completed) or `product_not_in_catalogue` (the product left
    * the shop's mirror before its policy check); absent when the economics verdict or readiness stopped it.
-   * limits_not_supported: `constraint_unsupported`, `no_permitted_country` or `target_market_excluded` (R3-5).
+   * limits_not_supported: `constraint_unsupported`, `no_permitted_country`, `permitted_geography_unknown` (exclusions
+   * only, and no known target market to show a country remains) or `target_market_excluded` (R3-5; see limitsSupport).
    */
-  reason?: "assessment_unavailable" | "product_not_in_catalogue" | "constraint_unsupported" | "no_permitted_country" | "target_market_excluded";
+  reason?: "assessment_unavailable" | "product_not_in_catalogue" | "constraint_unsupported" | "no_permitted_country" | "permitted_geography_unknown" | "target_market_excluded";
   /** The recorded policy assessment, exactly as the service returned it, and the stored package it assessed. */
   assessment_id?: string;
   evidence_package_sha256?: string | null;
@@ -183,10 +184,16 @@ const countriesOf = (constraint: PolicyConstraint): string[] | null => {
 
 /**
  * Whether an allow_with_constraints result can be honoured (R3-5): every constraint is a supported type, the permitted
- * set P (every country, minus every excluded one, within every allowed-only list) is not empty, and a known Phase 5
- * target market is in P. An unknown target market is absent evidence, not an exclusion.
+ * set P (every country, minus every excluded one, within every allowed-only list) is established to be non-empty, and
+ * a known Phase 5 target market is in P. An unknown target market is absent evidence, never an exclusion.
+ *
+ * P is established non-empty only from evidence (review finding D-1). With an allowed-only list, P is that list's
+ * intersection with the others minus the exclusions: finite, so computed exactly. With exclusions only, P is "every
+ * country" minus them, and no authoritative country domain exists to subtract from (the ruleset schema admits any two
+ * capital letters, ruleset.ts; nothing bounds an exclusion list), so P is known to be non-empty only when a known
+ * target market lies outside every exclusion. Otherwise it fails closed: `permitted_geography_unknown`.
  */
-export function limitsSupport(constraints: readonly PolicyConstraint[], targetCountry: string | null): { ok: true } | { ok: false; reason: "constraint_unsupported" | "no_permitted_country" | "target_market_excluded" } {
+export function limitsSupport(constraints: readonly PolicyConstraint[], targetCountry: string | null): { ok: true } | { ok: false; reason: "constraint_unsupported" | "no_permitted_country" | "permitted_geography_unknown" | "target_market_excluded" } {
   const excluded = new Set<string>();
   const allowLists: Array<Set<string>> = [];
   for (const constraint of constraints) {
@@ -198,9 +205,10 @@ export function limitsSupport(constraints: readonly PolicyConstraint[], targetCo
     else allowLists.push(new Set(countries));
   }
   const permitted = (country: string) => !excluded.has(country) && allowLists.every((list) => list.has(country));
+  const target = targetCountry?.trim().toUpperCase() || null;
   if (allowLists.length > 0 && ![...allowLists[0]].some(permitted)) return { ok: false, reason: "no_permitted_country" };
-  const target = targetCountry?.trim().toUpperCase();
   if (target && !permitted(target)) return { ok: false, reason: "target_market_excluded" };
+  if (allowLists.length === 0 && excluded.size > 0 && !target) return { ok: false, reason: "permitted_geography_unknown" };
   return { ok: true };
 }
 

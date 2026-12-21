@@ -2312,7 +2312,7 @@ OT-ONEOFF-01 (Gateway recommendation and Meta advertising eligibility) is a stan
 
 Branch `oneoff/ot-oneoff-01-pr-d-meta-recommendation`, from `staging` at `fc1d359`. No migration. Code: `src/app/api/meta/recommendation/route.ts` and `src/modules/meta-recommendation/` (`orchestrator.ts`, which does no I/O of its own; `deps.ts`, server-only, which binds each stage to the session).
 
-- **Endpoint:** `POST /api/meta/recommendation`, body `{ cursor?: string }` and nothing else (strict, at most 8 KiB). The workspace and shop are the signed-in user's own current ones (`currentWorkspaceFor`). Products come only from that shop's stored snapshot (`shop_insights`). Only on this explicit request: the route exports `POST` alone, and no page, component or job reaches the module.
+- **Endpoint:** `POST /api/meta/recommendation`, body `{ cursor?: string }` and nothing else (strict, at most 8 KiB). The cap counts the body's bytes, before decoding, and invalid UTF-8 is refused. The workspace and shop are the signed-in user's own current ones (`currentWorkspaceFor`). Products come only from that shop's stored snapshot (`shop_insights`). Only on this explicit request: the route exports `POST` alone, and no page, component or job reaches the module.
 - **Order of work, per request:**
   1. **Candidates:** PR A's `listGatewayTestCandidates` over the snapshot. Ranking is not reimplemented. A list that is `identity_invalid`, or has a candidate ID beyond the safe-integer range, is refused (`snapshot_ids_unsafe`): Phase 4, Phase 5 and policy take numeric IDs.
   2. **Cursor checks** (below).
@@ -2342,14 +2342,20 @@ Branch `oneoff/ot-oneoff-01-pr-d-meta-recommendation`, from `staging` at `fc1d35
   |---|---|
   | Phase 4 or 5 stopped the product, or it left the mirror before its check (`reason: product_not_in_catalogue`) | `not_checked` |
   | `allow` | `recommendable` |
-  | `allow_with_constraints`, every constraint `min_age`, `excluded_countries` or `allowed_countries_only`, a non-empty permitted set, and a known Phase 5 target market inside it (an unknown one is absent evidence) | `recommendable_with_limits` |
-  | `allow_with_constraints` otherwise (`reason`: `constraint_unsupported`, `no_permitted_country` or `target_market_excluded`; R3-5) | `limits_not_supported` |
+  | `allow_with_constraints`, every constraint `min_age`, `excluded_countries` or `allowed_countries_only`, a permitted set established to be non-empty, and a known Phase 5 target market inside it (an unknown one is absent evidence) | `recommendable_with_limits` |
+  | `allow_with_constraints` otherwise (`reason`: `constraint_unsupported`, `no_permitted_country`, `permitted_geography_unknown` or `target_market_excluded`; R3-5) | `limits_not_supported` |
   | `withhold`, `unresolved` | `needs_information` |
   | `withhold`, `requirement_outstanding` | `requirement_outstanding` |
   | `withhold`, `not_covered` | `not_covered` |
   | `withhold`, `prohibited` | `prohibited` |
 
   A positive state for a review candidate becomes `recommendable_after_review`.
+
+  **The permitted set must be established, never assumed** (review finding D-1). No authoritative country domain exists: the ruleset schema admits any two capital letters (`ruleset.ts`), the policy files declare no country list, and nothing bounds an exclusion list. So the set is established only from evidence:
+  - **With an allowed-only list:** the set is the lists' intersection minus every exclusion. It is finite and computed exactly, and when empty the reason is `no_permitted_country`.
+  - **With exclusions only:** a country is known to remain only when the known Phase 5 target market lies outside every exclusion.
+  - **Exclusions only and no known target market:** the result fails closed with `permitted_geography_unknown`. The unknown target market is still not treated as excluded.
+  - **A known target outside the set:** `target_market_excluded`.
 - **Failures:**
   - **Economics run fails:** every product of the batch stops at economics (`verdict: null`, `economics_unavailable`).
   - **Phase 5 fails:** `readiness: null`, `not_checked`, `assessment_unavailable`.
@@ -2391,8 +2397,8 @@ Branch `oneoff/ot-oneoff-01-pr-d-meta-recommendation`, from `staging` at `fc1d35
   - re-running Phase 4 and Phase 5 when the same batch is requested again (no reuse mechanism exists; bounded by the rate limit);
   - the UI.
 - **Verification (local; CI on the pull request):**
-  - `orchestrator.test.ts`: 28 tests, owner tests 1 to 10 and 12, with fixture stages and research through memory ports and a counting fetch stub.
-  - `route.test.ts`: 7 tests, including test 11.
+  - `orchestrator.test.ts`: 33 tests, covering owner tests 1 to 10 and 12, and the D-1 permitted-geography cases. The cases draw on the real v1 constraints and the most restrictive exclusion the schema admits. Stages are fixtures, and research runs through memory ports and a counting fetch stub.
+  - `route.test.ts`: 8 tests, including test 11 and the byte cap on a multibyte body.
   - `boundaries.test.ts`: 47 tests.
   - The generate route, targeting route and `shopify-oauth` tests: 77.
   - `tsc --noEmit` and `eslint` on the changed files.

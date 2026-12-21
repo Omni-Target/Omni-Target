@@ -24,10 +24,12 @@ export async function POST(request: Request) {
   const limited = await enforceRateLimit({ action: "meta:recommendation", identifier: auth.userId, ...META_RECOMMENDATION_RATE_LIMIT });
   if (!limited.ok) return limited.response;
 
-  const raw = await request.text().catch(() => null);
+  // The cap is on the body's bytes, measured before it is decoded or parsed; invalid UTF-8 is refused.
+  const bytes = await request.arrayBuffer().catch(() => null);
   let json: unknown = null;
   try {
-    json = raw === null || raw.length > MAX_BODY_BYTES ? null : raw.trim() === "" ? {} : JSON.parse(raw);
+    const raw = bytes === null || bytes.byteLength > MAX_BODY_BYTES ? null : new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    json = raw === null ? null : raw.trim() === "" ? {} : JSON.parse(raw);
   } catch {
     json = null;
   }
