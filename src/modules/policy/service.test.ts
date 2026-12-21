@@ -11,7 +11,7 @@ import { prepareRegistry } from "./registry";
 import { PolicyDatabaseError, type ActiveRulesetRow, type AnswerRow, type AuthorisationRow, type PolicyRepository, type StoredPackage } from "./repository";
 import { loadRuleset, type PreparedRuleset } from "./ruleset";
 import {
-  answerRecords, assessmentKey, assessProductPolicy, authorisationRecords, committedGovernance, prepareLock, recomputeAssessment,
+  answerRecords, assessmentKey, assessProductPolicy, authorisationRecords, committedGovernance, policyChannelReadiness, prepareLock, recomputeAssessment,
   type AssessmentKeyParts, type PolicyGovernance, type PolicyServiceResult, type TimeState,
 } from "./service";
 import { prepareTaxonomy } from "./taxonomy";
@@ -78,6 +78,8 @@ class World {
   owners = new Map<string, number>([[`${WORKSPACE}\u0000${ACTOR}`, SHOP]]);
   items = new Map<number, Item>();
   packages = new Map<number, StoredPackage>();
+  /** Earlier stored packages (any product), readable only by name. */
+  storedPackages: StoredPackage[] = [];
   rulesets: ActiveRulesetRow[] = [activeRow()];
   oldest: string | null = ORIGINAL_REVIEW;
   answerRows: Array<AnswerRow & { product: number }> = [];
@@ -138,10 +140,12 @@ class World {
     return {
       now: () => this.now,
       ownedShop: async (workspaceId, actorId) => (fail("ownedShop"), this.owners.get(`${workspaceId}\u0000${actorId}`) ?? null),
-      latestPackage: async (_workspaceId, shopKey, productId) => {
+      latestPackage: async (_workspaceId, shopKey, productId, sha256 = null) => {
         fail("latestPackage");
         this.packageReads += 1;
-        return shopKey === SHOP ? (this.packages.get(productId) ?? null) : null;
+        if (shopKey !== SHOP) return null;
+        if (sha256 === null) return this.packages.get(productId) ?? null;
+        return [...this.storedPackages, ...this.packages.values()].find((p) => p.sha256 === sha256 && Number(p.pkg.product.shopify_id) === productId) ?? null;
       },
       activeRulesets: async () => (fail("activeRulesets"), this.rulesets.map((row) => ({ ...row }))),
       oldestSourceReview: async () => (fail("oldestSourceReview"), this.oldest),
@@ -752,5 +756,102 @@ describe("ownership", () => {
     const repository = { ...deps.repository, recordExtension: async () => { throw new PolicyDatabaseError("workspace_access_denied", "denied"); } };
     const result = await assessProductPolicy({ workspaceId: WORKSPACE, actorId: ACTOR, productId: 1001, channel: "meta" }, { ...deps, repository });
     expect(result).toMatchObject({ kind: "refused", code: "product_not_found" });
+  });
+});
+
+// ------------------------------------------------------------------------------------ OT-ONEOFF-01, PR B (RA-3)
+
+describe("a named package (OT-ONEOFF-01 PR B; RA-3; 6.5-4 interpretation 1)", () => {
+  it("assesses the stored package the caller names, not the latest, and records that one", async () => {
+    const { world, assess, deps } = setup();
+    world.add(1001, WINE);
+    const latest = world.packages.get(1001)!;
+    const named = packageOf(world.items.get(1001)!, "2026-12-10T08:30:00.000Z");
+    world.storedPackages.push(named);
+    expect(named.sha256).not.toBe(latest.sha256);
+    const byName = assessed(await assessProductPolicy({ workspaceId: WORKSPACE, actorId: ACTOR, productId: 1001, channel: "meta", packageSha256: named.sha256 }, deps));
+    expect(byName.assessment.provenance.evidence_package_sha256).toBe(named.sha256);
+    expect(world.assessments.at(-1)!.payload).toMatchObject({ evidence_package_sha256: named.sha256 });
+    const byLatest = assessed(await assess(1001));
+    expect(byLatest.assessment.provenance.evidence_package_sha256).toBe(latest.sha256);
+    expect(byLatest.assessment.assessment_key).not.toBe(byName.assessment.assessment_key);
+  });
+
+  it("treats a named package that is another product's, unknown or not a SHA-256 as missing, and records nothing", async () => {
+    const { world, deps } = setup();
+    world.add(1001, WINE);
+    world.add(2001, TEE);
+    const reads = world.packageReads;
+    const named = (packageSha256: unknown) => assessProductPolicy({ workspaceId: WORKSPACE, actorId: ACTOR, productId: 1001, channel: "meta", packageSha256: packageSha256 as string }, deps);
+    for (const sha of [world.packages.get(2001)!.sha256, "0".repeat(64)]) {
+      expect(await named(sha)).toEqual({ kind: "refused", channel: "meta", code: "policy_unavailable", problems: ["evidence_package_missing"] });
+    }
+    expect(world.packageReads).toBe(reads + 2);
+    for (const malformed of ["xyz", "A".repeat(64), 7, null]) {
+      expect(await named(malformed)).toMatchObject({ kind: "refused", code: "policy_unavailable", problems: ["evidence_package_missing"] });
+    }
+    expect(world.packageReads).toBe(reads + 2);
+    expect(world.assessments).toEqual([]);
+    expect(world.extensions.size).toBe(0);
+  });
+
+  it("returns the answer and authorisation row IDs it read, sorted, which are not part of the key or the record", async () => {
+    const { world, assess } = setup();
+    world.add(2001, TEE);
+    world.answer(2001, "composition_origin", ["none"]);
+    world.answer(2001, "design_depiction", ["none"]);
+    world.answer(2001, "composition_origin", ["none"]);
+    const record = (id: string): AuthorisationRow => ({
+      id, supersedes: null, requirement_type: "meta_authorisation_and_certification", issuer: "LegitScript", holder_type: "advertiser_entity",
+      holder_reference: "Synthetic Advertiser Ltd", activity_scope: ["cbd"], product_scope: [], jurisdiction_scope: ["GB"], campaign_scope: null,
+      valid_from: iso(FRESH - 30 * DAY), valid_until: iso(FRESH + 300 * DAY), state: "attested", recorded_at: iso(FRESH - DAY),
+    });
+    world.authorisationRows = [record("r-2"), record("r-1")];
+    const first = assessed(await assess(2001));
+    expect(first.inputs).toEqual({ answer_ids: ["a-1", "a-2", "a-3"], authorisation_ids: ["r-1", "r-2"] });
+    const again = assessed(await assess(2001));
+    expect(again.assessment).toMatchObject({ id: first.assessment.id, created: false });
+    expect(again.inputs).toEqual(first.inputs);
+    const recorded = JSON.stringify(world.assessments[0].payload);
+    expect(recorded).not.toMatch(/answer_ids|authorisation_ids/);
+  });
+});
+
+describe("the channel-readiness precheck (OT-ONEOFF-01 PR B)", () => {
+  const WRITES_AND_PRODUCT_READS = ["ownedShop", "latestPackage", "answers", "authorisations", "recordExtension", "recordAssessment"];
+
+  it("is ready with the active ruleset and its freshness, reading the ruleset chain only and writing nothing", async () => {
+    const { world, deps } = setup();
+    world.add(1001, WINE);
+    expect(await policyChannelReadiness("meta", deps)).toEqual({
+      kind: "ready", channel: "meta", ruleset: { version: 1, sha256: SHA }, freshness: { status: "fresh", review_warning_at: iso(WARNING), hard_limit_at: iso(HARD_LIMIT) },
+    });
+    world.now = WARNING;
+    expect(await policyChannelReadiness("meta", deps)).toMatchObject({ kind: "ready", freshness: { status: "review_due" } });
+    expect(world.calls.filter((call) => WRITES_AND_PRODUCT_READS.includes(call))).toEqual([]);
+    expect(world.mirrorCalls).toEqual([]);
+    expect(world.assessments).toEqual([]);
+    expect(world.extensions.size).toBe(0);
+  });
+
+  it("refuses with each channel's own code: stale, missing, invalid, unavailable and unknown; not_advertising and unsupported channels need no ruleset", async () => {
+    const { world, deps } = setup();
+    world.now = HARD_LIMIT;
+    expect(await policyChannelReadiness("meta", deps)).toEqual({ kind: "refused", channel: "meta", code: "policy_ruleset_stale", problems: [] });
+    world.now = FRESH;
+    world.rulesets = [];
+    expect(await policyChannelReadiness("meta", deps)).toMatchObject({ kind: "refused", code: "policy_ruleset_missing" });
+    world.rulesets = [activeRow({ content_sha256: "f".repeat(64) })];
+    expect(await policyChannelReadiness("meta", deps)).toMatchObject({ kind: "refused", code: "policy_ruleset_invalid" });
+    world.rulesets = [activeRow()];
+    world.failing.add("activeRulesets");
+    expect(await policyChannelReadiness("meta", deps)).toMatchObject({ kind: "refused", code: "policy_unavailable" });
+    world.failing.delete("activeRulesets");
+    expect(await policyChannelReadiness("meta", { ...deps, governance: async () => { throw new Error("files"); } })).toMatchObject({ kind: "refused", code: "policy_unavailable" });
+    expect(await policyChannelReadiness("snapchat", deps)).toEqual({ kind: "refused", channel: "snapchat", code: "policy_channel_unknown", problems: [] });
+    expect(await policyChannelReadiness("email", deps)).toEqual({ kind: "no_policy_decision", channel: "email" });
+    expect(await policyChannelReadiness("google", deps)).toEqual({ kind: "not_assessed", channel: "google" });
+    expect(world.calls.filter((call) => WRITES_AND_PRODUCT_READS.includes(call))).toEqual([]);
+    expect(world.assessments).toEqual([]);
   });
 });

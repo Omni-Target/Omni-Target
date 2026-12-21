@@ -4,14 +4,18 @@ import { createLogger, type Logger } from "@/platform/logger";
 import { addMonthsUtc, answerSnapshot, wellFormedAnswer } from "./answers";
 import { recordStatus } from "./authorisations";
 import type { AnswerUse, AuthorisationStatus, PolicyAuthorisationRecord, PolicyProductEvidence } from "./contract";
-import { applicableQuestions, type ApplicableQuestions } from "./engine";
+import { decide, type PolicyResult } from "./decision";
+import { applicableQuestions, unresolvedAreaQuestions, type ApplicableQuestions } from "./engine";
 import { engineEvidence, instant, supabaseMirrorReads, type MirrorReads } from "./extension";
 import { factFingerprint, isKnownFactKey } from "./facts";
 import {
-  PolicyDatabaseError, supabasePolicyRepository, type AnswerRow, type AuthorisationToRecord, type PolicyOwnerRepository, type StoredAuthorisationRow,
+  PolicyDatabaseError, supabasePolicyRepository, type AnswerRow, type AuthorisationRow, type AuthorisationToRecord, type PolicyOwnerRepository,
+  type StoredAuthorisationRow,
 } from "./repository";
 import type { PreparedRuleset, QuestionDef } from "./ruleset";
-import { answerRecords, committedGovernance, consistentEvidence, heads, Refusal, resolveRuleset, type PolicyGovernance, type ResolvedRuleset } from "./service";
+import {
+  answerRecords, assessmentRequest, committedGovernance, consistentEvidence, heads, Refusal, resolveRuleset, type PolicyGovernance, type ResolvedRuleset,
+} from "./service";
 
 /**
  * The workspace owner's policy questions, answers and authorisation records (Phase 6.5, task 6.5-5; decisions P11, P13
@@ -26,7 +30,12 @@ import { answerRecords, committedGovernance, consistentEvidence, heads, Refusal,
  *
  * Answers (spec "Review questions, answers and invalidation"). A question is asked only when the channel's governed
  * active ruleset (the chain the service resolves) asks it about this product: the requirements its category resolves to
- * (engine.applicableQuestions). Nothing is asked about a flagged bundle or a combined-listing parent. An answer holds
+ * (engine.applicableQuestions). Nothing is asked about a flagged bundle or a combined-listing parent. Since
+ * OT-ONEOFF-01 PR C (approval RA-6; Revision 2 section 2.8) a question is also actionable only now: the product's
+ * current decision (decide(), the service's own inputs, recorded nowhere) withholds for unresolved or restricted
+ * reasons alone, and the question belongs to an area whose outcome is unresolved. Nothing is asked about a prohibited,
+ * not-covered or requirement-outstanding product, or while the ruleset is stale, and an answer to any other question is
+ * refused (policy_question_not_actionable). Revoking an answer is always allowed. An answer holds
  * option values only (no free text), for the question's current version, against the product's latest stored Task 4
  * package and the facts the owner was shown: the request repeats the package SHA-256 and the question's fact
  * fingerprint, and both must still be the current ones. The fingerprint is computed here from the question's own fact
@@ -58,6 +67,7 @@ export type OwnerRefusalCode =
   | "policy_evidence_changed"
   | "policy_question_not_found"
   | "policy_question_not_applicable"
+  | "policy_question_not_actionable"
   | "policy_question_version_invalid"
   | "policy_answer_invalid"
   | "policy_answer_not_found"
@@ -85,6 +95,7 @@ export const OWNER_REFUSAL_STATUS: Readonly<Record<OwnerRefusalCode, number>> = 
   policy_evidence_changed: 409,
   policy_question_not_found: 404,
   policy_question_not_applicable: 409,
+  policy_question_not_actionable: 409,
   policy_question_version_invalid: 409,
   policy_answer_invalid: 400,
   policy_answer_not_found: 404,
@@ -113,6 +124,7 @@ const MESSAGES: Readonly<Record<OwnerRefusalCode, string>> = Object.freeze({
   policy_evidence_changed: "The product or its evidence changed. Reload the questions and answer again",
   policy_question_not_found: "Unknown question",
   policy_question_not_applicable: "This question is not asked about this product",
+  policy_question_not_actionable: "This question is not asked about this product now. Reload the questions",
   policy_question_version_invalid: "This question has another version now. Reload the questions and answer again",
   policy_answer_invalid: "Invalid answer",
   policy_answer_not_found: "No answer to revoke",
@@ -261,11 +273,38 @@ interface ProductContext {
   packageSha256: string;
   evidence: PolicyProductEvidence;
   applicable: ApplicableQuestions;
+  /** The questions to ask now, a subset of applicable, or none with the reasons (actionableQuestions). */
+  actionable: ApplicableQuestions;
+  /** The product's answer rows, read once, and the clock reading the decision used. */
+  answerRows: AnswerRow[];
+  at: number;
+}
+
+/** The decision reasons that still let the owner's answers change the outcome (Revision 2 section 2.8). */
+const ACTIONABLE_REASONS: ReadonlySet<string> = new Set(["unresolved", "restricted"]);
+
+/**
+ * The questions to ask now (OT-ONEOFF-01 PR C; RA-6; AC15). Only when the current decision withholds and every reason
+ * is unresolved or restricted (none prohibited, not_covered, requirement_outstanding or policy_ruleset_stale), and then
+ * only the questions of the unresolved areas. Otherwise none, with why in not_asked: not_withheld, or the reasons that
+ * no answer can change, or unresolved_without_questions when no question would resolve the unresolved areas.
+ */
+function actionableQuestions(ruleset: PreparedRuleset, evidence: PolicyProductEvidence, applicable: ApplicableQuestions, result: PolicyResult): ApplicableQuestions {
+  if (result.kind === "refused") throw refuse(result.code, null, result.problems);
+  if (result.kind !== "assessed") throw unavailable(`unexpected decision ${result.kind}`);
+  if (applicable.not_asked.length > 0 || applicable.questions.length === 0) return applicable;
+  const none = (notAsked: string[]): ApplicableQuestions => ({ category: applicable.category, not_asked: notAsked, questions: [] });
+  if (result.decision !== "withhold") return none(["not_withheld"]);
+  const blocking = result.decision_reasons.filter((reason) => !ACTIONABLE_REASONS.has(reason));
+  if (blocking.length > 0) return none(blocking);
+  const now = unresolvedAreaQuestions(ruleset, evidence, result.assessment);
+  return now.questions.length > 0 ? now : none(["unresolved_without_questions"]);
 }
 
 /**
  * One of the owner's products, for one required channel: the ruleset chain, then the latest stored Task 4 package and
- * the mirror's extension, which must describe the same product sync (the service's consistentEvidence: no rebuild).
+ * the mirror's extension, which must describe the same product sync (the service's consistentEvidence: no rebuild),
+ * then the product's current decision from the answers and authorisation records now, by the service's own request.
  */
 async function productContext(session: OwnerSession, productId: number, channel: string, deps: PolicyOwnerDeps): Promise<ProductContext> {
   if (!validProduct(productId)) throw refuse("product_not_found");
@@ -290,7 +329,19 @@ async function productContext(session: OwnerSession, productId: number, channel:
     throw refuse("policy_unavailable", null, error.problems);
   }
   const evidence = engineEvidence(read.stored.pkg, read.built.extension);
-  return { shopKey, resolved, ruleset, packageSha256: read.stored.sha256, evidence, applicable: applicableQuestions(ruleset, evidence) };
+  let rows: [AnswerRow[], AuthorisationRow[]];
+  try {
+    rows = await Promise.all([deps.repository.answers(shopKey, productId), deps.repository.authorisations(shopKey)]);
+  } catch {
+    throw unavailable("the answer or authorisation records could not be read");
+  }
+  const at = deps.repository.now();
+  const result = decide(assessmentRequest(channel, at, ruleset, productId, evidence, rows[0], rows[1]), { registry: governance.registry, ruleset: resolved.state });
+  const applicable = applicableQuestions(ruleset, evidence);
+  return {
+    shopKey, resolved, ruleset, packageSha256: read.stored.sha256, evidence, applicable,
+    actionable: actionableQuestions(ruleset, evidence, applicable, result), answerRows: rows[0], at,
+  };
 }
 
 /** Database refusals of the owner functions, as owner refusals. An ownership failure looks like an unknown product or shop. */
@@ -361,8 +412,15 @@ export interface OwnerQuestions {
   /** The stored Task 4 package the answers are given against: an answer repeats it. */
   evidence_package_sha256: string;
   category: ApplicableQuestions["category"];
+  /**
+   * Why nothing (more) is asked: bundle_contents_unverifiable, combined_listing_composition_unverifiable, not_withheld,
+   * prohibited, not_covered, requirement_outstanding, policy_ruleset_stale, unresolved_without_questions.
+   */
   not_asked: string[];
+  /** The questions to ask now: only those of the unresolved areas, and only while answers can change the decision. */
   questions: OwnerQuestion[];
+  /** The current answers to questions not asked now, so the owner can still see and revoke them. */
+  other_answers: Array<CurrentAnswer & { question_id: string }>;
 }
 
 /** The current answer to each question, from the product's chains (one per question), and whether it counts at `at`. */
@@ -388,21 +446,13 @@ function currentAnswers(rows: readonly AnswerRow[], ruleset: PreparedRuleset, ev
   return current;
 }
 
-async function answerRows(deps: PolicyOwnerDeps, shopKey: number, productId: number): Promise<AnswerRow[]> {
-  try {
-    return await deps.repository.answers(shopKey, productId);
-  } catch {
-    throw unavailable("the answer records could not be read");
-  }
-}
-
 /** The questions the channel's active ruleset asks about one of the owner's products, with the current answers. */
 export function policyQuestions(session: OwnerSession, request: { productId: number; channel: string }, deps: PolicyOwnerDeps = defaultPolicyOwnerDeps()) {
   return run("questions", { workspaceId: session.workspaceId, productId: request.productId }, deps, async (): Promise<OwnerQuestions> => {
     const ctx = await productContext(session, request.productId, request.channel, deps);
     const displays = questionDisplays(ctx.resolved);
-    const current = currentAnswers(await answerRows(deps, ctx.shopKey, request.productId), ctx.ruleset, ctx.evidence, deps.repository.now());
-    const questions = ctx.applicable.questions.map((id): OwnerQuestion => {
+    const current = currentAnswers(ctx.answerRows, ctx.ruleset, ctx.evidence, ctx.at);
+    const questions = ctx.actionable.questions.map((id): OwnerQuestion => {
       const question = ctx.ruleset.questions.get(id);
       const display = displays.get(id);
       if (!question || !display) throw refuse("policy_ruleset_invalid", null, [`question ${id} cannot be shown`]);
@@ -424,8 +474,10 @@ export function policyQuestions(session: OwnerSession, request: { productId: num
       ruleset: { version: ctx.resolved.row.version, sha256: ctx.ruleset.sha256 },
       evidence_package_sha256: ctx.packageSha256,
       category: ctx.applicable.category,
-      not_asked: [...ctx.applicable.not_asked],
+      not_asked: [...ctx.actionable.not_asked],
       questions,
+      other_answers: [...current].filter(([id, answer]) => answer.status === "active" && !ctx.actionable.questions.includes(id))
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([id, answer]) => ({ question_id: id, ...answer })),
     };
   });
 }
@@ -482,6 +534,7 @@ export function recordPolicyAnswer(session: OwnerSession, submission: AnswerSubm
     const question = ctx.ruleset.questions.get(submission.questionId);
     if (!question) throw refuse("policy_question_not_found");
     if (!ctx.applicable.questions.includes(question.id)) throw refuse("policy_question_not_applicable");
+    if (!ctx.actionable.questions.includes(question.id)) throw refuse("policy_question_not_actionable");
     if (submission.questionVersion !== question.version) throw refuse("policy_question_version_invalid");
     if (!wellFormedAnswer(question, submission.answer)) throw refuse("policy_answer_invalid", "use the question's option values: one for a single choice, and 'none' alone");
     if (!truncationRuleHolds(question.fact_keys)) throw refuse("policy_ruleset_invalid", null, [`question ${question.id} depends on the description without its truncation flag and updated_at`]);

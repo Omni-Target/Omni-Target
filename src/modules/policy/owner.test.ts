@@ -5,7 +5,7 @@ import { buildEvidencePackage, parseStoredPackage, type EvidenceSource } from "@
 import { canonicalJson, sha256Hex } from "@/modules/briefs/evidence-package/canonical";
 import type { Logger } from "@/platform/logger";
 import { addMonthsUtc } from "./answers";
-import { applicableQuestions } from "./engine";
+import { applicableQuestions, unresolvedAreaQuestions } from "./engine";
 import { buildPolicyEvidenceExtension, engineEvidence, type MirrorProduct, type MirrorReads, type MirrorVariant } from "./extension";
 import { factFingerprint, isKnownFactKey } from "./facts";
 import {
@@ -290,17 +290,19 @@ describe("the questions asked about a product (Phase 6.5, task 6.5-5)", () => {
     expect(world.writes).toEqual([]);
   });
 
-  it("asks what the engine reads: the same questions as engine.applicableQuestions, and none where nothing needs an answer", async () => {
-    const { world, deps } = setup();
+  it("asks what the engine reads: engine.applicableQuestions while answers can still change the decision, and none where nothing needs an answer", async () => {
+    const { world, deps, tee } = setup();
     const wine = world.add(SHOP_A, 1001, WINE);
     const cbd = world.add(SHOP_A, 3001, CBD);
     const state = loadRuleset({ kind: "loaded", path: "meta/v1.json", content: V1, recorded_sha256: META.sha256, lifecycle: "active", purpose: "guidance", oldest_source_review_at: REVIEW }, taxonomy);
     if (state.kind !== "ready") throw new Error("ruleset");
-    for (const id of [wine, cbd]) {
+    for (const id of [tee, wine]) {
       expect(ok(await questions(deps, id)).questions.map((x) => x.question_id)).toEqual(applicableQuestions(state.ruleset, world.evidence(SHOP_A, id)).questions);
     }
-    expect(ok(await questions(deps, wine)).questions).toEqual([]);
-    expect(ok(await questions(deps, cbd)).questions.map((x) => x.question_id)).toEqual(["composition_origin", "species_listing"]);
+    expect(ok(await questions(deps, wine))).toMatchObject({ not_asked: [], questions: [] });
+    // CBD's questions apply, but an external authorisation is outstanding: no answer can clear it, so none is asked (RA-6).
+    expect(applicableQuestions(state.ruleset, world.evidence(SHOP_A, cbd)).questions).toEqual(["composition_origin", "species_listing"]);
+    expect(ok(await questions(deps, cbd))).toMatchObject({ not_asked: ["requirement_outstanding"], questions: [], other_answers: [] });
   });
 
   it("asks nothing when the category resolves nowhere: uncategorised, or outside the pinned snapshot", async () => {
@@ -496,10 +498,15 @@ describe("recording answers", () => {
   it("expires an answer at its valid_until", async () => {
     const { world, deps, tee } = setup();
     const given = ok(await answer(deps, tee, "composition_origin", ["none"]));
+    // A year on the ruleset is past its hard limit, so nothing is asked (RA-6); the answer is still shown, apart.
+    const shown = async () => {
+      const q = ok(await questions(deps, tee));
+      return q.questions.find((x) => x.question_id === "composition_origin")?.answer ?? q.other_answers.find((x) => x.question_id === "composition_origin");
+    };
     world.now = Date.parse(given.valid_until) - 1;
-    expect(ok(await questions(deps, tee)).questions[0].answer).toMatchObject({ valid: true });
+    expect(await shown()).toMatchObject({ valid: true });
     world.now = Date.parse(given.valid_until);
-    expect(ok(await questions(deps, tee)).questions[0].answer).toMatchObject({ valid: false, reason: "expired" });
+    expect(await shown()).toMatchObject({ valid: false, reason: "expired" });
   });
 
   it("keeps the validity within the question's bound for any database clock within the allowed skew, across month ends and 29 February", () => {
@@ -712,12 +719,14 @@ describe("answers and records change the next on-demand assessment's key, and ne
     const cleared = await assess(deps, tee);
     expect(cleared.result).toMatchObject({ decision: "allow", primary_reason: "clear" });
     keys.push(cleared.assessment.assessment_key);
-    ok(await answer(deps, tee, "design_depiction", ["political"]));
-    keys.push((await assess(deps, tee)).assessment.assessment_key);
+    // Allowed now, so no question is actionable: changing an answer takes a revocation first (RA-6).
+    expect(code(await answer(deps, tee, "design_depiction", ["political"]))).toBe("policy_question_not_actionable");
     ok(await revokePolicyAnswer(A, { productId: tee, questionId: "design_depiction" }, deps));
     const revoked = await assess(deps, tee);
     expect(revoked.result).toMatchObject({ decision: "withhold", primary_reason: "unresolved" });
     keys.push(revoked.assessment.assessment_key);
+    ok(await answer(deps, tee, "design_depiction", ["political"]));
+    keys.push((await assess(deps, tee)).assessment.assessment_key);
     expect(new Set(keys).size).toBe(keys.length);
   });
 
@@ -742,5 +751,75 @@ describe("answers and records change the next on-demand assessment's key, and ne
     expect(new Set(all.map((r) => r.assessment.assessment_key)).size).toBe(all.length);
     expect(all.map((r) => r.result.decision)).toEqual(all.map(() => before.result.decision));
     expect(before.result.decision).toBe("withhold");
+  });
+});
+
+// --------------------------------------------------------------------------- OT-ONEOFF-01, PR C (RA-6; AC15)
+
+describe("questions are actionable only (OT-ONEOFF-01 PR C; RA-6; AC15)", () => {
+  it("asks only the questions of the areas still unresolved, and lists the answers to the others apart", async () => {
+    const { world, deps, tee } = setup();
+    ok(await answer(deps, tee, "composition_origin", ["real_fur"]));
+    ok(await answer(deps, tee, "design_depiction", ["none"]));
+    const q = ok(await questions(deps, tee));
+    // Only "animals" is unresolved now: design_depiction's areas are settled, so it is not asked again.
+    expect(q.questions.map((x) => x.question_id)).toEqual(["composition_origin", "species_listing"]);
+    expect(q.not_asked).toEqual([]);
+    expect(q.other_answers.map((x) => [x.question_id, x.status, x.valid, x.values])).toEqual([["design_depiction", "active", true, ["none"]]]);
+    // The engine's own resolution: a subset of applicableQuestions, and nothing when no area is unresolved.
+    const state = loadRuleset({ kind: "loaded", path: "meta/v1.json", content: V1, recorded_sha256: META.sha256, lifecycle: "active", purpose: "guidance", oldest_source_review_at: REVIEW }, taxonomy);
+    if (state.kind !== "ready") throw new Error("ruleset");
+    const evidence = world.evidence(SHOP_A, tee);
+    expect(unresolvedAreaQuestions(state.ruleset, evidence, { areas: {} }).questions).toEqual([]);
+    expect(unresolvedAreaQuestions(state.ruleset, evidence, { areas: { animals: { outcome: "unresolved", evidence: "missing", resolved_at: "x", rules: [], grey_zone: null, signals: [] } } }).questions)
+      .toEqual(["composition_origin", "species_listing"]);
+    // An answer to a question asked now is recorded.
+    ok(await answer(deps, tee, "species_listing", ["not_listed"]));
+  });
+
+  it("asks nothing once the product is allowed, refuses an answer and writes nothing, and still lets the owner revoke", async () => {
+    const { world, deps, tee } = setup();
+    ok(await answer(deps, tee, "composition_origin", ["none"]));
+    ok(await answer(deps, tee, "design_depiction", ["none"]));
+    const q = ok(await questions(deps, tee));
+    expect(q).toMatchObject({ not_asked: ["not_withheld"], questions: [] });
+    expect(q.other_answers.map((x) => x.question_id)).toEqual(["composition_origin", "design_depiction"]);
+    const writes = world.writes.length;
+    expect(code(await answer(deps, tee, "species_listing", ["not_listed"]))).toBe("policy_question_not_actionable");
+    expect(OWNER_REFUSAL_STATUS.policy_question_not_actionable).toBe(409);
+    expect(world.writes.length).toBe(writes);
+    ok(await revokePolicyAnswer(A, { productId: tee, questionId: "design_depiction" }, deps));
+    const after = ok(await questions(deps, tee));
+    expect(after.questions.map((x) => x.question_id)).toEqual(["composition_origin", "design_depiction", "species_listing"]);
+    expect(after.questions.find((x) => x.question_id === "design_depiction")!.answer).toMatchObject({ status: "revoked" });
+  });
+
+  it("asks nothing about a product no answer can clear (prohibited or a requirement outstanding), refusing answers without writing", async () => {
+    const { world, deps, tee } = setup();
+    const cbd = world.add(SHOP_A, 3001, CBD);
+    expect(code(await answer(deps, cbd, "composition_origin", ["none"]))).toBe("policy_question_not_actionable");
+    ok(await answer(deps, tee, "design_depiction", ["political"]));
+    const q = ok(await questions(deps, tee));
+    expect(q).toMatchObject({ not_asked: ["prohibited", "requirement_outstanding"], questions: [] });
+    expect(q.other_answers.map((x) => x.question_id)).toEqual(["design_depiction"]);
+    const writes = world.writes.length;
+    expect(code(await answer(deps, tee, "composition_origin", ["none"]))).toBe("policy_question_not_actionable");
+    expect(world.writes.length).toBe(writes);
+    ok(await revokePolicyAnswer(A, { productId: tee, questionId: "design_depiction" }, deps));
+    expect(ok(await questions(deps, tee)).questions.map((x) => x.question_id)).toEqual(["composition_origin", "design_depiction", "species_listing"]);
+  });
+
+  it("asks nothing while the ruleset is stale, but keeps the answers visible and revocable", async () => {
+    const { world, deps, tee } = setup();
+    ok(await answer(deps, tee, "composition_origin", ["none"]));
+    world.now = Date.parse(REVIEW) + 91 * DAY;
+    const q = ok(await questions(deps, tee));
+    expect(q).toMatchObject({ not_asked: ["policy_ruleset_stale"], questions: [] });
+    expect(q.other_answers.map((x) => [x.question_id, x.status])).toEqual([["composition_origin", "active"]]);
+    const writes = world.writes.length;
+    expect(code(await answer(deps, tee, "design_depiction", ["none"]))).toBe("policy_question_not_actionable");
+    expect(world.writes.length).toBe(writes);
+    ok(await revokePolicyAnswer(A, { productId: tee, questionId: "composition_origin" }, deps));
+    expect(ok(await questions(deps, tee)).other_answers).toEqual([]);
   });
 });

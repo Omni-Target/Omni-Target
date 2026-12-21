@@ -263,8 +263,22 @@ describe("owner answers recorded in Postgres (Phase 6.5, task 6.5-5)", () => {
       [design.id]);
     expect(bound).toEqual({ within: true, long: true });
 
+    // Allowed now, so no question is actionable (OT-ONEOFF-01 PR C; RA-6): a changed answer is refused, nothing is written.
+    const rows = async () => (await q<{ n: string }>("select count(*)::text as n from public.policy_review_answers where shop_key = $1", [s.shopKey]))[0].n;
+    const count = await rows();
+    const direct = (await policyQuestions(s.session, { productId: tee, channel: r.channel }, deps));
+    expect(direct.ok && direct.value.not_asked).toEqual(["not_withheld"]);
+    expect(code(await recordPolicyAnswer(s.session, {
+      productId: tee, channel: r.channel, questionId: "design_depiction", questionVersion: 1, answer: ["political"],
+      evidencePackageSha256: direct.ok ? direct.value.evidence_package_sha256 : "", factFingerprint: "0".repeat(64),
+    }, deps))).toBe("policy_question_not_actionable");
+    expect(await rows()).toBe(count);
+
+    // Revocation always stands; then the question is asked again and a new answer supersedes the revocation.
+    const withdrawn = ok(await revokePolicyAnswer(s.session, { productId: tee, questionId: "design_depiction" }, deps));
+    expect(withdrawn.supersedes).toBe(design.id);
     const superseding = ok(await answer(deps, s, r, tee, "design_depiction", ["political"]));
-    expect(superseding.supersedes).toBe(design.id);
+    expect(superseding.supersedes).toBe(withdrawn.id);
     const changed = await assess(deps, s, r, tee);
     const revoked = ok(await revokePolicyAnswer(s.session, { productId: tee, questionId: "design_depiction" }, deps));
     expect(revoked.supersedes).toBe(superseding.id);
@@ -275,7 +289,7 @@ describe("owner answers recorded in Postgres (Phase 6.5, task 6.5-5)", () => {
     expect(new Set([before, cleared, changed, after].map((x) => x.assessment.assessment_key)).size).toBe(4);
     const chain = await q<{ action: string; supersedes: string | null }>(
       "select action, supersedes from public.policy_review_answers where shop_key = $1 and question_id = 'design_depiction' order by answered_at, id", [s.shopKey]);
-    expect(chain.map((row) => [row.action, row.supersedes])).toEqual([["answer", null], ["answer", design.id], ["revocation", superseding.id]]);
+    expect(chain.map((row) => [row.action, row.supersedes])).toEqual([["answer", null], ["revocation", design.id], ["answer", withdrawn.id], ["revocation", superseding.id]]);
     const [unchanged] = await q<Json>("select * from public.policy_review_answers where id = $1", [design.id]);
     expect(unchanged).toEqual(stored);
   });

@@ -81,8 +81,11 @@ export interface PolicyRepository {
   now(): number;
   /** The shop bound to the actor's own active workspace; null when there is none. */
   ownedShop(workspaceId: string, actorId: string): Promise<number | null>;
-  /** The product's most recent stored Task 4 package for this workspace and shop; null when none is stored. */
-  latestPackage(workspaceId: string, shopKey: number, productId: number): Promise<StoredPackage | null>;
+  /**
+   * The product's most recent stored Task 4 package for this workspace and shop; null when none is stored. With sha256
+   * (a package the caller names), that package, only when it is this product's in this workspace and shop.
+   */
+  latestPackage(workspaceId: string, shopKey: number, productId: number, sha256?: string | null): Promise<StoredPackage | null>;
   /** The channel's active rulesets (at most one, by a unique index). */
   activeRulesets(channel: string): Promise<ActiveRulesetRow[]>;
   oldestSourceReview(rulesetId: number): Promise<string | null>;
@@ -182,10 +185,11 @@ export function supabasePolicyRepository(): PolicyOwnerRepository {
       return shop ? Number(shop.shop_key) : null;
     },
 
-    async latestPackage(workspaceId, shopKey, productId) {
-      const { data, error } = await supabaseAdmin.from("brief_evidence_packages").select("sha256, captured_at, canonical")
-        .eq("workspace_id", workspaceId).eq("shop_key", shopKey).eq("product_shopify_id", productId)
-        .order("captured_at", { ascending: false }).order("sha256", { ascending: true }).limit(1);
+    async latestPackage(workspaceId, shopKey, productId, sha256 = null) {
+      let query = supabaseAdmin.from("brief_evidence_packages").select("sha256, captured_at, canonical")
+        .eq("workspace_id", workspaceId).eq("shop_key", shopKey).eq("product_shopify_id", productId);
+      if (sha256 !== null) query = query.eq("sha256", sha256);
+      const { data, error } = await query.order("captured_at", { ascending: false }).order("sha256", { ascending: true }).limit(1);
       if (error) throw failed("brief_evidence_packages", error);
       const row = (data ?? [])[0] as { sha256: string; captured_at: string; canonical: string } | undefined;
       return row ? { sha256: row.sha256, captured_at: row.captured_at, pkg: parseStoredPackage(row.canonical) } : null;
