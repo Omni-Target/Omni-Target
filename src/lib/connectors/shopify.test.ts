@@ -5,7 +5,7 @@ import {
   fetchMissingOrderProducts,
   fetchShopifyStoreData,
 } from "./shopify";
-import { buildProductDecisions } from "../gateway-decision";
+import { buildProductDecisions, describeGatewaySnapshotCoverage } from "../gateway-decision";
 
 vi.mock("./shopify-intelligence", () => ({
   fetchShopifyPrespendIntelligence: vi.fn().mockResolvedValue({
@@ -290,5 +290,109 @@ describe("order geography (GEO-01)", () => {
     expect(find("Lagos", "Nigeria")?.raw_cities).toEqual(expect.arrayContaining(["Lagos", "Ikeja"]));
     expect(locations.some((l) => l.city === "Port Harcourt")).toBe(false);
     expect(locations.some((l) => l.city === "Maryland")).toBe(false);
+  });
+});
+
+describe("catalogue coverage provenance (OT-ONEOFF-01 PR A, R-OT1)", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const product = (id: number) => ({
+    id, title: `Product ${id}`, handle: `p-${id}`, body_html: "", tags: "", product_type: "Tee", vendor: "Brand",
+    created_at: "2026-01-01T00:00:00Z", variants: [{ id: id * 10, title: "Default", price: "25.00", inventory_quantity: 5 }], images: [],
+  });
+
+  /** One REST sync against mocked Shopify: the count answers as given, products come in pages, a page can fail. */
+  async function sync(options: {
+    count: number | "error" | "malformed";
+    pages: number[][];
+    failPage?: number;
+    failOrders?: boolean;
+  }) {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      const json = (body: unknown, headers: Record<string, string> = {}) =>
+        new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json", ...headers } });
+      if (url.includes("/shop.json")) {
+        return json({ shop: { name: "Cov", domain: "cov.test", myshopify_domain: "cov.myshopify.com", currency: "USD", country_code: "US", money_format: "${{amount}}" } });
+      }
+      if (url.includes("/products/count.json")) {
+        if (options.count === "error") return new Response("unavailable", { status: 503 });
+        return json(options.count === "malformed" ? { count: "many" } : { count: options.count });
+      }
+      if (url.includes("/orders.json")) return options.failOrders ? new Response("no", { status: 500 }) : json({ orders: [] });
+      if (url.includes("/products.json")) {
+        const page = Number(new URL(url).searchParams.get("page_info") ?? "0");
+        if (page === options.failPage) return new Response("boom", { status: 500 });
+        const next: Record<string, string> = page + 1 < options.pages.length
+          ? { Link: `<https://cov.myshopify.com/admin/api/2026-01/products.json?page_info=${page + 1}>; rel="next"` }
+          : {};
+        return json({ products: (options.pages[page] ?? []).map(product) }, next);
+      }
+      return json({});
+    });
+    const data = await fetchShopifyStoreData("cov.myshopify.com", "shpat_test", "user_1");
+    return { data, coverage: describeGatewaySnapshotCoverage(data) };
+  }
+
+  it("records a known count and a complete read as complete coverage, and keeps total_products as before", async () => {
+    const { data, coverage } = await sync({ count: 3, pages: [[1, 2], [3]] });
+    expect(data.data_quality?.schema_version).toBe(10);
+    expect(data.data_quality?.product_coverage).toEqual({
+      catalogue_count: { status: "known", active_products: 3, source: "shopify_count_api" },
+      product_read: "complete",
+      products_evaluated: 3,
+      snapshot_cap: 1_000,
+    });
+    expect(data.store.total_products).toBe(3);
+    expect(coverage).toMatchObject({ catalogue_products: 3, status: "complete", basis: "recorded" });
+  });
+
+  it("records a count of zero as a known zero, not as a missing count", async () => {
+    const { data, coverage } = await sync({ count: 0, pages: [[]] });
+    expect(data.data_quality?.product_coverage?.catalogue_count).toEqual({ status: "known", active_products: 0, source: "shopify_count_api" });
+    expect(data.store.total_products).toBe(0);
+    expect(coverage).toMatchObject({ catalogue_products: 0, status: "complete" });
+  });
+
+  it("records a failed or malformed count as unavailable, never as the number of products read", async () => {
+    for (const count of ["error", "malformed"] as const) {
+      const { data, coverage } = await sync({ count, pages: [[1, 2]] });
+      expect(data.data_quality?.product_coverage?.catalogue_count).toEqual({ status: "unavailable" });
+      // total_products keeps its older fallback, the products read; coverage does not take it as a catalogue size.
+      expect(data.store.total_products).toBe(2);
+      expect(coverage.catalogue_products).toBeNull();
+      // The read reached the end of the catalogue and the sync finished, so completeness is still established.
+      expect(coverage.status).toBe("complete");
+    }
+  });
+
+  it("an unavailable count with an unfinished sync is unknown coverage", async () => {
+    const { data, coverage } = await sync({ count: "error", pages: [[1, 2]], failOrders: true });
+    expect(data.data_quality?.ingestion_complete).toBe(false);
+    expect(data.data_quality?.product_coverage?.product_read).toBe("complete");
+    expect(coverage).toMatchObject({ catalogue_products: null, status: "unknown" });
+  });
+
+  it("records truncated product pagination apart from ingestion failure, and never calls it complete", async () => {
+    const { data, coverage } = await sync({ count: 5, pages: [[1, 2], [3, 4], [5]], failPage: 1 });
+    expect(data.data_quality?.ingestion_complete).toBe(true);
+    expect(data.data_quality?.product_coverage).toMatchObject({ product_read: "truncated", products_evaluated: 2 });
+    expect(coverage).toMatchObject({ catalogue_products: 5, status: "partial" });
+  });
+
+  it("a failed count and truncated pagination together: partial, with no catalogue size", async () => {
+    const { data, coverage } = await sync({ count: "error", pages: [[1, 2], [3]], failPage: 1 });
+    expect(data.data_quality?.product_coverage).toMatchObject({ catalogue_count: { status: "unavailable" }, product_read: "truncated" });
+    expect(data.store.total_products).toBe(2);
+    expect(coverage).toMatchObject({ catalogue_products: null, status: "partial" });
+  });
+
+  it("records a product read that failed outright", async () => {
+    const { data, coverage } = await sync({ count: 4, pages: [[1]], failPage: 0 });
+    expect(data.data_quality?.ingestion_complete).toBe(false);
+    expect(data.data_quality?.product_coverage).toMatchObject({ product_read: "failed", products_evaluated: 0 });
+    expect(coverage).toMatchObject({ catalogue_products: 4, status: "partial" });
   });
 });

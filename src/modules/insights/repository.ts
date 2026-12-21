@@ -1,6 +1,6 @@
 import "server-only";
 import { supabaseAdmin } from "@/platform/supabase";
-import type { StoreData } from "@/lib/store-data";
+import { STORE_SNAPSHOT_SCHEMA_VERSION, type StoreData } from "@/lib/store-data";
 import type { CanonicalInputsReport, CanonicalMetaobject, CanonicalOrder, CanonicalProduct, MirrorReturnEvidence, MirrorReturnSignal } from "./canonical";
 import type { StoredShopContext } from "./context";
 import type { ProductQualityFacts } from "@/modules/quality/rules";
@@ -60,7 +60,7 @@ export async function storedShopLogo(shopDomain: string): Promise<string | null>
 
 export const saveShopInsights = (shopKey: number, data: StoreData, inputs: CanonicalInputsReport) =>
   rpc<{ saved: boolean; bytes: number }>("save_shop_insights", {
-    p_shop_key: shopKey, p_schema_version: data.data_quality?.schema_version ?? 9, p_data: data, p_inputs: inputs,
+    p_shop_key: shopKey, p_schema_version: data.data_quality?.schema_version ?? STORE_SNAPSHOT_SCHEMA_VERSION, p_data: data, p_inputs: inputs,
   });
 
 export interface StoredInsights {

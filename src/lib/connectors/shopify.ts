@@ -1,4 +1,4 @@
-import { StoreAcquisitionChannel, StoreData, StoreLocation, StoreProduct } from "../store-data";
+import { STORE_SNAPSHOT_SCHEMA_VERSION, StoreAcquisitionChannel, StoreData, StoreLocation, StoreProduct, StoreProductCoverage } from "../store-data";
 import { consolidateLocation, formatCityName } from "../locations";
 import { fetchWithRetry } from "../http";
 import { getEffectiveStoreCountry, isSameCountry, lookupCityCountry, normalizeCountry } from "../market-geography";
@@ -340,10 +340,17 @@ async function executeShopifyStoreSync(
     typeof productCountRes?.count === "number" && productCountRes.count > 0
       ? productCountRes.count
       : undefined;
+  // The count's provenance (OT-ONEOFF-01, PR A): an answered zero is a known count; a failed or malformed answer is
+  // unavailable, never the number of products read. totalCatalogProductsCount above keeps its older meaning.
+  const catalogueCount: StoreComputeInput["catalogueCount"] =
+    typeof productCountRes?.count === "number" && Number.isSafeInteger(productCountRes.count) && productCountRes.count >= 0
+      ? { status: "known", active_products: productCountRes.count, source: "shopify_count_api" }
+      : { status: "unavailable" };
 
   // STEP 3 — Fetch bounded active catalog + backfill any order-referenced products by ID
   let rawProducts: ShopifyProduct[] = [];
   let productsTruncated = false;
+  let productRead: StoreComputeInput["productRead"] = "complete";
   try {
     const productResult = await shopifyGetPaginatedWithMeta<ShopifyProduct>(
       shopDomain,
@@ -358,6 +365,7 @@ async function executeShopifyStoreSync(
     );
     rawProducts = productResult.items;
     productsTruncated = productResult.truncated;
+    productRead = productResult.truncated ? "truncated" : "complete";
 
     if (orders.length > 0) {
       const missingOrderProducts = await fetchMissingOrderProducts(
@@ -380,10 +388,12 @@ async function executeShopifyStoreSync(
     console.error("Product ingestion incomplete:", err);
     rawProducts = [];
     ingestionComplete = false;
+    productRead = "failed";
   }
 
   return computeStoreData({
     shopDomain, userId, shop, orders, ordersTruncated, ingestionComplete, intelligence, totalCatalogProductsCount, rawProducts, productsTruncated,
+    catalogueCount, productRead,
   });
 }
 
@@ -402,6 +412,10 @@ export interface StoreComputeInput {
   totalCatalogProductsCount?: number;
   rawProducts: ShopifyProduct[];
   productsTruncated: boolean;
+  /** The catalogue count's provenance (OT-ONEOFF-01, PR A): known, zero included, or unavailable. */
+  catalogueCount: StoreProductCoverage["catalogue_count"];
+  /** Whether the product read reached the end of the active catalogue, stopped early, or failed. */
+  productRead: StoreProductCoverage["product_read"];
 }
 export interface StoreComputeDeps {
   /** Optional names for cities the local dictionary does not know. No model is called for this (Phase 6). */
@@ -410,7 +424,7 @@ export interface StoreComputeDeps {
 
 /** The snapshot computation, apart from its fetching; pure except for the optional city consolidation. */
 export async function computeStoreData(input: StoreComputeInput, deps: StoreComputeDeps = {}): Promise<StoreData> {
-  const { shopDomain, userId, shop, orders, ordersTruncated, ingestionComplete, intelligence, totalCatalogProductsCount, rawProducts, productsTruncated } = input;
+  const { shopDomain, userId, shop, orders, ordersTruncated, ingestionComplete, intelligence, totalCatalogProductsCount, rawProducts, productsTruncated, catalogueCount, productRead } = input;
   // STEP 4 — Process orders into insights
   const thirtyDaysAgoForMetrics = new Date();
   thirtyDaysAgoForMetrics.setDate(thirtyDaysAgoForMetrics.getDate() - 30);
@@ -976,7 +990,7 @@ export async function computeStoreData(input: StoreComputeInput, deps: StoreComp
     },
     prespend: intelligence.prespend,
     data_quality: {
-      schema_version: 9,
+      schema_version: STORE_SNAPSHOT_SCHEMA_VERSION,
       ingestion_complete: ingestionComplete,
       history_basis: "accessible_paid_orders",
       oldest_order_at: orders.length ? oldestOrderDate.toISOString() : undefined,
@@ -984,6 +998,12 @@ export async function computeStoreData(input: StoreComputeInput, deps: StoreComp
       orders_without_city: ordersWithoutCity,
       warnings: qualityWarnings,
       gateway_signal_validation: gatewaySignalValidation || undefined,
+      product_coverage: {
+        catalogue_count: catalogueCount,
+        product_read: productRead,
+        products_evaluated: products.length,
+        snapshot_cap: MAX_SNAPSHOT_PRODUCTS,
+      },
     },
     generated_at: generatedAt,
   };

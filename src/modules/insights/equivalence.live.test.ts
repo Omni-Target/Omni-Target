@@ -132,7 +132,7 @@ describe("live read path equivalence", () => {
     console.log("equivalence", JSON.stringify(result).slice(0, 4000));
     if (process.env.LIVE_OUT) writeFileSync(process.env.LIVE_OUT, JSON.stringify(result, null, 1));
 
-    expect(canonical.data_quality?.schema_version).toBe(9);
+    expect(canonical.data_quality?.schema_version).toBe(10);
     expect(orderMismatches).toEqual([]);
     expect(productMismatches).toEqual([]);
     expect(restOnlyCauses.other).toEqual([]);

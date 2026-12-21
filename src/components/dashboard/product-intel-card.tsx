@@ -1,8 +1,10 @@
 "use client";
 
+import { useId } from "react";
 import Image from "next/image";
 import { ImageIcon, ArrowRight, Sparkles, ExternalLink, Zap } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import type { GatewayReadiness } from "@/lib/gateway-decision";
 import { cn } from "@/lib/utils";
 import { formatCurrency } from "@/lib/currency";
 import {
@@ -17,6 +19,13 @@ export interface ProductIntelCardProps {
   currency: string;
   variant?: Variant;
   isTopGateway?: boolean;
+  /**
+   * The top candidate's readiness: only planning_candidate is labelled a Top Gateway Candidate; review asks for review
+   * first, and null (no readiness assessment) says readiness is unknown. None of them is an ad-policy or launch approval.
+   */
+  topGatewayReadiness?: GatewayReadiness;
+  /** What the top candidate's rank compares (gatewayRankScope's sentence), shown as a visible note on the card. */
+  topGatewayScope?: string;
   onCreateBrief?: (product: StoreProductLike, isNewLaunch: boolean) => void;
   shop?: string | null;
 }
@@ -26,6 +35,8 @@ function roleBadge(
   isTopGateway?: boolean,
   isEmergingGateway?: boolean,
   isOutOfStock?: boolean,
+  topGatewayReadiness?: GatewayReadiness,
+  scopeId?: string,
 ) {
   const normalized = (role || "").toLowerCase();
   if (isOutOfStock && normalized === "gateway") {
@@ -37,10 +48,15 @@ function roleBadge(
     );
   }
   if (isTopGateway && !isOutOfStock) {
-    return (
-      <Badge variant="brand" size="sm">
+    return topGatewayReadiness === "planning_candidate" ? (
+      <Badge variant="brand" size="sm" aria-describedby={scopeId}>
         <Sparkles className="size-3" />
-        #1 Pick for New Buyers
+        Top Gateway Candidate
+      </Badge>
+    ) : (
+      <Badge variant="warning" size="sm" aria-describedby={scopeId}>
+        <Sparkles className="size-3" />
+        {topGatewayReadiness === "review" ? "Top Candidate · Review First" : "Top Candidate · Readiness Unknown"}
       </Badge>
     );
   }
@@ -80,11 +96,16 @@ export function ProductIntelCard({
   currency,
   variant = "intelligence",
   isTopGateway = false,
+  topGatewayReadiness = null,
+  topGatewayScope,
   onCreateBrief,
   shop,
 }: ProductIntelCardProps) {
   const isOutOfStock = !product.in_stock;
   const isNewLaunch = variant === "new-launch";
+  const scopeId = useId();
+  // The top-candidate badge is shown only for an in-stock product outside the new-launch variant; so is its scope note.
+  const showScope = isTopGateway && !isOutOfStock && !isNewLaunch && Boolean(topGatewayScope);
   const isGateway =
     product.gateway_classification?.toLowerCase() === "gateway";
   const decision = product.product_decision;
@@ -226,8 +247,16 @@ export function ProductIntelCard({
                 isTopGateway,
                 isEmergingGateway,
                 isOutOfStock,
+                topGatewayReadiness,
+                showScope ? scopeId : undefined,
               )}
           </div>
+          {showScope && (
+            // Visible on every device, not a hover title: what the rank compares and how much of the catalogue that is.
+            <p id={scopeId} className="mt-1.5 text-[11px] leading-snug text-muted-foreground">
+              {topGatewayScope}
+            </p>
+          )}
         </div>
       </div>
 

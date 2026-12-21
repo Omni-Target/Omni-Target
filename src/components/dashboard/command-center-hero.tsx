@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import Link from "next/link";
 import {
   Sparkles,
@@ -15,6 +16,7 @@ import { DonutGauge } from "@/components/charts/donut-gauge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { AdReadiness } from "./derive";
+import type { GatewayReadiness } from "@/lib/gateway-decision";
 
 const readinessMap: Record<
   AdReadiness,
@@ -54,6 +56,13 @@ export interface CommandCenterHeroProps {
   onSync: () => void;
   syncing?: boolean;
   topProduct?: string;
+  /**
+   * The top candidate's readiness: only planning_candidate is shown as a Top Gateway candidate without a qualifier;
+   * review asks for review first, and null (no readiness assessment) says readiness is unknown.
+   */
+  topProductReadiness?: GatewayReadiness;
+  /** What the candidate's rank compares (gatewayRankScope's sentence), shown as a visible caption under it. */
+  topProductScope?: string;
 }
 
 export function CommandCenterHero({
@@ -65,8 +74,11 @@ export function CommandCenterHero({
   onSync,
   syncing,
   topProduct,
+  topProductReadiness = null,
+  topProductScope,
 }: CommandCenterHeroProps) {
   const { title, tone, Icon } = readinessMap[readiness];
+  const scopeId = useId();
 
   return (
     <div className="relative overflow-hidden rounded-3xl border border-brand-400/20 bg-gradient-ink p-6 text-ink-foreground shadow-lg sm:p-8">
@@ -94,12 +106,26 @@ export function CommandCenterHero({
               Store Intelligence
             </span>
             {topProduct && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-white/90">
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-white/90"
+                aria-describedby={topProductScope ? scopeId : undefined}
+              >
                 <Zap className="size-3.5 text-brand-300" />
-                #1 Gateway Product: <strong className="font-semibold text-white">{topProduct}</strong>
+                {topProductReadiness === "planning_candidate"
+                  ? "Top Gateway candidate"
+                  : topProductReadiness === "review"
+                    ? "Top Gateway candidate, review first"
+                    : "Top Gateway candidate, readiness unknown"}:{" "}
+                <strong className="font-semibold text-white">{topProduct}</strong>
               </span>
             )}
           </div>
+          {topProduct && topProductScope && (
+            // Visible on every device, not a hover title: what the rank compares and how much of the catalogue that is.
+            <p id={scopeId} className="-mt-2 text-xs leading-snug text-white/60">
+              {topProductScope}
+            </p>
+          )}
           <div className="space-y-2">
             <div className="flex items-center gap-2.5">
               <Icon className={cn("size-6", toneText[tone])} />

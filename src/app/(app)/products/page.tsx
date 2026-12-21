@@ -19,11 +19,18 @@ import {
   type ProductRow,
   type ProductLabel,
 } from "@/components/products";
-import { compareProductsForTest, selectGatewayTestCandidate } from "@/lib/gateway-decision";
+import {
+  compareProductsForTest,
+  describeGatewaySnapshotCoverage,
+  gatewayRankScope,
+  listGatewayTestCandidates,
+} from "@/lib/gateway-decision";
 
 interface StoreData {
-  store?: { currency?: string };
+  store?: { currency?: string; total_products?: number };
   products?: ProductRow[];
+  generated_at?: string;
+  data_quality?: { ingestion_complete?: boolean; product_coverage?: unknown };
 }
 
 function getProductLabel(product: ProductRow, maxSold: number): ProductLabel {
@@ -101,9 +108,20 @@ export default function ProductsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inStockProducts, sort, search]);
 
-  const topGatewayCandidate = useMemo(
-    () => selectGatewayTestCandidate(inStockProducts),
-    [inStockProducts],
+  // The shared, deterministic candidate list (OT-ONEOFF-01, PR A), over the same in-stock products as before; its scope
+  // names the in-stock Gateway candidates the rank was taken among, the top one's readiness and the snapshot's coverage.
+  // Keyed on the memoised snapshot products (inStockProducts is rebuilt each render); the same in-stock population.
+  const gatewayList = useMemo(() => listGatewayTestCandidates(products.filter((p) => p.in_stock)), [products]);
+  const topGatewayEntry = gatewayList.candidates[0] ?? null;
+  const topGatewayCandidate = topGatewayEntry?.product ?? null;
+  const topGatewayScope = useMemo(
+    () =>
+      gatewayRankScope({
+        coverage: describeGatewaySnapshotCoverage(storeData ?? {}),
+        list: gatewayList,
+        inputInStockOnly: true,
+      }).sentence,
+    [storeData, gatewayList],
   );
 
   const filteredOut = outOfStockProducts.filter(matchesSearch);
@@ -234,6 +252,8 @@ export default function ProductsPage() {
                       topGatewayCandidate != null &&
                       String(topGatewayCandidate.id) === String(product.id)
                     }
+                    topGatewayReadiness={topGatewayEntry?.readiness ?? null}
+                    topGatewayScope={topGatewayScope}
                     label={getProductLabel(product, maxSold)}
                     priceLabel={formatPrice(product.price ?? 0)}
                     revenueLabel={formatPrice(Math.round(product.revenue ?? 0))}
