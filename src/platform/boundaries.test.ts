@@ -230,6 +230,28 @@ describe("the brief's product comes from the server, and its package is sealed a
     expect(route).not.toMatch(/calculated\.(gateway|new_launch)/);
   });
 
+  it("stores a package outside the commit only through capture.ts, which calls no model, and nothing captures yet (OT-ONEOFF-01 PR B; RA-3)", () => {
+    // store_evidence_package (0070) is called by the package repository alone, for capture.ts alone. Capture is for the
+    // merchant flow (the Meta recommendation orchestrator and the brief gate, later PRs, each after the channel-readiness
+    // precheck) and never for G2: no route, page, job, policy file or operator script reaches it in this PR.
+    expect(files.filter((file) => /\bstore_evidence_package\b/.test(withoutComments(file.text))).map((file) => file.path))
+      .toEqual(["modules/briefs/evidence-package/repository.ts"]);
+    expect(files.filter((file) => /\bstoreEvidencePackage\b/.test(withoutComments(file.text))).map((file) => file.path).sort())
+      .toEqual(["modules/briefs/evidence-package/capture.ts", "modules/briefs/evidence-package/repository.ts"]);
+    const capture = files.find((file) => file.path === "modules/briefs/evidence-package/capture.ts")!;
+    expect(capture.text).toMatch(/^import ["']server-only["'];/m);
+    expect([...capture.text.matchAll(/^import\s+(?:type\s+)?(?:[^"']*\sfrom\s+)?["']([^"']+)["']/gm)].map((m) => m[1]).sort())
+      .toEqual(["./build", "./repository", "@/lib/store-data", "server-only"]);
+    const users = files.filter((file) => file.path !== capture.path && /evidence-package\/capture["']|\bcaptureEvidencePackage\b/.test(file.text));
+    expect(users.map((file) => file.path)).toEqual([]);
+    const ops = join(process.cwd(), "scripts/ops");
+    const opsFiles = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
+      const path = join(dir, name);
+      return statSync(path).isDirectory() ? opsFiles(path) : /\.(ts|mts|mjs|js)$/.test(name) ? [path] : [];
+    });
+    expect(opsFiles(ops).filter((path) => /store_evidence_package|evidence-package\/capture|captureEvidencePackage/.test(readFileSync(path, "utf8")))).toEqual([]);
+  });
+
   it("keeps the evidence package module away from models, economics and the assessment engine", () => {
     const packageFiles = files.filter((file) => file.path.startsWith("modules/briefs/evidence-package/"));
     expect(packageFiles.length).toBeGreaterThan(5);

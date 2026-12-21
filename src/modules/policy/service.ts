@@ -4,8 +4,8 @@ import { canonicalJson, sha256Hex } from "@/modules/briefs/evidence-package/cano
 import { createLogger, type Logger } from "@/platform/logger";
 import { answerSnapshot } from "./answers";
 import { recordStatus } from "./authorisations";
-import { POLICY_ENGINE_VERSION, type AnswerUse, type AssessmentRequest, type AuthorisationStatus, type PolicyAnswerRecord, type PolicyAuthorisationRecord } from "./contract";
-import { decide, freshnessAt, type PolicyResult, type RefusalCode } from "./decision";
+import { POLICY_ENGINE_VERSION, type AnswerUse, type AssessmentRequest, type AuthorisationStatus, type PolicyAnswerRecord, type PolicyAuthorisationRecord, type PolicyProductEvidence } from "./contract";
+import { decide, freshnessAt, type Freshness, type PolicyResult, type RefusalCode } from "./decision";
 import {
   buildPolicyEvidenceExtension, engineEvidence, extensionMatchesPackage, instant, namedEvidenceFields, readExtensionMirror, supabaseMirrorReads,
   type BuiltExtension, type MirrorReads, type NamedMetafield,
@@ -29,12 +29,14 @@ import { prepareTaxonomy, type TaxonomyLoad } from "./taxonomy";
  *  4. the ruleset chain for a required channel: the database's active ruleset must be the one the lock file names with
  *     the same hash, path and commit, the committed file must be its content, the taxonomy must be the pinned snapshot,
  *     and the freshness is measured from the database's oldest source review (60-day warning, 90-day hard limit);
- *  5. the product's latest stored Task 4 package and its policy evidence extension; they must describe the same product
- *     sync. There is no rebuild: a mismatch (a sync since the last brief) is policy_unavailable. The specification's
- *     one rebuild belongs to the brief route (amendment A1); see consistentEvidence;
+ *  5. the product's latest stored Task 4 package, or the stored package the caller names (packageSha256; OT-ONEOFF-01,
+ *     RA-3), and its policy evidence extension; they must describe the same product sync. There is no rebuild here: a
+ *     mismatch is policy_unavailable. The one rebuild (E1) belongs to the callers, which capture a package with
+ *     briefs/evidence-package/capture.ts and name it; see consistentEvidence;
  *  6. the answer and authorisation snapshots, the time state and the assessment key;
  *  7. the decision procedure (decision.ts, unchanged), then the extension and the assessment are recorded through
- *     the 0067/0068 functions, which keep one row per shop and key; the stored row (its first assessed_at) is returned.
+ *     the 0067/0068 functions, which keep one row per shop and key; the stored row (its first assessed_at) is returned,
+ *     with the answer and authorisation row IDs this assessment read (not part of the key; nothing records them).
  * A refusal is never recorded as an assessment: it is logged (operational event log) and returned.
  */
 
@@ -297,6 +299,11 @@ export interface AssessProductPolicyInput {
   actorId: string;
   productId: number;
   channel: string;
+  /**
+   * The stored package to assess (OT-ONEOFF-01, RA-3; 6.5-4 interpretation 1): one the caller captured or stored, by
+   * its SHA-256. It must be this product's, in this workspace and shop. Omitted: the product's latest stored package.
+   */
+  packageSha256?: string;
 }
 
 export interface PolicyServiceDeps {
@@ -347,7 +354,14 @@ export type PolicyServiceResult =
     /** The ruleset is past its hard limit: the decision is never positive and Meta generation is refused (FR22). */
     ruleset_stale: boolean;
     stale_code: "policy_ruleset_stale" | null;
+    /** The row IDs this assessment read, sorted: the product's answer rows and the shop's authorisation rows. Not part of the key. */
+    inputs: AssessmentInputRows;
   };
+
+export interface AssessmentInputRows {
+  answer_ids: string[];
+  authorisation_ids: string[];
+}
 
 /** The record functions' ownership refusals: to the caller they look like an unknown product, as in Task 4. */
 const OWNERSHIP_CODES = new Set(["workspace_access_denied", "policy_product_not_found"]);
@@ -439,14 +453,7 @@ async function assess(input: AssessProductPolicyInput, channel: string, deps: Po
   } catch {
     throw new Refusal("policy_unavailable", ["the answer or authorisation records could not be read"]);
   }
-  const categoryPath = evidence.category_id === null ? [] : (ruleset.taxonomy.path(evidence.category_id) ?? [evidence.category_id]);
-  const request: AssessmentRequest = {
-    channel,
-    assessed_at: new Date(repository.now()).toISOString(),
-    evidence,
-    answers: answerRecords(answerRows),
-    authorisations: authorisationRecords(authorisationRows, productId, categoryPath),
-  };
+  const request = assessmentRequest(channel, repository.now(), ruleset, productId, evidence, answerRows, authorisationRows);
   const timeState = timeStateAt(ruleset, resolved.oldestSourceReviewAt, request);
   const parts: AssessmentKeyParts = {
     shop_key: shopKey,
@@ -532,34 +539,90 @@ async function assess(input: AssessProductPolicyInput, channel: string, deps: Po
     },
     ruleset_stale: stale,
     stale_code: stale ? "policy_ruleset_stale" : null,
+    inputs: { answer_ids: answerRows.map((row) => row.id).sort(byText), authorisation_ids: authorisationRows.map((row) => row.id).sort(byText) },
   };
 }
 
 /**
- * The product's latest stored Task 4 package and an extension built now from the mirror, which must describe the same
- * product sync (`extensionMatchesPackage`). Each is read once, and nothing is rebuilt.
+ * Step 6's request: the decision's inputs from the rows read. The service and the owner's questions (OT-ONEOFF-01, RA-6)
+ * build it the same way, so the owner's current decision is the one an assessment now would record.
+ */
+export function assessmentRequest(
+  channel: string, at: number, ruleset: PreparedRuleset, productId: number, evidence: PolicyProductEvidence,
+  answerRows: readonly AnswerRow[], authorisationRows: readonly AuthorisationRow[],
+): AssessmentRequest {
+  const categoryPath = evidence.category_id === null ? [] : (ruleset.taxonomy.path(evidence.category_id) ?? [evidence.category_id]);
+  return {
+    channel,
+    assessed_at: new Date(at).toISOString(),
+    evidence,
+    answers: answerRecords(answerRows),
+    authorisations: authorisationRecords(authorisationRows, productId, categoryPath),
+  };
+}
+
+export type ChannelReadiness =
+  | { kind: "ready"; channel: string; ruleset: { version: number; sha256: string }; freshness: Freshness }
+  | { kind: "no_policy_decision"; channel: string }
+  | { kind: "not_assessed"; channel: string }
+  | { kind: "refused"; channel: string; code: RefusalCode | "policy_ruleset_stale"; problems: string[] };
+
+/**
+ * The channel-readiness precheck (OT-ONEOFF-01, PR B; Revision 2 section 2.6 step 4): the registry and the ruleset chain
+ * only, by the same steps as an assessment (1 to 4) and the ruleset's freshness now. It reads no product, workspace,
+ * package, answer or record, and writes nothing. A caller captures a package or assesses only when it is ready.
+ */
+export async function policyChannelReadiness(channel: string, deps: Pick<PolicyServiceDeps, "repository" | "governance">): Promise<ChannelReadiness> {
+  const name = typeof channel === "string" ? channel : "";
+  const refused = (code: RefusalCode | "policy_ruleset_stale", problems: string[] = []): ChannelReadiness => ({ kind: "refused", channel: name, code, problems });
+  let governance: PolicyGovernance;
+  try {
+    governance = await deps.governance();
+  } catch {
+    return refused("policy_unavailable", ["the governed policy files could not be loaded"]);
+  }
+  if (!governance.registry.ok) return refused("policy_unavailable", governance.registry.problems);
+  const entry = governance.registry.registry.lookup(name);
+  if (!entry) return refused("policy_channel_unknown");
+  if (entry.mode === "not_advertising") return { kind: "no_policy_decision", channel: name };
+  if (entry.mode === "unsupported_v1") return { kind: "not_assessed", channel: name };
+  const resolved = await resolveRuleset(name, entry.ruleset, deps.repository, governance);
+  if (resolved.state.kind !== "ready" || !("row" in resolved)) {
+    const state = resolved.state;
+    if (state.kind === "missing") return refused("policy_ruleset_missing");
+    if (state.kind === "unavailable") return refused("policy_unavailable", [state.detail]);
+    return refused("policy_ruleset_invalid", state.kind === "invalid" ? state.problems : []);
+  }
+  const ruleset = resolved.state.ruleset;
+  const freshness = freshnessAt(ruleset, deps.repository.now());
+  if (freshness.status === "stale") return refused("policy_ruleset_stale");
+  return { kind: "ready", channel: name, ruleset: { version: resolved.row.version, sha256: ruleset.sha256 }, freshness };
+}
+
+/**
+ * The product's latest stored Task 4 package, or the stored package the caller names (input.packageSha256), and an
+ * extension built now from the mirror, which must describe the same product sync (`extensionMatchesPackage`). Each is
+ * read once, and nothing is rebuilt. A named package that is not this product's in this workspace and shop, or is not
+ * a SHA-256, is missing.
  *
  * The specification rebuilds both once on a mismatch ("If a sync landed in between, the route rebuilds both once";
- * test E1). That rebuild belongs to the brief route, which builds the package itself, and waits for the brief-route
- * gate (amendment A1, pending owner approval). This service cannot rebuild a package:
- *  - a package is stored only by commit_brief_generation (0066), after the model call and the credit charge, and
- *    service_role may only read brief_evidence_packages;
- *  - the record functions accept only a stored package (policy_check_package), so a package built in memory could not
- *    be recorded against;
- *  - building one needs inputs the policy module may not read or does not have: the other products' titles, the shop's
- *    snapshot, the merchant's description, and the prompt and routing versions.
- * Reading the package table again would rebuild nothing, since it changes only when a brief is generated. So a
- * mismatch, which means a sync since the last brief, refuses with policy_unavailable (`evidence_inconsistent`, with
- * what differs), and nothing is recorded. A brief generated after the sync stores a package that matches again.
+ * test E1). That rebuild belongs to the callers (the brief gate and the Meta recommendation orchestrator, later PRs of
+ * OT-ONEOFF-01): they capture a package with briefs/evidence-package/capture.ts (0070, store_evidence_package) and name
+ * it here. The policy module never builds, seals or stores a package: building one needs inputs it may not read (the
+ * other products' titles, the shop's snapshot, the prompt and routing versions), and the record functions accept only
+ * a stored package (policy_check_package). So a mismatch refuses with policy_unavailable (`evidence_inconsistent`,
+ * with what differs), and nothing is recorded.
  */
 export async function consistentEvidence(
   input: AssessProductPolicyInput, shopKey: number, productId: number, resolved: Extract<ResolvedRuleset, { row: ActiveRulesetRow }>, ruleset: PreparedRuleset,
   repository: PolicyRepository, mirror: MirrorReads,
 ): Promise<{ stored: StoredPackage; built: BuiltExtension }> {
+  const named = input.packageSha256;
+  if (named !== undefined && (typeof named !== "string" || !/^[0-9a-f]{64}$/.test(named))) throw new Refusal("policy_unavailable", ["evidence_package_missing"]);
   let stored: StoredPackage | null;
   let rows;
   try {
-    stored = await repository.latestPackage(input.workspaceId, shopKey, productId);
+    stored = await repository.latestPackage(input.workspaceId, shopKey, productId, named ?? null);
     rows = await readExtensionMirror(mirror, shopKey, productId, resolved.named);
   } catch {
     throw new Refusal("policy_unavailable", ["the evidence package or the product's mirror rows could not be read"]);

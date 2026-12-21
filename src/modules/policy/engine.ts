@@ -134,6 +134,18 @@ export interface ApplicableQuestions {
  * questions in V1"), and evaluatePolicy leaves their covered areas unresolved, so no answer could clear them.
  */
 export function applicableQuestions(ruleset: PreparedRuleset, evidence: PolicyProductEvidence): ApplicableQuestions {
+  return questionsOf(ruleset, evidence, () => true);
+}
+
+/**
+ * The questions to ask now (OT-ONEOFF-01, PR C; approval RA-6): those of applicableQuestions whose requirement is in
+ * an area the assessment found unresolved, by the same resolution. A subset of applicableQuestions; it classifies nothing.
+ */
+export function unresolvedAreaQuestions(ruleset: PreparedRuleset, evidence: PolicyProductEvidence, assessment: Pick<PolicyAssessment, "areas">): ApplicableQuestions {
+  return questionsOf(ruleset, evidence, (areaId) => assessment.areas[areaId]?.outcome === "unresolved");
+}
+
+function questionsOf(ruleset: PreparedRuleset, evidence: PolicyProductEvidence, include: (areaId: string) => boolean): ApplicableQuestions {
   const { category, path } = categoryPath(ruleset, evidence.category_id);
   const notAsked: string[] = [];
   if (evidence.is_bundle || evidence.variants.some((variant) => variant.requires_components)) notAsked.push("bundle_contents_unverifiable");
@@ -141,6 +153,7 @@ export function applicableQuestions(ruleset: PreparedRuleset, evidence: PolicyPr
   if (!path || notAsked.length > 0) return { category, not_asked: notAsked, questions: [] };
   const questions = new Set<string>();
   for (const area of ruleset.areas) {
+    if (!include(area.id)) continue;
     const found = resolve(ruleset, path, area.id);
     for (const requirementId of found?.resolution.requirements ?? []) {
       for (const question of ruleset.requirements.get(requirementId)?.questions ?? []) questions.add(question);

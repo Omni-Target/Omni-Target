@@ -175,6 +175,101 @@ describe("storing and linking the package (commit_brief_generation)", () => {
   });
 });
 
+describe("capture outside the commit (store_evidence_package, 0070; OT-ONEOFF-01 PR B)", () => {
+  const store = (s, product, evidence, { workspace = s.workspace, actor = s.actor } = {}) => call("store_evidence_package", workspace, actor, product, evidence);
+  const balance = async (s) => (await one("select balance from public.credit_accounts where workspace_id = $1", [s.workspace])).balance;
+
+  it("stores the actor's own package once under its hash, with no brief, debit or version", async () => {
+    const s = await install();
+    const p = pkg(s);
+    const before = await balance(s);
+    expect(await store(s, 1, p)).toEqual({ sha256: p.sha256, created: true });
+    expect(await packages("sha256 = $1", [p.sha256])).toEqual([{ sha256: p.sha256, workspace_id: s.workspace, shop_key: s.key, product_shopify_id: "1" }]);
+    expect((await one("select canonical from public.brief_evidence_packages where sha256 = $1", [p.sha256])).canonical).toBe(p.canonical);
+    // The same package again changes nothing.
+    expect(await store(s, 1, p)).toEqual({ sha256: p.sha256, created: false });
+    expect(await packages("workspace_id = $1", [s.workspace])).toHaveLength(1);
+    expect(await balance(s)).toBe(before);
+    expect(await q("select id from public.campaigns where workspace_id = $1", [s.workspace])).toEqual([]);
+    // A brief made later from the same package names the stored row; it is not written twice.
+    const brief = await commit(s, { evidence: p });
+    expect(await links(brief.campaignId)).toEqual([{ attempt_number: 1, evidence_package_sha256: p.sha256 }]);
+    expect(await packages("workspace_id = $1", [s.workspace])).toHaveLength(1);
+  });
+
+  it("returns nothing for an unknown product, another workspace or actor, a released binding or an uninstalled shop, and stores nothing", async () => {
+    const s = await install();
+    const other = await install();
+    expect(await store(s, 999, pkg(s, { product: 999 }))).toBeNull();
+    expect(await store(s, 0, pkg(s))).toBeNull();
+    expect(await store(s, 1, pkg(s), { actor: other.actor })).toBeNull();
+    expect(await store(s, 1, pkg(s), { workspace: other.workspace })).toBeNull();
+    await call("begin_uninstall", other.id, other.domain, randomUUID(), await dbNow());
+    expect(await store(other, 1, pkg(other))).toBeNull();
+    await release(s);
+    expect(await store(s, 1, pkg(s))).toBeNull();
+    expect(await packages("workspace_id = any($1)", [[s.workspace, other.workspace]])).toEqual([]);
+  });
+
+  it("refuses a package that is not the named product's, workspace's or shop's, whose key is not its hash, or that is malformed", async () => {
+    const s = await install();
+    const other = await install();
+    const p = pkg(s);
+    await expect(store(s, 1, pkg(s, { product: 2 }))).rejects.toThrow(/evidence_package_scope/);
+    await expect(store(s, 1, pkg(s, { workspace: other.workspace }))).rejects.toThrow(/evidence_package_scope/);
+    await expect(store(s, 1, pkg(s, { shopKey: other.key }))).rejects.toThrow(/evidence_package_scope/);
+    // The other workspace's owner cannot store this workspace's package under their own scope.
+    await expect(store(other, 1, p)).rejects.toThrow(/evidence_package_scope/);
+    await expect(store(s, 1, { sha256: "0".repeat(64), canonical: p.canonical })).rejects.toThrow(/brief_evidence_packages_hash/);
+    await expect(store(s, 1, { sha256: p.sha256 })).rejects.toThrow(/evidence_package_invalid/);
+    await expect(store(s, 1, null)).rejects.toThrow(/evidence_package_invalid/);
+    await expect(store(s, 1, { sha256: p.sha256, canonical: "not json" })).rejects.toThrow(/evidence_package_invalid/);
+    await expect(store(s, 1, { sha256: p.sha256, canonical: "[1]" })).rejects.toThrow(/evidence_package_scope/);
+    expect(await packages("workspace_id = any($1)", [[s.workspace, other.workspace]])).toEqual([]);
+  });
+
+  it("keeps a captured package append-only", async () => {
+    const s = await install();
+    const p = pkg(s);
+    await store(s, 1, p);
+    await expect(q("update public.brief_evidence_packages set captured_at = now() where sha256 = $1", [p.sha256])).rejects.toThrow(/append_only_table/);
+    await expect(q("delete from public.brief_evidence_packages where sha256 = $1", [p.sha256])).rejects.toThrow(/append_only_table/);
+    expect(await packages("sha256 = $1", [p.sha256])).toHaveLength(1);
+  });
+
+  it("waits for a workspace deletion that holds the workspace, then stores nothing once the workspace is no longer active", async () => {
+    const s = await install();
+    const p = pkg(s);
+    const deletion = await pool.connect();
+    try {
+      // As process_workspace_deletion: the workspace row FOR UPDATE, then its status changes.
+      await deletion.query("begin");
+      await deletion.query("select id from public.workspaces where id = $1 for update", [s.workspace]);
+      let settled = false;
+      const pending = store(s, 1, p).finally(() => { settled = true; });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(settled).toBe(false);
+      await deletion.query("update public.workspaces set status = 'deletion_processing' where id = $1", [s.workspace]);
+      await deletion.query("commit");
+      expect(await pending).toBeNull();
+    } finally {
+      await deletion.query("rollback").catch(() => {});
+      deletion.release();
+    }
+    expect(await packages("workspace_id = $1", [s.workspace])).toEqual([]);
+  });
+
+  it("shop/redact erases captured packages with the rest", async () => {
+    const s = await install();
+    await store(s, 1, pkg(s));
+    await store(s, 2, pkg(s, { product: 2 }));
+    await call("begin_uninstall", s.id, s.domain, randomUUID(), await dbNow());
+    const started = await call("record_shop_redact", s.id, s.domain, randomUUID(), await dbNow());
+    expect(await call("process_workspace_deletion", started.deletion_id)).toMatchObject({ outcome: "completed", verification: { evidence_packages: 0 } });
+    expect(await packages("workspace_id = $1 or shop_key = $2", [s.workspace, s.key])).toEqual([]);
+  });
+});
+
 describe("immutability", () => {
   it("rejects UPDATE, DELETE and TRUNCATE of a package, even by the owner, and a flag for another scope opens nothing", async () => {
     const s = await install();
@@ -272,7 +367,7 @@ describe("deletion", () => {
 });
 
 describe("access", () => {
-  it("lets browser roles read and call nothing, and the service role only read and call the two functions it needs", async () => {
+  it("lets browser roles read and call nothing, and the service role only read and call the three functions it needs", async () => {
     for (const role of ["anon", "authenticated"]) {
       await expect(as(role, "select * from public.brief_evidence_packages limit 1")).rejects.toThrow(/permission denied/);
     }
@@ -281,13 +376,17 @@ describe("access", () => {
                                    has_function_privilege('anon', p.oid, 'execute') as anon, has_function_privilege('authenticated', p.oid, 'execute') as authenticated
                               from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                              where n.nspname = 'public' and p.proname in ('brief_evidence_source', 'commit_brief_generation', 'erase_brief_evidence_packages',
-                                   'guard_brief_evidence_package', 'guard_version_evidence_link') order by p.proname`);
+                                   'guard_brief_evidence_package', 'guard_version_evidence_link', 'store_evidence_package') order by p.proname`);
     expect(grants).toEqual([
       { proname: "brief_evidence_source", service: true, anon: false, authenticated: false },
       { proname: "commit_brief_generation", service: true, anon: false, authenticated: false },
       { proname: "erase_brief_evidence_packages", service: false, anon: false, authenticated: false },
       { proname: "guard_brief_evidence_package", service: false, anon: false, authenticated: false },
       { proname: "guard_version_evidence_link", service: false, anon: false, authenticated: false },
+      { proname: "store_evidence_package", service: true, anon: false, authenticated: false },
     ]);
+    for (const role of ["anon", "authenticated"]) {
+      await expect(as(role, "select public.store_evidence_package(null, null, null, null)")).rejects.toThrow(/permission denied/);
+    }
   });
 });
