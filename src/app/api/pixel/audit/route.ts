@@ -3,7 +3,12 @@ import { after } from "next/server";
 import { loadStoreInsights } from "@/modules/insights/read";
 import { dispatchShopInsights, insightsWindow } from "@/modules/jobs/trigger";
 import { calculateAdReadinessScore } from "@/lib/ad-readiness-score";
-import { compareProductsForTest, selectGatewayTestCandidate } from "@/lib/gateway-decision";
+import {
+  compareProductsForTest,
+  describeGatewaySnapshotCoverage,
+  gatewayRankScope,
+  listGatewayTestCandidates,
+} from "@/lib/gateway-decision";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -72,8 +77,17 @@ export async function GET() {
     (a, b) => (b.units_sold || 0) - (a.units_sold || 0)
   );
 
-  const bestProduct = selectGatewayTestCandidate(inStockProducts);
+  // The shared, deterministic candidate list (OT-ONEOFF-01, PR A): its rank is a rank within this snapshot, and a
+  // candidate whose readiness is not planning_candidate is never named as a ready test candidate.
+  const gatewayList = listGatewayTestCandidates(inStockProducts);
+  const topGatewayEntry = gatewayList.candidates[0] ?? null;
+  const bestProduct = topGatewayEntry?.product ?? null;
   const researchCandidate = rankedInStock[0] || null;
+  const rankScope = gatewayRankScope({
+    coverage: describeGatewaySnapshotCoverage(snapshot),
+    list: gatewayList,
+    inputInStockOnly: true,
+  });
 
   // ── Gateway stock risk check ──────────────────────────────────────────────
   const allGatewayProducts = products.filter((p) => p.gateway_classification === "Gateway");
@@ -107,11 +121,26 @@ export async function GET() {
           ? "Unit costs are recorded — verify your target margin covers fulfillment before launching."
           : "Make sure your unit profit margin leaves healthy room for ad spend before launching.";
 
-      positives.push(
-        `Test candidate: "${bestProduct.name}". ${conversionText} ${stockText} ${marginText}`
-      );
+      // Where the rank came from, and that it is not an ad-policy check (OT-ONEOFF-01, PR A); readiness is said below.
+      const rankText = [`${rankScope.top_phrase}.`, rankScope.order_note, rankScope.policy_note].filter(Boolean).join(" ");
+      if (topGatewayEntry?.readiness === "planning_candidate") {
+        positives.push(
+          `Test candidate: "${bestProduct.name}", ${rankText} ${conversionText} ${stockText} ${marginText}`
+        );
+      } else {
+        const reviewText =
+          topGatewayEntry?.readiness === "review"
+            ? `Its readiness needs review before any test${decision?.readiness_reasons?.length ? `: ${decision.readiness_reasons.join("; ")}` : ""}.`
+            : "This snapshot has no readiness assessment for it, so review its stock, costs, and buyer evidence before any test.";
+        positives.push(
+          `${topGatewayEntry?.readiness === "review" ? "Gateway candidate to review first" : "Gateway candidate, readiness unknown"}: "${bestProduct.name}", ${rankText} ${conversionText} ${reviewText} ${stockText} ${marginText}`
+        );
+      }
+  } else if (gatewayList.status === "identity_invalid" && rankScope.candidates > 0) {
+    // Candidates exist but their IDs cannot order them: say so, and name no product (OT-ONEOFF-01, PR A).
+    positives.push(`${rankScope.sentence} Review the product evidence before choosing a product to test.`);
   } else if (researchCandidate) {
-    positives.push(`No ready gateway has enough historical evidence for a top cold-acquisition recommendation. "${researchCandidate.name}" can be considered as an initial test hypothesis; review its stock, costs, and buyer evidence before spending.`);
+    positives.push(`No ${rankScope.population_singular} ${rankScope.snapshot_phrase} has enough historical evidence for a top cold-acquisition recommendation. "${researchCandidate.name}" can be considered as an initial test hypothesis; review its stock, costs, and buyer evidence before spending.`);
   }
 
   if (orders30d >= 10) {
@@ -162,8 +191,13 @@ export async function GET() {
   // ── RECOMMENDATIONS — "Your Ad Strategy" ─────────────────────────────────
   const recommendations: string[] = [];
 
-  // Sequencing recommendation
-  if (bestProduct && inStockProducts.length > 1) {
+  // Sequencing recommendation. A candidate whose readiness is not planning_candidate is not recommended for a test until
+  // that readiness is reviewed (OT-ONEOFF-01, PR A).
+  if (bestProduct && topGatewayEntry?.readiness !== "planning_candidate") {
+    recommendations.push(
+      `Review the readiness of "${bestProduct.name}" before testing it. Once it is ready, keep the first test focused on one product so its results are interpretable.`
+    );
+  } else if (bestProduct && inStockProducts.length > 1) {
     const secondProduct = topByUnitsSold.find((p) => p.name !== bestProduct.name);
     if (secondProduct) {
       recommendations.push(

@@ -1,8 +1,10 @@
 "use client";
 
+import { useId } from "react";
 import Image from "next/image";
 import { Flame, ArrowRight, ImageIcon, TrendingUp, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import type { GatewayReadiness } from "@/lib/gateway-decision";
 import { cn } from "@/lib/utils";
 import type { ProductRow, ProductLabel } from "./types";
 
@@ -19,7 +21,7 @@ function classificationBadge(c?: string, isTopGateway?: boolean) {
   const isConsideration = c.toLowerCase() === "consideration";
   const isHybrid = c.toLowerCase() === "hybrid";
 
-  if (isGateway && isTopGateway) return null; // Shown as #1 Pick for New Buyers on the image overlay
+  if (isGateway && isTopGateway) return null; // Shown as the top Gateway candidate badge on the image overlay
 
   const variant = isGateway ? "brand" : isConsideration || isHybrid ? "info" : "neutral";
   const label = isGateway
@@ -40,6 +42,8 @@ function classificationBadge(c?: string, isTopGateway?: boolean) {
 export function ProductCard({
   product,
   isTopGateway = false,
+  topGatewayReadiness = null,
+  topGatewayScope,
   label,
   priceLabel,
   revenueLabel,
@@ -47,12 +51,21 @@ export function ProductCard({
 }: {
   product: ProductRow;
   isTopGateway?: boolean;
+  /**
+   * The top candidate's readiness: only planning_candidate is labelled a Top Gateway Candidate; review asks for review
+   * first, and null (no readiness assessment) says readiness is unknown. None of them is an ad-policy or launch approval.
+   */
+  topGatewayReadiness?: GatewayReadiness;
+  /** What the top candidate's rank compares (gatewayRankScope's sentence), shown as a visible note on the card. */
+  topGatewayScope?: string;
   label: ProductLabel;
   priceLabel: string;
   revenueLabel: string;
   onCreateCampaign: (product: ProductRow) => void;
 }) {
   const decision = product.product_decision;
+  const scopeId = useId();
+  const showScope = isTopGateway && Boolean(topGatewayScope);
   const hasEstablishedRole = Boolean(
     product.gateway_classification &&
     product.gateway_classification !== "Insufficient Data" &&
@@ -107,8 +120,17 @@ export function ProductCard({
             </Badge>
           )}
           {isTopGateway && (
-            <Badge variant="brand" size="sm">
-              <Sparkles className="size-3" /> #1 Pick for New Buyers
+            <Badge
+              variant={topGatewayReadiness === "planning_candidate" ? "brand" : "warning"}
+              size="sm"
+              aria-describedby={showScope ? scopeId : undefined}
+            >
+              <Sparkles className="size-3" />{" "}
+              {topGatewayReadiness === "planning_candidate"
+                ? "Top Gateway Candidate"
+                : topGatewayReadiness === "review"
+                  ? "Top Candidate · Review First"
+                  : "Top Candidate · Readiness Unknown"}
             </Badge>
           )}
           {label.best && !isTopGateway && (
@@ -151,6 +173,12 @@ export function ProductCard({
             </span>
           )}
         </div>
+        {showScope && (
+          // Visible on every device, not a hover title: what the rank compares and how much of the catalogue that is.
+          <p id={scopeId} className="mt-1.5 text-[11px] leading-snug text-muted-foreground">
+            {topGatewayScope}
+          </p>
+        )}
 
         {(bridge?.top_next_product_name || (basketMultiplier != null && basketMultiplier >= 1.2)) && (
           <div className="mt-2 rounded-lg bg-brand-50/50 px-2.5 py-1.5 text-[11px] leading-snug text-brand-900">

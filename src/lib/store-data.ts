@@ -353,6 +353,37 @@ export interface StoreAcquisitionChannel {
   source?: "from_data" | "recommended";
 }
 
+/**
+ * The snapshot shape the readers accept. 10 (OT-ONEOFF-01, PR A) adds `data_quality.product_coverage`; a stored snapshot
+ * of another version is rebuilt before it is shown, so an older shape is never read as this one.
+ */
+export const STORE_SNAPSHOT_SCHEMA_VERSION = 10 as const;
+
+/**
+ * How much of the catalogue a snapshot's products cover, as its producer recorded it (schema 10). `store.total_products`
+ * keeps its older meaning (the larger of a count and the products read), so it is never a catalogue count by itself.
+ */
+export interface StoreProductCoverage {
+  /**
+   * The active catalogue count as its source returned it, zero included. `unavailable`: no count could be read; it is
+   * never replaced by the number of products read. `mirror_active_count` counts the stored mirror, which stands for
+   * the Shopify catalogue only when the snapshot's `ingestion_complete` is true.
+   */
+  catalogue_count:
+    | { status: "known"; active_products: number; source: "shopify_count_api" | "mirror_active_count" }
+    | { status: "unavailable" };
+  /**
+   * complete: the product read reached the end of the active catalogue. truncated: it stopped early (a time or page
+   * budget, an error after the first page, or the mirror read limit). failed: no product could be read. Recorded apart
+   * from `ingestion_complete`, which also covers orders.
+   */
+  product_read: "complete" | "truncated" | "failed";
+  /** Products evaluated before the snapshot cap. */
+  products_evaluated: number;
+  /** The most products a snapshot keeps (its top-selling and active products). */
+  snapshot_cap: number;
+}
+
 export interface StoreData {
   store: {
     name: string;
@@ -388,7 +419,7 @@ export interface StoreData {
   };
   prespend?: StorePrespendIntelligence;
   data_quality?: {
-    schema_version: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+    schema_version: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
     ingestion_complete: boolean;
     history_basis: "accessible_paid_orders";
     oldest_order_at?: string;
@@ -396,6 +427,8 @@ export interface StoreData {
     orders_without_city: number;
     warnings: string[];
     gateway_signal_validation?: StoreGatewaySignalValidation;
+    /** Where the catalogue count came from and whether the product read was complete (schema 10). Absent before. */
+    product_coverage?: StoreProductCoverage;
   };
   generated_at: string;
 }

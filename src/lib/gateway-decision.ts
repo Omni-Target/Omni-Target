@@ -1,4 +1,5 @@
 import type {
+  StoreProductCoverage,
   ProductDecisionEvidence,
   StoreAcquisitionMomentum,
   StoreFirstOrderEconomics,
@@ -894,30 +895,572 @@ export function compareProductsForTest(
 }
 
 /**
- * Selects the top gateway test candidate. Prioritizes ready/marketable Gateways by their
- * composite Cold-Acquisition Election Score, with graceful fallback to emerging gateways
- * when a store is still accumulating lifetime history. Products on hold (out of stock)
- * are never selected as active test candidates.
+ * The version of the Gateway candidate list's order (OT-ONEOFF-01, PR A): the pairwise procedure of
+ * `orderByPairwisePreference` over `compareProductsForTest`, with the identity rule of `listGatewayTestCandidates`. It is
+ * not `GATEWAY_RULE_VERSION`: the list changes neither roles, scores, readiness nor confidence. Any change to the order,
+ * its tie-break, fallback or identity rule included, must raise it, because a position is only meaningful under its
+ * order. (An earlier draft of PR A sorted natively after an ID normalisation; it was never merged or stored, so it has
+ * no version.)
  */
-export function selectGatewayTestCandidate<
-  T extends {
-    gateway_classification?: string;
-    product_decision?: ProductDecisionEvidence;
-    in_stock?: boolean;
-    revenue?: number;
-  },
->(products: T[]): T | null {
-  const candidates = products
-    .filter((product) => {
-      const role = product.product_decision?.role || product.gateway_classification;
-      const isGatewayOrEmerging =
-        role === "Gateway" ||
-        product.product_decision?.acquisition_momentum?.is_emerging_gateway === true;
-      const notOnHold =
-        product.in_stock !== false && product.product_decision?.test_readiness !== "hold";
-      return isGatewayOrEmerging && notOnHold;
-    })
-    .sort(compareProductsForTest);
+export const GATEWAY_CANDIDATE_ORDER_VERSION = 1 as const;
 
-  return candidates[0] || null;
+/** Why a Gateway or emerging-Gateway product is held out of the candidate list. Both can apply. */
+export type GatewayCandidateHoldReason = "out_of_stock" | "readiness_hold";
+
+/**
+ * A candidate's test readiness, as its product decision records it. `review`: the decision lists readiness reasons that
+ * need review before a test. `null`: the snapshot has no decision for the product, so its readiness is unknown. Only
+ * `planning_candidate` may be presented as a candidate for test planning; none of the three is an advertising-policy,
+ * launch or commercial approval.
+ */
+export type GatewayReadiness = "planning_candidate" | "review" | null;
+
+/** Why a product's identity cannot order it: no exact positive integer ID, or an ID another given product shares. */
+export type GatewayIdentityProblem = "invalid_id" | "duplicate_id";
+
+/** What the candidate list reads from a product. */
+export interface GatewayCandidateInput {
+  id?: string | number | null;
+  gateway_classification?: string;
+  product_decision?: ProductDecisionEvidence;
+  in_stock?: boolean;
+  revenue?: number;
+}
+
+export interface GatewayTestCandidate<T> {
+  product: T;
+  /** 1-based position in this list. It ranks the products of the evaluated snapshot only, never a whole catalogue. */
+  rank: number;
+  /** The product decision's own test readiness, unchanged (see `GatewayReadiness`). */
+  readiness: GatewayReadiness;
+  /**
+   * How its position was decided. `comparator`: against every other candidate by `compareProductsForTest`, an exact tie
+   * going to the lower product ID. `product_id`: the comparator could not order it against the rest of its group (a
+   * directed cycle or a contradiction), so that group is listed by product ID (see `orderByPairwisePreference`).
+   */
+  order_basis: "comparator" | "product_id";
+}
+
+export interface GatewayHeldProduct<T> {
+  product: T;
+  reasons: GatewayCandidateHoldReason[];
+}
+
+/** A Gateway or emerging-Gateway product of a list that could not be ranked (status `identity_invalid`). */
+export interface GatewayUnrankedProduct<T> {
+  product: T;
+  /** Its hold reasons, as `held` would give them; empty for a product that would otherwise be a candidate. */
+  reasons: GatewayCandidateHoldReason[];
+  /** Its own identity problem; null when its ID is valid and unique and another product's is not. */
+  identity_problem: GatewayIdentityProblem | null;
+}
+
+/** How the candidates' order was reached. All zero and empty when nothing was ranked. */
+export interface GatewayOrderReport {
+  /** Pairs the comparator scored equal both ways, each decided by the lower product ID. */
+  exact_ties: number;
+  /** Pairs whose two comparisons disagree: the same sign both ways, 0 one way only, or not a number. */
+  contradictions: number;
+  /** The groups the comparator could not order, in list order, each as its products' IDs in list (ID) order. */
+  product_id_groups: string[][];
+}
+
+export interface GatewayTestCandidateList<T> {
+  order_version: typeof GATEWAY_CANDIDATE_ORDER_VERSION;
+  /**
+   * `ranked`: every Gateway and emerging-Gateway product given has an exact positive integer ID that no other product
+   * given shares, and `candidates` and `held` are ordered. `identity_invalid`: at least one has not; nothing is ranked,
+   * `candidates` and `held` are empty, and every such product is in `unranked` with its problem. Membership is never
+   * changed to hide a malformed identity: an unranked product is reported, not dropped.
+   */
+  status: "ranked" | "identity_invalid";
+  /** Gateway and emerging-Gateway products that are not on hold, in test order. */
+  candidates: GatewayTestCandidate<T>[];
+  /** Gateway and emerging-Gateway products held out of the list, ordered by the same procedure, with the reasons. */
+  held: GatewayHeldProduct<T>[];
+  /** Only for `identity_invalid`: every Gateway and emerging-Gateway product, in identity order (see `listGatewayTestCandidates`). */
+  unranked: GatewayUnrankedProduct<T>[];
+  order: GatewayOrderReport;
+}
+
+const DECIMAL_ID = /^[1-9][0-9]*$/;
+
+/**
+ * A product ID as an exact decimal string, or null when it is not a positive integer ID. A string is never converted to
+ * a number, so an ID above Number.MAX_SAFE_INTEGER keeps every digit; a number is accepted only when it is a safe
+ * integer, because a larger one has already lost digits and no longer names one product.
+ */
+export function canonicalProductId(id: unknown): string | null {
+  if (typeof id === "string") return DECIMAL_ID.test(id) ? id : null;
+  if (typeof id === "number" && Number.isSafeInteger(id) && id > 0) return String(id);
+  return null;
+}
+
+/** Two canonical decimal IDs by numeric value: without leading zeros, a shorter one is smaller, else digit by digit. */
+const compareDecimalIds = (a: string, b: string): number =>
+  a.length !== b.length ? a.length - b.length : a < b ? -1 : a > b ? 1 : 0;
+
+/**
+ * Orders two products by ID exactly: valid IDs by numeric value (decimal strings without leading zeros compare by length,
+ * then digit by digit), then IDs that are not valid, after them, by their text. 0 only for the same ID.
+ */
+export function compareProductIds(a: unknown, b: unknown): number {
+  const left = canonicalProductId(a);
+  const right = canonicalProductId(b);
+  if (left !== null && right !== null) return compareDecimalIds(left, right);
+  if (left !== null) return -1;
+  if (right !== null) return 1;
+  const leftText = a === undefined || a === null ? "" : String(a);
+  const rightText = b === undefined || b === null ? "" : String(b);
+  return leftText < rightText ? -1 : leftText > rightText ? 1 : 0;
+}
+
+/** One ordering, as `orderByPairwisePreference` produces it. */
+export interface PairwiseOrder<T> {
+  /** The items, first preferred first. */
+  items: T[];
+  /** For each item of `items`: true when its place came from the product-ID fallback (a group of two or more). */
+  by_product_id: boolean[];
+  /** The fallback groups, in order, each in product-ID order. */
+  product_id_groups: T[][];
+  exact_ties: number;
+  contradictions: number;
+}
+
+/**
+ * Strongly connected components of a directed graph given as an n×n matrix (`edge[i * n + j]` is 1 for an edge i → j),
+ * by Tarjan's algorithm without recursion. Components come out in reverse topological order: a component is emitted only
+ * after every component it reaches. O(n²) time for a matrix.
+ */
+function strongComponents(n: number, edge: Uint8Array): number[][] {
+  const index = new Int32Array(n).fill(-1);
+  const low = new Int32Array(n);
+  const onStack = new Uint8Array(n);
+  const stack: number[] = [];
+  const components: number[][] = [];
+  let next = 0;
+  for (let root = 0; root < n; root++) {
+    if (index[root] !== -1) continue;
+    const frames: Array<[node: number, nextNeighbour: number]> = [[root, 0]];
+    index[root] = low[root] = next++;
+    stack.push(root);
+    onStack[root] = 1;
+    while (frames.length > 0) {
+      const frame = frames[frames.length - 1];
+      const v = frame[0];
+      if (frame[1] < n) {
+        const w = frame[1]++;
+        if (!edge[v * n + w]) continue;
+        if (index[w] === -1) {
+          index[w] = low[w] = next++;
+          stack.push(w);
+          onStack[w] = 1;
+          frames.push([w, 0]);
+        } else if (onStack[w]) {
+          low[v] = Math.min(low[v], index[w]);
+        }
+        continue;
+      }
+      frames.pop();
+      if (low[v] === index[v]) {
+        const component: number[] = [];
+        let w: number;
+        do {
+          w = stack.pop()!;
+          onStack[w] = 0;
+          component.push(w);
+        } while (w !== v);
+        components.push(component);
+      }
+      if (frames.length > 0) {
+        const parent = frames[frames.length - 1][0];
+        low[parent] = Math.min(low[parent], low[v]);
+      }
+    }
+  }
+  return components;
+}
+
+/**
+ * Orders items by a pairwise preference that need not be consistent (order version 1; OT-ONEOFF-01, PR A).
+ *
+ * Precondition: `idOf` gives every item a canonical decimal ID (`canonicalProductId`) that no other item has.
+ *
+ * 1. The items are put in product-ID order (a native sort, but only by ID: a strict total order). Every unordered pair
+ *    {a, b} is compared both ways, `compare(a, b)` and `compare(b, a)`:
+ *    - one way negative and the other positive: the comparator prefers one, which gets an edge to the other;
+ *    - 0 both ways: an exact tie, decided by the lower product ID (an edge from it);
+ *    - anything else (the same sign both ways, 0 one way only, or NaN): a contradiction, recorded as edges both ways.
+ * 2. Every pair now has at least one edge. The strongly connected components are found (Tarjan). Between two components
+ *    every edge runs the same way (edges both ways would make them one component), and there is an edge between every
+ *    two, so the components form a tournament without cycles: a transitive one, with exactly one order.
+ * 3. The components are listed in that order. A component of one item is placed by the comparator. A component of two or
+ *    more items (a directed cycle, or a contradiction) is the fallback: its items are listed by product ID.
+ *
+ * Why the result depends only on the set, never on the input order: each edge is a function of one pair's two items
+ * (the comparator reads nothing else) and their IDs; the components and their order are properties of that graph; and
+ * the IDs are distinct. So a permutation, reversal or rotation of the input gives the same graph and the same output.
+ *
+ * Guarantees: with no cycle every component is one item, and the order keeps every pairwise preference of the comparator,
+ * exact ties by ID included. With a cycle, every preference between items of different components is kept, and only the
+ * items inside a cycle's component are ordered by ID. When the comparator is a strict weak order on the set, the result
+ * equals sorting by the comparator with the product ID as the last key. `compare` is never handed to a native sort.
+ *
+ * Cost: n(n − 1) comparator calls and O(n²) time for the components; O(n²) bytes for the relation. A candidate list is
+ * bounded by its snapshot's products (at most MAX_SNAPSHOT_PRODUCTS, 1,000: about a million calls and 1 MB at most).
+ */
+export function orderByPairwisePreference<T>(
+  input: readonly T[],
+  compare: (a: T, b: T) => number,
+  idOf: (item: T) => string,
+): PairwiseOrder<T> {
+  const items = [...input].sort((a, b) => compareDecimalIds(idOf(a), idOf(b)));
+  const n = items.length;
+  const edge = new Uint8Array(n * n);
+  let exactTies = 0;
+  let contradictions = 0;
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      const forward = compare(items[i], items[j]);
+      const backward = compare(items[j], items[i]);
+      if (forward < 0 && backward > 0) edge[i * n + j] = 1;
+      else if (forward > 0 && backward < 0) edge[j * n + i] = 1;
+      else if (forward === 0 && backward === 0) {
+        // i < j in ID order, so i has the lower ID.
+        edge[i * n + j] = 1;
+        exactTies++;
+      } else {
+        edge[i * n + j] = 1;
+        edge[j * n + i] = 1;
+        contradictions++;
+      }
+    }
+  }
+  const ordered: T[] = [];
+  const byProductId: boolean[] = [];
+  const groups: T[][] = [];
+  for (const component of strongComponents(n, edge).reverse()) {
+    // Indices follow ID order, so ascending indices are ascending product IDs.
+    const members = [...component].sort((x, y) => x - y).map((index) => items[index]);
+    if (members.length > 1) groups.push(members);
+    for (const member of members) {
+      ordered.push(member);
+      byProductId.push(members.length > 1);
+    }
+  }
+  return { items: ordered, by_product_id: byProductId, product_id_groups: groups, exact_ties: exactTies, contradictions };
+}
+
+const isGatewayOrEmerging = (product: GatewayCandidateInput) => {
+  const role = product.product_decision?.role || product.gateway_classification;
+  return role === "Gateway" || product.product_decision?.acquisition_momentum?.is_emerging_gateway === true;
+};
+
+const holdReasons = (product: GatewayCandidateInput): GatewayCandidateHoldReason[] => [
+  ...(product.in_stock === false ? (["out_of_stock"] as const) : []),
+  ...(product.product_decision?.test_readiness === "hold" ? (["readiness_hold"] as const) : []),
+];
+
+/**
+ * A product's content as canonical JSON (keys sorted), to order products that have no usable identity. Products with
+ * the same text are equal as data, so their relative order cannot change the result.
+ */
+function contentKey(value: unknown): string {
+  try {
+    return (
+      JSON.stringify(value, (_key, item: unknown) =>
+        item && typeof item === "object" && !Array.isArray(item)
+          ? Object.fromEntries(Object.entries(item as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+          : item,
+      ) ?? ""
+    );
+  } catch {
+    return "";
+  }
+}
+
+const NOTHING_ORDERED: GatewayOrderReport = { exact_ties: 0, contradictions: 0, product_id_groups: [] };
+
+/**
+ * The Gateway test candidates of one store snapshot, in a deterministic order (OT-ONEOFF-01, PR A). Membership is
+ * `selectGatewayTestCandidate`'s, unchanged: a Gateway or emerging-Gateway product that is not out of stock and not on
+ * readiness hold. Gateway and emerging-Gateway products that fail only the hold test are reported in `held` with their
+ * reasons. Nothing here assesses, re-scores or reclassifies a product; the list is a rank within the products given,
+ * which for a stored snapshot is the snapshot's own product list (see `describeGatewaySnapshotCoverage`).
+ *
+ * Order: `orderByPairwisePreference` over `compareProductsForTest`, for the candidates and, separately, for `held`.
+ *
+ * Identity: every Gateway and emerging-Gateway product needs an exact positive integer ID (`canonicalProductId`) that no
+ * other product given shares, because the order's tie-break and fallback are by ID. If any has not, the list ranks
+ * nothing (status `identity_invalid`): no candidate, so no top candidate, and every such product reported in `unranked`
+ * with its own problem, ordered by ID (`compareProductIds`) and then by its content as canonical JSON. Products that
+ * still tie are equal as data, so that order does not depend on the input order either.
+ */
+export function listGatewayTestCandidates<T extends GatewayCandidateInput>(
+  products: readonly T[],
+): GatewayTestCandidateList<T> {
+  const members = products.filter(isGatewayOrEmerging);
+  const idCounts = new Map<string, number>();
+  for (const product of products) {
+    const id = canonicalProductId(product.id);
+    if (id !== null) idCounts.set(id, (idCounts.get(id) ?? 0) + 1);
+  }
+  const identityProblem = (product: T): GatewayIdentityProblem | null => {
+    const id = canonicalProductId(product.id);
+    if (id === null) return "invalid_id";
+    return (idCounts.get(id) ?? 0) > 1 ? "duplicate_id" : null;
+  };
+
+  if (members.some((product) => identityProblem(product) !== null)) {
+    const keyed = members.map((product) => ({ product, content: contentKey(product) }));
+    keyed.sort(
+      (a, b) =>
+        compareProductIds(a.product.id, b.product.id) || (a.content < b.content ? -1 : a.content > b.content ? 1 : 0),
+    );
+    return {
+      order_version: GATEWAY_CANDIDATE_ORDER_VERSION,
+      status: "identity_invalid",
+      candidates: [],
+      held: [],
+      unranked: keyed.map(({ product }) => ({ product, reasons: holdReasons(product), identity_problem: identityProblem(product) })),
+      order: NOTHING_ORDERED,
+    };
+  }
+
+  const idOf = (product: T) => canonicalProductId(product.id)!;
+  const candidates = orderByPairwisePreference(
+    members.filter((product) => holdReasons(product).length === 0),
+    compareProductsForTest,
+    idOf,
+  );
+  const held = orderByPairwisePreference(
+    members.filter((product) => holdReasons(product).length > 0),
+    compareProductsForTest,
+    idOf,
+  );
+  return {
+    order_version: GATEWAY_CANDIDATE_ORDER_VERSION,
+    status: "ranked",
+    candidates: candidates.items.map((product, index) => {
+      const readiness = product.product_decision?.test_readiness;
+      return {
+        product,
+        rank: index + 1,
+        readiness: readiness === "planning_candidate" || readiness === "review" ? readiness : null,
+        order_basis: candidates.by_product_id[index] ? "product_id" : "comparator",
+      };
+    }),
+    held: held.items.map((product) => ({ product, reasons: holdReasons(product) })),
+    unranked: [],
+    order: {
+      exact_ties: candidates.exact_ties,
+      contradictions: candidates.contradictions,
+      product_id_groups: candidates.product_id_groups.map((group) => group.map(idOf)),
+    },
+  };
+}
+
+/**
+ * Selects the top gateway test candidate: the first entry of `listGatewayTestCandidates`, or null when it has none,
+ * including when it ranks nothing because of a missing or shared product ID. Prioritizes ready/marketable Gateways by
+ * their composite Cold-Acquisition Election Score, with graceful fallback to emerging gateways when a store is still
+ * accumulating lifetime history. Products on hold (out of stock) are never selected as active test candidates. The
+ * winner depends only on the set of products given (see `orderByPairwisePreference`): on an exact tie the lower product
+ * ID wins, and when the comparator cycles among the leaders, the lowest product ID among them.
+ */
+export function selectGatewayTestCandidate<T extends GatewayCandidateInput>(products: readonly T[]): T | null {
+  return listGatewayTestCandidates(products).candidates[0]?.product ?? null;
+}
+
+/**
+ * What a candidate list ranked: the products of one stored snapshot, set against the catalogue as the snapshot's
+ * producer recorded it. Read from the snapshot only; nothing is fetched.
+ */
+export interface GatewaySnapshotCoverage {
+  /** When the evaluated snapshot was built, as the snapshot records it. */
+  generated_at: string | null;
+  /** Products in the snapshot: the only products a candidate list over it can rank. */
+  snapshot_products: number;
+  /**
+   * An authoritative active-catalogue count, or null. Null when the count was unavailable, when it counted a mirror
+   * whose import was not complete, and for every snapshot older than schema 10. Never the snapshot's own product count.
+   */
+  catalogue_products: number | null;
+  /**
+   * complete: positively established that the snapshot holds every active catalogue product (the product read reached
+   * the end, nothing was cut by the snapshot cap, and the sync finished). partial: positively established that it does
+   * not. unknown: neither can be established, including an unavailable count with nothing else to go on.
+   */
+  status: "complete" | "partial" | "unknown";
+  /** false when the snapshot records that the sync building it did not finish; null when it records nothing. */
+  sync_complete: boolean | null;
+  /** recorded: from the snapshot's product coverage (schema 10). legacy: an older snapshot, which records no provenance. */
+  basis: "recorded" | "legacy";
+}
+
+const isCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+
+/** The snapshot's product coverage if it is well formed; anything else is treated as not recorded. */
+function recordedProductCoverage(value: unknown): StoreProductCoverage | null {
+  if (!value || typeof value !== "object") return null;
+  const coverage = value as Partial<StoreProductCoverage>;
+  const count = coverage.catalogue_count as Partial<{ status: string; active_products: unknown; source: unknown }> | undefined;
+  const countOk =
+    count?.status === "unavailable" ||
+    (count?.status === "known" &&
+      isCount(count.active_products) &&
+      (count.source === "shopify_count_api" || count.source === "mirror_active_count"));
+  const readOk = coverage.product_read === "complete" || coverage.product_read === "truncated" || coverage.product_read === "failed";
+  return countOk && readOk && isCount(coverage.products_evaluated) && isCount(coverage.snapshot_cap)
+    ? (coverage as StoreProductCoverage)
+    : null;
+}
+
+export function describeGatewaySnapshotCoverage(snapshot: {
+  products?: readonly unknown[] | null;
+  store?: { total_products?: number | null } | null;
+  generated_at?: string | null;
+  data_quality?: { ingestion_complete?: boolean | null; product_coverage?: unknown } | null;
+}): GatewaySnapshotCoverage {
+  const snapshotProducts = snapshot.products?.length ?? 0;
+  const ingestion = snapshot.data_quality?.ingestion_complete;
+  const syncComplete = typeof ingestion === "boolean" ? ingestion : null;
+  const generatedAt = typeof snapshot.generated_at === "string" ? snapshot.generated_at : null;
+  const recorded = recordedProductCoverage(snapshot.data_quality?.product_coverage);
+
+  if (!recorded) {
+    // An older snapshot: store.total_products is the larger of a count and the products read, so it can only show that
+    // the snapshot holds fewer products than were known. It is never taken as a catalogue count, and never as complete.
+    const total = snapshot.store?.total_products;
+    return {
+      generated_at: generatedAt,
+      snapshot_products: snapshotProducts,
+      catalogue_products: null,
+      status: isCount(total) && total > snapshotProducts ? "partial" : "unknown",
+      sync_complete: syncComplete,
+      basis: "legacy",
+    };
+  }
+
+  const count = recorded.catalogue_count;
+  const catalogueProducts =
+    count.status === "known" && (count.source === "shopify_count_api" || syncComplete === true) ? count.active_products : null;
+  const cutByCap = recorded.products_evaluated > snapshotProducts;
+  const partial =
+    recorded.product_read === "truncated" || cutByCap || (catalogueProducts !== null && catalogueProducts > snapshotProducts);
+  const complete = !partial && recorded.product_read === "complete" && syncComplete === true;
+  return {
+    generated_at: generatedAt,
+    snapshot_products: snapshotProducts,
+    catalogue_products: catalogueProducts,
+    status: partial ? "partial" : complete ? "complete" : "unknown",
+    sync_complete: syncComplete,
+    basis: "recorded",
+  };
+}
+
+/** What a displayed Gateway rank is relative to, in words. */
+export interface GatewayRankScope {
+  /** Candidates the rank was taken among; for a list that could not be ranked, the products that would have been. */
+  candidates: number;
+  /** The candidates as a kind: "in-stock Gateway candidates", or "Gateway candidates not marked out of stock". */
+  population: string;
+  population_singular: string;
+  /** "in your latest store snapshot of 1,000 products (2,400 active products in your catalogue; the rest were not ranked)" */
+  snapshot_phrase: string;
+  /** After a product name: "ranked first among 4 in-stock Gateway candidates in your latest store snapshot of …" or "the only …". Null when nothing is ranked. */
+  top_phrase: string | null;
+  /** "ranks first among the 4 in-stock Gateway candidates" or "is the only in-stock Gateway candidate". Null when nothing is ranked. */
+  position_phrase: string | null;
+  /** When the top candidate's place came from the product-ID fallback; empty otherwise. */
+  order_note: string;
+  /** The top candidate's readiness when it is not a planning candidate (review first, or unknown); empty otherwise. */
+  readiness_note: string;
+  /** That a rank is not an advertising-policy check; empty when nothing is ranked. */
+  policy_note: string;
+  /** All of it, as one visible note. */
+  sentence: string;
+}
+
+/**
+ * The scope of a displayed Gateway rank (OT-ONEOFF-01, PR A), from the list the rank came from: how many candidates it
+ * was taken among and of what kind, how many products the snapshot holds, and how much of the catalogue that is; then
+ * the top candidate's readiness when it is not a planning candidate, and that a rank is not an advertising-policy
+ * check. A candidate meets the list's role, stock and readiness-hold rules only: nothing here calls it eligible,
+ * approved or ready to launch, and no wording implies a catalogue-wide rank.
+ */
+export function gatewayRankScope<T extends GatewayCandidateInput>(input: {
+  coverage: GatewaySnapshotCoverage;
+  list: GatewayTestCandidateList<T>;
+  /** True when the caller gave the list only products marked in stock. */
+  inputInStockOnly: boolean;
+}): GatewayRankScope {
+  const { coverage, list } = input;
+  const count = (n: number) => n.toLocaleString("en-US");
+  const plural = (n: number, word: string) => `${count(n)} ${word}${n === 1 ? "" : "s"}`;
+
+  // The products the rank was (or, unranked, would have been) taken among: the kind is read from them, not assumed.
+  const members =
+    list.status === "ranked"
+      ? list.candidates.map((entry) => entry.product)
+      : list.unranked.filter((entry) => entry.reasons.length === 0).map((entry) => entry.product);
+  const n = members.length;
+  const inStock = input.inputInStockOnly || (n > 0 && members.every((product) => product.in_stock === true));
+  const qualifier = inStock ? "in-stock " : "";
+  const suffix = !inStock && n > 0 ? " not marked out of stock" : "";
+  const population = `${qualifier}Gateway candidates${suffix}`;
+  const populationSingular = `${qualifier}Gateway candidate${suffix}`;
+
+  const extent =
+    coverage.status === "complete"
+      ? "covers your whole active catalogue"
+      : coverage.status === "partial"
+        ? coverage.catalogue_products !== null
+          ? `${count(coverage.catalogue_products)} active products in your catalogue; the rest were not ranked`
+          : "not your whole catalogue; the rest were not ranked"
+        : "whether it covers your whole catalogue is unknown";
+  const sync = coverage.sync_complete === false ? "; built from a sync that did not finish" : "";
+  const snapshotPhrase = `in your latest store snapshot of ${plural(coverage.snapshot_products, "product")} (${extent}${sync})`;
+
+  const ranked = list.status === "ranked" && n > 0;
+  const top = ranked ? list.candidates[0] : null;
+  const topPhrase = !ranked
+    ? null
+    : n === 1
+      ? `the only ${populationSingular} ${snapshotPhrase}`
+      : `ranked first among ${count(n)} ${population} ${snapshotPhrase}`;
+  const positionPhrase = !ranked ? null : n === 1 ? `is the only ${populationSingular}` : `ranks first among the ${count(n)} ${population}`;
+  // The top candidate's fallback group is the first one, because the list starts with it.
+  const topGroup = top?.order_basis === "product_id" ? (list.order.product_id_groups[0]?.length ?? 0) : 0;
+  const orderNote =
+    topGroup > 1 ? `The ranking rules could not order the top ${count(topGroup)} against each other, so they are listed by product ID.` : "";
+  const readinessNote = !top
+    ? ""
+    : top.readiness === "review"
+      ? "Its readiness needs review first."
+      : top.readiness === null
+        ? "Its readiness is unknown: this snapshot has no readiness assessment for it."
+        : "";
+  const policyNote = ranked ? "The rank uses your store's sales and stock data only; it is not a Meta ad-policy check." : "";
+
+  const base =
+    n === 0
+      ? `No ${population} ${snapshotPhrase}.`
+      : list.status !== "ranked"
+        ? `${count(n)} ${n === 1 ? populationSingular : population} ${snapshotPhrase} could not be ranked, because some Gateway product IDs in it are missing, malformed or shared.`
+        : n === 1
+          ? `The only ${populationSingular} ${snapshotPhrase}.`
+          : `Ranked first among ${count(n)} ${population} ${snapshotPhrase}.`;
+  return {
+    candidates: n,
+    population,
+    population_singular: populationSingular,
+    snapshot_phrase: snapshotPhrase,
+    top_phrase: topPhrase,
+    position_phrase: positionPhrase,
+    order_note: orderNote,
+    readiness_note: readinessNote,
+    policy_note: policyNote,
+    sentence: [base, orderNote, readinessNote, policyNote].filter(Boolean).join(" "),
+  };
 }
