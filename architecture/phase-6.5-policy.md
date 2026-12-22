@@ -2303,7 +2303,7 @@ OT-ONEOFF-01 (Gateway recommendation and Meta advertising eligibility) is a stan
 - **PR A** (PR #108, merged into `staging` as `37ede10`): the shared Gateway candidate list. No policy module change.
 - **Batch B+C+H** (PR #109, merged into `staging` as `fc1d359`; approvals RA-3 and RA-6, 2026-12-21):
   - **Migration 0070** (`0070_store_evidence_package`): `store_evidence_package`, a security-definer function, EXECUTE for `service_role` only, with `brief_evidence_source`'s scope. It stores a Task 4 package outside `commit_brief_generation`, idempotently by hash; the table's checks still verify the hash and identity. Down drops the function and keeps stored rows. 0070 is applied to staging only after the G2 report is archived, as a separately approved step (OA-6).
-  - **Capture** (`src/modules/briefs/evidence-package/capture.ts`): builds the package the brief route would build (no merchant description, no model call, no credit) and stores it through 0070. Nothing called it in this batch; since PR D the Meta recommendation calls it, and the brief gate (PR E) will, each only after the channel-readiness precheck.
+  - **Capture** (`src/modules/briefs/evidence-package/capture.ts`): builds the package the brief route would build (no merchant description, no model call, no credit) and stores it through 0070. Nothing called it in this batch; since PR D the Meta recommendation calls it, and the brief gate (PR F) will, each only after the channel-readiness precheck.
   - **Service** (`service.ts`): assesses a named package (6.5-4 interpretation 1, amended above); returns the answer and authorisation row IDs it read (`inputs`), outside the key and the record; `policyChannelReadiness`, a precheck that reads the registry and ruleset chain only and writes nothing; `assessmentRequest`, the request builder the service and the owner endpoints share.
   - **Owner endpoints** (`owner.ts`): actionable-only questions and the refusal of non-actionable answers (6.5-5, amended above).
 - **G2 protections** (revision 2, section 2.10): capture is for the merchant flow only and never for G2; no package is written while the Meta ruleset chain is not ready; 0070 waits for the G2 archive; the questionnaire is not used on the G2 shop until the archive.
@@ -2392,7 +2392,7 @@ Branch `oneoff/ot-oneoff-01-pr-d-meta-recommendation`, from `staging` at `fc1d35
   - Only `deps.ts` captures.
   - Only the route reaches the module, and it exports `POST` alone.
 - **Deferred:**
-  - the brief gate, brief-version policy records and constraint enforcement on briefs (PR E);
+  - the brief gate, brief-version policy records and constraint enforcement on briefs (PR F);
   - a separately approved migration to emit mirror product IDs as text (the R3-7 audit finding);
   - re-running Phase 4 and Phase 5 when the same batch is requested again (no reuse mechanism exists; bounded by the rate limit);
   - the UI.
@@ -2402,6 +2402,40 @@ Branch `oneoff/ot-oneoff-01-pr-d-meta-recommendation`, from `staging` at `fc1d35
   - `boundaries.test.ts`: 47 tests.
   - The generate route, targeting route and `shopify-oauth` tests: 77.
   - `tsc --noEmit` and `eslint` on the changed files.
+
+#### PR E: the policy-input lock (approval RA-8, 2026-12-22)
+
+A brief rests on a policy assessment, and the assessment on the shop's catalogue, answers and authorisations and on the active Meta ruleset. Migration `0071_policy_input_lock.sql` lets `commit_brief_generation` check that none of them has changed, and stops them changing until it ends. It builds on `0070a_row_lock_order.sql` (PR #111), which gave the functions that write one shop's rows one lock order.
+
+**The lock** is one advisory lock per shop. The commit takes it alone. Every function that writes or erases an input takes it shared, so writers never wait for each other for it.
+
+| Who | Order |
+|---|---|
+| The commit | credit account; the receipt of a request already saved is returned here; workspace `FOR KEY SHARE`; policy inputs; active Meta ruleset row `FOR SHARE`; then as before |
+| Catalogue and metaobject pages, deletions of single records, answers, revocations, authorisations | workspace `FOR SHARE`; policy inputs; their rows |
+| A workspace deletion, and a redaction that names no workspace | shop `FOR NO KEY UPDATE`; workspace `FOR UPDATE`; policy inputs; then the erasures |
+| An install and a shop update | shop `FOR NO KEY UPDATE` (was `FOR UPDATE`); as before |
+
+- **Reconnect.** The weaker lock on the shop lets the foreign-key checks of a commit or a page through, which used to end in a deadlock. PostgreSQL keeps that lock on a domain change only if no full unique index covers the domain. So the unique constraint on `shops.myshopify_domain` became a unique index with a predicate that is always true. Domains are as unique as before. `policy-input-lock.db.test.mjs` pins the lock mode, the index and the uniqueness on CI's PostgreSQL 17.
+- **Timeout.** Each lock wait in the commit ends after 2 s. That is per wait, not in total. The commit then raises `policy_gate_busy` (SQLSTATE 55P03), and the brief route answers 503 with `charged: false` and `Retry-After: 5`. Nothing is written or charged, and the same request can be sent again. Writers have no timeout. A deadlock (40P01) is not reported as busy: it stays an unconfirmed save, which the browser resolves through the receipt.
+- **C1 to C6** are in `policy_gate_check`, which runs when the commit is given `p_policy`: the assessment's ID, key and constraints, and the answer and authorisation IDs the service returned. Everything else is compared with what the assessment itself recorded. The first check that fails raises `policy_gate_changed` with its name as the detail, and nothing is written.
+
+  | Check | Refuses when |
+  |---|---|
+  | C1 assessment | it is not this shop's, this product's, for Meta, and positive, with the same key and constraints |
+  | C2 ruleset | the active one is another, or it is past its hard limit |
+  | C3 package | the package differs from the assessed one in more than its economics and assessment runs |
+  | C4 evidence | the product, a variant, a recorded metafield or a recorded metaobject has changed, or a recorded gap has been filled |
+  | C5 answers | the product's answer rows differ, or an answer that counted has expired |
+  | C6 authorisations | the shop's authorisation rows differ, or one that counted has expired |
+
+**Known limitation until PR F.** No caller sends `p_policy` yet. The commit takes the locks but compares nothing, so a new brief generated before a redaction that names no workspace can still be saved after it, as before 0071. PR F (0072) sends `p_policy` and makes it mandatory.
+
+**Not in PR E, each a separate follow-up:**
+- a late catalogue page can bring back a product that was deleted (a defect that predates PR E; page retries stay off until it is fixed);
+- retry and resume of a bulk import, and the operator's recovery tool;
+- a 5 s timeout for writers, which needs that recovery first;
+- mandatory `p_policy` and the generation gate (PR F), and the UI (PR G).
 
 ## Approval record
 
@@ -2589,3 +2623,9 @@ Branch `oneoff/ot-oneoff-01-pr-d-meta-recommendation`, from `staging` at `fc1d35
   - PR #109 was merged as `fc1d359`, after `0066` was restored exactly as applied (head `fc0ec08`; exact-head CI 50895973145 green).
 
   Still separately gated: applying 0070 to staging (OA-6); merging PR D; PR E; G2, registration and activation.
+- **2026-12-22 (OT-ONEOFF-01 PR E):** The owner approved **RA-8** conditionally, with the light reconnect protocol (`n2`), a 2 s commit timeout per lock wait, and no writer timeout.
+  - PR #110 (PR D) had been merged into `staging` as `1b7286d`.
+  - The row-order prerequisite, PR #111 (`0070a`, 29 functions), was merged into `staging` on the owner's instruction as `c2f142b` (head `7f6a3ce`). Post-merge CI run 51005987473 is green.
+  - PR E (`0071`) was authorised to start at once, as described under "PR E: the policy-input lock".
+
+  Still separately gated: merging PR E; applying 0070, 0070a and 0071 to staging; PR F and PR G; G2, registration and activation.

@@ -824,6 +824,15 @@ export async function POST(request: Request) {
       return coded("product_not_found", failureRequestId);
     }
 
+    // The commit could not get a lock in time: a sync or a deletion holds the shop's data (OT-ONEOFF-01, migration 0071).
+    // It rolled back, so nothing was saved or charged. The model calls it wasted are in api_usage_log under this request.
+    if (error instanceof Error && error.message === "policy_gate_busy") {
+      console.warn("[policy_gate_busy] brief not saved after generation", { requestId: failureRequestId });
+      const busy = coded("policy_gate_busy", failureRequestId);
+      busy.headers.set("Retry-After", "5");
+      return busy;
+    }
+
     if (error instanceof Error && error.message === "regeneration_product_changed") {
       return NextResponse.json({ error: SAME_PRODUCT_REQUIRED, charged: false }, { status: 409 });
     }

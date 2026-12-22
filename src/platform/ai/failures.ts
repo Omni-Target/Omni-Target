@@ -18,6 +18,8 @@ export const FAILURE_STATUS = Object.freeze({
   style_rules_failed: 422,
   targeting_unusable: 502,
   hooks_unusable: 502,
+  /** The commit itself refused: it could not get a lock in time and rolled back (migration 0071). */
+  policy_gate_busy: 503,
 } as const);
 
 export type FailureCode = keyof typeof FAILURE_STATUS;
@@ -36,6 +38,7 @@ export const FAILURE_MESSAGES: Readonly<Record<FailureCode, string>> = Object.fr
   style_rules_failed: "The copy did not meet the writing rules. Please retry. No credit was charged.",
   targeting_unusable: "Audience targeting could not be generated. Please retry. No credit was charged.",
   hooks_unusable: "Creative hooks could not be generated. Please retry. No credit was charged.",
+  policy_gate_busy: "Your store's data was being updated, so this brief was not saved. Please try again in a moment. No credit was charged.",
 });
 
 export interface FailureBody {

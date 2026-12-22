@@ -558,6 +558,7 @@ export async function commitBriefGeneration(params: {
   /** The sealed evidence package (Phase 6, task 4; migration 0066); null for a legacy brief's regeneration. */
   p_evidence: { sha256: string; canonical: string } | null;
 }) {
+  // 0071 also takes p_policy, the assessment the brief was generated under. PR F sends it and makes it mandatory.
   const { data, error } = await supabaseAdmin.rpc("commit_brief_generation", params);
   if (!error && data && typeof data === "object" && "campaignId" in data && "versionId" in data) {
     return data;
@@ -582,6 +583,8 @@ export async function commitBriefGeneration(params: {
   if (knownBusinessErrors.includes(error.message)) {
     throw new Error(error.message);
   }
+  // 0071: a lock wait in the commit passed 2 s (55P03), and the transaction rolled back. A deadlock (40P01) is not this.
+  if (error.code === "55P03") throw new Error("policy_gate_busy");
 
   // The RPC owns credit deduction, campaign/version writes, and the receipt in
   // one database transaction. A multi-request fallback cannot preserve those

@@ -175,7 +175,7 @@ async function generate(script: Scripted[], body: Record<string, unknown> = { re
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   }));
-  return { status: response.status, body: await response.json() as Record<string, unknown> };
+  return { status: response.status, retryAfter: response.headers.get("retry-after"), body: await response.json() as Record<string, unknown> };
 }
 const trail = () => records.rows.map((row) => [row.step, row.attempt, row.outcome]);
 /** The text of a model call's user message (the copy prompt), or of its first message. */
@@ -484,6 +484,22 @@ describe("the product is the server's, found by its Shopify ID (Phase 6, task 4;
     const result = await generate([GOOD_COPY, TARGETING]);
     expect(result.status).toBe(404);
     expect(result.body).toMatchObject({ code: "product_not_found", charged: false, requestId: REQUEST_ID });
+  });
+
+  it("a commit that could not get a lock in time is policy_gate_busy: 503, uncharged, with Retry-After, and not tried again (0071)", async () => {
+    commit.mockReset().mockRejectedValue(new Error("policy_gate_busy"));
+    const result = await generate([GOOD_COPY, TARGETING]);
+    expect(result).toMatchObject({ status: 503, retryAfter: "5", body: { code: "policy_gate_busy", charged: false, requestId: REQUEST_ID } });
+    expect(isDefinitiveGenerationResponse(result.status, result.body)).toBe(true);
+    expect(commit).toHaveBeenCalledTimes(1);
+  });
+
+  it("a deadlock in the commit stays an unconfirmed save: 503, not declared uncharged, so the browser asks for the receipt", async () => {
+    commit.mockReset().mockRejectedValue(new Error("Could not confirm the brief was saved. Please retry."));
+    const result = await generate([GOOD_COPY, TARGETING]);
+    expect(result).toMatchObject({ status: 503, retryAfter: null });
+    expect(result.body).not.toHaveProperty("charged");
+    expect(isDefinitiveGenerationResponse(result.status, result.body)).toBe(false);
   });
 });
 
