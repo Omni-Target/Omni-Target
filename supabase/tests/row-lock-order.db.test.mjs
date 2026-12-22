@@ -249,6 +249,7 @@ const CASES = {
   "record_customer_compliance (orders)": { call: (s) => redactCustomer(s, 1, [5, 3]), at: (s) => rows(s, "orders", "shopify_id = 501"), free: (s) => [rows(s, "orders", "shopify_id in (503, 505)")] },
   "record_customer_compliance (inbox)": { prepare: events, call: (s) => redactCustomer(s, 3, []), at: (s) => event(s, 0), free: (s) => [otherEvents(s)] },
   finish_sync_events: { prepare: events, call: finish, at: (s) => event(s, 0), free: (s) => [otherEvents(s)] },
+  "delete_shop_synced_data (through an unbound redaction)": { prepare: async (s) => { await events(s); await unboundRequest(s); }, call: redactUnbound, at: (s) => event(s, 0), free: (s) => [otherEvents(s)] },
   "erase_brief_evidence_packages (through an unbound redaction)": { prepare: async (s) => { await capture(s); await unboundRequest(s); }, call: redactUnbound,
     at: (s) => packages(s.packages.slice(0, 1)), free: (s) => [packages(s.packages.slice(1))] },
   process_workspace_deletion: { prepare: async (s) => { await capture(s); s.deletion = (await run(redactShop(s))).deletion_id; }, call: (s) => ["process_workspace_deletion", s.deletion],
@@ -299,6 +300,7 @@ const RACES = {
   "two customer pages in opposite order": { at: (s) => rows(s, "customers", "shopify_id = 703"), a: (s) => customers(s, ALL), b: (s) => customers(s, DOWN) },
   "an order page and a customer's redaction": { at: (s) => rows(s, "orders", "shopify_id = 503"), a: (s) => orders(s, ALL), b: (s) => redactCustomer(s, 3, [4, 2]) },
   "finished sync events and a customer's redaction": { prepare: events, at: (s) => event(s, 4), a: finish, b: (s) => redactCustomer(s, 3, []) },
+  "finished sync events and an unbound shop redaction": { prepare: async (s) => { await events(s); await unboundRequest(s); }, at: (s) => event(s, 4), a: finish, b: redactUnbound },
   // The request is refused once the redaction has the shop; it must still not deadlock.
   "a transfer request that closes an expired one, and shop/redact": { prepare: transfer("expired"), at: transferRow, a: ask, b: redactShop, refused: /shop_not_transferable|shop_not_bound/ },
   "a Meta disconnect and shop/redact": { prepare: async (s) => { await run(storeMeta(s)); }, at: (s) => ["select 1 from public.workspace_meta_connections where workspace_id = $1", s.workspace], a: (s) => ["clear_meta_connection", s.workspace, s.actor], b: redactShop },
