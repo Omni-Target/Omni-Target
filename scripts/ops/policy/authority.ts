@@ -28,7 +28,7 @@ export const TRUST_ROOT_PATH = "architecture/policy-approvals/trusted-signers.js
 export const TRUST_ROOT_SCHEMA = "omnitarget.policy.trusted-signers.v1";
 
 /** rule_owner: approves and runs every lifecycle operation. p22_second_reviewer: the P22 second reviewer of the staging
- * sample (the CEO). source_reviewer: re-reads the ruleset's sources for a freshness review (never the rule owner). */
+ * sample. source_reviewer: re-reads the ruleset's sources for a freshness review (never the rule owner). */
 export const ROLES = ["rule_owner", "p22_second_reviewer", "source_reviewer"] as const;
 export type Role = (typeof ROLES)[number];
 

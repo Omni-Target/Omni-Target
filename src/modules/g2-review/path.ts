@@ -2,7 +2,10 @@
 export const REVIEW_PATH = "/g2/review";
 export const isReviewPath = (pathname: string) => pathname === "/g2" || pathname.startsWith("/g2/");
 
-/** The Clerk host a publishable key names: `pk_test_` or `pk_live_`, then the host and a `$` in base64. */
+/**
+ * The Clerk host a publishable key names: `pk_test_` or `pk_live_`, then the host and a `$` in base64. The review page has
+ * no sign-in, but the app's shared layout loads Clerk on every page.
+ */
 export function clerkHost(publishableKey: string | undefined): string | null {
   const encoded = /^pk_(?:test|live)_([A-Za-z0-9+/=]+)$/.exec(publishableKey ?? "")?.[1];
   const host = encoded ? atob(encoded).replace(/\$$/, "") : "";

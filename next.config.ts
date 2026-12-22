@@ -61,7 +61,7 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
-      // The G2 review page may connect only to this app and to Clerk, which signs the reviewer in.
+      // The G2 review page may connect only to this app and to Clerk, which the shared layout loads on every page.
       { source: "/g2/:path*", headers: reviewSecurityHeaders(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY) },
     ];
   },

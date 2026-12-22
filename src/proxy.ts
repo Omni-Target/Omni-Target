@@ -3,9 +3,9 @@ import {
   createRouteMatcher,
   clerkClient,
 } from "@clerk/nextjs/server";
-import { NextResponse } from "next/server";
+import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 import { isSignedShopifyAppEntry } from "@/lib/shopify-oauth";
-import { isReviewPath, REVIEW_PATH } from "@/modules/g2-review/path";
+import { REVIEW_PATH } from "@/modules/g2-review/path";
 
 // Map old step values to new ones
 const STEP_MAP: Record<string, string> = {
@@ -59,7 +59,7 @@ interface CachedUserMetadata {
 const userMetadataCache = new Map<string, CachedUserMetadata>();
 const METADATA_CACHE_TTL_MS = 5 * 60_000; // 5 minutes
 
-export default clerkMiddleware(async (auth, request) => {
+const appProxy = clerkMiddleware(async (auth, request) => {
   const nextUrl = request.nextUrl;
   const planParam = nextUrl.searchParams.get("plan")?.toLowerCase();
   const validPlans = ["free", "starter", "growth", "scale"];
@@ -129,8 +129,6 @@ export default clerkMiddleware(async (auth, request) => {
       nextUrl.searchParams.forEach((val, key) => {
         loginUrl.searchParams.set(key, val);
       });
-      // A G2 reviewer returns to the review page after signing in, not to the merchant dashboard.
-      if (isReviewPath(nextUrl.pathname)) loginUrl.searchParams.set("redirect_url", REVIEW_PATH);
       const res = NextResponse.redirect(loginUrl);
       if (hasValidPlan) {
         res.cookies.set("selected_plan", planParam, { path: "/", maxAge: 3600, sameSite: "lax" });
@@ -138,13 +136,11 @@ export default clerkMiddleware(async (auth, request) => {
       return res;
     }
 
-    // Only enforce onboarding on standard page routes. A G2 reviewer is not a merchant and has no store to connect;
-    // the review page itself refuses everyone but the two named reviewers.
+    // Only enforce onboarding on standard page routes
     if (
       userId &&
       !request.nextUrl.pathname.startsWith("/api/") &&
-      !request.nextUrl.pathname.startsWith("/_next/") &&
-      !isReviewPath(request.nextUrl.pathname)
+      !request.nextUrl.pathname.startsWith("/_next/")
     ) {
       // Prefer the onboarding step from the session-token claims — that's a
       // pure JWT read, no network call. This requires a Clerk session-token
@@ -233,6 +229,16 @@ export default clerkMiddleware(async (auth, request) => {
     }
   }
 });
+
+/**
+ * The G2 review page is public, by the owner's decision (2026-12-22), and has no session. It skips Clerk altogether
+ * rather than joining isPublicRoute: on a development instance Clerk redirects a first-time visitor to its own site, even on
+ * a public route. Only this exact path does so; everything else, /g2 included, goes through the rules above.
+ */
+export default function proxy(request: NextRequest, event: NextFetchEvent) {
+  if (request.nextUrl.pathname === REVIEW_PATH) return NextResponse.next();
+  return appProxy(request, event);
+}
 
 export const config = {
   matcher: [

@@ -37,9 +37,9 @@ export function FinishDialog({ open, onOpenChange, assignment, file, statuses, f
       {left.length > 0 ? links(left) : (
         <div className="space-y-4 text-sm leading-relaxed text-muted-foreground">
           {flagged.length > 0 && <div><p className="font-medium text-foreground">{flagged.length} {flagged.length === 1 ? "is" : "are"} still flagged to come back to</p>{links(flagged)}</div>}
-          <p>Finishing records your name, <span className="font-medium text-foreground">{assignment.reviewer}</span>, and the time, and locks your answers. You then download the file and hand it over yourself. Nothing is sent from here.</p>
+          <p>Finishing locks your answers and writes the time and your name into the file, as <span className="font-medium text-foreground">{assignment.reviewer}</span>{assignment.reviewer !== assignment.userId && ". That is what the approved ruleset calls you, and the signing step needs exactly that"}. You then download the file and hand it over yourself. Nothing is sent from here.</p>
           <label className="flex cursor-pointer gap-3 text-foreground"><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} className="mt-1 size-4 shrink-0 accent-brand-600" />
-            <span>I labelled every product myself, on the facts shown, and have not seen the engine’s results or the other reviewer’s answers.</span></label>
+            <span>I am {assignment.userId}. I labelled every product myself, on the facts shown, and have not seen the engine’s results or the other reviewer’s answers.</span></label>
           {problem && <p role="alert" className="font-medium text-danger-700">{problem}</p>}
         </div>
       )}
@@ -58,7 +58,7 @@ export function Finished({ review, assignment }: { review: Review; assignment: A
     <main className="mx-auto w-full max-w-2xl px-5 py-12 sm:px-8 sm:py-16">
       <CheckCircle2 className="size-8 text-success-600" aria-hidden />
       <h1 className="mt-4 text-balance text-2xl font-semibold tracking-[-0.015em]">Your review is finished</h1>
-      <p className="mt-2 text-[0.9375rem] leading-relaxed text-muted-foreground">{review.totals.reviewed} products reviewed by {assignment.reviewer}, {when(latest.completed_at)}. Your answers are locked.</p>
+      <p className="mt-2 text-[0.9375rem] leading-relaxed text-muted-foreground">{review.totals.reviewed} products reviewed by {assignment.userId}, {when(latest.completed_at)}. Your answers are locked.</p>
       <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
         <Button size="lg" onClick={() => void review.downloadVersion(latest)}><Download className="size-4" aria-hidden />Download review-{assignment.role}.json</Button>
         <p role="status" className={downloaded ? "text-sm text-muted-foreground" : "text-sm font-medium text-warning-700"}>{downloaded ? "Downloaded" : "Not downloaded yet"}</p>
@@ -68,7 +68,7 @@ export function Finished({ review, assignment }: { review: Review; assignment: A
       <h2 className="mt-10 text-base font-semibold">What to do next</h2>
       <ol className="mt-3 max-w-[65ch] list-decimal space-y-2 pl-5 text-[0.9375rem] leading-relaxed text-muted-foreground">
         <li>Hand the file to the operator privately. It replaces the blank file of the same name in the private run folder.</li>
-        <li>Attest it with your own signing key before you see anything else. The operator can check it against the SHA-256 below.</li>
+        <li>Attest it with your own signing key before you see anything else. This page did not check who you are, and that signature does. The operator can check the file against the SHA-256 below.</li>
         <li>Say nothing about any product to the other reviewer until both reviews are attested.</li>
       </ol>
 

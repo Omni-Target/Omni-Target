@@ -34,7 +34,7 @@ export function blankFile(role: ReviewerRole = "rule_owner", change: (file: Reco
 
 export async function assignment(role: ReviewerRole = "rule_owner"): Promise<Assignment> {
   return {
-    userId: role === "rule_owner" ? "user_SyntheticOwner" : "user_SyntheticSecond", role, reviewer: role === "rule_owner" ? "Synthetic Owner" : "Synthetic Second", runId: RUN,
+    userId: role === "rule_owner" ? "SyntheticOne" : "SyntheticTwo", role, reviewer: role === "rule_owner" ? "Synthetic Owner" : "Synthetic Second", runId: RUN,
     fileSha256: await sha256Hex(blankFile(role)),
   };
 }

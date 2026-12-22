@@ -206,7 +206,7 @@ pnpm exec tsx --tsconfig scripts/ops/policy/tsconfig.json scripts/ops/policy/sam
 
 - Everything after it is unchanged: review, `attest`, `measure`, reconciliation, acceptance, `sign-report`, `report`, `summary`, `limitations`, `archive`, `close`.
 - `evidence.json` and `freeze-report.json` are private like `sample.json`, and `close` removes them with it. Neither reviewer opens the three before both reviews are attested.
-- Each reviewer can fill in their own file at `/g2/review` instead of by hand (`scripts/ops/runbooks/g2-review.md`). The file it exports replaces the blank one in the run folder, and is attested as before.
+- Each reviewer can fill in their own file at `/g2/review` instead of by hand (`scripts/ops/runbooks/g2-review.md`). The page is public and its reviewer identifiers (`Michael`, `Dante`) are self-declared, so it proves nobody's identity: `attest` does. The file it exports replaces the blank one in the run folder, and is attested as before. It names the rule owner `product owner` and the second reviewer `Dante`; `attest` refuses it unless the trust root's `person` for each is spelt exactly so.
 - A measure with no member reads `not measurable` in the reviewers' view, never zero or passed.
 - `limitations` also writes the fixed cohort's required disclosures to `limitations-fixed-cohort.txt`. The limitations statement must carry them, including that the cohort is synthetic, not a random sample, and that the `3/n` bounds do not estimate real merchants' error rates.
 

@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { useAuth, useClerk } from "@clerk/nextjs";
 import { List } from "lucide-react";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Logo } from "@/components/shared/logo";
@@ -25,7 +24,7 @@ function Notice({ title, children }: { title: string; children?: React.ReactNode
 
 /**
  * True when this document was loaded at /g2, so its Content-Security-Policy and switched-off error reporting apply
- * (path.ts, instrumentation-client.ts). Reached by an in-app navigation, for example after signing in, the page reloads.
+ * (path.ts, instrumentation-client.ts). Reached by a navigation inside the app, the page reloads.
  */
 function loadedHere(): boolean {
   const [navigation] = performance.getEntriesByType("navigation");
@@ -35,16 +34,11 @@ function loadedHere(): boolean {
 export function Workspace({ assignment }: { assignment: Assignment }) {
   const mounted = useMounted();
   const here = mounted && loadedHere();
-  const { isLoaded, userId } = useAuth();
   React.useEffect(() => {
     if (mounted && !here) window.location.reload();
   }, [mounted, here]);
 
-  if (!here || !isLoaded) return <Notice title="Opening your review" />;
-  // Another tab signed out, or into another account: nothing of this review stays on screen.
-  if (userId !== assignment.userId) {
-    return <Notice title="You are signed out of this review"><p>Your answers are still stored in this browser. Sign in with your own account to go on.</p><Button onClick={() => window.location.reload()}>Sign in</Button></Notice>;
-  }
+  if (!here) return <Notice title="Opening your review" />;
   return <Session key={reviewKey(assignment)} assignment={assignment} />;
 }
 
@@ -59,13 +53,12 @@ function Session({ assignment }: { assignment: Assignment }) {
 }
 
 function Header({ assignment, children }: { assignment: Assignment; children?: React.ReactNode }) {
-  const { signOut } = useClerk();
   return (
     <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-border bg-surface px-4 py-2.5 sm:px-5">
       <Logo size={26} />
       <p className="text-sm font-semibold">Product review</p>
       <div className="order-last flex w-full flex-wrap items-center gap-x-4 gap-y-2 md:order-none md:ml-auto md:w-auto">{children}</div>
-      <p className="ml-auto text-sm text-muted-foreground md:ml-0">{assignment.reviewer}<Button variant="link" size="sm" className="ml-3 h-auto text-sm" onClick={() => void signOut({ redirectUrl: "/login" })}>Sign out</Button></p>
+      <p className="ml-auto text-sm text-muted-foreground md:ml-0">Reviewing as {assignment.userId}</p>
     </header>
   );
 }

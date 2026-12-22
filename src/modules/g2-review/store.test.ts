@@ -2,6 +2,7 @@
 import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { openReviewFile, sha256Hex, writeReviewFile, type Assignment, type Label } from "./contract";
+import { reviewAssignment } from "./reviewers";
 import { openReviewStore, ReviewLocked } from "./store";
 import { assignment, blankFile, complete, ids } from "./test-kit";
 
@@ -41,7 +42,29 @@ describe("saving and resuming", () => {
     expect(await (await openReviewStore(await assignment(), browser)).load()).toBeNull();
   });
 
-  it("keeps the two reviewers apart in one browser, both ways", async () => {
+  it("keeps Michael's and Dante's work apart in one browser, finished versions included", async () => {
+    const open = async (id: "Michael" | "Dante") => {
+      const real = reviewAssignment(id);
+      if (!real) throw new Error("no such reviewer");
+      const a = { ...(await assignment(real.role)), userId: real.userId, reviewer: real.reviewer };
+      return { a, store: await openReviewStore(a, browser) };
+    };
+    const michael = await open("Michael");
+    await michael.store.start(await opened(michael.a));
+    await michael.store.saveLabels(everything({ ...complete, reasoning: "by Michael" }));
+    const finished = await michael.store.finish(AT);
+    expect(JSON.parse(finished.text)).toMatchObject({ reviewer: "product owner", reviewer_role: "rule_owner", completed_at: AT });
+    const dante = await open("Dante");
+    expect(await dante.store.load()).toBeNull();
+    await dante.store.start(await opened(dante.a));
+    const seen = await dante.store.load();
+    expect(seen?.versions).toEqual([]);
+    expect(JSON.stringify([...(seen?.labels.values() ?? [])])).not.toContain("by Michael");
+    await dante.store.remove();
+    expect((await michael.store.load())?.versions).toEqual([finished]);
+  });
+
+  it("keeps the two roles apart in one browser, both ways", async () => {
     const owner = await started("rule_owner");
     const second = await started("second_reviewer");
     await owner.store.saveLabels(new Map([[ids[0], complete]]));
@@ -53,9 +76,9 @@ describe("saving and resuming", () => {
     expect((await second.store.load())?.labels.get(ids[1])).toMatchObject({ reasoning: "another reviewer" });
   });
 
-  it("does not open for another account, or for another file", async () => {
+  it("does not open for another identifier, or for another file", async () => {
     const { a } = await started();
-    expect(await (await openReviewStore({ ...a, userId: "user_SomeoneElse1" }, browser)).load()).toBeNull();
+    expect(await (await openReviewStore({ ...a, userId: "Someone" }, browser)).load()).toBeNull();
     expect(await (await openReviewStore({ ...a, fileSha256: "c".repeat(64) }, browser)).load()).toBeNull();
   });
 

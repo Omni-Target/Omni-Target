@@ -545,10 +545,10 @@ describe("the private sample evidence stays private (Phase 6.5, task 6 close-out
 
 describe("the G2 review stays in the reviewer's browser (G2-AM-1)", () => {
   const review = files.filter(({ path }) => /^(modules|components)\/g2-review\/|^app\/g2\//.test(path) && !path.endsWith("/test-kit.ts"));
-  const browser = review.filter(({ path }) => !path.endsWith("/access.ts") && !path.endsWith("/page.tsx"));
+  const browser = review.filter(({ path }) => !path.endsWith("/reviewers.ts") && !path.endsWith("/page.tsx"));
 
   it("is a page and its modules, with no route handler or server action", () => {
-    expect(review.filter(({ path }) => path.startsWith("app/")).map(({ path }) => path)).toEqual(["app/g2/review/page.tsx"]);
+    expect(review.filter(({ path }) => path.startsWith("app/")).map(({ path }) => path).sort()).toEqual(["app/g2/review/not-found.tsx", "app/g2/review/page.tsx"]);
     expect(files.filter(({ path, text }) => /^app\/.*\/route\.ts$/.test(path) && /g2-review|\/g2\//.test(text))).toEqual([]);
     for (const { path, text } of review) expect(text, path).not.toMatch(/["']use server["']/);
   });
@@ -561,10 +561,15 @@ describe("the G2 review stays in the reviewer's browser (G2-AM-1)", () => {
     }
   });
 
-  it("reads who may enter only on the server, in the page", () => {
-    expect(files.find(({ path }) => path === "modules/g2-review/access.ts")?.text).toMatch(/^import "server-only";/m);
-    expect(files.filter(({ text }) => /g2-review\/access["']/.test(text)).map(({ path }) => path)).toEqual(["app/g2/review/page.tsx"]);
-    expect(files.filter(({ text }) => /G2_REVIEW_ACCESS/.test(text)).map(({ path }) => path).sort()).toEqual(["app/g2/review/page.tsx", "modules/g2-review/access.ts"]);
+  it("resolves the reviewer on the server, in the page, from user_id alone: the browser gets one assignment", () => {
+    expect(files.find(({ path }) => path === "modules/g2-review/reviewers.ts")?.text).toMatch(/^import "server-only";/m);
+    expect(files.filter(({ text }) => /g2-review\/reviewers["']/.test(text)).map(({ path }) => path)).toEqual(["app/g2/review/page.tsx"]);
+    expect(files.find(({ path }) => path === "app/g2/review/page.tsx")?.text.match(/await searchParams\)[.\w]*/g)).toEqual(["await searchParams).user_id"]);
+  });
+
+  it("is public and has no sign-in of any kind: no Clerk, session, password, cookie or access setting", () => {
+    for (const { path, text } of review) expect(text, path).not.toMatch(/from\s+["']@clerk|\bauth\(|useAuth|useUser|signIn\b|signOut|password|next\/headers|process\.env/i);
+    expect(files.filter(({ text }) => /G2_REVIEW_ACCESS/.test(text)).map(({ path }) => path)).toEqual([]);
   });
 
   it("never names what a reviewer must not see: a pool, the seed, an engine result, or the private run's files", () => {

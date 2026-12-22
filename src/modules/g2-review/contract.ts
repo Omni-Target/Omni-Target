@@ -56,11 +56,15 @@ const fileSchema = z.strictObject({
 });
 export type ReviewFile = z.infer<typeof fileSchema>;
 
-/** Who is reviewing, and the one file they may open. The page gives a reviewer their own, and says nothing of the other. */
+/**
+ * Who the visitor says they are, and the one file that identifier may open. The page gives a reviewer their own, and says
+ * nothing of the other. Checking a file against it proves the file is the right one, never who is holding it.
+ */
 export interface Assignment {
+  /** The reviewer identifier from the page's address. Self-declared. */
   userId: string;
   role: ReviewerRole;
-  /** Exactly as the trust root names them. */
+  /** The name the finished file carries, exactly as `attest` expects it. */
   reviewer: string;
   runId: string;
   /** SHA-256 of the blank review file the sample tool wrote for this role. */

@@ -2331,12 +2331,20 @@ v2 records are refused. No record of either version exists.
 
 #### The blind review page (`/g2/review`)
 
-A page for the two reviewers to label the sample, in place of editing JSON by hand. It is a G2 tool, not a merchant screen, and not part of the frontend rebuild. Custody, access and the release plan are in `scripts/ops/runbooks/g2-review.md`. It is not deployed.
+A page for the two reviewers to label the sample, in place of editing JSON by hand. It is a G2 tool, not a merchant screen, and not part of the frontend rebuild. Custody, the two links and the release plan are in `scripts/ops/runbooks/g2-review.md`. It is not deployed.
 
-- **Who enters.** The existing Clerk sign-in, then `G2_REVIEW_ACCESS` (`src/modules/g2-review/access.ts`): exactly two confirmed Clerk user IDs, each with one role and one file. Unset or invalid, it lets nobody in. Both reviewers' real IDs are still to be confirmed.
+- **Who enters.** Anyone with the link: the page is public, with no login, by the owner's decision of 2026-12-22. `user_id` in the address picks one of two fixed reviewers (`src/modules/g2-review/reviewers.ts`), and anything else is a 404:
+
+  | `user_id` | Reviewer | Role | Name in the finished file |
+  |---|---|---|---|
+  | `Michael` | The CEO, who is the product owner | `rule_owner` | `product owner`, the approver the ruleset names |
+  | `Dante` | The independent second reviewer (P22) | `second_reviewer` | `Dante`, which the trust root's P22 entry must match |
+
+- **What that does not prove.** The identifier is self-declared. The page neither authenticates a reviewer nor enforces isolation between the two. Attestation (`sample.ts attest`), with each reviewer's own key, is the step that verifies identity, and it is unchanged. A review done under another person's identifier is not that person's review.
+- **The one public path** is `/g2/review`, which `src/proxy.ts` lets past Clerk. Every other route asks for a session as before.
 - **What the server holds.** No product, answer or progress. There is no API route, server action or table. A reviewer's page names only their own assignment.
-- **The file.** The reviewer opens the blind file they were given. With its answers emptied, it must be byte for byte the file `freeze` wrote, by SHA-256, so a changed file or the other reviewer's is refused (`contract.ts`).
-- **The answers.** Kept in the reviewer's own browser (IndexedDB, `store.ts`) until they download them. Finishing locks them; a correction is a new version beside the first.
+- **The file.** It reaches the reviewer privately, never from this page. The reviewer opens the blind file they were given. With its answers emptied, it must be byte for byte the file `freeze` wrote, by SHA-256, so a changed file or the other reviewer's is refused (`contract.ts`). That checks the file, not the person.
+- **The answers.** Kept in the reviewer's own browser (IndexedDB, `store.ts`), in a separate record for each identifier, until they download them. The storage is not encrypted, so each reviewer uses their own device or browser profile. Finishing locks them; a correction is a new version beside the first.
 - **The format.** Unchanged: `omnitarget.policy.sample-review.v1`. Application code may not import `scripts/ops`, so the page states the format again, and `scripts/ops/policy/review-interface.test.ts` holds the two together.
 - **Leaks.** `boundaries.test.ts` refuses a request, log, telemetry call or address change in the page's browser code, and any mention of a pool, the seed or an engine result.
 
@@ -2667,12 +2675,18 @@ A brief rests on a policy assessment, and the assessment on the shop's catalogue
   - PR #109 was merged as `fc1d359`, after `0066` was restored exactly as applied (head `fc0ec08`; exact-head CI 50895973145 green).
 
   Still separately gated: applying 0070 to staging (OA-6); merging PR D; PR E; G2, registration and activation.
+- **2026-12-22 (G2 method amendment G2-AM-1):** The owner, also as rule owner, approved the fixed cohort for the G2 sample (see "G2 method amendment G2-AM-1") and authorised its freeze and the blind review interface. The sample was frozen the same day as run `p656-20261222T103000Z`: 150 products, 4 stored packages and 146 built, read-only and at no cost. Its files are private. It narrowly amends D8, Task 6.5-6's stored-packages-only rule and OT-ONEOFF-01 revision 2 section 2.10; D13 stays withdrawn. The owner had declined the 146 paid briefs D8 needed.
+
+  Still separately gated: both human reviews and attestations; reconciliation and acceptance; signing the report; signing and encryption keys and the trust root; Stage C and the archive; registration, approval, freshness review and activation; the activation lock; applying 0070, 0070a, 0071 and 0072; merging PR #113; deploying the interface. G2 is held.
+- **2026-12-22 (G2 reviewer access, PR #114):** The owner replaced the review page's planned Clerk access with a public page, and decided:
+  - `/g2/review` needs no login, password or account check. The reviewer identifiers are `Michael` and `Dante`.
+  - The CEO is the product owner, and is the rule-owner reviewer `Michael`. `Dante` is the independent P22 reviewer.
+  - The frozen run folder stays on the computer it is on. Neither reviewer opens `sample.json`, `evidence.json` or `freeze-report.json` before both reviews are submitted and attested.
+
+  The identifiers are self-declared and prove nobody's identity; each reviewer's attestation, under a key in the trust root, does that later. No key, signer or person was added to the trust root. The author of a ruleset still may not approve it: the ruleset's author is the principal agent and its approver the product owner, and this decision waives nothing. The fixed cohort is unchanged under G2-AM-1. G2 stays held until both reviews and every later gate are complete.
 - **2026-12-22 (OT-ONEOFF-01 PR E):** The owner approved **RA-8** conditionally, with the light reconnect protocol (`n2`), a 2 s commit timeout per lock wait, and no writer timeout.
   - PR #110 (PR D) had been merged into `staging` as `1b7286d`.
   - The row-order prerequisite, PR #111 (`0070a`, 29 functions), was merged into `staging` on the owner's instruction as `c2f142b` (head `7f6a3ce`). Post-merge CI run 51005987473 is green.
   - PR E (`0071`) was authorised to start at once, as described under "PR E: the policy-input lock".
 
   Still separately gated: merging PR E; applying 0070, 0070a and 0071 to staging; PR F and PR G; G2, registration and activation.
-- **2026-12-22 (G2 method amendment G2-AM-1):** The owner, also as rule owner, approved the fixed cohort for the G2 sample (see "G2 method amendment G2-AM-1") and authorised its freeze and the blind review interface. The sample was frozen the same day as run `p656-20261222T103000Z`: 150 products, 4 stored packages and 146 built, read-only and at no cost. Its files are private. It narrowly amends D8, Task 6.5-6's stored-packages-only rule and OT-ONEOFF-01 revision 2 section 2.10; D13 stays withdrawn. The owner had declined the 146 paid briefs D8 needed.
-
-  Still separately gated: both human reviews and attestations; reconciliation and acceptance; signing the report; signing and encryption keys and the trust root; Stage C and the archive; registration, approval, freshness review and activation; the activation lock; applying 0070, 0070a, 0071 and 0072; merging PR #113; deploying the interface. G2 is held.

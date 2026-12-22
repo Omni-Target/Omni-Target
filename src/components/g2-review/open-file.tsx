@@ -51,6 +51,8 @@ export function FilePicker({ id, label, read, onOpened, compact = false }: {
   );
 }
 
+const ROLE_NAMES = { rule_owner: "the rule owner", second_reviewer: "the independent second reviewer" } as const;
+
 export const WHERE_KEPT = "Your answers are stored only in this browser, on this computer, until you download them.";
 
 export function OpenFile({ assignment, read, onOpened, problem }: {
@@ -62,16 +64,19 @@ export function OpenFile({ assignment, read, onOpened, problem }: {
     <main className="mx-auto w-full max-w-2xl px-5 py-12 sm:px-8 sm:py-20">
       <h1 className="text-balance text-2xl font-semibold tracking-[-0.015em]">Open your review file</h1>
       <p className="mt-3 max-w-[65ch] text-[0.9375rem] leading-relaxed text-muted-foreground">
+        This page is for <span className="font-medium text-foreground">{assignment.userId}</span>, {ROLE_NAMES[assignment.role]}. If that isn’t you, close it and open your own link. Nobody checks who you are here: your signature on the finished file does that later.
+      </p>
+      <p className="mt-3 max-w-[65ch] text-[0.9375rem] leading-relaxed text-muted-foreground">
         You were given one file, <span className="font-medium text-foreground">review-{assignment.role}.json</span>. It holds the 150 products and the instructions. If you started on another computer, open the copy you saved there.
       </p>
       <div className="mt-7"><FilePicker id="review-file" label="Choose the file" read={read} onOpened={onOpened} /></div>
       {problem && <p role="alert" className="mt-3 text-sm font-medium text-danger-700">This browser could not store your review, so it was not opened. {problem}</p>}
       <h2 className="mt-10 text-base font-semibold">Before you start</h2>
       <ul className="mt-3 max-w-[65ch] list-disc space-y-2 pl-5 text-[0.9375rem] leading-relaxed text-muted-foreground marker:text-border-strong">
+        <li><span className="font-medium text-foreground">Use your own device, or at least your own browser profile.</span> Your answers are not encrypted here, so anyone who uses the same profile can open and read them.</li>
         <li>{WHERE_KEPT} Nothing you open or write here is sent to Omni Target.</li>
         <li>Clearing this site’s data loses them, and so does closing a private window. Save a copy whenever you stop.</li>
-        <li>Use your own computer and browser profile, not one the other reviewer uses.</li>
-        <li>Review alone. Don’t discuss any product with the other reviewer until both reviews are complete.</li>
+        <li>Review alone. Don’t discuss any product with the other reviewer until both reviews are attested.</li>
       </ul>
     </main>
   );

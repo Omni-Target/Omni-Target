@@ -2,8 +2,9 @@
  * Where a G2 review is kept: this browser's IndexedDB, and nowhere else. No function here or on the page sends a label,
  * a product or a progress figure to any server.
  *
- * One record per person and assigned file, so another account in the same browser never opens it from the page. Each
- * change is written at once. A finished review is locked inside the write itself: a label can change only after the
+ * One record per reviewer identifier and assigned file, so the page never shows one reviewer's work under the other's
+ * identifier. That is separation, not protection: whoever uses this browser profile can open either address. Each change
+ * is written at once. A finished review is locked inside the write itself: a label can change only after the
  * reviewer reopens it, and every finished version is kept with its time and SHA-256.
  */
 import { labelIssues, ruleIds, sha256Hex, writeReviewFile, type Assignment, type Completion, type Label, type OpenedReview, type ReviewFile } from "./contract";
