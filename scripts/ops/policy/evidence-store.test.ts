@@ -19,7 +19,7 @@ import { fakeKem, fakeR2, type FakeStep } from "./test-kit";
  * age path is tested in evidence-envelope.test.ts). No network, credential or real evidence: every report is synthetic.
  */
 const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
-const SCHEMA = "omnitarget.policy.sample-report.v2";
+const SCHEMA = "omnitarget.policy.sample-report.v3";
 const fk = fakeKem();
 const owner = fk.identity("rule-owner");
 const p22 = fk.identity("p22-reviewer");

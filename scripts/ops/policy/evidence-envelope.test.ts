@@ -18,7 +18,7 @@ import { fakeKem } from "./test-kit";
  * recipients file. The key wrapping is the in-memory stand-in, then age itself where it is installed (it is not in CI).
  */
 const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
-const SCHEMA = "omnitarget.policy.sample-report.v2";
+const SCHEMA = "omnitarget.policy.sample-report.v3";
 const PLAINTEXT = Buffer.from(canonicalJson({ schema: SCHEMA, secret_marker: "private sample content", valid: true }), "utf8");
 const fk = fakeKem();
 const owner = fk.identity("rule-owner", 2);
@@ -147,7 +147,7 @@ describe("open: any change to the envelope is refused", () => {
   it("every authenticated header field: the content's schema, SHA-256 and size, the IV, a recipient's name or role", () => {
     const base = e();
     const changes: Array<(x: Envelope) => Envelope> = [
-      (x) => ({ ...x, content: { ...x.content, schema: "omnitarget.policy.sample-report.v3" } }),
+      (x) => ({ ...x, content: { ...x.content, schema: "omnitarget.policy.sample-report.v4" } }),
       (x) => ({ ...x, content: { ...x.content, sha256: "0".repeat(64) } }),
       (x) => ({ ...x, content: { ...x.content, size: x.content.size + 1 } }),
       (x) => ({ ...x, cipher: { ...x.cipher, iv: flipBase64(x.cipher.iv) } }),

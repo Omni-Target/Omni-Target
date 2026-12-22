@@ -95,7 +95,7 @@ describe("signatures: only the right person's trusted key, over exactly this tex
     const other = kit.sign("owner", NAMESPACES.authority, MESSAGE.replace("approve", "activate"));
     expect(check({ signature: other })).toMatchObject({ ok: false });
     expect(check({ message: `${MESSAGE} ` })).toMatchObject({ ok: false });
-    for (const namespace of [NAMESPACES.operator, NAMESPACES.sample_labels, NAMESPACES.sample_report, NAMESPACES.source_review]) {
+    for (const namespace of [NAMESPACES.operator, NAMESPACES.source_review]) {
       expect(check({ signature: kit.sign("owner", namespace, MESSAGE) }), namespace).toMatchObject({ ok: false });
     }
   });

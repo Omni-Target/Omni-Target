@@ -527,18 +527,18 @@ describe("the private sample evidence stays private (Phase 6.5, task 6 close-out
 
   it("commits no sample report: no tracked JSON outside the tests carries the report schema", () => {
     const reports = walk(ROOT, (name) => name.endsWith(".json"))
-      .filter((path) => readFileSync(path, "utf8").includes('"omnitarget.policy.sample-report.v2"'))
+      .filter((path) => readFileSync(path, "utf8").includes('"omnitarget.policy.sample-report.v'))
       .map((path) => relative(ROOT, path));
     expect(reports).toEqual([]);
   });
 
-  it("prints no report content: what a reviewer reads goes to a private file, and the report to sample-report.json", () => {
+  it("prints no report content: the readable copy goes to a private file, and the report to sample-report.json", () => {
     const sample = readFileSync(join(ROOT, "scripts/ops/policy/sample.ts"), "utf8");
     expect(sample.match(/process\.stdout\.write\(/g)).toHaveLength(1);
-    for (const line of sample.split("\n").filter((l) => /renderReportBody\(/.test(l) && !/^import|^\s+labelAttestationProblems/.test(l))) {
+    for (const line of sample.split("\n").filter((l) => /renderReportBody\(/.test(l))) {
       expect(line).toMatch(/privately\(/);
     }
-    expect(sample).not.toMatch(/process\.stderr\.write\([^)]*(?:JSON\.stringify\(statement|renderReportBody)/);
+    expect(sample).not.toMatch(/process\.stderr\.write\([^)]*renderReportBody/);
     expect(sample).toMatch(/writeFileSync\(localPath\(path\), text, \{ mode: 0o600, flag: "wx" \}\)/);
   });
 });

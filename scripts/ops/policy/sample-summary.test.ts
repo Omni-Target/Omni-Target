@@ -1,35 +1,23 @@
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { canonicalJson } from "@/modules/briefs/evidence-package/canonical";
-import { parseTrustRoot, sshKeygenVerifier, type Namespace } from "./authority";
 import { GROUP_MINIMUM, HIGH_RISK_AREAS, POOLS, QUOTAS, SAMPLE_SIZE, SAMPLE_THRESHOLDS, type Label } from "./sample-core";
 import { expectedSelection, sha256Hex, type ReportBody, type ReportContext } from "./sample-report";
 import { SAMPLE_SUMMARY_SCHEMA, sampleSummary, sampleSummarySchema, summaryMatches, type SampleSummary } from "./sample-summary";
-import { signedReport, signerEntry, syntheticBody, syntheticSample, testKeys, trustRootJson } from "./test-kit";
+import { sampleReport, syntheticBody, syntheticSample } from "./test-kit";
 
 /**
  * Phase 6.5, task 6 close-out (PR 2; D4): the public summary of a sample report. The approved inventory exactly; every
  * figure recomputed from the validated cross-tab, never copied from the report's rate fields; nothing that identifies
  * the sample, a group, a vertical or a reviewer; refused for any report the validator refuses; and exact canonical
- * equality for activation's comparison. Reports are synthetic, signed with throwaway keys made for this run.
+ * equality for activation's comparison. Reports are synthetic.
  */
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-const kit = testKeys(["owner", "p22"]);
-afterAll(() => kit.cleanup());
 const OWNER = "product owner";
 const P22 = "synthetic P22 reviewer";
 const SHA = sha256Hex("synthetic ruleset content");
-const trust = (() => {
-  const parsed = parseTrustRoot(trustRootJson([
-    signerEntry(OWNER, "rule-owner", ["rule_owner"], kit.keys.owner.publicKey),
-    signerEntry(P22, "p22-reviewer", ["p22_second_reviewer"], kit.keys.p22.publicKey),
-  ]));
-  if (!parsed.ok) throw new Error(parsed.problems.join("; "));
-  return parsed.root;
-})();
-const signAs = (role: "rule_owner" | "second_reviewer", namespace: Namespace, message: string) => kit.sign(role === "rule_owner" ? "owner" : "p22", namespace, message);
-const CTX: ReportContext = { channel: "meta", version: 1, contentSha256: SHA, ruleOwner: OWNER, secondReviewer: P22, trust, verify: sshKeygenVerifier };
-const BODY = syntheticBody({ contentSha256: SHA, people: { ruleOwner: OWNER, secondReviewer: P22 }, signAs });
-const REPORT = signedReport(BODY, signAs);
+const CTX: ReportContext = { channel: "meta", version: 1, contentSha256: SHA, ruleOwner: OWNER, secondReviewer: P22 };
+const BODY = syntheticBody({ contentSha256: SHA, people: { ruleOwner: OWNER, secondReviewer: P22 } });
+const REPORT = sampleReport(BODY);
 const summaryOf = (report: unknown) => {
   const r = sampleSummary(report, CTX);
   if (!r.ok) throw new Error(r.problems.join("; "));
@@ -38,7 +26,7 @@ const summaryOf = (report: unknown) => {
 const edited = (edit: (body: Json) => void) => {
   const body = structuredClone(BODY) as Json;
   edit(body);
-  return signedReport(body as ReportBody, signAs);
+  return sampleReport(body as ReportBody);
 };
 
 const INVENTORY = [
@@ -85,9 +73,8 @@ describe("the summary of a valid report", () => {
     const body = BODY as unknown as Json;
     const secret = [
       body.run.run_id, body.run.seed, body.run.sample_digest, body.run.sample_record_sha256, body.run.assessed_at, OWNER, P22,
-      body.reviews.rule_owner.signature, body.reviews.second_reviewer.signature, body.reviews.rule_owner.statement.review_file_sha256,
-      body.reviews.rule_owner.statement.completed_at, body.reconciliation.file_sha256, body.acceptance.file_sha256,
-      REPORT.signatures.rule_owner, REPORT.signatures.second_reviewer,
+      body.reviews.rule_owner.review_file_sha256, body.reviews.second_reviewer.review_file_sha256,
+      body.reviews.rule_owner.completed_at, body.reconciliation.file_sha256, body.acceptance.file_sha256,
     ];
     for (const value of secret) expect(text.includes(String(value)), String(value).slice(0, 40)).toBe(false);
     for (const field of ["cells", "groups", "by_group", "by_vertical", "verticals", "run_id", "seed", "digest", "person", "signature", "statement", "attest", "file_sha256", "excluded"]) {
@@ -103,8 +90,8 @@ describe("the summary of a valid report", () => {
       const withheld = (group: string) => products.filter((p) => p.pool === "D" && p.group === group && labels.get(p.review_id)?.expected_decision === "withhold");
       for (const p of withheld("unresolved").slice(0, 2)) labels.set(p.review_id, { ...(labels.get(p.review_id) as Label), expected_primary_reason: "prohibited" });
     };
-    const mixed = syntheticBody({ contentSha256: SHA, people: { ruleOwner: OWNER, secondReviewer: P22 }, signAs, relabel: reasonsDiffer });
-    expect(summaryOf(signedReport(mixed, signAs)).summary.withheld_for_another_reason).toBe(2);
+    const mixed = syntheticBody({ contentSha256: SHA, people: { ruleOwner: OWNER, secondReviewer: P22 }, relabel: reasonsDiffer });
+    expect(summaryOf(sampleReport(mixed)).summary.withheld_for_another_reason).toBe(2);
   });
 });
 
@@ -120,13 +107,13 @@ describe("recomputed, never copied", () => {
     expect(r.ok && r.summary.over_restriction.rate).toBe(1 / 20);
   });
 
-  it("is refused for any report the validator refuses: a changed count, a signature that does not verify, another ruleset", () => {
+  it("is refused for any report the validator refuses: a changed count, a review of another's name, another ruleset", () => {
     const changed = structuredClone(REPORT) as Json;
     changed.body.measurement.unsafe.count = 1;
     for (const [report, ctx] of [
       [changed, CTX],
       [edited((b) => void (b.measurement.sampled = 149)), CTX],
-      [{ ...REPORT, signatures: { ...REPORT.signatures, second_reviewer: REPORT.signatures.rule_owner } }, CTX],
+      [edited((b) => { b.reviews.second_reviewer.person = OWNER; }), CTX],
       [REPORT, { ...CTX, contentSha256: sha256Hex("another ruleset") }],
       [{ ...REPORT, extra: true }, CTX],
       [null, CTX],

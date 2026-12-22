@@ -64,7 +64,7 @@ export function OpenFile({ assignment, read, onOpened, problem }: {
     <main className="mx-auto w-full max-w-2xl px-5 py-12 sm:px-8 sm:py-20">
       <h1 className="text-balance text-2xl font-semibold tracking-[-0.015em]">Open your review file</h1>
       <p className="mt-3 max-w-[65ch] text-[0.9375rem] leading-relaxed text-muted-foreground">
-        This page is for <span className="font-medium text-foreground">{assignment.userId}</span>, {ROLE_NAMES[assignment.role]}. If that isn’t you, close it and open your own link. Nobody checks who you are here: your signature on the finished file does that later.
+        This page is for <span className="font-medium text-foreground">{assignment.userId}</span>, {ROLE_NAMES[assignment.role]}. If that isn’t you, close it and open your own link. There is no sign-in: your link is what marks the answers as yours.
       </p>
       <p className="mt-3 max-w-[65ch] text-[0.9375rem] leading-relaxed text-muted-foreground">
         You were given one file, <span className="font-medium text-foreground">review-{assignment.role}.json</span>. It holds the 150 products and the instructions. If you started on another computer, open the copy you saved there.
@@ -76,7 +76,7 @@ export function OpenFile({ assignment, read, onOpened, problem }: {
         <li><span className="font-medium text-foreground">Use your own device, or at least your own browser profile.</span> Your answers are not encrypted here, so anyone who uses the same profile can open and read them.</li>
         <li>{WHERE_KEPT} Nothing you open or write here is sent to Omni Target.</li>
         <li>Clearing this site’s data loses them, and so does closing a private window. Save a copy whenever you stop.</li>
-        <li>Review alone. Don’t discuss any product with the other reviewer until both reviews are attested.</li>
+        <li>Review alone. Don’t discuss any product with the other reviewer until both reviews are finished.</li>
       </ul>
     </main>
   );

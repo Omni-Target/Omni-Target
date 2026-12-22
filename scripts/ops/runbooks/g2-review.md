@@ -1,10 +1,11 @@
 # The G2 review page: links, custody and staging release
 
 `/g2/review` is where the two G2 reviewers label the frozen sample: the rule owner, and the independent second reviewer
-(P22). It replaces editing a JSON file by hand. It changes nothing in the method: the file it exports is the one
-`sample.ts attest`, `measure` and the reconciliation already read.
+(P22). It replaces editing a JSON file by hand. The file it exports is the one `sample.ts measure` and the reconciliation
+read.
 
-**State: built and tested, not deployed.** Deploying it and starting either review each need the owner's go-ahead.
+**State: live on staging since 2026-12-22.** The owner authorised both reviews to start on that day. Reviews are not signed
+(G2-AM-2). Each further deployment needs the owner's go-ahead.
 
 ## The two links
 
@@ -19,10 +20,11 @@ The page is public. It has no login, password or access setting (owner's decisio
   parameter is read.
 - **The identifier is self-declared.** Anyone who knows a link can open it. The page does not check who is reviewing, and
   is not an access control between the two reviewers.
-- **Identity is proved later,** by each reviewer's own signature (`sample.ts attest`) under a key in the trust root.
-- **The name in the file** is the one `attest` requires. For the rule owner that is the approver the ruleset names,
-  `product owner`. For the second reviewer it is the trust root's P22 person, so that entry must be spelt exactly `Dante`.
-  With any other spelling `attest` refuses the file. The names are in `src/modules/g2-review/reviewers.ts`.
+- **Nothing proves identity later either.** By the owner's decision (G2-AM-2) the link is enough. Reviewers sign nothing and need
+  no key.
+- **The name in the file** is the one `sample.ts measure` expects: `product owner` for the rule owner, the approver the
+  ruleset names, and `Dante` for the second reviewer. With any other name it refuses the file. The names are in
+  `src/modules/g2-review/reviewers.ts` and `scripts/ops/policy/sample-governance.ts`.
 
 ## What it does and does not do
 
@@ -46,11 +48,10 @@ private window, loses the answers, so reviewers save copies.
    a shared folder both can open.
 2. **The run folder stays where it is,** `evals/policy/.local/p656-20261222T103000Z/`, by the owner's decision. That computer
    is also used by a reviewer, so neither reviewer opens `sample.json`, `evidence.json` or `freeze-report.json` before both
-   reviews are submitted and attested. Until then, check the folder only for existence, permissions and SHA-256.
-3. The reviewer returns the finished file privately. The operator compares its SHA-256 with the one the reviewer reads out.
-   It goes into the run folder, in place of the blank file of the same name, only when the attestation is ready to run.
-4. The reviewer runs `sample.ts attest` with their own key, before seeing anything else. After that, a corrected file is
-   refused.
+   reviews are finished and recorded. Until then, check the folder only for existence, permissions and SHA-256.
+3. The reviewer returns the finished file privately. If there is any doubt that it arrived unchanged, its SHA-256 is on
+   the reviewer's finished page. It goes into the run folder, in place of the blank file of the same name, once both have arrived.
+4. The operator runs `sample.ts measure`. It records both files before comparing them. After that, a changed file is refused.
 
 ## Staging release plan
 
@@ -64,8 +65,8 @@ Each step needs its own approval. A merge into `staging` deploys nothing.
    carries the `/g2` Content-Security-Policy. Use no real review file for these checks.
 3. **Tell** the reviewers they may start.
 
-**What else that deployment brings.** The site was last deployed on 2026-11-22, so step 1 also releases everything merged
-into `staging` since. Before it:
+**What else that deployment brings.** The first deployment, `479be35` on 2026-12-22, also released everything merged into
+`staging` since 2026-11-22:
 
 - The staging database is at migration 0069. The page needs no migration. The merged Meta recommendation needs 0070, but
   only after its channel-readiness check, which refuses while no Meta ruleset is active. Confirm that refusal on the site.

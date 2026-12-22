@@ -18,6 +18,8 @@ import type { AssessedProduct, ProductFacts, ReviewReference, SampleDecision } f
 
 export const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 export const POLICY = join(ROOT, "src/modules/policy");
+/** The independent P22 reviewer, as the owner named them (2026-12-22) and as their finished review file names them. */
+export const SECOND_REVIEWER = "Dante";
 export const CHANNEL = "meta";
 const RULESET_PATH = "meta/v1.json";
 

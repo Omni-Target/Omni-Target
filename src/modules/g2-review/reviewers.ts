@@ -4,10 +4,11 @@ import type { Assignment } from "./contract";
 /**
  * The two G2 reviewers, as the owner named them on 2026-12-22, and the one blind file each may open. The review page is
  * public: `user_id` in its address picks a reviewer, and anyone can type either name. It is not a sign-in, and nothing here
- * proves who is reviewing. The reviewer's own signature on the finished file does that later (sample.ts attest).
+ * proves who is reviewing: by the owner's decision (G2-AM-2) the link is enough, and reviews are not signed.
  *
- * `reviewer` is the name the finished file carries, which `attest` compares exactly: for the rule owner, the approver the
- * ruleset names (the CEO is the product owner); for the second reviewer, the trust root's P22 person, still to be added.
+ * `reviewer` is the name the finished file carries, which the sample tool compares exactly: for the rule owner, the approver the
+ * ruleset names (the CEO is the product owner); for the second reviewer, SECOND_REVIEWER in
+ * scripts/ops/policy/sample-governance.ts.
  * The digests are of the blank files the sample tool froze. They are not secret, and say nothing of what is in the files.
  */
 export const G2_RUN = "p656-20261222T103000Z";

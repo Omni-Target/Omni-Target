@@ -9,10 +9,7 @@
  *   ... sample.ts freeze --env-file .env.local --expect-ref eraycbxedmufsdvhtrvk --cohort <approved catalogue file> \
  *         --expect-cohort-sha256 <its recorded SHA-256> --expect-stored <packages to reuse> --seed <seed>
  *   ... sample.ts verify-freeze --run evals/policy/.local/<run id>
- *   ... sample.ts attest --run evals/policy/.local/<run id> --role <rule_owner|second_reviewer> --signing-key <own key>
  *   ... sample.ts measure --run evals/policy/.local/<run id>
- *   ... sample.ts sign-report --run evals/policy/.local/<run id> --role <rule_owner|second_reviewer>
- *   ... sample.ts sign-report --run evals/policy/.local/<run id> --role <role> --signing-key <own key> --confirm <body sha256>
  *   ... sample.ts report --run evals/policy/.local/<run id>
  *   ... sample.ts summary --run evals/policy/.local/<run id>
  *   ... sample.ts limitations --run evals/policy/.local/<run id>
@@ -43,17 +40,13 @@
  * draw writes, only inside the gitignored evals/policy/.local/<run id>/: the sample with the engine's results
  * (sample.json, for measurement only), and one blind review file per reviewer, with no engine result or pool. The rest
  * is offline, in that folder (PR #104 remediation; sample-report.ts):
- *   - attest: a reviewer, having completed their own review, signs a label attestation with their own key (the rule
- *     owner's rule_owner key, the second reviewer's p22_second_reviewer key; authority.ts). Refused once a
- *     reconciliation exists, so every attestation is made blind;
- *   - measure: checks both reviews and verifies both attestations (a review changed after its attestation is refused),
- *     only then writes the reconciliation of the disagreements, then the rule owner's acceptance of every
- *     over-restriction and excess constraint, and, when all are complete, the report body: aggregate counts only;
- *   - sign-report: each reviewer first reads the whole aggregate report, validated, with its SHA-256 and whose key signs
- *     it; then signs exactly that body with their own key, repeating its SHA-256 as --confirm;
- *   - report: writes the private report (the body and both signatures, canonical JSON) to sample-report.json, mode 0600,
- *     once validateSampleReport accepts it, exactly as the activation command will validate it. It holds no product,
- *     merchant, customer, review ID or label, but it does hold reviewer names, times, signatures and small counts, so it
+ *   - measure: once both finished reviews are in the folder, records each one (its SHA-256; nothing is signed, G2-AM-2),
+ *     so a review changed after the comparison began is refused; only then writes the reconciliation of the
+ *     disagreements, then the rule owner's acceptance of every over-restriction and excess constraint, and, when all are
+ *     complete, the report body: aggregate counts only;
+ *   - report: writes the private report (canonical JSON) to sample-report.json, mode 0600, once validateSampleReport
+ *     accepts it, exactly as the activation command will validate it, and a readable copy to report-view.txt. It holds
+ *     no product, merchant, customer, review ID or label, but it does hold reviewer names, times and small counts, so it
  *     is never committed (PR 2, D2 to D4);
  *   - summary: writes the exact public summary (sample-summary.ts), which the authority record carries in its place;
  *   - limitations: names (no counts) the covered areas and the verticals with no eligible staging product, for the
@@ -61,10 +54,9 @@
  *   - archive, fetch, close: the encrypted private archive (evidence-envelope.ts, evidence-store.ts). The evidence
  *     credentials come only from their own env files, never the process environment; the age identity stays the
  *     operator's.
- * Nothing here prints report content: the seed, a group, vertical or cell figure, a reviewer's name, an attestation, a
- * signature, a review or a validation detail. What a reviewer must read (the statement they attest, the report they
- * sign) and every detailed problem list are written to files in the run's folder, mode 0600; the console gets paths,
- * digests, stages and counts of problems.
+ * Nothing here prints report content: the seed, a group, vertical or cell figure, a reviewer's name, a review or a
+ * validation detail. The readable report and every detailed problem list are written to files in the run's folder, mode
+ * 0600; the console gets paths, digests, stages and counts of problems.
  */
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -82,16 +74,14 @@ import {
 import type { StoreData } from "@/lib/store-data";
 import { TEST_SHOP_DOMAINS } from "../../../evals/brief/config.mjs";
 import { canonicalJson } from "@/modules/briefs/evidence-package/canonical";
-import {
-  NAMESPACES, parseTrustRoot, personFor, samePerson, signersFor, sshKeygenSign, sshKeygenVerifier, TRUST_ROOT_PATH, verifySigned, type TrustRoot,
-} from "./authority";
+import { samePerson } from "./authority";
 import {
   acceptanceTemplate, checkAcceptance, checkReconciliation, checkReview, labelsAgree, measureSample, placement, POOLS, reconciliationTemplate, REVIEWER_ROLES, reviewFile,
   reviewId, selectSample, SEED_PATTERN, type AssessedProduct, type Label, type Pool, type ReviewerRole, type SampledProduct, type SampleSelection,
 } from "./sample-core";
 import {
-  labelAttestationProblems, labelStatement, renderReportBody, REVIEWER_TRUST_ROLE, reportBody, reportBodySchema, reportBodyText, SAMPLE_REPORT_SCHEMA, sampleDigest,
-  sha256Hex, validateReportBody, validateSampleReport, type LabelAttestation, type ReportBody, type ReportContext,
+  renderReportBody, reportBody, reportBodySchema, reportBodyText, reviewRecord, SAMPLE_REPORT_SCHEMA, sampleDigest, sha256Hex, validateReportBody, validateSampleReport,
+  type ReportBody, type ReportContext, type ReviewRecord,
 } from "./sample-report";
 import { evidenceAcceptance, evidenceProbe } from "./evidence-acceptance";
 import { ageKem, heldRecipients, open, parseRecipients, recipientProblems, RECIPIENTS_PATH, seal, type Recipient } from "./evidence-envelope";
@@ -99,7 +89,7 @@ import {
   archiveReport, BUCKET_NAME, closeRun, evidenceKey, fetchReport, loadEvidenceEnv, localStore, operatorFile, r2Store, RUN_FILES, type ObjectStore, type Runtime,
 } from "./evidence-store";
 import { fixedCohortLimitations, freezeCohort, readCohort, verifyFrozenRun, writeRunAtomically, type CohortRow, type FreezeProblem, type G2_METHOD, type Origin } from "./sample-freeze";
-import { assessProduct, CHANNEL, draftGovernance, facts, POLICY, reference, Refused, ROOT, verticalOf, type Governance } from "./sample-governance";
+import { assessProduct, CHANNEL, draftGovernance, facts, POLICY, reference, Refused, ROOT, SECOND_REVIEWER, verticalOf, type Governance } from "./sample-governance";
 import { sampleSummary } from "./sample-summary";
 import { connectStaging, readEnvFile, stagingTarget, withReadOnly, type Query, type StagingIdentity } from "./staging";
 
@@ -285,7 +275,7 @@ const writeLocal = (path: string, value: unknown) => writeFileSync(localPath(pat
 const readText = (path: string): string => readFileSync(localPath(path), "utf8");
 
 /**
- * Something only the operator may read (what a reviewer attests or signs, a problem list): written to the run's folder,
+ * Something only the operator may read (the readable report, a problem list): written to the run's folder,
  * mode 0600, replacing an earlier copy, never printed. Returns its path relative to the repository, for the console.
  */
 function privately(dir: string, name: string, content: unknown): string {
@@ -295,30 +285,13 @@ function privately(dir: string, name: string, content: unknown): string {
 }
 const readJson = (path: string): unknown => JSON.parse(readText(path));
 
-/** The trust root on origin/staging (authority.ts): whose keys sign the attestations and the report. */
-function stagingTrust(): TrustRoot {
-  let text: string;
-  try {
-    text = execFileSync("git", ["show", `origin/staging:${TRUST_ROOT_PATH}`], { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-  } catch {
-    throw new Refused(`no trust root at origin/staging:${TRUST_ROOT_PATH}: fetch origin`);
-  }
-  const trust = parseTrustRoot(JSON.parse(text));
-  if (!trust.ok) throw new Refused(trust.problems.join("; "));
-  return trust.root;
-}
-
-/** Who must have done each review: the reviewed ruleset's approver (the rule owner) and the trust root's P22 reviewer. */
-function reviewerFor(role: ReviewerRole, g: Governance, trust: TrustRoot): string {
-  const person = role === "rule_owner" ? (g.content.approval as { approver?: unknown } | undefined)?.approver : personFor(trust, "p22_second_reviewer");
-  if (typeof person !== "string") throw new Refused(role === "rule_owner" ? "the ruleset names no approver" : "the trust root names no single P22 second reviewer: the owner must provision one");
+/** Who must have done each review: the reviewed ruleset's approver (the rule owner) and the P22 reviewer the owner named. */
+function reviewerFor(role: ReviewerRole, g: Governance): string {
+  if (role === "second_reviewer") return SECOND_REVIEWER;
+  const person = (g.content.approval as { approver?: unknown } | undefined)?.approver;
+  if (typeof person !== "string") throw new Refused("the ruleset names no approver");
   return person;
 }
-
-const roleOf = (value: string): ReviewerRole => {
-  if (!(REVIEWER_ROLES as readonly string[]).includes(value)) throw new Refused(`--role is ${REVIEWER_ROLES.join(" or ")}`);
-  return value as ReviewerRole;
-};
 
 /** What a run was made from. A run drawn from stored packages (`draw`) has no `fixed_cohort`; a frozen one (`freeze`, G2-AM-1) does. */
 export interface SampleRecord {
@@ -422,8 +395,8 @@ async function draw(argv: readonly string[]) {
     `Phase 6.5 task 6.5-6 staging sample ${runId}. Local only: never commit, copy into a fixture, screenshot or paste any of it.`,
     "review-rule_owner.json goes to the rule owner only, and review-second_reviewer.json to the P22 second reviewer only.",
     "sample.json holds the engine's results and the pools: nobody opens it, and it is never shown to a reviewer.",
-    "Each reviewer, after completing their own file and before seeing anything else: sample.ts attest --run <this folder> --role <role> --signing-key <own key>.",
-    "Then sample.ts measure --run <this folder>; reconcile and accept as it asks; then each reviewer runs sample.ts sign-report --run <this folder> --role <role>, reads the report it writes (report-view-<role>.txt), and signs it with --signing-key <own key> --confirm <the SHA-256 it shows>; then sample.ts report and sample.ts summary.",
+    "Each finished file replaces the blank one of the same name here.",
+    "Then sample.ts measure --run <this folder>; reconcile and accept as it asks; then sample.ts report and sample.ts summary.",
     "Then the rule owner archives the report (sample.ts archive) and, once it is verified, closes the run (sample.ts close), which removes this folder's files but the receipt and the public summary. Never delete anything by hand before then.",
     "",
   ].join("\n"), { mode: 0o600, flag: "wx" });
@@ -520,7 +493,7 @@ async function freeze(argv: readonly string[]) {
   } catch (error) {
     refuseFreeze("writing and verifying the run", [{ product: null, problem: error instanceof Error ? error.message : String(error) }]);
   }
-  return { ...frozen.value.summary, folder: relative(ROOT, dir), verified: true, private: "pools, redistribution and what cannot be measured are in the folder's freeze-report.json, for neither reviewer until both reviews are attested" };
+  return { ...frozen.value.summary, folder: relative(ROOT, dir), verified: true, private: "pools, redistribution and what cannot be measured are in the folder's freeze-report.json, for neither reviewer until both reviews are finished and recorded" };
 }
 
 /** Re-derives a frozen run from its own files, offline. The console gets the number of problems; the list is private. */
@@ -533,7 +506,7 @@ function verifyFreeze(argv: readonly string[]) {
   return { run_id: record.run_id, verified: true, products: record.products.length, origins: record.fixed_cohort?.origins, cohort_sha256: record.fixed_cohort?.cohort_sha256, sample_record_sha256: sha256 };
 }
 
-/** sample.json, and the SHA-256 of its exact bytes (which both attestations and the report name). */
+/** sample.json, and the SHA-256 of its exact bytes (which both review records and the report name). */
 function readSample(dir: string): { record: SampleRecord; sha256: string } {
   const text = readText(join(dir, "sample.json"));
   const record = JSON.parse(text) as SampleRecord;
@@ -547,7 +520,6 @@ interface RunContext {
   sampleRecordSha256: string;
   sampleDigest: string;
   g: Governance;
-  trust: TrustRoot;
   rules: Set<string>;
   reviewIds: Set<string>;
 }
@@ -558,75 +530,54 @@ function runContext(dirFlag: string): RunContext {
   const g = draftGovernance();
   if (g.ruleset.sha256 !== record.ruleset.sha256) throw new Refused("the ruleset changed since the sample was drawn: draw a new sample");
   const reviewIds = new Set(record.products.map((p) => p.review_id));
-  if (reviewIds.size === 0) throw new Refused("the sample is empty: there is nothing to review, attest or measure");
+  if (reviewIds.size === 0) throw new Refused("the sample is empty: there is nothing to review or measure");
   return {
-    dir, record, sampleRecordSha256: sha256, sampleDigest: sampleDigest(reviewIds), g, trust: stagingTrust(),
+    dir, record, sampleRecordSha256: sha256, sampleDigest: sampleDigest(reviewIds), g,
     rules: new Set(reference(g).constraint_rules.map((r) => r.id)), reviewIds,
   };
 }
 
-const expectation = (ctx: RunContext, role: ReviewerRole, person: string, reviewText: string) => ({
-  role, person, run_id: ctx.record.run_id, seed: ctx.record.seed, ruleset_sha256: ctx.record.ruleset.sha256, sample_digest: ctx.sampleDigest,
-  sample_record_sha256: ctx.sampleRecordSha256, review_file_sha256: sha256Hex(reviewText), labels: ctx.reviewIds.size,
-});
-
-/** A reviewer attests their own completed review with their own key, before any reconciliation exists. */
-function attest(argv: readonly string[]) {
-  const flags = args(argv, ["--run", "--role", "--signing-key"]);
-  const ctx = runContext(required(flags, "--run"));
-  const role = roleOf(required(flags, "--role"));
-  if (existsSync(join(ctx.dir, "reconciliation.json"))) throw new Refused("the reconciliation has begun: an attestation made now would not be blind");
-  const path = join(ctx.dir, `attestation-${role}.json`);
-  if (existsSync(path)) throw new Refused(`the ${role} review is already attested`);
-  const person = reviewerFor(role, ctx.g, ctx.trust);
-  const reviewText = readText(join(ctx.dir, `review-${role}.json`));
-  const checked = checkReview(JSON.parse(reviewText), { runId: ctx.record.run_id, role, reviewIds: ctx.reviewIds, rules: ctx.rules });
-  if (!checked.ok) throw new Refused(`the ${role} review is not complete: ${checked.problems.slice(0, 10).join("; ")}`);
-  if (checked.value.reviewer !== person) throw new Refused(`the ${role} review names ${checked.value.reviewer}; it must be ${person}, as the trust root and the ruleset name them`);
-  const expected = expectation(ctx, role, person, reviewText);
-  const { review_file_sha256: reviewSha, ...rest } = expected;
-  const statement = labelStatement({ ...rest, review_file_sha256: reviewSha, completed_at: checked.value.completed_at });
-  const view = privately(ctx.dir, `attestation-statement-${role}.json`, statement);
-  process.stderr.write(`The statement you are about to sign (namespace ${NAMESPACES.sample_labels}) is in ${view}: read it before you use your key.\n`);
-  const signature = sshKeygenSign(resolve(required(flags, "--signing-key")), NAMESPACES.sample_labels, canonicalJson(statement), { interactive: true });
-  const attestation: LabelAttestation = { statement, signature };
-  const problems = labelAttestationProblems(attestation, expected, ctx.trust, sshKeygenVerifier);
-  if (problems.length > 0) throw new Refused(problems.join("; "));
-  writeLocal(path, attestation);
-  return { attested: role, run_id: ctx.record.run_id };
-}
-
-/** The final label of every sampled product: the agreed one, or the reconciled one. Needs both attested reviews first. */
+/** The final label of every sampled product: the agreed one, or the reconciled one. Needs both finished reviews first. */
 function finalLabels(ctx: RunContext, write: boolean) {
   const status: Record<string, unknown> = {};
-  const reviews = new Map<ReviewerRole, { person: string; labels: Map<string, Label>; attestation: LabelAttestation }>();
+  const reviews = new Map<ReviewerRole, { person: string; labels: Map<string, Label>; record: ReviewRecord }>();
   for (const role of REVIEWER_ROLES) {
-    const person = reviewerFor(role, ctx.g, ctx.trust);
+    const person = reviewerFor(role, ctx.g);
     const reviewText = readText(join(ctx.dir, `review-${role}.json`));
     const checked = checkReview(JSON.parse(reviewText), { runId: ctx.record.run_id, role, reviewIds: ctx.reviewIds, rules: ctx.rules });
     if (!checked.ok) {
       status[role] = { complete: false, problems: checked.problems.slice(0, 20), problem_count: checked.problems.length };
       continue;
     }
-    const path = join(ctx.dir, `attestation-${role}.json`);
-    if (!existsSync(path)) {
-      status[role] = { complete: true, attested: false };
+    if (checked.value.reviewer !== person) {
+      status[role] = { complete: true, problems: [`the ${role} review names ${checked.value.reviewer}, not ${person}`] };
       continue;
     }
-    const attestation = readJson(path) as LabelAttestation;
-    const problems = labelAttestationProblems(attestation, expectation(ctx, role, person, reviewText), ctx.trust, sshKeygenVerifier);
-    if (checked.value.reviewer !== person) problems.push(`the ${role} review names ${checked.value.reviewer}, not ${person}`);
-    if (problems.length > 0) {
-      status[role] = { complete: true, attested: false, problems };
-      continue;
-    }
-    status[role] = { complete: true, attested: true };
-    reviews.set(role, { person, labels: checked.value.labels, attestation });
+    status[role] = { complete: true };
+    reviews.set(role, {
+      person, labels: checked.value.labels,
+      record: reviewRecord({
+        role, person, run_id: ctx.record.run_id, seed: ctx.record.seed, ruleset_sha256: ctx.record.ruleset.sha256, sample_digest: ctx.sampleDigest,
+        sample_record_sha256: ctx.sampleRecordSha256, review_file_sha256: sha256Hex(reviewText), labels: ctx.reviewIds.size, completed_at: checked.value.completed_at,
+      }),
+    });
   }
   const owner = reviews.get("rule_owner");
   const second = reviews.get("second_reviewer");
-  if (!owner || !second) return { ok: false as const, stage: "reviews or attestations outstanding", status };
+  if (!owner || !second) return { ok: false as const, stage: "reviews outstanding", status };
   if (samePerson(owner.person, second.person)) return { ok: false as const, stage: "the two reviews are the same person's", status };
+  // Both reviews are recorded before anything compares them, so neither can change once the disagreements are known.
+  const recordPath = (role: ReviewerRole) => join(ctx.dir, `review-record-${role}.json`);
+  if (REVIEWER_ROLES.every((role) => !existsSync(recordPath(role))) && !existsSync(join(ctx.dir, "reconciliation.json"))) {
+    if (!write) return { ok: false as const, stage: "reviews not recorded yet", status };
+    for (const [role, { record }] of reviews) writeLocal(recordPath(role), record);
+  }
+  for (const [role, { record }] of reviews) {
+    if (!existsSync(recordPath(role)) || canonicalJson(readJson(recordPath(role))) !== canonicalJson(record)) {
+      status[role] = { complete: true, problems: [`the ${role} review is not the one recorded when the comparison began`] };
+      return { ok: false as const, stage: "a review changed after the comparison began", status };
+    }
+  }
   const disagreements = new Map<string, { rule_owner: Label; second_reviewer: Label }>();
   for (const id of ctx.reviewIds) {
     const a = owner.labels.get(id) as Label;
@@ -653,14 +604,14 @@ function finalLabels(ctx: RunContext, write: boolean) {
 
 const headerOf = (ctx: RunContext) => ({ run_id: ctx.record.run_id, ruleset_sha256: ctx.record.ruleset.sha256 });
 
-/** What the report is validated against: this ruleset, its rule owner and the trust root's P22 reviewer. */
+/** What the report is validated against: this ruleset, its rule owner and the P22 reviewer. */
 const reportContext = (ctx: RunContext): ReportContext => ({
   channel: CHANNEL, version: ctx.g.ruleset.version, contentSha256: ctx.g.ruleset.sha256,
-  ruleOwner: reviewerFor("rule_owner", ctx.g, ctx.trust), secondReviewer: reviewerFor("second_reviewer", ctx.g, ctx.trust), trust: ctx.trust, verify: sshKeygenVerifier,
+  ruleOwner: reviewerFor("rule_owner", ctx.g), secondReviewer: reviewerFor("second_reviewer", ctx.g),
 });
 
 /**
- * The report body the local files give now (both attested reviews, the reconciliation and the acceptance), or the stage
+ * The report body the local files give now (both reviews, the reconciliation and the acceptance), or the stage
  * still outstanding. Only `measure` passes `write`, to write the reconciliation or acceptance template when it is due.
  */
 function measuredBody(ctx: RunContext, write: boolean): { ok: true; body: ReportBody } | { ok: false; outcome: Record<string, unknown> } {
@@ -690,13 +641,13 @@ function measuredBody(ctx: RunContext, write: boolean): { ok: true; body: Report
       run: { run_id: ctx.record.run_id, seed: ctx.record.seed, assessed_at: ctx.record.assessed_at, sample_record_sha256: ctx.sampleRecordSha256, sample_digest: ctx.sampleDigest },
       ruleset: { channel: ctx.record.ruleset.channel, version: ctx.record.ruleset.version, sha256: ctx.record.ruleset.sha256 },
       population: { assessed, eligible: assessed - excluded.not_covered - excluded.ruleset_problem, excluded },
-      selection: ctx.record.selection, reviews: { rule_owner: labels.owner.attestation, second_reviewer: labels.second.attestation },
+      selection: ctx.record.selection, reviews: { rule_owner: labels.owner.record, second_reviewer: labels.second.record },
       reconciliation: labels.reconciliation, measurement: m, acceptance,
     }),
   };
 }
 
-/** Checks the reviews, attestations, reconciliation and acceptance; when all are complete, writes the report body. */
+/** Checks the reviews, reconciliation and acceptance; when all are complete, writes the report body. */
 function measure(argv: readonly string[]) {
   const flags = args(argv, ["--run"]);
   const ctx = runContext(required(flags, "--run"));
@@ -713,15 +664,12 @@ function measure(argv: readonly string[]) {
   } else writeFileSync(localPath(path), text, { mode: 0o600, flag: "wx" });
   const validation = validateReportBody(body, reportContext(ctx));
   return {
-    ...headerOf(ctx), stage: "measured: each reviewer now reads the report and signs it (sign-report)", body_sha256: sha256Hex(text), gate_passed: validation.gate.passed,
+    ...headerOf(ctx), stage: "measured: run sample.ts report", body_sha256: sha256Hex(text), gate_passed: validation.gate.passed,
     ...(validation.problems.length > 0 ? { problems: validation.problems.length, details: privately(ctx.dir, "measure-problems.json", validation.problems) } : {}),
   };
 }
 
-/**
- * The report body as written and signed: report-body.json, which must still be exactly the body the local files give
- * now, so what a reviewer reads, what they sign and what `report` validates are one text.
- */
+/** The report body as written: report-body.json, which must still be exactly the body the local files give now. */
 function currentBody(ctx: RunContext): { body: ReportBody; text: string; digest: string } {
   const path = join(ctx.dir, "report-body.json");
   if (!existsSync(path)) throw new Refused("no report body yet: run sample.ts measure until it writes report-body.json");
@@ -733,71 +681,27 @@ function currentBody(ctx: RunContext): { body: ReportBody; text: string; digest:
 }
 
 /**
- * A reviewer signs the report body with their own key, in two steps.
- *   1. Without --signing-key: shows the whole aggregate report (every pool, group and vertical figure, the cross-tab,
- *      the measures with their denominators and rates, the bounds, the reconciliation, the acceptance and the derived
- *      gate), its SHA-256, and whose key in which role signs it. It signs nothing, and refuses a body that does not
- *      validate (every check `report` and activation make, but the two signatures over the body).
- *   2. With --signing-key and --confirm <that SHA-256>: shows it again and asks ssh-keygen to sign only if the body is
- *      still the one confirmed; the signature must verify under the trust root's key for that reviewer.
- * The display is aggregates only: no product, label or review ID, as in the body itself.
- */
-function signReport(argv: readonly string[]) {
-  const flags = args(argv, ["--run", "--role", "--signing-key", "--confirm"]);
-  const ctx = runContext(required(flags, "--run"));
-  const role = roleOf(required(flags, "--role"));
-  const signingKey = flags.get("--signing-key");
-  const confirm = flags.get("--confirm");
-  if ((signingKey === undefined) !== (confirm === undefined)) throw new Refused("--signing-key and --confirm go together: first run without them, read the report and take its SHA-256");
-  const signaturePath = join(ctx.dir, `report-signature-${role}.json`);
-  if (existsSync(signaturePath)) throw new Refused(`the ${role} has already signed the report body`);
-  const { body, text, digest } = currentBody(ctx);
-  const validation = validateReportBody(body, reportContext(ctx));
-  const person = reviewerFor(role, ctx.g, ctx.trust);
-  const trustRole = REVIEWER_TRUST_ROLE[role];
-  const keys = signersFor(ctx.trust, trustRole, person).map((s) => s.fingerprint);
-  const view = privately(ctx.dir, `report-view-${role}.txt`, `${renderReportBody(body, validation.gate)}\n${fixedCohortLimitations(ctx.record).map((line) => `\n${line}`).join("")}\n\nTo be signed by: ${role}, ${person}, with their ${trustRole} key (the trust root lists ${keys.length > 0 ? keys.join(", ") : "none"}), namespace ${NAMESPACES.sample_report}.\nBody SHA-256: ${digest}\n`);
-  if (validation.problems.length > 0) {
-    const details = privately(ctx.dir, `sign-report-problems-${role}.json`, validation.problems);
-    throw new Refused(`the report body does not validate (${validation.problems.length} problem(s), listed in ${details}), so it is not offered for signature`);
-  }
-  if (signingKey === undefined) {
-    return { role, body_sha256: digest, view, next: `read ${view}; to sign exactly that report, repeat with --signing-key <your ${trustRole} key> --confirm ${digest}` };
-  }
-  if (confirm !== digest) throw new Refused(`--confirm is not this report body's SHA-256 (${digest}): read the report again before signing`);
-  const signature = sshKeygenSign(resolve(signingKey), NAMESPACES.sample_report, text, { interactive: true });
-  const verified = verifySigned({ root: ctx.trust, role: trustRole, person, namespace: NAMESPACES.sample_report, message: text, signature, verify: sshKeygenVerifier, what: `the ${role} report signature` });
-  if (!verified.ok) throw new Refused(verified.problem);
-  writeLocal(signaturePath, { role, person, body_sha256: digest, key: verified.signer.fingerprint, signature });
-  return { signed: role, key: verified.signer.fingerprint, body_sha256: digest };
-}
-
-/**
- * The private report: the same body both reviewers read and signed, with both signatures, validated exactly as the
- * activation command validates it, written as canonical JSON to sample-report.json (mode 0600, create-only; rerun, it
- * must be byte for byte the same). The console gets its path, SHA-256, size and whether its derived gate passed.
+ * The private report, validated exactly as the activation command validates it, written as canonical JSON to
+ * sample-report.json (mode 0600, create-only; rerun, it must be byte for byte the same), with a readable copy beside it.
+ * The console gets their paths, the SHA-256, the size and whether the derived gate passed.
  */
 function report(argv: readonly string[]) {
   const flags = args(argv, ["--run"]);
   const ctx = runContext(required(flags, "--run"));
   const { body, digest } = currentBody(ctx);
-  const signatureOf = (role: ReviewerRole) => {
-    const file = readJson(join(ctx.dir, `report-signature-${role}.json`)) as { role?: unknown; body_sha256?: unknown; signature?: unknown };
-    if (file.role !== role || file.body_sha256 !== digest) throw new Refused(`the ${role}'s signature is not over this report body (${digest})`);
-    return file.signature;
-  };
-  const signed = { schema: SAMPLE_REPORT_SCHEMA, body, signatures: { rule_owner: signatureOf("rule_owner"), second_reviewer: signatureOf("second_reviewer") } };
-  const validation = validateSampleReport(signed, reportContext(ctx));
+  const made = { schema: SAMPLE_REPORT_SCHEMA, body };
+  const validation = validateSampleReport(made, reportContext(ctx));
   if (validation.problems.length > 0) {
     const details = privately(ctx.dir, "report-problems.json", validation.problems);
     throw new Refused(`the report does not validate (${validation.problems.length} problem(s), listed in ${details})`);
   }
-  const text = canonicalJson(signed);
+  const text = canonicalJson(made);
   const path = join(ctx.dir, RUN_FILES.report);
   if (existsSync(path)) {
     if (readText(path) !== text) throw new Refused(`${RUN_FILES.report} exists and is not this report: something changed since it was written`);
   } else writeFileSync(localPath(path), text, { mode: 0o600, flag: "wx" });
-  return { report: relative(ROOT, path), sha256: sha256Hex(text), size: Buffer.byteLength(text, "utf8"), gate_passed: validation.gate.passed, body_sha256: digest };
+  const view = privately(ctx.dir, "report-view.txt", `${renderReportBody(body, validation.gate)}\n${fixedCohortLimitations(ctx.record).map((line) => `\n${line}`).join("")}\n`);
+  return { report: relative(ROOT, path), view, sha256: sha256Hex(text), size: Buffer.byteLength(text, "utf8"), gate_passed: validation.gate.passed, body_sha256: digest };
 }
 
 /** The public summary (D4) of the run's private report, written to sample-summary.json; it is public, so it is printed too. */
@@ -836,6 +740,7 @@ function limitations(argv: readonly string[]) {
     ...(cohort.length > 0 ? { fixed_cohort_statement: privately(ctx.dir, "limitations-fixed-cohort.txt", `${cohort.join("\n\n")}\n`) } : {}),
     covered_areas_without_eligible_products: areas.filter((id) => !names.areas.includes(id)).sort(),
     verticals_without_eligible_products: verticals.filter((id) => !names.verticals.includes(id)).sort(),
+    reviewers: "Say that each review is attributed by the reviewer's own link and the name in the file, not by a signature.",
     note: "Names only, for the signed limitations statement; no count is given or needed.",
   };
 }
@@ -844,8 +749,8 @@ function limitations(argv: readonly string[]) {
 
 const STORE_FLAGS = ["--write-env", "--read-env", "--store-dir", "--recipients", "--identity", "--as"] as const;
 
-/** Who may decrypt (D3): the reviewed list on origin/staging, its rule owner and P22 reviewer those of the ruleset and trust root. */
-function evidenceRecipients(g: Governance, trust: TrustRoot, rehearsal: string | undefined): Recipient[] {
+/** Who may decrypt (D3): the reviewed list on origin/staging, its rule owner and P22 reviewer those this sample names. */
+function evidenceRecipients(g: Governance, rehearsal: string | undefined): Recipient[] {
   let text: string;
   if (rehearsal !== undefined) text = readFileSync(resolve(rehearsal), "utf8");
   else {
@@ -857,7 +762,7 @@ function evidenceRecipients(g: Governance, trust: TrustRoot, rehearsal: string |
   }
   const parsed = parseRecipients(JSON.parse(text));
   if (!parsed.ok) throw new Refused(parsed.problems.join("; "));
-  const problems = recipientProblems(parsed.recipients, { ruleOwner: reviewerFor("rule_owner", g, trust), secondReviewer: reviewerFor("second_reviewer", g, trust) });
+  const problems = recipientProblems(parsed.recipients, { ruleOwner: reviewerFor("rule_owner", g), secondReviewer: reviewerFor("second_reviewer", g) });
   if (problems.length > 0) throw new Refused(problems.join("; "));
   return parsed.recipients;
 }
@@ -905,10 +810,9 @@ function runtimeFor(flags: Map<string, string>, ctx: ReportContext): Runtime {
 /** The current ruleset's report context, for a fetch outside a run (an auditor's, or activation's). */
 function currentContext(): ReportContext {
   const g = draftGovernance();
-  const trust = stagingTrust();
   return {
     channel: CHANNEL, version: g.ruleset.version, contentSha256: g.ruleset.sha256,
-    ruleOwner: reviewerFor("rule_owner", g, trust), secondReviewer: reviewerFor("second_reviewer", g, trust), trust, verify: sshKeygenVerifier,
+    ruleOwner: reviewerFor("rule_owner", g), secondReviewer: reviewerFor("second_reviewer", g),
   };
 }
 
@@ -924,7 +828,7 @@ function outcome(dir: string | null, result: Record<string, unknown>) {
 function recipientsCheck(argv: readonly string[]) {
   const flags = args(argv, ["--recipients"]);
   const g = draftGovernance();
-  const list = evidenceRecipients(g, stagingTrust(), flags.get("--recipients"));
+  const list = evidenceRecipients(g, flags.get("--recipients"));
   return { recipients: list.map((r) => ({ person: r.person, role: r.role, recipient: `${r.recipient.slice(0, 12)}...${r.recipient.slice(-6)}` })) };
 }
 
@@ -936,7 +840,7 @@ function recipientsCheck(argv: readonly string[]) {
 function recipientProof(argv: readonly string[]) {
   const flags = args(argv, ["--identity", "--as", "--recipients"]);
   const g = draftGovernance();
-  const recipients = evidenceRecipients(g, stagingTrust(), flags.get("--recipients"));
+  const recipients = evidenceRecipients(g, flags.get("--recipients"));
   const identityPath = operatorFile(required(flags, "--identity"), ROOT, "the age identity");
   const held = heldRecipients(ageKem, identityPath, flags.get("--as"));
   if (!recipients.some((r) => held.includes(r.recipient))) throw new Refused("this identity is none of the reviewed recipients");
@@ -952,7 +856,7 @@ async function archive(argv: readonly string[]) {
   const flags = args(argv, ["--run", ...STORE_FLAGS]);
   const ctx = runContext(required(flags, "--run"));
   const report = readFileSync(localPath(join(ctx.dir, RUN_FILES.report)));
-  const recipients = evidenceRecipients(ctx.g, ctx.trust, flags.get("--recipients"));
+  const recipients = evidenceRecipients(ctx.g, flags.get("--recipients"));
   const stores = storesFor(flags, "write");
   const result = await archiveReport({
     dir: ctx.dir, plaintext: report, contentSchema: SAMPLE_REPORT_SCHEMA, recipients, write: stores.write as ObjectStore, read: stores.read, rt: runtimeFor(flags, reportContext(ctx)),
@@ -1005,7 +909,7 @@ async function probeCommand(argv: readonly string[]) {
 async function main() {
   const [command, ...rest] = process.argv.slice(2);
   const commands: Record<string, (argv: readonly string[]) => unknown> = {
-    census, draw, freeze, "verify-freeze": verifyFreeze, attest, measure, "sign-report": signReport, report, summary, limitations,
+    census, draw, freeze, "verify-freeze": verifyFreeze, measure, report, summary, limitations,
     "recipients-check": recipientsCheck, "recipient-proof": recipientProof, archive, fetch: fetchCommand, close,
     "evidence-acceptance": acceptanceCommand, "evidence-probe": probeCommand,
   };

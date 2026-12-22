@@ -13,7 +13,7 @@ export function Reference({ file, open, onOpenChange }: { file: ReviewFile; open
       <ol className="list-decimal space-y-3 pl-5 text-sm leading-relaxed text-foreground marker:text-muted-foreground">
         {instructions.map((line, i) => <li key={i}>{line}</li>)}
       </ol>
-      <p className="mt-4 rounded-md bg-surface-subtle px-3.5 py-3 text-sm text-muted-foreground">This page fills in reviewer, completed and completed_at for you when you finish.</p>
+      <p className="mt-4 rounded-md bg-surface-subtle px-3.5 py-3 text-sm text-muted-foreground">This page fills in reviewer, completed and completed_at for you when you finish. Skip the instruction to attest with a signing key: reviews are no longer signed.</p>
       <h3 className="mt-8 text-sm font-semibold">Questions V1 can ask a shop owner</h3>
       <ul className="mt-3 space-y-3 text-sm leading-relaxed">
         {r.questions.map((q) => <li key={q.id}>{q.text}<span className="block text-xs text-muted-foreground">{q.id}</span></li>)}
