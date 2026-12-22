@@ -2296,6 +2296,58 @@ v2 records are refused. No record of either version exists.
 - **The real archive.**
 - **The final activation approval.**
 
+### Task 6.5-6 close-out, G2 method amendment G2-AM-1: the fixed cohort (owner and rule owner, 2026-12-22; no migration)
+
+**Method version:** `omnitarget.g2.method.v2-fixed-cohort`. It applies to the G2 sample only. Version 1 is the method as approved in Revision 3.2 and D8 and built in PR #104: a seeded draw over the products that have a stored Task 4 package.
+
+**The amendment, as approved:**
+
+> For the 150 specifically approved products in `omni-dev`, where a stored Task 4 evidence package does not exist, the G2 sample tool may build the package in memory from the existing staging evidence source and freeze it privately. The approved sample population is exactly those 150 products. Existing stored packages must be reused without modification. This G2-only procedure does not use merchant capture.
+
+**What it amends, and only for this sample.** The earlier decisions stay on record as they were made:
+
+| Decision | Before | Under G2-AM-1 |
+|---|---|---|
+| D8 (2026-12-16) | A development-store sample with generated briefs, and the paid model calls they need | 4 products keep the packages their briefs stored. The other 146 get a package built in memory. No brief, model call or credit |
+| Task 6.5-6, the sample's evidence | Stored packages only; nothing is rebuilt | A stored package is reused byte for byte. A missing one is built by Task 4's own builder from Task 4's own evidence source |
+| OT-ONEOFF-01 revision 2, section 2.10 | Capture is for the merchant flow only, never for G2 | Unchanged. The withdrawn D13 stays withdrawn: `capture.ts` and migration 0070 are not used by G2, and `boundaries.test.ts` refuses either in `scripts/ops` |
+
+**Not amended:** the ruleset, the engine, the extension, the pools, quotas, order and spare slots, the seed's role, the P15 thresholds, the blind reviews and P22, reconciliation, acceptance, the report's schema and validator, the archive, and every gate after the sample.
+
+**The cohort** is the approved catalogue file, named by the SHA-256 recorded on 2026-12-16 before the owner imported it. The operator gives that hash (`--expect-cohort-sha256`); the command never derives one. The file names products by URL handle, because Shopify assigned their IDs at the import. Each of the 150 handles must be exactly one product of the approved shop, and its title, vendor, type, tags, category, description, options, variants and status must still be the file's.
+
+**The command** is `sample.ts freeze` (`scripts/ops/policy/sample-freeze.ts`; what it shares with `draw` is in `sample-governance.ts`):
+
+- It reads staging in the one read-only transaction and writes only the private run folder.
+- **A built package** has economics and assessment recorded as `not_recorded`, never as zeros, and names no prompt or model routing. Its `captured_at` is the latest time recorded in its own inputs, not the time of the run, so unchanged inputs give the same package and SHA-256.
+- **All or nothing.** A missing, duplicated, unexpected, changed, truncated, inconsistent, unassessed or excluded product refuses the whole freeze. So does a selection that is not exactly the 150. No product is dropped or substituted. The reasons go to a private file.
+- **The write is atomic:** a temporary folder, every file read back, the whole run re-derived from its files (`verifyFrozenRun`), then one rename. `sample.ts verify-freeze` repeats that check offline at any time.
+- **The console** gets counts, digests and the folder: never a pool, a decision, the seed or a product.
+- `sample.json` keeps its schema and adds `fixed_cohort` (method, cohort hash, shop, origins, versions, provenance, zero spend). `evidence.json` holds every package and extension. `freeze-report.json` holds the pool sizes, the redistribution and what the sample can't measure.
+
+**A measure with no member is `not measurable`,** never zero and never passed. The report view the reviewers sign says so, and the signed limitations statement must disclose the empty pools, what follows from them, the redistribution and the nature of the cohort (`sample.ts limitations` writes the text privately). The pools are not named here, because the reviewers may read this file before they attest.
+
+**What the results mean.** The cohort is a predefined, synthetic catalogue, not a random sample. Its results do not represent real merchants. The report's `3/n` bounds are arithmetic on this cohort's counts and must not be quoted as an estimate of real merchants' error rates.
+
+#### The blind review page (`/g2/review`)
+
+A page for the two reviewers to label the sample, in place of editing JSON by hand. It is a G2 tool, not a merchant screen, and not part of the frontend rebuild. Custody, the two links and the release plan are in `scripts/ops/runbooks/g2-review.md`. It is not deployed.
+
+- **Who enters.** Anyone with the link: the page is public, with no login, by the owner's decision of 2026-12-22. `user_id` in the address picks one of two fixed reviewers (`src/modules/g2-review/reviewers.ts`), and anything else is a 404:
+
+  | `user_id` | Reviewer | Role | Name in the finished file |
+  |---|---|---|---|
+  | `Michael` | The CEO, who is the product owner | `rule_owner` | `product owner`, the approver the ruleset names |
+  | `Dante` | The independent second reviewer (P22) | `second_reviewer` | `Dante`, which the trust root's P22 entry must match |
+
+- **What that does not prove.** The identifier is self-declared. The page neither authenticates a reviewer nor enforces isolation between the two. Attestation (`sample.ts attest`), with each reviewer's own key, is the step that verifies identity, and it is unchanged. A review done under another person's identifier is not that person's review.
+- **The one public path** is `/g2/review`, which `src/proxy.ts` lets past Clerk. Every other route asks for a session as before.
+- **What the server holds.** No product, answer or progress. There is no API route, server action or table. A reviewer's page names only their own assignment.
+- **The file.** It reaches the reviewer privately, never from this page. The reviewer opens the blind file they were given. With its answers emptied, it must be byte for byte the file `freeze` wrote, by SHA-256, so a changed file or the other reviewer's is refused (`contract.ts`). That checks the file, not the person.
+- **The answers.** Kept in the reviewer's own browser (IndexedDB, `store.ts`), in a separate record for each identifier, until they download them. The storage is not encrypted, so each reviewer uses their own device or browser profile. Finishing locks them; a correction is a new version beside the first.
+- **The format.** Unchanged: `omnitarget.policy.sample-review.v1`. Application code may not import `scripts/ops`, so the page states the format again, and `scripts/ops/policy/review-interface.test.ts` holds the two together.
+- **Leaks.** `boundaries.test.ts` refuses a request, log, telemetry call or address change in the page's browser code, and any mention of a pool, the seed or an engine result.
+
 ### OT-ONEOFF-01: changes to the policy modules (standalone item; cross-references only)
 
 OT-ONEOFF-01 (Gateway recommendation and Meta advertising eligibility) is a standalone item, not a Phase 6.5 task. Its design (revision 1, revision 2 and revision 3) is kept privately; the master roadmap tracks it. It changes no policy decision, engine rule, ruleset, key or record function. This section only cross-references what it changes here.
@@ -2623,6 +2675,15 @@ A brief rests on a policy assessment, and the assessment on the shop's catalogue
   - PR #109 was merged as `fc1d359`, after `0066` was restored exactly as applied (head `fc0ec08`; exact-head CI 50895973145 green).
 
   Still separately gated: applying 0070 to staging (OA-6); merging PR D; PR E; G2, registration and activation.
+- **2026-12-22 (G2 method amendment G2-AM-1):** The owner, also as rule owner, approved the fixed cohort for the G2 sample (see "G2 method amendment G2-AM-1") and authorised its freeze and the blind review interface. The sample was frozen the same day as run `p656-20261222T103000Z`: 150 products, 4 stored packages and 146 built, read-only and at no cost. Its files are private. It narrowly amends D8, Task 6.5-6's stored-packages-only rule and OT-ONEOFF-01 revision 2 section 2.10; D13 stays withdrawn. The owner had declined the 146 paid briefs D8 needed.
+
+  Still separately gated: both human reviews and attestations; reconciliation and acceptance; signing the report; signing and encryption keys and the trust root; Stage C and the archive; registration, approval, freshness review and activation; the activation lock; applying 0070, 0070a, 0071 and 0072; merging PR #113; deploying the interface. G2 is held.
+- **2026-12-22 (G2 reviewer access, PR #114):** The owner replaced the review page's planned Clerk access with a public page, and decided:
+  - `/g2/review` needs no login, password or account check. The reviewer identifiers are `Michael` and `Dante`.
+  - The CEO is the product owner, and is the rule-owner reviewer `Michael`. `Dante` is the independent P22 reviewer.
+  - The frozen run folder stays on the computer it is on. Neither reviewer opens `sample.json`, `evidence.json` or `freeze-report.json` before both reviews are submitted and attested.
+
+  The identifiers are self-declared and prove nobody's identity; each reviewer's attestation, under a key in the trust root, does that later. No key, signer or person was added to the trust root. The author of a ruleset still may not approve it: the ruleset's author is the principal agent and its approver the product owner, and this decision waives nothing. The fixed cohort is unchanged under G2-AM-1. G2 stays held until both reviews and every later gate are complete.
 - **2026-12-22 (OT-ONEOFF-01 PR E):** The owner approved **RA-8** conditionally, with the light reconnect protocol (`n2`), a 2 s commit timeout per lock wait, and no writer timeout.
   - PR #110 (PR D) had been merged into `staging` as `1b7286d`.
   - The row-order prerequisite, PR #111 (`0070a`, 29 functions), was merged into `staging` on the owner's instruction as `c2f142b` (head `7f6a3ce`). Post-merge CI run 51005987473 is green.

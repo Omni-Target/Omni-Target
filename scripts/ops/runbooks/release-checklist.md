@@ -124,6 +124,8 @@ copy of staging's.
   - **Login profile.** Use the `omnitarget` profile; the machine's default profile belongs to another organisation.
 - Capacity snapshots: `/api/cron/capacity` runs daily from `vercel.json` once production deploys; confirm the first snapshot and that Sentry receives its alerts.
 
+- The G2 review page (`/g2/review`, Phase 6.5) is public and has no switch. It is for G2 on the staging site: unless
+  the owner decides otherwise, remove `src/app/g2` before the production release (`g2-review.md`).
 - Vercel production: production variables above, crons from `vercel.json`, and
   the production domain. Preview builds stay off (`deployments.md`).
 - Shopify app: compliance webhook URLs and scopes in `shopify.app.toml` point to

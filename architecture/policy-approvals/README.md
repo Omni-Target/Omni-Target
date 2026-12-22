@@ -194,6 +194,22 @@ A zero-sized sample, an empty pool D, or no reviewed positive product fails the 
 
 The validator checks that a report is consistent, not that its cells are true. The cells are the evidence, bound by both reviewers' signatures over the body each has read in full before signing.
 
+### The fixed cohort (G2 method amendment G2-AM-1, 2026-12-22)
+
+The G2 sample is made by `sample.ts freeze`, not `draw`: exactly the 150 approved development-store products. What the owner approved, and what it changes, is in `architecture/phase-6.5-policy.md` ("G2 method amendment G2-AM-1").
+
+```sh
+pnpm exec tsx --tsconfig scripts/ops/policy/tsconfig.json scripts/ops/policy/sample.ts freeze --env-file .env.local --expect-ref eraycbxedmufsdvhtrvk \
+  --cohort <the approved catalogue file> --expect-cohort-sha256 <its recorded SHA-256> --expect-stored <packages to reuse> --seed <seed>
+pnpm exec tsx --tsconfig scripts/ops/policy/tsconfig.json scripts/ops/policy/sample.ts verify-freeze --run evals/policy/.local/<run id>
+```
+
+- Everything after it is unchanged: review, `attest`, `measure`, reconciliation, acceptance, `sign-report`, `report`, `summary`, `limitations`, `archive`, `close`.
+- `evidence.json` and `freeze-report.json` are private like `sample.json`, and `close` removes them with it. Neither reviewer opens the three before both reviews are attested.
+- Each reviewer can fill in their own file at `/g2/review` instead of by hand (`scripts/ops/runbooks/g2-review.md`). The page is public and its reviewer identifiers (`Michael`, `Dante`) are self-declared, so it proves nobody's identity: `attest` does. The file it exports replaces the blank one in the run folder, and is attested as before. It names the rule owner `product owner` and the second reviewer `Dante`; `attest` refuses it unless the trust root's `person` for each is spelt exactly so.
+- A measure with no member reads `not measurable` in the reviewers' view, never zero or passed.
+- `limitations` also writes the fixed cohort's required disclosures to `limitations-fixed-cohort.txt`. The limitations statement must carry them, including that the cohort is synthetic, not a random sample, and that the `3/n` bounds do not estimate real merchants' error rates.
+
 ### Small counts: why the report is private
 
 **Decided (D2 to D4, 2026-12-16):** the full report stays private, encrypted in a private bucket; only its exact public summary, at pool level, is committed. This changes no G2 criterion: the private report is validated in full, as before.

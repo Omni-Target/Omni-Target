@@ -500,8 +500,8 @@ export function validateSampleReport(json: unknown, ctx: ReportContext): ReportV
 
 // ------------------------------------------------------------------------------------------------------- the display
 
-const share = (c: Counted) => `${c.count}/${c.n}${c.rate === null ? " (no denominator)" : ` = ${(c.rate * 100).toFixed(1)}%`}`;
-const bound = (b: number | null) => (b === null ? "none (nothing measured)" : `${(b * 100).toFixed(1)}%`);
+const share = (c: Counted) => `${c.count}/${c.n}${c.rate === null ? " (not measurable: no member)" : ` = ${(c.rate * 100).toFixed(1)}%`}`;
+const bound = (b: number | null) => (b === null ? "not measurable (no member)" : `${(b * 100).toFixed(1)}%`);
 const byKey = <T>(entries: Iterable<[string, T]>) => [...entries].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 /** A count below this is small: it describes few enough products that the reviewers and the owner should see it. */
 const SMALL_COUNT = 5;
@@ -559,7 +559,7 @@ export function renderReportBody(body: ReportBody, gate: ReportValidation["gate"
   ];
   for (const pool of POOLS) {
     const s = body.selection.pools[pool];
-    lines.push(`  pool ${pool}: ${s.selected} of ${s.eligible} (quota ${s.quota}, ${s.from_spare} from spare${s.minimums_unmet.length > 0 ? `; minimums unmet: ${s.minimums_unmet.join(", ")}` : ""}); ${showCounts(m.by_pool[pool])}`);
+    lines.push(`  pool ${pool}: ${s.selected} of ${s.eligible} (quota ${s.quota}, ${s.from_spare} from spare${s.minimums_unmet.length > 0 ? `; minimums unmet: ${s.minimums_unmet.join(", ")}` : ""}); ${m.by_pool[pool].n === 0 ? "not measurable: no member" : showCounts(m.by_pool[pool])}`);
     for (const [group, g] of Object.entries(s.groups).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
       lines.push(`    ${group}: ${g.selected} of ${g.eligible}; ${showCounts(m.by_group[`${pool}:${group}`])}`);
     }

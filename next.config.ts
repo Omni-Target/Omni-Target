@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs/config";
 import { SENSITIVE_CALLBACK_PATHS } from "./src/lib/observability/redact-url";
+import { reviewSecurityHeaders } from "./src/modules/g2-review/path";
 
 /**
  * Baseline security headers applied to every response.
@@ -58,7 +59,11 @@ const nextConfig: NextConfig = {
     optimizePackageImports: ["lucide-react", "motion"],
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // The G2 review page may connect only to this app and to Clerk, which the shared layout loads on every page.
+      { source: "/g2/:path*", headers: reviewSecurityHeaders(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY) },
+    ];
   },
 };
 
