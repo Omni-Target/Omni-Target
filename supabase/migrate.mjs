@@ -198,7 +198,8 @@ async function down(only = null) {
   await withClient(async (client) => {
     await ensureTable(client);
     const { rows } = await client.query(
-      "select id from public.schema_migrations order by id desc",
+      // Byte order, as `up` sorts the file names: another collation puts 0070a before 0070.
+      'select id from public.schema_migrations order by id collate "C" desc',
     );
     if (rows.length === 0) {
       console.log("No applied migrations to roll back.");

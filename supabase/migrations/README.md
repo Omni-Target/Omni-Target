@@ -87,6 +87,8 @@ pnpm migrate:create "add widgets table"   # scaffold the next NNNN_*.sql file
 ## How it works
 
 - Migrations are `NNNN_name.sql` files, applied in filename order.
+  A letter after the number (`0070a`) places a migration between two numbers when
+  the next one is already reserved.
 - Applied migrations are tracked in `public.schema_migrations` (created
   automatically), so each runs **exactly once** — re-running `pnpm migrate` is
   safe.
