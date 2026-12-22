@@ -2325,22 +2325,31 @@ v2 records are refused. No record of either version exists.
 - **The console** gets counts, digests and the folder: never a pool, a decision, the seed or a product.
 - `sample.json` keeps its schema and adds `fixed_cohort` (method, cohort hash, shop, origins, versions, provenance, zero spend). `evidence.json` holds every package and extension. `freeze-report.json` holds the pool sizes, the redistribution and what the sample can't measure.
 
-**A measure with no member is `not measurable`,** never zero and never passed. The report view the reviewers sign says so, and the signed limitations statement must disclose the empty pools, what follows from them, the redistribution and the nature of the cohort (`sample.ts limitations` writes the text privately). The pools are not named here, because the reviewers may read this file before they attest.
+**A measure with no member is `not measurable`,** never zero and never passed. The readable report says so, and the signed limitations statement must disclose the empty pools, what follows from them, the redistribution and the nature of the cohort (`sample.ts limitations` writes the text privately). The pools are not named here, because the reviewers may read this file before they finish.
 
 **What the results mean.** The cohort is a predefined, synthetic catalogue, not a random sample. Its results do not represent real merchants. The report's `3/n` bounds are arithmetic on this cohort's counts and must not be quoted as an estimate of real merchants' error rates.
 
+#### G2 method amendment G2-AM-2: the sample reviews are not signed (owner, 2026-12-22; no migration)
+
+The owner decided that the reviewer identifier is enough to tell the two reviews apart, and that the reviewers need no signing key. It supersedes, for the sample reviews only, the PR #104 remediation that authenticated each review and the report body by signature.
+
+- **Removed:** `sample.ts attest` and `sign-report`, their two signature namespaces, and the trust root's part in the sample. The report is `omnitarget.policy.sample-report.v3`, without signatures. No v2 report was ever produced.
+- **Kept:** blind files, two different reviewers, two different files, and complete answers. `sample.ts measure` records both finished files by SHA-256 before it compares them, and refuses one changed afterwards.
+- **What it costs:** the evidence shows what each review says, not proof of who made it. The limitations statement must say so (`sample.ts limitations` reminds the operator).
+- **Not changed:** the rule owner's signature on ruleset registration, approval and activation, and everything else in G2-AM-1. The frozen run is untouched. The instructions inside the two frozen review files still mention signing; the page tells the reviewers to skip that line.
+
 #### The blind review page (`/g2/review`)
 
-A page for the two reviewers to label the sample, in place of editing JSON by hand. It is a G2 tool, not a merchant screen, and not part of the frontend rebuild. Custody, the two links and the release plan are in `scripts/ops/runbooks/g2-review.md`. It is not deployed.
+A page for the two reviewers to label the sample, in place of editing JSON by hand. It is a G2 tool, not a merchant screen, and not part of the frontend rebuild. Custody, the two links and the release plan are in `scripts/ops/runbooks/g2-review.md`. It has been on staging since 2026-12-22.
 
 - **Who enters.** Anyone with the link: the page is public, with no login, by the owner's decision of 2026-12-22. `user_id` in the address picks one of two fixed reviewers (`src/modules/g2-review/reviewers.ts`), and anything else is a 404:
 
   | `user_id` | Reviewer | Role | Name in the finished file |
   |---|---|---|---|
   | `Michael` | The CEO, who is the product owner | `rule_owner` | `product owner`, the approver the ruleset names |
-  | `Dante` | The independent second reviewer (P22) | `second_reviewer` | `Dante`, which the trust root's P22 entry must match |
+  | `Dante` | The independent second reviewer (P22) | `second_reviewer` | `Dante`, the name the sample tool expects |
 
-- **What that does not prove.** The identifier is self-declared. The page neither authenticates a reviewer nor enforces isolation between the two. Attestation (`sample.ts attest`), with each reviewer's own key, is the step that verifies identity, and it is unchanged. A review done under another person's identifier is not that person's review.
+- **What that does not prove.** The identifier is self-declared. The page neither authenticates a reviewer nor enforces isolation between the two, and nothing later does (G2-AM-2). A review done under another person's identifier is not that person's review.
 - **The one public path** is `/g2/review`, which `src/proxy.ts` lets past Clerk. Every other route asks for a session as before.
 - **What the server holds.** No product, answer or progress. There is no API route, server action or table. A reviewer's page names only their own assignment.
 - **The file.** It reaches the reviewer privately, never from this page. The reviewer opens the blind file they were given. With its answers emptied, it must be byte for byte the file `freeze` wrote, by SHA-256, so a changed file or the other reviewer's is refused (`contract.ts`). That checks the file, not the person.
@@ -2684,6 +2693,7 @@ A brief rests on a policy assessment, and the assessment on the shop's catalogue
   - The frozen run folder stays on the computer it is on. Neither reviewer opens `sample.json`, `evidence.json` or `freeze-report.json` before both reviews are submitted and attested.
 
   The identifiers are self-declared and prove nobody's identity; each reviewer's attestation, under a key in the trust root, does that later. No key, signer or person was added to the trust root. The author of a ruleset still may not approve it: the ruleset's author is the principal agent and its approver the product owner, and this decision waives nothing. The fixed cohort is unchanged under G2-AM-1. G2 stays held until both reviews and every later gate are complete.
+- **2026-12-22 (G2 method amendment G2-AM-2):** The owner decided that the two sample reviews are not signed: the reviewer identifier is enough. See "G2 method amendment G2-AM-2". No key was created, and the trust root is unchanged and empty. It supersedes what the two entries above say about attestation and signing the report.
 - **2026-12-22 (OT-ONEOFF-01 PR E):** The owner approved **RA-8** conditionally, with the light reconnect protocol (`n2`), a 2 s commit timeout per lock wait, and no writer timeout.
   - PR #110 (PR D) had been merged into `staging` as `1b7286d`.
   - The row-order prerequisite, PR #111 (`0070a`, 29 functions), was merged into `staging` on the owner's instruction as `c2f142b` (head `7f6a3ce`). Post-merge CI run 51005987473 is green.

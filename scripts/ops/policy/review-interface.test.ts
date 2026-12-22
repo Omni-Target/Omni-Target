@@ -1,18 +1,14 @@
 // @vitest-environment node
-import { afterAll, describe, expect, it } from "vitest";
-import { canonicalJson } from "@/modules/briefs/evidence-package/canonical";
+import { describe, expect, it } from "vitest";
 import { DECISIONS, emptyLabel, labelIssues, openReviewFile, PRODUCT_COUNT, REVIEW_SCHEMA, REVIEWER_ROLES, sha256Hex, WITHHOLD_REASONS, writeReviewFile, type Label } from "@/modules/g2-review/contract";
 import { reviewAssignment } from "@/modules/g2-review/reviewers";
-import { NAMESPACES, parseTrustRoot, personFor, sshKeygenVerifier } from "./authority";
 import * as tool from "./sample-core";
-import { draftGovernance, reference } from "./sample-governance";
-import { labelAttestationProblems, labelStatement, sha256Hex as toolSha256 } from "./sample-report";
-import { signerEntry, testKeys, trustRootJson } from "./test-kit";
+import { draftGovernance, reference, SECOND_REVIEWER } from "./sample-governance";
 
 /**
  * The review page may not import this folder, so it states the review file's format again. This holds the two together: a
  * file the sample tool makes opens in the page, and a file the page finishes passes the tool's own check (checkReview),
- * which `attest` and `measure` run. Synthetic products; the real ruleset's reference lists.
+ * which `measure` runs. Synthetic products; the real ruleset's reference lists.
  */
 const g = draftGovernance();
 const RUN = "p656-20270103T100000Z";
@@ -68,21 +64,8 @@ describe("the review page and the sample tool agree", () => {
   });
 });
 
-/**
- * What each public identifier exports, taken through the tool's later steps with a synthetic file and throwaway keys. The
- * real trust root is empty; this shows which `person` each entry must have for `attest` to accept the export.
- */
-describe("a file finished as Michael or Dante is valid for attestation and reconciliation", () => {
-  const kit = testKeys(["owner", "second"]);
-  afterAll(() => kit.cleanup());
-  const trustWith = (second: string) => {
-    const parsed = parseTrustRoot(trustRootJson([
-      signerEntry("product owner", "rule-owner", ["rule_owner"], kit.keys.owner.publicKey), signerEntry(second, "p22-reviewer", ["p22_second_reviewer"], kit.keys.second.publicKey),
-    ]));
-    if (!parsed.ok) throw new Error(parsed.problems.join("; "));
-    return parsed.root;
-  };
-  const trust = trustWith("Dante");
+/** What each public identifier exports, taken through the tool's later steps with a synthetic file. */
+describe("a file finished as Michael or Dante is accepted, and reconciles", () => {
   const allow: Label = { ...emptyLabel(), expected_decision: "allow", reasoning: "clear" };
   const withhold: Label = { ...emptyLabel(), expected_decision: "withhold", expected_primary_reason: "unresolved", reasoning: "needs an answer" };
   const exported = async (id: "Michael" | "Dante", first: Label) => {
@@ -98,23 +81,9 @@ describe("a file finished as Michael or Dante is valid for attestation and recon
     return { role: real.role, text, ...checked.value };
   };
 
-  it("names the ruleset's approver for Michael, and the trust root's P22 person for Dante, as attest requires", async () => {
+  it("carries the names the tool expects: the ruleset's approver for Michael, and the P22 reviewer for Dante", async () => {
     expect((await exported("Michael", allow)).reviewer).toBe((g.content.approval as { approver: string }).approver);
-    expect((await exported("Dante", allow)).reviewer).toBe(personFor(trust, "p22_second_reviewer"));
-  });
-
-  it("passes the attestation check for each, and fails it when the trust root spells the person another way", async () => {
-    for (const [id, key] of [["Michael", "owner"], ["Dante", "second"]] as const) {
-      const file = await exported(id, allow);
-      const expected = {
-        role: file.role, person: file.reviewer, run_id: RUN, seed: "synthetic-seed", ruleset_sha256: g.ruleset.sha256, sample_digest: "a".repeat(64), sample_record_sha256: "b".repeat(64),
-        review_file_sha256: toolSha256(file.text), labels: file.labels.size,
-      };
-      const statement = labelStatement({ ...expected, completed_at: file.completed_at });
-      const attestation = { statement, signature: kit.sign(key, NAMESPACES.sample_labels, canonicalJson(statement)) };
-      expect(labelAttestationProblems(attestation, expected, trust, sshKeygenVerifier)).toEqual([]);
-      if (id === "Dante") expect(labelAttestationProblems(attestation, expected, trustWith("Dante Synthetic"), sshKeygenVerifier)).not.toEqual([]);
-    }
+    expect((await exported("Dante", allow)).reviewer).toBe(SECOND_REVIEWER);
   });
 
   it("reconciles under the two exported names", async () => {

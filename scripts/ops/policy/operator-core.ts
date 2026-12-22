@@ -22,9 +22,9 @@
  *   - at --execute, the operator's own signature, made then, over an execution challenge binding the record, the
  *     ruleset, the staging head and the database (operatorStatement), verified under the rule owner's key: the operator
  *     is authenticated by holding the rule owner's key, not by --actor, which only states intent;
- *   - for activation (G2): the P22 second reviewer is the trust root's, and the private sample report (a local file the
+ *   - for activation (G2): the P22 second reviewer is neither the rule owner nor the author, and the private sample report (a local file the
  *     operator fetched from the archive, checked against the plaintext SHA-256 and size the record signs) is validated
- *     from its counts and its reviewers' signatures (sample-report.ts), and its public summary equals the record's; the
+ *     from its counts and its two review records (sample-report.ts), and its public summary equals the record's; the
  *     corpus is evaluated at the ruleset commit, G1 and the coverage inventory are read from the reviewed file, and the
  *     sources' freshness is computed. The nine gate
  *     booleans in the record are the rule owner's signed statement; every one that can be derived is derived, and a
@@ -42,7 +42,7 @@ import { z } from "zod";
 import { canonicalJson } from "@/modules/briefs/evidence-package/canonical";
 import type { CorpusReport } from "@/modules/policy/corpus/harness";
 import {
-  NAMESPACES, parseTrustRoot, personFor, samePerson, trustSummary, verifySigned, type Signer, type TrustRoot, type Verifier,
+  NAMESPACES, parseTrustRoot, samePerson, trustSummary, verifySigned, type Signer, type TrustRoot, type Verifier,
 } from "./authority";
 import { ENVELOPE_SCHEMA, MAX_ENVELOPE_BYTES, MAX_PLAINTEXT_BYTES } from "./evidence-envelope";
 import { BUCKET_NAME, evidenceKey } from "./evidence-store";
@@ -412,7 +412,7 @@ type ActivationRecord = Extract<AuthorityRecord, { operation: "activate" }>;
 /**
  * The sample report activation is given (a local file the operator fetched), checked against the signed record: its
  * exact bytes are the record's (SHA-256 and size), in canonical form, of the record's schema; the full report validation
- * (counts, cross-tab, both attestations and both signatures) passes and its derived gate passes; and the public summary
+ * (counts, cross-tab and both reviews) passes and its derived gate passes; and the public summary
  * computed from it equals the record's exactly, as canonical JSON. Nothing in the file is trusted for having decrypted.
  */
 export function sampleReportProblems(bytes: Buffer, record: ActivationRecord, ctx: Parameters<typeof validateSampleReport>[1]): string[] {
@@ -535,10 +535,7 @@ export function planOperation(input: PlanInput): Plan {
       needStatus(["approved"], "active");
       rowMatches();
       if (row && row.approver !== record.rule_owner) problems.push("the rule owner is not the ruleset's recorded approver");
-      // P22: the trust root's one second reviewer, who is neither the rule owner nor the author.
-      const p22 = personFor(trust, "p22_second_reviewer");
-      if (p22 === null) problems.push("the trust root names no single P22 second reviewer; the owner must provision one");
-      else if (record.second_reviewer !== p22) problems.push("the second reviewer is not the trust root's P22 second reviewer");
+      // P22: the second reviewer the sample report names (sampleReportProblems), neither the rule owner nor the author.
       if (samePerson(record.second_reviewer, record.rule_owner) || samePerson(record.second_reviewer, record.author)) {
         problems.push("the second reviewer must be someone other than the rule owner and the author");
       }
@@ -551,7 +548,7 @@ export function planOperation(input: PlanInput): Plan {
         else if (evidence.coverage_report.sha256 !== record.evidence.coverage_report.sha256) problems.push("the coverage report does not hash to the sign-off's SHA-256");
         if (!evidence.sample_report) problems.push("no sample report: give the verified local copy with --sample-report (sample.ts fetch writes it)");
         else problems.push(...sampleReportProblems(evidence.sample_report.bytes, record, {
-          channel, version, contentSha256: record.content_sha256, ruleOwner: record.rule_owner, secondReviewer: record.second_reviewer, trust, verify: input.verify,
+          channel, version, contentSha256: record.content_sha256, ruleOwner: record.rule_owner, secondReviewer: record.second_reviewer,
         }));
         corpusMust(evidence.corpus);
         const { over_restriction_cases: over, excess_constraint_cases: excess } = evidence.corpus.measured;

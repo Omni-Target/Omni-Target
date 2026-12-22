@@ -37,7 +37,7 @@ export function FinishDialog({ open, onOpenChange, assignment, file, statuses, f
       {left.length > 0 ? links(left) : (
         <div className="space-y-4 text-sm leading-relaxed text-muted-foreground">
           {flagged.length > 0 && <div><p className="font-medium text-foreground">{flagged.length} {flagged.length === 1 ? "is" : "are"} still flagged to come back to</p>{links(flagged)}</div>}
-          <p>Finishing locks your answers and writes the time and your name into the file, as <span className="font-medium text-foreground">{assignment.reviewer}</span>{assignment.reviewer !== assignment.userId && ". That is what the approved ruleset calls you, and the signing step needs exactly that"}. You then download the file and hand it over yourself. Nothing is sent from here.</p>
+          <p>Finishing locks your answers and writes the time and your name into the file, as <span className="font-medium text-foreground">{assignment.reviewer}</span>{assignment.reviewer !== assignment.userId && ". That is what the approved ruleset calls you"}. You then download the file and hand it over yourself. Nothing is sent from here.</p>
           <label className="flex cursor-pointer gap-3 text-foreground"><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} className="mt-1 size-4 shrink-0 accent-brand-600" />
             <span>I am {assignment.userId}. I labelled every product myself, on the facts shown, and have not seen the engine’s results or the other reviewer’s answers.</span></label>
           {problem && <p role="alert" className="font-medium text-danger-700">{problem}</p>}
@@ -67,9 +67,8 @@ export function Finished({ review, assignment }: { review: Review; assignment: A
 
       <h2 className="mt-10 text-base font-semibold">What to do next</h2>
       <ol className="mt-3 max-w-[65ch] list-decimal space-y-2 pl-5 text-[0.9375rem] leading-relaxed text-muted-foreground">
-        <li>Hand the file to the operator privately. It replaces the blank file of the same name in the private run folder.</li>
-        <li>Attest it with your own signing key before you see anything else. This page did not check who you are, and that signature does. The operator can check the file against the SHA-256 below.</li>
-        <li>Say nothing about any product to the other reviewer until both reviews are attested.</li>
+        <li>Hand the file to the operator privately. It replaces the blank file of the same name in the private run folder. There is nothing to sign.</li>
+        <li>Say nothing about any product to the other reviewer until both reviews are finished.</li>
       </ol>
 
       <h2 className="mt-10 text-base font-semibold">Finished versions</h2>
@@ -92,7 +91,7 @@ export function Finished({ review, assignment }: { review: Review; assignment: A
         setAsk(null);
         void review.reopen();
       }}>
-        <p className="text-sm leading-relaxed text-muted-foreground">Version {latest.version} stays as it is, with its time. When you finish again, your corrected review becomes version {Math.max(...versions.map((v) => v.version)) + 1}. If you have already attested, stop and tell the operator first: an attestation covers one exact file.</p>
+        <p className="text-sm leading-relaxed text-muted-foreground">Version {latest.version} stays as it is, with its time. When you finish again, your corrected review becomes version {Math.max(...versions.map((v) => v.version)) + 1}. Hand over the new file too. Once the operator has started comparing the two reviews, they can no longer change.</p>
       </ConfirmDialog>
       <ConfirmDialog open={ask === "remove"} onOpenChange={() => setAsk(null)} title="Remove your review from this browser?" confirmLabel="Remove" destructive onConfirm={() => {
         setAsk(null);

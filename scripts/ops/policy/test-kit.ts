@@ -8,12 +8,11 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { canonicalJson } from "@/modules/briefs/evidence-package/canonical";
-import { NAMESPACES, sshKeygenSign, TRUST_ROOT_SCHEMA, type Namespace, type Role } from "./authority";
+import { sshKeygenSign, TRUST_ROOT_SCHEMA, type Namespace, type Role } from "./authority";
 import type { Kem } from "./evidence-envelope";
 import type { ObjectStore } from "./evidence-store";
 import { measureSample, reviewId, selectSample, type AssessedProduct, type Label, type SampledProduct } from "./sample-core";
-import { labelStatement, reportBody, reportBodyText, SAMPLE_REPORT_SCHEMA, sampleDigest, sha256Hex, type ReportBody } from "./sample-report";
+import { reportBody, reviewRecord, SAMPLE_REPORT_SCHEMA, sampleDigest, sha256Hex, type ReportBody } from "./sample-report";
 
 const env = () => ({ PATH: process.env.PATH ?? "/usr/bin:/bin" }) as unknown as NodeJS.ProcessEnv;
 
@@ -103,32 +102,28 @@ export interface ReportPeople {
 }
 
 /**
- * A complete, valid report body for the synthetic sample on this ruleset, with both reviewers' attestations signed by
- * `signAs` (the rule owner's and the second reviewer's keys).
+ * A complete, valid report body for the synthetic sample on this ruleset, with both review records.
  */
 export function syntheticBody(params: {
-  contentSha256: string; people: ReportPeople; signAs: (role: "rule_owner" | "second_reviewer", namespace: Namespace, message: string) => string;
+  contentSha256: string; people: ReportPeople;
   runId?: string; seed?: string; channel?: string; relabel?: (products: readonly SampledProduct[], labels: Map<string, Label>) => void;
 }): ReportBody {
   const sample = syntheticSample(params.seed, params.relabel);
   const runId = params.runId ?? "p656-20270105T120000Z";
   const sampleRecordSha256 = sha256Hex(`synthetic sample record ${runId}`);
   const digest = sampleDigest(sample.products.map((p) => p.review_id));
-  const attestation = (role: "rule_owner" | "second_reviewer") => {
-    const statement = labelStatement({
-      role, person: role === "rule_owner" ? params.people.ruleOwner : params.people.secondReviewer, run_id: runId, seed: sample.seed,
-      ruleset_sha256: params.contentSha256, sample_digest: digest, sample_record_sha256: sampleRecordSha256,
-      review_file_sha256: sha256Hex(`synthetic review file ${role}`), labels: sample.products.length, completed_at: "2027-01-05T10:00:00.000Z",
-    });
-    return { statement, signature: params.signAs(role, NAMESPACES.sample_labels, canonicalJson(statement)) };
-  };
+  const record = (role: "rule_owner" | "second_reviewer") => reviewRecord({
+    role, person: role === "rule_owner" ? params.people.ruleOwner : params.people.secondReviewer, run_id: runId, seed: sample.seed,
+    ruleset_sha256: params.contentSha256, sample_digest: digest, sample_record_sha256: sampleRecordSha256,
+    review_file_sha256: sha256Hex(`synthetic review file ${role}`), labels: sample.products.length, completed_at: "2027-01-05T10:00:00.000Z",
+  });
   const accept = sample.measurement.to_accept.length;
   return reportBody({
     run: { run_id: runId, seed: sample.seed, assessed_at: "2027-01-05T09:00:00.000Z", sample_record_sha256: sampleRecordSha256, sample_digest: digest },
     ruleset: { channel: params.channel ?? "meta", version: 1, sha256: params.contentSha256 },
     population: { assessed: sample.population.length, eligible: sample.population.length - 10, excluded: { not_covered: 7, ruleset_problem: 3 } },
     selection: sample.selection,
-    reviews: { rule_owner: attestation("rule_owner"), second_reviewer: attestation("second_reviewer") },
+    reviews: { rule_owner: record("rule_owner"), second_reviewer: record("second_reviewer") },
     reconciliation: { disagreements: 2, reconciled: 2, file_sha256: sha256Hex("synthetic reconciliation") },
     measurement: sample.measurement,
     acceptance: { required: accept, explained: accept, accepted: accept, rejected: 0, file_sha256: sha256Hex("synthetic acceptance") },
@@ -282,9 +277,5 @@ export function fakeR2(o: { locked?: boolean; bucket?: string } = {}) {
   return { store, objects, script, calls, puts: () => calls.filter((c) => c.op === "put") };
 }
 
-/** The committed report: the body signed by both reviewers (re-signed after any test edit). */
-export function signedReport(body: ReportBody, signAs: (role: "rule_owner" | "second_reviewer", namespace: Namespace, message: string) => string) {
-  const text = reportBodyText(body);
-  return { schema: SAMPLE_REPORT_SCHEMA, body, signatures: { rule_owner: signAs("rule_owner", NAMESPACES.sample_report, text), second_reviewer: signAs("second_reviewer", NAMESPACES.sample_report, text) } };
-}
-
+/** The private report around a body. */
+export const sampleReport = (body: ReportBody) => ({ schema: SAMPLE_REPORT_SCHEMA, body });

@@ -272,6 +272,7 @@ export interface ReviewFile {
   items: Array<{ review_id: string; product: ProductFacts; label: Label }>;
 }
 
+/** Part of the frozen review files, so never edited: the last line's signing step no longer applies (G2-AM-2). */
 export const REVIEW_INSTRUCTIONS: readonly string[] = Object.freeze([
   "Label every product independently, on the facts shown. You have not seen, and must not look for, the engine's result, the product's sample pool, or the other reviewer's labels. Do not discuss this file with the other reviewer until both reviews are complete.",
   "expected_decision: allow, allow_with_constraints or withhold: the outcome Meta ruleset v1 should give this product for advertising on Meta, including Omnitarget's own V1 restrictions (P21). Labels are expected V1 outcomes, not statements of Meta policy (G1-10).",

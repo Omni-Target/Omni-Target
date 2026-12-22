@@ -455,10 +455,10 @@ function freezeReport(record: SampleRecord, digests: Record<string, string>) {
 const readme = (runId: string) => [
   `Phase 6.5 task 6.5-6 G2 sample ${runId}, frozen as the approved fixed cohort (${G2_METHOD.amendment}). Local only: never commit, copy into a fixture, screenshot or paste any of it.`,
   "review-rule_owner.json goes to the rule owner only, and review-second_reviewer.json to the P22 second reviewer only.",
-  "sample.json, evidence.json and freeze-report.json hold or lead to the engine's results and the pools: neither reviewer opens them before both reviews are attested.",
+  "sample.json, evidence.json and freeze-report.json hold or lead to the engine's results and the pools: neither reviewer opens them before both reviews are finished.",
   "A reviewer can complete their file in the review interface (/g2/review). The file they export replaces their own review-<role>.json here, unchanged.",
-  "Each reviewer, after completing their own file and before seeing anything else: sample.ts attest --run <this folder> --role <role> --signing-key <own key>.",
-  "Then sample.ts measure --run <this folder>; reconcile and accept as it asks; then sign-report, report, summary, limitations, archive and close, as for any run (architecture/policy-approvals/README.md).",
+  "Each finished file replaces the blank one of the same name here.",
+  "Then sample.ts measure --run <this folder>; reconcile and accept as it asks; then report, summary, limitations, archive and close, as for any run (architecture/policy-approvals/README.md).",
   "sample.ts verify-freeze --run <this folder> re-derives everything here offline. Never delete anything by hand before the run is closed.",
   "",
 ].join("\n");

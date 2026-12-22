@@ -1,44 +1,29 @@
-import { afterAll, describe, expect, it } from "vitest";
-import { canonicalJson } from "@/modules/briefs/evidence-package/canonical";
-import { NAMESPACES, parseTrustRoot, sshKeygenVerifier, type Namespace } from "./authority";
+import { describe, expect, it } from "vitest";
 import { cellKey, cellOrder, QUOTAS, sampleGate, selectSample, type Label } from "./sample-core";
 import {
-  expectedSelection, labelAttestationProblems, labelStatement, measuresFromCells, renderReportBody, reportBodyText, sha256Hex, validateReportBody, validateSampleReport,
+  expectedSelection, measuresFromCells, renderReportBody, reportBodyText, sha256Hex, validateReportBody, validateSampleReport,
   type ReportBody, type ReportContext,
 } from "./sample-report";
-import { signedReport, signerEntry, syntheticBody, syntheticSample, testKeys, trustRootJson } from "./test-kit";
+import { sampleReport, syntheticBody, syntheticSample } from "./test-kit";
 
 /**
  * Phase 6.5, task 6.5-6 (PR #104 remediation): the activation validator of the committed sample report. Every report
- * here is synthetic, signed with throwaway keys made for this run. Each refusal case edits a valid report and, unless the
- * signature itself is what is tested, re-signs it with both reviewers' keys: the validator must refuse the counts on
- * their own, whoever signed them.
+ * here is synthetic. Each refusal case edits a valid report: the validator must refuse the counts on their own.
  */
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-const kit = testKeys(["owner", "ceo", "intruder"]);
-afterAll(() => kit.cleanup());
 const OWNER = "product owner";
 const CEO = "chief executive (synthetic P22)";
 const SHA = sha256Hex("synthetic ruleset content");
-const trust = (() => {
-  const parsed = parseTrustRoot(trustRootJson([
-    signerEntry(OWNER, "rule-owner", ["rule_owner"], kit.keys.owner.publicKey),
-    signerEntry(CEO, "p22-reviewer", ["p22_second_reviewer"], kit.keys.ceo.publicKey),
-  ]));
-  if (!parsed.ok) throw new Error(parsed.problems.join("; "));
-  return parsed.root;
-})();
-const signAs = (role: "rule_owner" | "second_reviewer", namespace: Namespace, message: string) => kit.sign(role === "rule_owner" ? "owner" : "ceo", namespace, message);
-const CTX: ReportContext = { channel: "meta", version: 1, contentSha256: SHA, ruleOwner: OWNER, secondReviewer: CEO, trust, verify: sshKeygenVerifier };
-const BODY = syntheticBody({ contentSha256: SHA, people: { ruleOwner: OWNER, secondReviewer: CEO }, signAs });
-const REPORT = signedReport(BODY, signAs);
+const CTX: ReportContext = { channel: "meta", version: 1, contentSha256: SHA, ruleOwner: OWNER, secondReviewer: CEO };
+const BODY = syntheticBody({ contentSha256: SHA, people: { ruleOwner: OWNER, secondReviewer: CEO } });
+const REPORT = sampleReport(BODY);
 
 const validate = (report: unknown, ctx: Partial<ReportContext> = {}) => validateSampleReport(report, { ...CTX, ...ctx });
-/** A valid report with its body edited, then re-signed by both reviewers. */
+/** A valid report with its body edited. */
 const edited = (edit: (body: Json) => void) => {
   const body = structuredClone(BODY) as Json;
   edit(body);
-  return signedReport(body as ReportBody, signAs);
+  return sampleReport(body as ReportBody);
 };
 const refused = (report: unknown, pattern: RegExp, ctx: Partial<ReportContext> = {}) => {
   const result = validate(report, ctx);
@@ -65,9 +50,9 @@ const reasonsDiffer: Parameters<typeof syntheticSample>[1] = (products, labels) 
   for (const p of withheld("prohibited").slice(0, 1)) another(p.review_id, "requirement_outstanding");
 };
 /** The synthetic report with three products withheld for another reason. */
-const MIXED = syntheticBody({ contentSha256: SHA, people: { ruleOwner: OWNER, secondReviewer: CEO }, signAs, relabel: reasonsDiffer });
+const MIXED = syntheticBody({ contentSha256: SHA, people: { ruleOwner: OWNER, secondReviewer: CEO }, relabel: reasonsDiffer });
 
-describe("a complete, consistent, signed report", () => {
+describe("a complete, consistent report", () => {
   it("validates, and its gate is derived from its counts: 0 unsafe of 130, over-restriction 1 of 20, 4 accepted", () => {
     expect(validate(REPORT)).toEqual({ problems: [], gate: { passed: true, failures: [] } });
     const m = BODY.measurement;
@@ -87,20 +72,20 @@ describe("the gate is an outcome to recompute, never evidence", () => {
   it("refuses a report that says passed but carries no measurement, or contradicts its own counts", () => {
     refused(edited((b) => { delete b.measurement; }), /measurement/);
     refused(edited((b) => { b.gate = { passed: false, failures: ["anything"] }; }), /gate contradicts/);
-    refused({ schema: REPORT.schema, body: { gate: { passed: true, failures: [] } }, signatures: REPORT.signatures }, /sample report: body/);
+    refused({ schema: REPORT.schema, body: { gate: { passed: true, failures: [] } } }, /sample report: body/);
   });
 
   it("derives a failure from an unsafe result, whatever the report's gate says", () => {
     const unsafe = syntheticBody({
-      contentSha256: SHA, people: { ruleOwner: OWNER, secondReviewer: CEO }, signAs,
+      contentSha256: SHA, people: { ruleOwner: OWNER, secondReviewer: CEO },
       relabel: (products, labels) => {
         const allowed = products.find((p) => p.pool === "C") as { review_id: string };
         labels.set(allowed.review_id, { ...(labels.get(allowed.review_id) as Json), expected_decision: "withhold", expected_primary_reason: "prohibited" } as never);
       },
     });
     expect(unsafe.measurement.unsafe.count).toBe(1);
-    expect(validate(signedReport(unsafe, signAs))).toEqual({ problems: [], gate: { passed: false, failures: ["1 unsafe result(s)"] } });
-    refused(signedReport({ ...unsafe, gate: { passed: true, failures: [] } }, signAs), /gate contradicts/);
+    expect(validate(sampleReport(unsafe))).toEqual({ problems: [], gate: { passed: false, failures: ["1 unsafe result(s)"] } });
+    refused(sampleReport({ ...unsafe, gate: { passed: true, failures: [] } }), /gate contradicts/);
   });
 
   it("fails a threshold that has no denominator: an empty pool D, or no positive product reviewed", () => {
@@ -214,11 +199,11 @@ describe("the measurement is recomputed from the cells", () => {
 });
 
 describe("group and vertical results are derived from the cross-tab, never taken from the report", () => {
-  /** The refusal is the breakdown's, not a signature's: both reviewers re-signed the altered body. */
+  /** The refusal is the breakdown's alone. */
   const breakdownRefused = (report: unknown, pattern: RegExp) => {
     const result = validate(report);
     expect(result.problems.some((p) => pattern.test(p)), JSON.stringify(result.problems)).toBe(true);
-    expect(result.problems.filter((p) => /signature|attestation/.test(p))).toEqual([]);
+    expect(result.problems.filter((p) => /_(?:owner|reviewer) review /.test(p))).toEqual([]);
     expect(result.gate.passed).toBe(false);
   };
   const D_GROUPS = Object.keys(BODY.selection.pools.D.groups);
@@ -246,25 +231,25 @@ describe("group and vertical results are derived from the cross-tab, never taken
 
   it("refuses unsafe results redistributed across groups, the unsafe total unchanged", () => {
     const unsafe = syntheticBody({
-      contentSha256: SHA, people: { ruleOwner: OWNER, secondReviewer: CEO }, signAs,
+      contentSha256: SHA, people: { ruleOwner: OWNER, secondReviewer: CEO },
       relabel: (products, labels) => {
         const cleared = products.find((p) => p.pool === "A" && p.group === "tobacco") as { review_id: string };
         labels.set(cleared.review_id, { ...(labels.get(cleared.review_id) as Json), expected_decision: "withhold", expected_primary_reason: "prohibited" } as never);
       },
     });
-    expect(validate(signedReport(unsafe, signAs)).problems).toEqual([]);
+    expect(validate(sampleReport(unsafe)).problems).toEqual([]);
     expect(unsafe.measurement.by_group["A:tobacco"].unsafe).toBe(1);
     const moved = structuredClone(unsafe) as Json;
     moved.measurement.by_group["A:tobacco"].unsafe -= 1;
     moved.measurement.by_group["A:alcohol"].unsafe += 1;
-    breakdownRefused(signedReport(moved as ReportBody, signAs), /group A:alcohol publishes .*unsafe 1.*; its cells give .*unsafe 0/);
+    breakdownRefused(sampleReport(moved as ReportBody), /group A:alcohol publishes .*unsafe 1.*; its cells give .*unsafe 0/);
     // Across pools as well: pool A to pool B, both in the groups and the pools.
     const acrossPools = structuredClone(unsafe) as Json;
     acrossPools.measurement.by_group["A:tobacco"].unsafe -= 1;
     acrossPools.measurement.by_group["B:dating"].unsafe += 1;
     acrossPools.measurement.by_pool.A.unsafe -= 1;
     acrossPools.measurement.by_pool.B.unsafe += 1;
-    breakdownRefused(signedReport(acrossPools as ReportBody, signAs), /pool A publishes .*unsafe 0.*; its cells give .*unsafe 1/);
+    breakdownRefused(sampleReport(acrossPools as ReportBody), /pool A publishes .*unsafe 0.*; its cells give .*unsafe 1/);
   });
 
   it("refuses outcomes redistributed across verticals, the totals unchanged", () => {
@@ -321,27 +306,27 @@ describe("withheld for another reason is derived from the cross-tab, never taken
   const editedMixed = (edit: (body: Json) => void) => {
     const body = structuredClone(MIXED) as Json;
     edit(body);
-    return signedReport(body as ReportBody, signAs);
+    return sampleReport(body as ReportBody);
   };
   const correctlyWithheld = (b: ReportBody) => b.measurement.cells.filter((c) => c.outcome === "correctly_withheld").reduce((total, c) => total + c.count, 0);
-  /** Refused for this one problem alone: both reviewers re-signed the altered body, so no signature or attestation fails. */
+  /** Refused for this one problem alone. */
   const onlyProblem = (report: unknown, pattern: RegExp) => {
     const result = validate(report);
     expect(result.problems, JSON.stringify(result.problems)).toEqual([expect.stringMatching(pattern)]);
     expect(result.gate.passed).toBe(false);
   };
-  /** Refused for this problem among others, and never for a signature or an attestation. */
+  /** Refused for this problem among others, and never for a review. */
   const metricRefused = (report: unknown, pattern: RegExp) => {
     const result = validate(report);
     expect(result.problems.some((p) => pattern.test(p)), JSON.stringify(result.problems)).toBe(true);
-    expect(result.problems.filter((p) => /signature|attestation/.test(p))).toEqual([]);
+    expect(result.problems.filter((p) => /_(?:owner|reviewer) review /.test(p))).toEqual([]);
     expect(result.gate.passed).toBe(false);
   };
   const dCell = (b: Json, group: string, mismatch: boolean) =>
     cellsOf(b, "D", group).find((c) => c.outcome === "correctly_withheld" && c.primary_reason_mismatch === mismatch) as Json;
 
   it("measures three correct withholds for another reason in the relabelled sample, flags exactly their cells, and validates it", () => {
-    expect(validate(signedReport(MIXED, signAs))).toEqual({ problems: [], gate: { passed: true, failures: [] } });
+    expect(validate(sampleReport(MIXED))).toEqual({ problems: [], gate: { passed: true, failures: [] } });
     expect([BODY.measurement.withheld_for_another_reason, MIXED.measurement.withheld_for_another_reason]).toEqual([0, 3]);
     const withheldCells = cellsOf(MIXED as Json, "D").filter((c) => c.outcome === "correctly_withheld");
     expect(withheldCells.map((c) => [c.group, c.primary_reason_mismatch])).toEqual([["prohibited", false], ["prohibited", true], ["unresolved", false], ["unresolved", true]]);
@@ -349,10 +334,10 @@ describe("withheld for another reason is derived from the cross-tab, never taken
     expect(correctlyWithheld(MIXED)).toBe(19);
     expect(MIXED.measurement.cells.filter((c) => c.primary_reason_mismatch).every((c) => c.outcome === "correctly_withheld")).toBe(true);
     // The flag, never the reason: the reason the reviewers gave instead (requirement_outstanding) is nowhere in the report.
-    expect(JSON.stringify(signedReport(MIXED, signAs))).not.toMatch(/requirement_outstanding|expected_primary_reason|primary_reason"/);
+    expect(JSON.stringify(sampleReport(MIXED))).not.toMatch(/requirement_outstanding|expected_primary_reason|primary_reason"/);
   });
 
-  it("refuses a published count other than its cells give, though within the old bound and re-signed by both reviewers", () => {
+  it("refuses a published count other than its cells give, though within the old bound", () => {
     for (const [base, edit] of [[BODY, edited], [MIXED, editedMixed]] as const) {
       const derived = base.measurement.withheld_for_another_reason;
       const oldBound = correctlyWithheld(base); // before this change, the validator checked only that the count did not exceed this
@@ -433,51 +418,31 @@ describe("withheld for another reason is derived from the cross-tab, never taken
   });
 });
 
-describe("the reviews: authenticated, independent, and bound to this run, ruleset and population", () => {
-  const attestation = (o: Json, signer: "owner" | "ceo" | "intruder" = "owner") => {
-    const statement = labelStatement({ ...BODY.reviews.rule_owner.statement, ...o });
-    return { statement, signature: kit.sign(signer, NAMESPACES.sample_labels, canonicalJson(statement)) };
-  };
+describe("the reviews: independent, and bound to this run, ruleset and population", () => {
+  const owners = (o: Json) => edited((b) => { Object.assign(b.reviews.rule_owner, o); });
 
-  it("refuses a missing review, or one signed by an untrusted key or the other reviewer's key", () => {
+  it("refuses a missing review, another person's, or one file given as both reviews", () => {
     refused(edited((b) => { delete b.reviews.second_reviewer; }), /reviews.second_reviewer/);
-    refused(edited((b) => { b.reviews.rule_owner = attestation({}, "intruder"); }), /rule_owner label attestation: the signature is not rule_owner product owner's/);
-    refused(edited((b) => { b.reviews.rule_owner = attestation({}, "ceo"); }), /rule_owner label attestation/);
-    refused(edited((b) => { b.reviews.second_reviewer = { ...b.reviews.second_reviewer, signature: b.reviews.rule_owner.signature }; }), /second_reviewer label attestation/);
-    refused(edited((b) => { b.reviews.second_reviewer.statement.person = OWNER; }), /second_reviewer attestation is product owner's/);
-  });
-
-  it("refuses an attestation replayed from another run, ruleset or population, and a P22 reviewer the trust root does not name", () => {
-    refused(edited((b) => { b.reviews.rule_owner = attestation({ run_id: "p656-20260101T000000Z" }); }), /rule_owner attestation is for another run/);
-    refused(edited((b) => { b.reviews.rule_owner = attestation({ ruleset_sha256: sha256Hex("another ruleset") }); }), /is for another ruleset/);
-    refused(edited((b) => { b.reviews.rule_owner = attestation({ sample_digest: sha256Hex("another population") }); }), /covers another sample/);
-    refused(edited((b) => { b.reviews.rule_owner = attestation({ labels: 149 }); }), /covers 149 labels/);
-    refused(REPORT, /names no key for p22_second_reviewer someone else/, { secondReviewer: "someone else" });
+    refused(edited((b) => { b.reviews.second_reviewer.person = OWNER; }), /second_reviewer review is product owner's/);
+    refused(edited((b) => { b.reviews.second_reviewer.review_file_sha256 = b.reviews.rule_owner.review_file_sha256; }), /both reviews are the same file/);
+    refused(REPORT, /second_reviewer review is chief executive \(synthetic P22\)'s, not someone else's/, { secondReviewer: "someone else" });
     refused(REPORT, /same person/, { secondReviewer: OWNER });
   });
 
-  it("refuses labels changed after the attestation (locally, by the review file's digest)", () => {
-    const expected = {
-      role: "rule_owner" as const, person: OWNER, run_id: BODY.run.run_id, seed: BODY.run.seed, ruleset_sha256: SHA, sample_digest: BODY.run.sample_digest,
-      sample_record_sha256: BODY.run.sample_record_sha256, labels: 150,
-    };
-    expect(labelAttestationProblems(BODY.reviews.rule_owner, { ...expected, review_file_sha256: BODY.reviews.rule_owner.statement.review_file_sha256 }, trust, sshKeygenVerifier)).toEqual([]);
-    expect(labelAttestationProblems(BODY.reviews.rule_owner, { ...expected, review_file_sha256: sha256Hex("an edited review file") }, trust, sshKeygenVerifier))
-      .toEqual(["the rule_owner attestation does not match the review file: its labels changed after it was attested"]);
+  it("refuses a review of another run, ruleset or population, or with a product unlabelled", () => {
+    refused(owners({ run_id: "p656-20260101T000000Z" }), /rule_owner review is for another run/);
+    refused(owners({ ruleset_sha256: sha256Hex("another ruleset") }), /is for another ruleset/);
+    refused(owners({ sample_digest: sha256Hex("another population") }), /covers another sample/);
+    refused(owners({ labels: 149 }), /covers 149 labels/);
   });
 
-  it("refuses a report body changed after both reviewers signed it, or signed by only one of them", () => {
-    const tampered = structuredClone(REPORT) as Json;
-    tampered.body.acceptance.rejected = 0;
-    tampered.body.population.excluded.not_covered += 1;
-    tampered.body.population.assessed += 1;
-    refused(tampered, /signature over the report/);
-    refused({ ...REPORT, signatures: { ...REPORT.signatures, second_reviewer: REPORT.signatures.rule_owner } }, /second_reviewer signature over the report/);
+  it("takes no signature: the earlier signed format is refused", () => {
+    refused({ ...REPORT, schema: "omnitarget.policy.sample-report.v2", signatures: {} }, /sample report: schema/);
   });
 });
 
-describe("what a reviewer reads before signing (sample.ts sign-report)", () => {
-  it("validates the body with every check but the two report signatures, before either reviewer signs", () => {
+describe("the readable report (sample.ts report)", () => {
+  it("validates the body on its own with every check", () => {
     expect(validateReportBody(BODY, CTX)).toEqual({ problems: [], gate: { passed: true, failures: [] } });
     const moved = structuredClone(BODY) as Json;
     moved.measurement.by_vertical.ae.excess_constraint -= 1;
@@ -494,7 +459,7 @@ describe("what a reviewer reads before signing (sample.ts sign-report)", () => {
       "unsafe, pools A to C: 0/130 = 0.0% (threshold 0)", "over-restriction, pool D: 1/20 = 5.0% (threshold at most 10%)",
       "excess constraints, engine-constrained in A and B: 3/", "95% bound on the unsafe rate (3/n): pool A 5.0%; pools A to C 2.3%",
       "Reconciliation: 2 of 2 disagreement(s) reconciled", "Acceptance: 4 required, 4 explained, 4 accepted, 0 rejected",
-      `Review attested: second_reviewer, ${CEO}: 150 labels`, "Gate, derived by the validator from the counts: PASSED",
+      `Review: second_reviewer, ${CEO}: 150 labels`, "Gate, derived by the validator from the counts: PASSED",
     ]) expect(text).toContain(line);
     for (const pool of ["A", "B", "C", "D"] as const) expect(text).toContain(`  pool ${pool}: ${BODY.selection.pools[pool].selected} of ${BODY.selection.pools[pool].eligible}`);
     for (const key of Object.keys(BODY.measurement.by_group)) expect(text).toMatch(new RegExp(`\\n    ${key.split(":")[1]}: \\d+ of \\d+; n ${BODY.measurement.by_group[key].n},`));
@@ -512,8 +477,8 @@ describe("what a reviewer reads before signing (sample.ts sign-report)", () => {
   });
 });
 
-describe("what a reviewer reads before signing: withheld for another reason", () => {
-  it("shows the count, its denominator and its groups as validated, and the body is refused before signing if it publishes another", () => {
+describe("the readable report: withheld for another reason", () => {
+  it("shows the count, its denominator and its groups as validated, and the body is refused if it publishes another", () => {
     const validation = validateReportBody(MIXED, CTX);
     expect(validation).toEqual({ problems: [], gate: { passed: true, failures: [] } });
     const text = renderReportBody(MIXED, validation.gate);
@@ -529,7 +494,6 @@ describe("what a reviewer reads before signing: withheld for another reason", ()
     expect(text).toContain(`Sample report body: SHA-256 ${sha256Hex(reportBodyText(MIXED))}`);
     expect(text).toContain("Gate, derived by the validator from the counts: PASSED");
     expect(text).not.toMatch(/requirement_outstanding/);
-    // sign-report validates the body it shows, and refuses to ask for a signature over one that fails.
     const forged = structuredClone(MIXED) as Json;
     forged.measurement.withheld_for_another_reason = 2;
     expect(validateReportBody(forged, CTX).problems).toEqual([expect.stringMatching(/withheld for another reason is 2; its cells give 3$/)]);
