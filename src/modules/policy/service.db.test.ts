@@ -3,15 +3,18 @@
  * orchestration with database ports that read as service_role and write only through 0067/0068's
  * policy_record_evidence_extension and policy_record_assessment, as the app does. Each test uses its own isolated test
  * channel (t_<tag>) with a ruleset derived from meta v1, registered, approved and activated in this throwaway database
- * only, and a test registry and lock that name it. The real Meta ruleset is never registered. Synthetic rows only.
+ * only, and a test registry and lock that name it. The real Meta ruleset is never registered: the one test that needs the
+ * `meta` channel (the commit's check, 0071) registers the same derived content under a random version and retires it.
+ * Synthetic rows only.
  *
  *   TEST_DATABASE_URL=postgresql://...@127.0.0.1:5432/postgres pnpm test:db
  */
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import pg from "pg";
-import { buildEvidencePackage, parseStoredPackage, type EvidenceSource } from "@/modules/briefs/evidence-package/build";
+import { buildEvidencePackage, parseStoredPackage, sealEvidencePackage, type EvidenceSource } from "@/modules/briefs/evidence-package/build";
 import { canonicalJson, sha256Hex } from "@/modules/briefs/evidence-package/canonical";
 import type { AssessmentRequest } from "./contract";
 import { buildPolicyEvidenceExtension, engineEvidence, type MirrorReads } from "./extension";
@@ -74,7 +77,7 @@ const tag = () => `${Date.now().toString(36)}${(counter++).toString(36)}${Math.r
 
 // ------------------------------------------------------------------------------------------------ test rulesets
 
-interface TestRuleset { channel: string; path: string; content: Json; sha256: string }
+interface TestRuleset { channel: string; version: number; path: string; content: Json; sha256: string }
 
 /** meta v1 for an isolated test channel, with source and register dates relative to now. */
 function rulesetContent(channel: string, o: { sourcesAgeDays: number; registerNextReviewDays: number; registerHardLimitDays: number }): Json {
@@ -93,23 +96,23 @@ function rulesetContent(channel: string, o: { sourcesAgeDays: number; registerNe
 }
 
 /** Registers a test ruleset in this database and takes it as far as the stage asked: draft, approved or active. */
-async function testRuleset(stage: "draft" | "approved" | "active", o = { sourcesAgeDays: 5, registerNextReviewDays: 55, registerHardLimitDays: 85 }): Promise<TestRuleset> {
-  const channel = `t_${tag()}`.slice(0, 32);
-  const content = rulesetContent(channel, o);
+async function testRuleset(stage: "draft" | "approved" | "active", o = { sourcesAgeDays: 5, registerNextReviewDays: 55, registerHardLimitDays: 85 },
+  { channel, version } = { channel: `t_${tag()}`.slice(0, 32), version: 1 }): Promise<TestRuleset> {
+  const content = { ...rulesetContent(channel, o), version };
   const text = canonicalJson(content);
   const sha256 = sha256Hex(text);
-  const path = `${channel}/v1.json`;
-  await operate("policy_register_ruleset", channel, 1, text, sha256, COMMIT, path, TAXONOMY_SHA, "test author");
-  if (stage !== "draft") await operate("policy_approve_ruleset", channel, 1, sha256, "test approver", "TEST-APPROVAL-1");
-  if (stage === "active") await operate("policy_activate_ruleset", channel, 1, sha256, COMMIT, "test approver", "Test limitations statement.");
-  return { channel, path, content, sha256 };
+  const path = `${channel}/v${version}.json`;
+  await operate("policy_register_ruleset", channel, version, text, sha256, COMMIT, path, TAXONOMY_SHA, "test author");
+  if (stage !== "draft") await operate("policy_approve_ruleset", channel, version, sha256, "test approver", "TEST-APPROVAL-1");
+  if (stage === "active") await operate("policy_activate_ruleset", channel, version, sha256, COMMIT, "test approver", "Test limitations statement.");
+  return { channel, version, path, content, sha256 };
 }
 
 function governanceFor(rulesets: TestRuleset[], locked: TestRuleset[] = rulesets): PolicyGovernance {
-  const registry = prepareRegistry({ ...CHANNELS, channels: [...CHANNELS.channels, ...rulesets.map((r) => ({ channel: r.channel, mode: "required", ruleset: r.path, meaning: "Test channel." }))] });
+  const registry = prepareRegistry({ ...CHANNELS, channels: [...CHANNELS.channels.filter((c: Json) => !rulesets.some((r) => r.channel === c.channel)), ...rulesets.map((r) => ({ channel: r.channel, mode: "required", ruleset: r.path, meaning: "Test channel." }))] });
   return {
     registry, taxonomy,
-    lock: prepareLock({ schema_version: 1, note: "test lock", activated: locked.map((r) => ({ channel: r.channel, version: 1, path: r.path, commit_sha: COMMIT, sha256: r.sha256 })) }),
+    lock: prepareLock({ schema_version: 1, note: "test lock", activated: locked.map((r) => ({ channel: r.channel, version: r.version, path: r.path, commit_sha: COMMIT, sha256: r.sha256 })) }),
     rulesetFile: (path) => rulesets.find((r) => r.path === path)?.content,
   };
 }
@@ -307,6 +310,37 @@ describe("policy assessments recorded in Postgres", () => {
     const recorded = await rows(s);
     expect(recorded.map((row) => row.channel).sort()).toEqual([a.channel, b.channel, "google"].sort());
     expect(recorded.every((row) => Number(row.product_shopify_id) === 1001)).toBe(true);
+  });
+});
+
+describe("the commit's check of an assessment (0071, policy_gate_check)", () => {
+  it("accepts what this service returned for Meta, with constraints or with answers, and refuses it once the product syncs again", async () => {
+    const r = await testRuleset("active", undefined, { channel: "meta", version: Math.floor(Math.random() * 999_999) + 1 });
+    try {
+      const g = governanceFor([r]);
+      const s = await shop();
+      await q("select public.adjust_workspace_credits($1, 5, $2, 'test_fixture', 'fixture balance', '{}'::jsonb)", [s.workspaceId, tag()]);
+      const wine = await product(s, 1001, WINE);
+      const tee = await product(s, 2001, TEE);
+      await answer(s, tee, r, "composition_origin", ["none"]);
+      await answer(s, tee, r, "design_depiction", ["none"]);
+      const commit = (p: typeof wine, a: Assessed) => {
+        const pkg = sealEvidencePackage(p.pkg, { economics: null, assessment: null });
+        const policy = { assessment_id: a.assessment.id, assessment_key: a.assessment.assessment_key, constraints: a.result.assessment.constraints, ...a.inputs };
+        return call<{ campaignId: string }>("commit_brief_generation", s.workspaceId, s.actor, randomUUID(), "h", null, JSON.stringify({ product_name: "P" }), JSON.stringify({ headline: "H" }),
+          JSON.stringify({}), JSON.stringify({}), JSON.stringify({ sha256: pkg.sha256, canonical: pkg.canonical }), JSON.stringify(policy));
+      };
+      const restricted = assessed(await assess(s, 1001, "meta", g));
+      const clear = assessed(await assess(s, 2001, "meta", g));
+      expect([restricted.result.decision, clear.result.decision, clear.inputs.answer_ids.length]).toEqual(["allow_with_constraints", "allow", 2]);
+      expect((await commit(wine, restricted)).campaignId).toBeTruthy();
+      expect((await commit(tee, clear)).campaignId).toBeTruthy();
+      await expect(commit(wine, clear)).rejects.toMatchObject({ message: "policy_gate_changed", detail: "c1_assessment" });
+      await q("update public.products set synced_at = now() where shop_key = $1 and shopify_id = 2001", [s.shopKey]);
+      await expect(commit(tee, clear)).rejects.toMatchObject({ message: "policy_gate_changed", detail: "c4_evidence" });
+    } finally {
+      await operate("policy_retire_ruleset", r.channel, r.version, r.sha256, "test approver");
+    }
   });
 });
 

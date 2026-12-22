@@ -52,6 +52,21 @@ describe("commitBriefGeneration", () => {
     }
   });
 
+  it("reports a lock wait that timed out as policy_gate_busy, whatever its message, and a deadlock as an unconfirmed save (0071)", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      for (const message of ["policy_gate_busy", "canceling statement due to lock timeout"]) {
+        rpc.mockResolvedValue({ data: null, error: { message, code: "55P03" } });
+        await expect(commitBriefGeneration(params)).rejects.toThrow(/^policy_gate_busy$/);
+      }
+      rpc.mockResolvedValue({ data: null, error: { message: "deadlock detected", code: "40P01" } });
+      await expect(commitBriefGeneration(params)).rejects.toThrow("Could not confirm the brief was saved");
+      expect(rpc).toHaveBeenCalledTimes(3); // never retried here
+    } finally {
+      log.mockRestore();
+    }
+  });
+
   it("rejects an incomplete RPC result", async () => {
     rpc.mockResolvedValue({ data: null, error: null });
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
