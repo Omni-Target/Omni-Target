@@ -53,7 +53,11 @@ export function FilePicker({ id, label, read, onOpened, compact = false }: {
 
 export const WHERE_KEPT = "Your answers are stored only in this browser, on this computer, until you download them.";
 
-export function OpenFile({ assignment, read, onOpened }: { assignment: Assignment; read: (text: string) => Promise<OpenResult>; onOpened: (opened: OpenedReview) => Promise<void> }) {
+export function OpenFile({ assignment, read, onOpened, problem }: {
+  assignment: Assignment; read: (text: string) => Promise<OpenResult>; onOpened: (opened: OpenedReview) => Promise<void>;
+  /** Why this browser could not store the review. */
+  problem: string | null;
+}) {
   return (
     <main className="mx-auto w-full max-w-2xl px-5 py-12 sm:px-8 sm:py-20">
       <h1 className="text-balance text-2xl font-semibold tracking-[-0.015em]">Open your review file</h1>
@@ -61,6 +65,7 @@ export function OpenFile({ assignment, read, onOpened }: { assignment: Assignmen
         You were given one file, <span className="font-medium text-foreground">review-{assignment.role}.json</span>. It holds the 150 products and the instructions. If you started on another computer, open the copy you saved there.
       </p>
       <div className="mt-7"><FilePicker id="review-file" label="Choose the file" read={read} onOpened={onOpened} /></div>
+      {problem && <p role="alert" className="mt-3 text-sm font-medium text-danger-700">This browser could not store your review, so it was not opened. {problem}</p>}
       <h2 className="mt-10 text-base font-semibold">Before you start</h2>
       <ul className="mt-3 max-w-[65ch] list-disc space-y-2 pl-5 text-[0.9375rem] leading-relaxed text-muted-foreground marker:text-border-strong">
         <li>{WHERE_KEPT} Nothing you open or write here is sent to Omni Target.</li>

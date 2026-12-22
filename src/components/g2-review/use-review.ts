@@ -36,7 +36,7 @@ const LOCK_PATIENCE_MS = 500;
  * Lock, so two tabs never overwrite each other.
  */
 export function useReview(given: Assignment) {
-  // A server refresh sends an equal assignment in a new object: the review reopens only for another person or file.
+  // A server refresh sends an equal assignment in a new object. Another person or file remounts this (workspace.tsx).
   const [assignment] = React.useState(given);
   const [phase, setPhase] = React.useState<Phase>("checking");
   const [problem, setProblem] = React.useState<string | null>(null);
@@ -97,13 +97,13 @@ export function useReview(given: Assignment) {
     return () => window.removeEventListener("beforeunload", warn);
   }, [pending, unsaved]);
 
-  /** Runs one stored change. A failure stays on screen until a later change succeeds. */
+  /** Runs one stored change. A failure stays on screen until a later change succeeds and no answer is left unsaved. */
   const run = React.useCallback(async <T,>(work: (store: ReviewStore) => Promise<T>): Promise<T | null> => {
     if (!store.current) return null;
     setPending((n) => n + 1);
     try {
       const result = await work(store.current);
-      setProblem(null);
+      if (queue.current.size === 0) setProblem(null);
       return result;
     } catch (error) {
       setProblem(messageOf(error));
@@ -124,6 +124,7 @@ export function useReview(given: Assignment) {
     if (saved) for (const [id, label] of batch) if (queue.current.get(id) === label) queue.current.delete(id);
     keep(saved);
     setUnsaved(queue.current.size > 0);
+    if (saved) setProblem(null);
     return saved !== null && queue.current.size === 0;
   }, [run, keep]);
   React.useEffect(() => {
@@ -155,14 +156,11 @@ export function useReview(given: Assignment) {
 
     read: (text: string) => openReviewFile(text, assignment),
     async start(opened: OpenedReview) {
-      clearTimeout(timer.current);
-      queue.current.clear();
-      setUnsaved(false);
+      if (!(await flush())) return;
       // Asks the browser not to clear this site's data when space runs low. Not awaited: Firefox asks the reviewer first,
       // and the review must open whatever they answer. The page warns about cleared data either way.
       navigator.storage?.persist?.().catch(() => false);
-      await run((s) => s.start(opened));
-      await reload();
+      if ((await run((s) => s.start(opened))) !== null) await reload();
     },
     setLabel(id: string, label: Label, typing = false) {
       setLabels((now) => new Map(now).set(id, label));
@@ -193,7 +191,7 @@ export function useReview(given: Assignment) {
     async finish() {
       if (!(await flush())) return null;
       const finished = await run((s) => s.finish(new Date().toISOString()));
-      await reload();
+      if (finished) await reload();
       return finished;
     },
     async downloadVersion(version: FinishedVersion) {
@@ -201,12 +199,10 @@ export function useReview(given: Assignment) {
       keep(await run((s) => s.versionDownloaded(version.version)));
     },
     async reopen() {
-      await run((s) => s.reopen());
-      await reload();
+      if (await run((s) => s.reopen())) await reload();
     },
     async remove() {
-      await run((s) => s.remove());
-      show(null);
+      if ((await run((s) => s.remove())) !== null) show(null);
     },
   };
 }

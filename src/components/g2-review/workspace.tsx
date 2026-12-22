@@ -10,6 +10,7 @@ import { Drawer } from "@/components/ui/drawer";
 import { useMounted } from "@/components/ui/use-mounted";
 import { labelIssues, labelStatus, ruleIds, type Assignment, type OpenedReview } from "@/modules/g2-review/contract";
 import { isReviewPath } from "@/modules/g2-review/path";
+import { reviewKey } from "@/modules/g2-review/store";
 import { Evidence } from "./evidence";
 import { Finished, FinishDialog, when } from "./finish";
 import { LabelForm } from "./label-form";
@@ -44,7 +45,7 @@ export function Workspace({ assignment }: { assignment: Assignment }) {
   if (userId !== assignment.userId) {
     return <Notice title="You are signed out of this review"><p>Your answers are still stored in this browser. Sign in with your own account to go on.</p><Button onClick={() => window.location.reload()}>Sign in</Button></Notice>;
   }
-  return <Session assignment={assignment} />;
+  return <Session key={reviewKey(assignment)} assignment={assignment} />;
 }
 
 function Session({ assignment }: { assignment: Assignment }) {
@@ -52,7 +53,7 @@ function Session({ assignment }: { assignment: Assignment }) {
   if (review.phase === "checking") return <Notice title="Opening your review" />;
   if (review.phase === "elsewhere") return <Notice title="Your review is open in another tab"><p>Close it there and it opens here by itself. Only one tab at a time can change your answers.</p></Notice>;
   if (review.phase === "failed") return <Notice title="This browser can’t open your review"><p>{review.problem}</p><p>Your answers have not been changed. Reload the page. If it fails again, open the last copy you saved in another browser.</p><Button onClick={() => window.location.reload()}>Reload</Button></Notice>;
-  if (review.phase === "empty" || !review.file || !review.record) return <><Header assignment={assignment} /><OpenFile assignment={assignment} read={review.read} onOpened={review.start} /></>;
+  if (review.phase === "empty" || !review.file || !review.record) return <><Header assignment={assignment} /><OpenFile assignment={assignment} read={review.read} onOpened={review.start} problem={review.problem} /></>;
   if (review.record.finishedVersion) return <><Header assignment={assignment} /><Finished review={review} assignment={assignment} /></>;
   return <Reviewing review={review} assignment={assignment} />;
 }
