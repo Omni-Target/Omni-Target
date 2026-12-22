@@ -30,7 +30,7 @@ variables. Never use an ad-hoc preview of the production project. (An earlier
 plan named `app.staging.omnitarget.co`; that host is not used.)
 
 - It is deployed by hand from an isolated worktree of `staging`; it does not
-  build on push.
+  build on push. The G2 review page has its own release plan (`g2-review.md`).
 - Shopify webhooks for staging shops go to
   `https://staging.app.omnitarget.co/api/shopify/webhook`. Locally,
   `SHOPIFY_WEBHOOK_BASE_URL=https://staging.app.omnitarget.co` in `.env.local`

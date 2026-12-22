@@ -80,3 +80,21 @@ describe("Shopify billing return", () => {
     expect(auth).not.toHaveBeenCalled();
   });
 });
+
+describe("the G2 review page", () => {
+  it("needs a signed-in user, and comes back after signing in", async () => {
+    const location = new URL((await run("/g2/review"))!.headers.get("location")!);
+    expect(location.pathname).toBe("/login");
+    expect(location.searchParams.get("redirect_url")).toBe("/g2/review");
+  });
+
+  it("does not send a reviewer without a store into onboarding, and still sends a merchant there", async () => {
+    auth.mockResolvedValue({ userId: "user_reviewer", sessionClaims: { onboardingStep: "connect-shopify" } });
+    expect((await run("/g2/review"))?.headers.get("location") ?? null).toBeNull();
+    expect((await run("/dashboard"))?.headers.get("location")).toContain("/onboarding/connect-shopify");
+  });
+
+  it("adds no return address for another page", async () => {
+    expect(new URL((await run("/dashboard"))!.headers.get("location")!).searchParams.has("redirect_url")).toBe(false);
+  });
+});

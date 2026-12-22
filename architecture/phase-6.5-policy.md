@@ -2329,6 +2329,17 @@ v2 records are refused. No record of either version exists.
 
 **What the results mean.** The cohort is a predefined, synthetic catalogue, not a random sample. Its results do not represent real merchants. The report's `3/n` bounds are arithmetic on this cohort's counts and must not be quoted as an estimate of real merchants' error rates.
 
+#### The blind review page (`/g2/review`)
+
+A page for the two reviewers to label the sample, in place of editing JSON by hand. It is a G2 tool, not a merchant screen, and not part of the frontend rebuild. Custody, access and the release plan are in `scripts/ops/runbooks/g2-review.md`. It is not deployed.
+
+- **Who enters.** The existing Clerk sign-in, then `G2_REVIEW_ACCESS` (`src/modules/g2-review/access.ts`): exactly two confirmed Clerk user IDs, each with one role and one file. Unset or invalid, it lets nobody in. Both reviewers' real IDs are still to be confirmed.
+- **What the server holds.** No product, answer or progress. There is no API route, server action or table. A reviewer's page names only their own assignment.
+- **The file.** The reviewer opens the blind file they were given. With its answers emptied, it must be byte for byte the file `freeze` wrote, by SHA-256, so a changed file or the other reviewer's is refused (`contract.ts`).
+- **The answers.** Kept in the reviewer's own browser (IndexedDB, `store.ts`) until they download them. Finishing locks them; a correction is a new version beside the first.
+- **The format.** Unchanged: `omnitarget.policy.sample-review.v1`. Application code may not import `scripts/ops`, so the page states the format again, and `scripts/ops/policy/review-interface.test.ts` holds the two together.
+- **Leaks.** `boundaries.test.ts` refuses a request, log, telemetry call or address change in the page's browser code, and any mention of a pool, the seed or an engine result.
+
 ### OT-ONEOFF-01: changes to the policy modules (standalone item; cross-references only)
 
 OT-ONEOFF-01 (Gateway recommendation and Meta advertising eligibility) is a standalone item, not a Phase 6.5 task. Its design (revision 1, revision 2 and revision 3) is kept privately; the master roadmap tracks it. It changes no policy decision, engine rule, ruleset, key or record function. This section only cross-references what it changes here.
@@ -2662,6 +2673,6 @@ A brief rests on a policy assessment, and the assessment on the shop's catalogue
   - PR E (`0071`) was authorised to start at once, as described under "PR E: the policy-input lock".
 
   Still separately gated: merging PR E; applying 0070, 0070a and 0071 to staging; PR F and PR G; G2, registration and activation.
-- **2026-12-22 (G2 method amendment G2-AM-1):** The owner, also as rule owner, approved the fixed cohort for the G2 sample (see "G2 method amendment G2-AM-1") and authorised its freeze and the blind review interface. It narrowly amends D8, Task 6.5-6's stored-packages-only rule and OT-ONEOFF-01 revision 2 section 2.10; D13 stays withdrawn. The owner had declined the 146 paid briefs D8 needed.
+- **2026-12-22 (G2 method amendment G2-AM-1):** The owner, also as rule owner, approved the fixed cohort for the G2 sample (see "G2 method amendment G2-AM-1") and authorised its freeze and the blind review interface. The sample was frozen the same day as run `p656-20261222T103000Z`: 150 products, 4 stored packages and 146 built, read-only and at no cost. Its files are private. It narrowly amends D8, Task 6.5-6's stored-packages-only rule and OT-ONEOFF-01 revision 2 section 2.10; D13 stays withdrawn. The owner had declined the 146 paid briefs D8 needed.
 
   Still separately gated: both human reviews and attestations; reconciliation and acceptance; signing the report; signing and encryption keys and the trust root; Stage C and the archive; registration, approval, freshness review and activation; the activation lock; applying 0070, 0070a, 0071 and 0072; merging PR #113; deploying the interface. G2 is held.

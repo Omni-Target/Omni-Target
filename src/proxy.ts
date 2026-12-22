@@ -5,6 +5,7 @@ import {
 } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { isSignedShopifyAppEntry } from "@/lib/shopify-oauth";
+import { isReviewPath, REVIEW_PATH } from "@/modules/g2-review/path";
 
 // Map old step values to new ones
 const STEP_MAP: Record<string, string> = {
@@ -128,6 +129,8 @@ export default clerkMiddleware(async (auth, request) => {
       nextUrl.searchParams.forEach((val, key) => {
         loginUrl.searchParams.set(key, val);
       });
+      // A G2 reviewer returns to the review page after signing in, not to the merchant dashboard.
+      if (isReviewPath(nextUrl.pathname)) loginUrl.searchParams.set("redirect_url", REVIEW_PATH);
       const res = NextResponse.redirect(loginUrl);
       if (hasValidPlan) {
         res.cookies.set("selected_plan", planParam, { path: "/", maxAge: 3600, sameSite: "lax" });
@@ -135,11 +138,13 @@ export default clerkMiddleware(async (auth, request) => {
       return res;
     }
 
-    // Only enforce onboarding on standard page routes
+    // Only enforce onboarding on standard page routes. A G2 reviewer is not a merchant and has no store to connect;
+    // the review page itself refuses everyone but the two named reviewers.
     if (
       userId &&
       !request.nextUrl.pathname.startsWith("/api/") &&
-      !request.nextUrl.pathname.startsWith("/_next/")
+      !request.nextUrl.pathname.startsWith("/_next/") &&
+      !isReviewPath(request.nextUrl.pathname)
     ) {
       // Prefer the onboarding step from the session-token claims — that's a
       // pure JWT read, no network call. This requires a Clerk session-token
