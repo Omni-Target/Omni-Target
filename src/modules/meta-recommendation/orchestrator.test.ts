@@ -5,12 +5,12 @@ import { GATEWAY_RULE_VERSION, listGatewayTestCandidates } from "@/lib/gateway-d
 import { signRecommendationCursor } from "@/lib/shopify-oauth";
 import { researchProductInterests, type InterestResearchPorts, type NewInterestResearch } from "@/modules/intelligence/interest-research";
 import { canonicalJson, normaliseStoredResearch, type StoredInterestResearch } from "@/modules/intelligence/interests";
+import { limitsSupport, type PolicyConstraint } from "@/modules/meta-gate/constraints";
 import { loadRuleset, rulesetContentSha256 } from "@/modules/policy/ruleset";
 import type { ChannelReadiness, PolicyServiceResult } from "@/modules/policy/service";
 import { prepareTaxonomy } from "@/modules/policy/taxonomy";
 import {
-  candidatesDigest, limitsSupport, recommendMetaCandidates, type MetaRecommendationDeps, type MetaRecommendationResponse, type MetaRecommendationResult,
-  type PolicyConstraint,
+  candidatesDigest, recommendMetaCandidates, type MetaRecommendationDeps, type MetaRecommendationResponse, type MetaRecommendationResult,
 } from "./orchestrator";
 
 /**

@@ -14,10 +14,10 @@
  *
  *   TEST_DATABASE_URL=postgresql://...@127.0.0.1:5432/postgres pnpm test:db
  */
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import pg from "pg";
-import { buildPolicyEvidenceExtension } from "../../src/modules/policy/extension.ts";
+import * as fixture from "./policy-fixture.mjs";
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url) throw new Error("TEST_DATABASE_URL is required. Provision a throwaway database with supabase/provision.mjs first.");
@@ -29,11 +29,7 @@ const pool = new pg.Pool({ connectionString: url, max: 16 });
 const q = async (sql, params) => (await pool.query(sql, params)).rows;
 const one = async (sql, params) => (await q(sql, params))[0];
 const json = (value) => JSON.stringify(value);
-const sha = (text) => createHash("sha256").update(text, "utf8").digest("hex");
-const canonicalJson = (v) => (Array.isArray(v) ? `[${v.map(canonicalJson).join(",")}]` : v && typeof v === "object"
-  ? `{${Object.keys(v).sort().map((k) => `${json(k)}:${canonicalJson(v[k])}`).join(",")}}` : json(v));
-const fromNow = (seconds) => new Date(Date.now() + seconds * 1000).toISOString();
-const DAY = 86_400;
+const { activate, canonicalJson, DAY, fromNow, retire, sha } = fixture;
 
 // ── Transactions that wait, and transactions held open ───────────────────────
 
@@ -110,30 +106,15 @@ const holdPolicyInputs = (s) => hold("select pg_advisory_xact_lock_shared(134737
 
 // ── The active Meta ruleset ──────────────────────────────────────────────────
 
-const COMMIT = "0123456789abcdef0123456789abcdef01234567";
-const TAXONOMY = "a".repeat(64);
 let active;
-async function approvedRuleset() {
-  const version = Math.floor(Math.random() * 999_999) + 1;
-  const content = canonicalJson({
-    schema_version: 1, channel: "meta", version, status: "draft", taxonomy: { release: "2026-08", snapshot_sha256: TAXONOMY },
-    freshness: { hard_limit_days: 90, review_warning_days: 60 }, sources: [{ id: "synthetic", retrieved_at: fromNow(-10 * DAY), dated_version: "2026-12-01" }],
-  });
-  const r = { version, sha256: sha(content) };
-  await run(["policy_register_ruleset", "meta", version, content, r.sha256, COMMIT, `meta/v${version}.json`, TAXONOMY, "author_a"], "policy_operator");
-  await run(["policy_approve_ruleset", "meta", version, r.sha256, "approver_b", "SYNTHETIC-1"], "policy_operator");
-  return r;
-}
-const activate = (r) => ["policy_activate_ruleset", "meta", r.version, r.sha256, COMMIT, "approver_b", "Synthetic."];
-const retire = (r) => ["policy_retire_ruleset", "meta", r.version, r.sha256, "approver_b"];
+const approvedRuleset = () => fixture.approvedRuleset(q);
 
 beforeAll(async () => {
   active = await approvedRuleset();
   await run(activate(active), "policy_operator");
 });
 afterAll(async () => {
-  const [row] = await q("select version, content_sha256 as sha256 from public.policy_rulesets where channel = 'meta' and status = 'active'");
-  if (row) await run(retire(row), "policy_operator");
+  await fixture.retireActiveRuleset(q);
   await pool.end();
 });
 
@@ -148,10 +129,6 @@ const page = (s, { ns = [1, 2], fields = [["ref", `["${gid(51)}","${gid(59)}"]`]
 const objects = (s, ids = [51], deleted = []) => ["ingest_metaobjects", s.key, json(ids.map((id) => ({ shopify_id: id, type: "t", handle: `h${id}`, display_name: "x", fields: { f: "v" } }))), deleted];
 const removeProduct = (s) => ["delete_synced_records", s.key, "product", [1]];
 
-const NAMED = [
-  { owner_type: "product", namespace: "custom", key: "absent", metaobject: null },
-  { owner_type: "product", namespace: "custom", key: "ref", metaobject: { type: "t", fields: ["f"] } },
-];
 const answer = (s, question = "alcohol_content", value = ["no"]) =>
   ["policy_record_answer", s.workspace, s.actor, 1, question, 1, ["product.title"], "f".repeat(64), s.package.sha256, json(value), fromNow(30 * DAY)];
 const revoke = (s) => ["policy_revoke_answer", s.workspace, s.actor, 1, "alcohol_content"];
@@ -171,7 +148,7 @@ async function install(s) {
   const part = { ciphertext: Buffer.from("synthetic").toString("base64"), nonce: Buffer.alloc(12).toString("base64"), tag: Buffer.alloc(16).toString("base64") };
   return { lease, call: ["commit_shop_install_under_lease", s.domain, lease, s.id, s.domain, s.actor, null, "Test shop", null, json({ key_version: 1, scopes: "", access: part })] };
 }
-/** An installed shop with two products, credits and one answer. */
+/** An installed shop with two products, credits, one answer and an assessment of product 1. */
 async function shop() {
   const tag = `${Date.now().toString(36)}${(counter++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const s = { id: String(Math.floor(Math.random() * 9e12) + 1e12), domain: `pi-${tag}.myshopify.com`, actor: `user_${tag}` };
@@ -184,52 +161,27 @@ async function shop() {
   s.package = sealed(s);
   await run(["store_evidence_package", s.workspace, s.actor, 1, json(s.package)]);
   await run(answer(s));
+  s.policy = await assess(s);
   return s;
 }
 
-/**
- * A positive assessment of product 1 as the service records it, from the catalogue as it is now, and the p_policy it
- * gives a commit. The extension is built by the module's own builder.
- */
-async function assess(s, { assessedAt = fromNow(0), hardLimit = fromNow(80 * DAY), answers = [], authorisations = [], counted = {}, decision = "allow_with_constraints", product = 1 } = {}) {
-  const scope = [s.key, product];
-  const pkg = product === 1 ? s.package : sealed(s, { product, title: `P${product}` });
-  if (product !== 1) await run(["store_evidence_package", s.workspace, s.actor, product, json(pkg)]);
-  const built = buildPolicyEvidenceExtension({
-    packageSha256: pkg.sha256, rulesetSha256: active.sha256, taxonomy: { release: "2026-08", sha256: TAXONOMY }, shopKey: s.key, named: NAMED,
-    mirror: {
-      product: await one("select * from public.products where shop_key = $1 and shopify_id = $2", scope),
-      variants: await q("select * from public.product_variants where shop_key = $1 and product_shopify_id = $2", scope),
-      metafields: await q("select * from public.metafields where shop_key = $1 and owner_type = 'product' and owner_shopify_id = $2", scope),
-      metaobjects: await q("select * from public.metaobjects where shop_key = $1", [s.key]),
-    },
-  });
-  await run(["policy_record_evidence_extension", s.workspace, s.actor, product, json({ sha256: built.sha256, canonical: built.canonical })]);
-  const withhold = decision === "withhold";
-  const constraints = withhold ? [] : [{ type: "min_age", value: 21, rule_id: "synthetic" }];
-  const key = sha(randomUUID());
-  const recorded = await run(["policy_record_assessment", s.workspace, s.actor, product, json({
-    assessment_key: key, channel: "meta", channel_mode: "required", evidence_package_sha256: pkg.sha256, extension_sha256: built.sha256, ruleset_sha256: active.sha256,
-    registry_sha256: "1".repeat(64), taxonomy_sha256: TAXONOMY, answers_sha256: "2".repeat(64), authorisations_sha256: "3".repeat(64), engine_version: 1, ruleset_freshness: "fresh",
-    time_state: { ruleset: { status: "fresh", hard_limit_at: hardLimit }, answers: answers.map((a) => ({ question_id: a.question_id, valid: counted[a.question_id] ?? true })), authorisations: [] },
-    coverage: "covered", areas: { alcohol: { outcome: withhold ? "unresolved" : "restricted", evidence: withhold ? "missing" : "sufficient" } }, requirements: [], constraints,
-    decision, primary_reason: withhold ? "unresolved" : "restricted", reasons: [], inputs: { channel: "meta", assessed_at: assessedAt, answers, authorisations }, output: { decision }, assessed_at: assessedAt,
-  })]);
-  const ids = async (table, where) => (await q(`select id from public.${table} where shop_key = $1 ${where} order by id`, [s.key])).map((r) => r.id);
-  return {
-    assessment_id: recorded.id, assessment_key: key, constraints,
-    answer_ids: await ids("policy_review_answers", `and product_shopify_id = ${product}`), authorisation_ids: await ids("policy_authorisation_records", ""),
-  };
+/** A positive assessment of product 1, or of another product, and the p_policy it gives a commit. */
+async function assess(s, options = {}) {
+  const { product = 1 } = options;
+  if (product === 1) return fixture.assess(q, s, active, s.package, options);
+  const pkg = sealed(s, { product, title: `P${product}` });
+  await run(["store_evidence_package", s.workspace, s.actor, product, json(pkg)]);
+  return fixture.assess(q, s, active, pkg, options);
 }
 
 // ── Commits ──────────────────────────────────────────────────────────────────
 
 /** One request: a new brief, or a variation of `campaign`. The committed package has the economics run that sealing adds. */
-function brief(s, { campaign = null, policy, evidence = sealed(s, { economics: { run_id: "r1" } }), request = randomUUID() } = {}) {
+function brief(s, { campaign = null, policy = s.policy, evidence = sealed(s, { economics: { run_id: "r1" } }), request = randomUUID() } = {}) {
   return ["commit_brief_generation", s.workspace, s.actor, request, `h-${request}`, campaign,
     json({ product_name: "P1", product_description: "d", campaign_goal: "sales", product_price: "5.00" }),
     json({ headline: "H", primary_text: "P", description: "D", cta: "Shop now", copywriter_note: "n" }),
-    json({ schemaVersion: 2, storeInsights: { store: { myshopify_domain: s.domain } } }), json({ ok: true }), json(evidence), ...(policy === undefined ? [] : [json(policy)])];
+    json({ schemaVersion: 2, storeInsights: { store: { myshopify_domain: s.domain } } }), json({ ok: true }), json(evidence), json(policy)];
 }
 /** What a commit can write or charge, for the whole workspace. */
 const saved = (s) => one(`select (select balance from public.credit_accounts where workspace_id = $1) as balance,
@@ -312,7 +264,7 @@ describe("a commit against a reconnect with a page queued", () => {
     const before = await saved(s);
     const { call } = await install(s);
     const release = await hold("select 1 from public.products where shop_key = $1 for update", s.key);
-    const running = await start(page(s));
+    const running = await start(page(s, { ns: [2] })); // not the brief's product, whose assessment must still hold
     expect(await waiting(running)).toBe(true);
     const reconnect = await start(call);
     expect(await waiting(reconnect)).toBe(true);
@@ -413,7 +365,6 @@ it("a retired ruleset refuses the brief, and a source review does not", async ()
   }
   expect(await commit.result).toMatchObject(CHANGED("c2_ruleset"));
   expect(await saved(s)).toEqual(before);
-  await run(brief(s)); // with no active ruleset and nothing to compare, the commit is as before 0071
   active = await approvedRuleset();
   await run(activate(active), "policy_operator");
 });
@@ -423,8 +374,8 @@ it("writers do not wait for each other, and one shop's commit does not hold up a
   const release = await holdPolicyInputs(s);
   await run(page(s)); await run(answer(s)); await run(objects(s));
   await release();
-  const commit = await open(brief(s));
-  await run(page(other)); await run(brief(other));
+  const commit = await open(brief(s, { policy: await assess(s) }));
+  await run(page(other, { ns: [2] })); await run(brief(other));
   await commit.commit();
 });
 
@@ -449,7 +400,8 @@ describe("the assessment the brief was generated under", () => {
   });
 
   it.each([
-    ["c1_assessment", "nothing expected at all", { policy: () => ({}) }],
+    ["c1_assessment", "no p_policy", { policy: () => null }],
+    ["c1_assessment", "an empty p_policy", { policy: () => ({}) }],
     ["c1_assessment", "another assessment's ID", { policy: (p) => ({ ...p, assessment_id: randomUUID() }) }],
     ["c1_assessment", "other constraints than were applied", { policy: (p) => ({ ...p, constraints: [] }) }],
     ["c1_assessment", "an assessment of another product", { with: { product: 2 } }],
@@ -472,9 +424,10 @@ describe("the assessment the brief was generated under", () => {
   ])("%s refuses: %s", async (detail, _name, { with: options, policy = (p) => p, evidence, change }) => {
     const s = await shop();
     const expected = policy(await assess(s, options));
+    const requests = [];
+    for (const kind of Object.keys(KINDS)) requests.push(await KINDS[kind](s));
     await change?.(s);
-    for (const kind of Object.keys(KINDS)) {
-      const request = await KINDS[kind](s);
+    for (const request of requests) {
       const before = await saved(s);
       expect(await (await start(brief(s, { ...request, policy: expected, ...(evidence && { evidence: evidence(s) }) }))).result).toMatchObject(CHANGED(detail));
       expect(await saved(s)).toEqual(before);
@@ -559,10 +512,11 @@ describe("a commit that cannot finish", () => {
     expect(await waiting(queued)).toBe(true);
     await commit.commit();
     expect(await queued.result).toMatchObject({ ok: true });
+    const policy = await assess(s);
     const client = await pool.connect();
     try {
       await client.query("begin");
-      await client.query(...statement(brief(s)));
+      await client.query(...statement(brief(s, { policy })));
       expect((await client.query("show lock_timeout")).rows).toEqual([{ lock_timeout: "0" }]);
     } finally {
       await client.query("rollback");
@@ -663,7 +617,7 @@ describe("a redaction, a deletion or a transfer", () => {
     });
   });
 
-  it("a redaction that names no workspace first: a regeneration is refused even with nothing to compare", async () => {
+  it("a redaction that names no workspace first: a regeneration is refused", async () => {
     const s = await shop();
     await unboundRequest(s);
     const call = brief(s, await KINDS["a regeneration"](s));
@@ -671,7 +625,7 @@ describe("a redaction, a deletion or a transfer", () => {
     const commit = await start(call);
     expect(await waiting(commit)).toBe(true);
     await redaction.commit();
-    expect(await commit.result).toMatchObject({ ok: false, message: "invalid_regeneration" });
+    expect(await commit.result).toMatchObject(CHANGED("c1_assessment"));
     expect(await saved(s)).toMatchObject(NOTHING);
   });
 

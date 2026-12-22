@@ -545,7 +545,8 @@ export async function buildBriefHTML(
   const assessedGeo = assessment?.guidance?.given ? assessment.guidance.geography : null;
   const assessedPlaces = assessedGeo ? (assessedGeo.cities.length ? assessedGeo.cities : assessedGeo.regions).map((p) => p.name) : [];
   const primaryDomesticStr = assessmentText
-    ? assessedPlaces.join(", ") || (assessedGeo ? "Nationwide (no single city or region holds enough orders)" : "None suggested")
+    ? assessedPlaces.join(", ") || (assessment?.location_scope ? "No single place suggested; see the location limit"
+      : assessedGeo ? "Nationwide (no single city or region holds enough orders)" : "None suggested")
     : domesticLocs
       .map((l: { name?: string; city?: string }) => (l?.name || l?.city || "").split(",")[0].trim())
       .filter(Boolean)

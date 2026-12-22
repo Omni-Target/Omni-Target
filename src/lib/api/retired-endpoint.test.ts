@@ -30,7 +30,8 @@ vi.mock("@/lib/insights-engine", () => ({
   generateRecommendations: m.generateRecommendations,
 }));
 
-import { legacyAiEndpointsEnabled, logDeprecatedEndpointHit, retiredEndpointResponse } from "./retired-endpoint";
+import { logDeprecatedEndpointHit } from "./retired-endpoint";
+import { POST as generateBrief } from "@/app/api/generate-brief/route";
 import { GET as storeInsights } from "@/app/api/store/insights/route";
 import { POST as targeting } from "@/app/api/campaigns/generate/targeting/route";
 
@@ -38,36 +39,35 @@ beforeEach(() => {
   for (const fn of Object.values(m)) fn.mockReset();
   m.requireUser.mockResolvedValue({ ok: true, userId: "user-1" });
   m.enforceRateLimit.mockResolvedValue({ ok: true });
-  delete process.env.LEGACY_AI_ENDPOINTS_ENABLED;
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
 describe("retired legacy AI endpoints (SEC-08)", () => {
-  it("is retired by default and can be re-enabled by flag", () => {
-    expect(legacyAiEndpointsEnabled({})).toBe(false);
-    expect(legacyAiEndpointsEnabled({ LEGACY_AI_ENDPOINTS_ENABLED: "true" })).toBe(true);
-  });
+  const routes = [
+    ["/api/generate-brief", () => generateBrief(new Request("https://app.test/api/generate-brief", { method: "POST", body: "{}" }))],
+    ["/api/store/insights", () => storeInsights(new Request("https://app.test/api/store/insights"))],
+  ] as const;
 
-  it("answers 410 and logs the hit when retired", async () => {
-    const res = retiredEndpointResponse("/api/generate-brief", new Request("https://app.test/x"), "user-1");
-    expect(res?.status).toBe(410);
-    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("retired_endpoint_hit"));
-  });
-
-  it("returns null (route proceeds) when re-enabled", () => {
-    process.env.LEGACY_AI_ENDPOINTS_ENABLED = "true";
-    expect(retiredEndpointResponse("/api/generate-brief", null, "user-1")).toBeNull();
-  });
-
-  it("/api/store/insights makes no LLM call while retired", async () => {
-    const res = await storeInsights(new Request("https://app.test/api/store/insights"));
-    expect(res.status).toBe(410);
+  it.each(routes)("%s answers 410 to a signed-in user, whatever the old flag says, and logs the hit (OT-ONEOFF-01, PR F)", async (endpoint, call) => {
+    for (const flag of ["", "true"]) {
+      vi.stubEnv("LEGACY_AI_ENDPOINTS_ENABLED", flag);
+      const res = await call();
+      expect(res.status).toBe(410);
+      await expect(res.json()).resolves.toMatchObject({ code: "endpoint_retired" });
+    }
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining(`"retired_endpoint_hit","endpoint":"${endpoint}"`));
     expect(m.generateRecommendations).not.toHaveBeenCalled();
     expect(m.getUserIntegration).not.toHaveBeenCalled();
+  });
+
+  it.each(routes)("%s still asks for a session first", async (_endpoint, call) => {
+    m.requireUser.mockResolvedValue({ ok: false, response: new Response(null, { status: 401 }) });
+    expect((await call()).status).toBe(401);
   });
 });
 

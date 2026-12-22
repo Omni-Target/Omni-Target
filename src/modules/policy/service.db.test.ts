@@ -16,6 +16,9 @@ import { afterAll, describe, expect, it } from "vitest";
 import pg from "pg";
 import { buildEvidencePackage, parseStoredPackage, sealEvidencePackage, type EvidenceSource } from "@/modules/briefs/evidence-package/build";
 import { canonicalJson, sha256Hex } from "@/modules/briefs/evidence-package/canonical";
+import { applyPolicyConstraints, validatePolicyConstraints } from "@/modules/meta-gate/constraints";
+import { commitPolicy, confirmPass, passMetaGate, passMetaGateForVersion, policyRecord, type GateDeps } from "@/modules/meta-gate/gate";
+import { assessmentIn, recommendations } from "@/modules/meta-gate/__fixtures__/policy";
 import type { AssessmentRequest } from "./contract";
 import { buildPolicyEvidenceExtension, engineEvidence, type MirrorReads } from "./extension";
 import { factFingerprint } from "./facts";
@@ -218,8 +221,8 @@ const mirror: MirrorReads = {
 };
 
 const silent = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {}, child: () => silent };
-const assess = (s: Shop, productId: number, channel: string, governance: PolicyGovernance, actor = s.actor) =>
-  assessProductPolicy({ workspaceId: s.workspaceId, actorId: actor, productId, channel }, { repository, mirror, governance: async () => governance, logger: silent });
+const assess = (s: Shop, productId: number, channel: string, governance: PolicyGovernance, actor = s.actor, packageSha256?: string) =>
+  assessProductPolicy({ workspaceId: s.workspaceId, actorId: actor, productId, channel, packageSha256 }, { repository, mirror, governance: async () => governance, logger: silent });
 type Assessed = Extract<PolicyServiceResult, { kind: "assessed" }>;
 const assessed = (result: PolicyServiceResult): Assessed => {
   if (result.kind !== "assessed") throw new Error(`not assessed: ${JSON.stringify(result)}`);
@@ -338,6 +341,69 @@ describe("the commit's check of an assessment (0071, policy_gate_check)", () => 
       await expect(commit(wine, clear)).rejects.toMatchObject({ message: "policy_gate_changed", detail: "c1_assessment" });
       await q("update public.products set synced_at = now() where shop_key = $1 and shopify_id = 2001", [s.shopKey]);
       await expect(commit(tee, clear)).rejects.toMatchObject({ message: "policy_gate_changed", detail: "c4_evidence" });
+    } finally {
+      await operate("policy_retire_ruleset", r.channel, r.version, r.sha256, "test approver");
+    }
+  });
+});
+
+describe("the brief gate over this service and the database (OT-ONEOFF-01, PR F; 0070 to 0072)", () => {
+  it("takes a brief from its draft to a saved version and its recovered hooks, and stops all of it once the product syncs again", async () => {
+    const r = await testRuleset("active", undefined, { channel: "meta", version: Math.floor(Math.random() * 999_999) + 1 });
+    try {
+      const g = governanceFor([r]);
+      const s = await shop();
+      await q("select public.adjust_workspace_credits($1, 5, $2, 'test_fixture', 'fixture balance', '{}'::jsonb)", [s.workspaceId, tag()]);
+      const wine = await product(s, 1001, WINE);
+      const draft = { ...wine.pkg, captured_at: iso(Date.now()) };
+      const deps: GateDeps = {
+        readiness: async () => ({ kind: "ready" }) as Awaited<ReturnType<GateDeps["readiness"]>>,
+        assess: (productId, sha) => assess(s, productId, "meta", g, s.actor, sha),
+        store: async (pkg) => {
+          const { sha256, canonical } = sealEvidencePackage(pkg, { economics: null, assessment: null });
+          return call<{ sha256: string }>("store_evidence_package", s.workspaceId, s.actor, pkg.product.shopify_id, JSON.stringify({ sha256, canonical }));
+        },
+        shopCountry: async () => "GB",
+      };
+      const gate = await passMetaGate({ draft, rebuild: null }, deps);
+      if (!gate.ok) throw new Error(JSON.stringify(gate.refusal));
+      const { constraints } = gate.pass.policy.result.assessment;
+      const original = recommendations([16, 65]);
+      const applied = applyPolicyConstraints({ constraints, targetCountry: "GB", recommendations: original, assessment: assessmentIn("GB", ["Leeds:GB", "Oslo:NO"]) });
+      if (!applied.ok) throw new Error(applied.code);
+      const confirmed = await confirmPass(gate.pass, { productId: 1001, targetCountry: "GB" }, deps);
+      if (!confirmed.ok) throw new Error(JSON.stringify(confirmed.refusal));
+      const context = { aiInsights: applied.recommendations, assessment: applied.assessment, policy: policyRecord(confirmed.pass, applied.changes) };
+      expect(validatePolicyConstraints({ constraints, targetCountry: "GB", original, saved: context })).toEqual([]);
+      const sealed = sealEvidencePackage(gate.draft, { economics: null, assessment: null });
+      const commit = () => call<{ campaignId: string; versionId: string }>("commit_brief_generation", s.workspaceId, s.actor, randomUUID(), "h", null, JSON.stringify({ product_name: "P", platform: "meta" }),
+        JSON.stringify({ headline: "H" }), JSON.stringify(context), JSON.stringify({}), JSON.stringify({ sha256: sealed.sha256, canonical: sealed.canonical }), JSON.stringify(commitPolicy(confirmed.pass)));
+      const { campaignId, versionId } = await commit();
+
+      const version = async () => (await q<Json>("select * from public.campaign_brief_versions where id = $1", [versionId]))[0];
+      const row = await version();
+      expect(row).toMatchObject({ policy_assessment_id: confirmed.pass.policy.assessment.id, policy_assessment_key: confirmed.pass.policy.assessment.assessment_key, policy_decision: "allow_with_constraints" });
+      expect(row.brief_data.policy).toEqual(JSON.parse(JSON.stringify(context.policy)));
+      // The real v1 alcohol limits: Norway is excluded, and the minimum age is at least 18.
+      expect(row.brief_data.policy.location_scope).toMatchObject({ mode: "all_except", countries: expect.arrayContaining(["NO"]) });
+      expect(row.brief_data.assessment.guidance.geography.cities.map((c: Json) => c.name)).toEqual(["Leeds"]);
+      expect(row.brief_data.aiInsights.targeting.age_min).toBeGreaterThanOrEqual(18);
+
+      const again = () => passMetaGateForVersion({
+        productId: 1001, packageSha256: row.evidence_package_sha256, shopKey: s.shopKey, policyAssessmentKey: row.policy_assessment_key, policy: row.brief_data.policy,
+      }, deps);
+      const hooksGate = await again();
+      if (!hooksGate.ok) throw new Error(JSON.stringify(hooksGate.refusal));
+      const save = () => call("save_recovered_hooks", s.workspaceId, s.actor, campaignId, versionId, JSON.stringify([{ angle: "A" }]), JSON.stringify(commitPolicy(hooksGate.pass)));
+      await save();
+      expect((await version()).brief_data.recovered_creative_hooks).toEqual([{ angle: "A" }]);
+
+      await q("update public.products set synced_at = now() where shop_key = $1 and shopify_id = 1001", [s.shopKey]);
+      expect(await passMetaGate({ draft, rebuild: null }, deps)).toMatchObject({ ok: false, refusal: { code: "product_changed_since_brief" } });
+      expect(await again()).toMatchObject({ ok: false, refusal: { code: "product_changed_since_brief" } });
+      expect(await confirmPass(gate.pass, { productId: 1001, targetCountry: "GB" }, deps)).toMatchObject({ ok: false, refusal: { code: "policy_changed_during_generation" } });
+      await expect(commit()).rejects.toMatchObject({ message: "policy_gate_changed", detail: "c4_evidence" });
+      await expect(save()).rejects.toMatchObject({ message: "policy_gate_changed", detail: "c4_evidence" });
     } finally {
       await operate("policy_retire_ruleset", r.channel, r.version, r.sha256, "test approver");
     }

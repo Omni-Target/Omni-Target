@@ -9,19 +9,22 @@
  *   TEST_DATABASE_URL=postgresql://...@127.0.0.1:5432/postgres pnpm test:db
  */
 import { createHash, randomUUID } from "node:crypto";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import pg from "pg";
+import { activeRuleset, assess, retireActiveRuleset } from "./policy-fixture.mjs";
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url) throw new Error("TEST_DATABASE_URL is required. Provision a throwaway database with supabase/provision.mjs first.");
 if (!/@(127\.0\.0\.1|localhost)[:/]/.test(url)) throw new Error("Database tests run only against a local or CI database.");
 
 const pool = new pg.Pool({ connectionString: url, max: 6 });
-afterAll(() => pool.end());
 
 /** Fixtures and inspection, as the database owner. */
 const q = async (sql, params) => (await pool.query(sql, params)).rows;
 const one = async (sql, params) => (await q(sql, params))[0];
+let ruleset;
+beforeAll(async () => { ruleset = await activeRuleset(q); });
+afterAll(async () => { await retireActiveRuleset(q); await pool.end(); });
 async function as(role, sql, params) {
   const client = await pool.connect();
   try {
@@ -83,8 +86,22 @@ function pkg(s, { product = 1, workspace = s.workspace, shopKey = s.key, capture
 }
 const campaignFields = { product_name: "Freeride Board", product_description: "A stiff board.", campaign_goal: "sales", product_price: "499.50" };
 const copy = { headline: "H", primary_text: "P", description: "D", cta: "Shop now", copywriter_note: "n" };
-const commit = (s, { evidence = null, campaignId = null, requestId = randomUUID() } = {}) =>
-  call("commit_brief_generation", s.workspace, s.actor, requestId, `h-${requestId}`, campaignId, campaignFields, copy, { schemaVersion: 2 }, { ok: true }, evidence);
+/** The assessment a brief made from the package needs (0072), with the package stored first, as the brief route stores it. */
+async function assessed(s, evidence) {
+  const product = JSON.parse(evidence.canonical).product.shopify_id;
+  await call("store_evidence_package", s.workspace, s.actor, product, evidence);
+  return assess(q, s, ruleset, evidence, { product });
+}
+const commit = async (s, { evidence, policy, campaignId = null, requestId = randomUUID() } = {}) =>
+  call("commit_brief_generation", s.workspace, s.actor, requestId, `h-${requestId}`, campaignId, campaignFields, copy, { schemaVersion: 2 }, { ok: true }, evidence,
+    JSON.stringify(policy ?? await assessed(s, evidence)));
+/** A brief saved before packages existed. */
+async function legacyBrief(s) {
+  const { id } = await one(`insert into public.campaigns (clerk_user_id, workspace_id, status, product_name, product_description, campaign_goal, product_price)
+                            values ($1, $2, 'draft', $3, $4, $5, $6) returning id`, [s.actor, s.workspace, ...Object.values(campaignFields)]);
+  await q("insert into public.campaign_brief_versions (campaign_id, clerk_user_id, attempt_number, is_selected) values ($1, $2, 1, true)", [id, s.actor]);
+  return id;
+}
 const packages = (where, params) => q(`select sha256, workspace_id, shop_key, product_shopify_id from public.brief_evidence_packages where ${where}`, params);
 const links = (campaign) => q("select attempt_number, evidence_package_sha256 from public.campaign_brief_versions where campaign_id = $1 order by attempt_number", [campaign]);
 const release = (s) => q("update public.shop_bindings set released_at = now(), release_reason = 'ownership_transferred' where workspace_id = $1 and released_at is null", [s.workspace]);
@@ -143,12 +160,14 @@ describe("storing and linking the package (commit_brief_generation)", () => {
     const other = await install();
     const p = pkg(s);
     const before = (await one("select balance from public.credit_accounts where workspace_id = $1", [s.workspace])).balance;
-    await expect(commit(s, { evidence: { sha256: "0".repeat(64), canonical: p.canonical } })).rejects.toThrow(/brief_evidence_packages_hash/);
-    await expect(commit(s, { evidence: pkg(s, { workspace: other.workspace }) })).rejects.toThrow(/evidence_package_scope/);
-    await expect(commit(s, { evidence: pkg(s, { shopKey: other.key }) })).rejects.toThrow(/evidence_package_scope/);
-    await expect(commit(s, { evidence: { sha256: p.sha256 } })).rejects.toThrow(/evidence_package_invalid/);
+    const policy = await assessed(s, p); // stores p, and only p
+    await expect(commit(s, { policy, evidence: { sha256: "0".repeat(64), canonical: p.canonical } })).rejects.toThrow(/brief_evidence_packages_hash/);
+    await expect(commit(s, { policy, evidence: pkg(s, { workspace: other.workspace }) })).rejects.toThrow(/evidence_package_scope/);
+    await expect(commit(s, { policy, evidence: pkg(s, { shopKey: other.key }) })).rejects.toThrow(/evidence_package_scope/);
+    await expect(commit(s, { policy, evidence: { sha256: p.sha256 } })).rejects.toThrow(/evidence_package_invalid/);
+    await expect(commit(s, { policy, evidence: null })).rejects.toThrow(/evidence_package_invalid/);
     expect(await q("select id from public.campaigns where workspace_id = $1", [s.workspace])).toEqual([]);
-    expect(await packages("workspace_id = $1", [s.workspace])).toEqual([]);
+    expect((await packages("workspace_id = $1", [s.workspace])).map((row) => row.sha256)).toEqual([p.sha256]);
     expect((await one("select balance from public.credit_accounts where workspace_id = $1", [s.workspace])).balance).toBe(before);
   });
 
@@ -159,19 +178,17 @@ describe("storing and linking the package (commit_brief_generation)", () => {
                     values ($1, $2, $3, 2, 1, now(), $4)`, [p.sha256, s.workspace, s.key, p.canonical])).rejects.toThrow(/brief_evidence_packages_identity/);
   });
 
-  it("keeps a regeneration on the original product and kind: package briefs from a package of the same product, legacy briefs by name", async () => {
+  it("keeps a regeneration on the original product, and refuses one of a brief that has no package", async () => {
     const s = await install();
     const original = await commit(s, { evidence: pkg(s) });
-    await expect(commit(s, { campaignId: original.campaignId, evidence: null })).rejects.toThrow(/regeneration_product_changed/);
     await expect(commit(s, { campaignId: original.campaignId, evidence: pkg(s, { product: 2 }) })).rejects.toThrow(/regeneration_product_changed/);
     const regenerated = pkg(s, { capturedAt: "2026-12-01T11:00:00.000Z" });
     expect((await commit(s, { campaignId: original.campaignId, evidence: regenerated })).attemptNumber).toBe(2);
     expect((await links(original.campaignId)).map((l) => l.evidence_package_sha256)).toEqual([pkg(s).sha256, regenerated.sha256]);
 
-    const legacy = await commit(s, { evidence: null });
-    expect(await links(legacy.campaignId)).toEqual([{ attempt_number: 1, evidence_package_sha256: null }]);
-    await expect(commit(s, { campaignId: legacy.campaignId, evidence: pkg(s) })).rejects.toThrow(/regeneration_product_changed/);
-    expect((await commit(s, { campaignId: legacy.campaignId, evidence: null })).attemptNumber).toBe(2);
+    const legacy = await legacyBrief(s);
+    await expect(commit(s, { campaignId: legacy, evidence: pkg(s) })).rejects.toThrow(/regeneration_product_changed/);
+    expect(await links(legacy)).toEqual([{ attempt_number: 1, evidence_package_sha256: null }]);
   });
 });
 

@@ -303,10 +303,19 @@ describe("failure bodies", () => {
     }
   });
 
+  it("never say that Meta approved or refused anything, or that approval is guaranteed (R3-8)", () => {
+    for (const message of Object.values(FAILURE_MESSAGES)) expect(message).not.toMatch(/\bMeta\b|approved|guarantee/i);
+  });
+
   it("use the approved statuses", () => {
     expect(FAILURE_STATUS).toEqual({
       product_not_found: 404, model_timeout: 503, model_unavailable: 503, model_refused: 422, output_truncated: 502, output_invalid: 502,
-      claims_unsupported: 422, style_rules_failed: 422, targeting_unusable: 502, hooks_unusable: 502, policy_gate_busy: 503,
+      claims_unsupported: 422, style_rules_failed: 422, targeting_unusable: 502, hooks_unusable: 502,
+      // The advertising policy gate (OT-ONEOFF-01, PR F).
+      channel_generation_unsupported: 422, policy_ruleset_missing: 503, policy_ruleset_invalid: 503, policy_ruleset_stale: 409, policy_unavailable: 503,
+      policy_withheld: 409, policy_constraint_unsupported: 409, policy_target_market_excluded: 422, policy_no_permitted_country: 422,
+      policy_age_range_incompatible: 422, product_changed_since_brief: 409, policy_brief_predates_checks: 409,
+      policy_changed_during_generation: 409, policy_constraint_violation: 422, policy_gate_changed: 409, policy_gate_busy: 503,
     });
   });
 });

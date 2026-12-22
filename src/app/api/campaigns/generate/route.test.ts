@@ -7,7 +7,7 @@ import { APIConnectionTimeoutError, APIError } from "@anthropic-ai/sdk";
  * the copy validator run as they are; only I/O is substituted: the model answers from a script, generation records and
  * the commit are captured, and auth, credits, the stored snapshot, economics and the assessment are stubbed. Every
  * failure must be coded, with `charged: false` and the request ID, end before the commit, and leave one record per
- * model attempt.
+ * model attempt. The policy gate runs as it is too (OT-ONEOFF-01, PR F), over a scripted policy service.
  */
 type Scripted = Record<string, unknown> | Error;
 const model = vi.hoisted(() => ({ script: [] as unknown[], calls: [] as { body: Record<string, unknown>; options: Record<string, unknown> }[] }));
@@ -55,8 +55,22 @@ vi.mock("@/modules/economics/brief-run", () => ({
   economicsForBrief: async (params: { productId: unknown }) => { runs.economicsAt = model.calls.length; runs.productIds.push(params.productId); return null; },
 }));
 vi.mock("@/modules/intelligence/assessment-service", () => ({
-  assessmentForBrief: async () => { runs.assessmentAt = model.calls.length; return null; },
+  assessmentForBrief: async () => { runs.assessmentAt = model.calls.length; return policy.recommended; },
 }));
+// The policy service, one result per assessment (the last one repeats), and the shop's home market.
+const policy = vi.hoisted(() => ({
+  readiness: { kind: "ready" } as unknown, results: [] as unknown[], assessments: [] as Array<Record<string, unknown> & { modelCalls: number }>,
+  home: "NG" as string | null, recommended: null as unknown, stored: [] as string[],
+}));
+vi.mock("@/modules/policy/service", () => ({
+  defaultPolicyServiceDeps: () => ({}),
+  policyChannelReadiness: async () => policy.readiness,
+  assessProductPolicy: async (input: Record<string, unknown>) => {
+    policy.assessments.push({ ...input, modelCalls: model.calls.length });
+    return policy.results.length > 1 ? policy.results.shift() : policy.results[0];
+  },
+}));
+vi.mock("@/modules/intelligence/repository", () => ({ shopAssessmentContext: async () => ({ context: { shop_country: policy.home } }) }));
 const shop = vi.hoisted(() => ({ key: 7 as number | null }));
 // The stored snapshot and when it was stored (shop_insights.computed_at): replaced per test, reset to the defaults below.
 const current = vi.hoisted(() => ({ snapshot: null as unknown, computedAt: null as string | null }));
@@ -74,6 +88,7 @@ const mirror = vi.hoisted(() => ({
 vi.mock("@/modules/briefs/evidence-package/repository", () => ({
   loadEvidenceSource: async (...args: unknown[]) => { mirror.lookups.push(args); return mirror.source(...args); },
   loadStoredEvidencePackage: async (sha256: string) => mirror.stored(sha256),
+  storeEvidencePackage: async (_workspace: string, _user: string, _product: number, sealed: { sha256: string }) => { policy.stored.push(sealed.sha256); return { sha256: sealed.sha256, created: true }; },
 }));
 vi.mock("@/lib/exchange-rates", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/exchange-rates")>();
@@ -87,6 +102,8 @@ import { STEP_CONFIG } from "@/platform/ai/models";
 import { buildEvidencePackage, parseStoredPackage, sealEvidencePackage, type EvidenceSource } from "@/modules/briefs/evidence-package/build";
 import { canonicalJson } from "@/modules/briefs/evidence-package/canonical";
 import { REMOVED_REQUEST_FIELDS } from "@/modules/briefs/evidence-package/request";
+import { allowedOnly, assessed, assessmentIn, excluded, minAge, textRule } from "@/modules/meta-gate/__fixtures__/policy";
+import { UNSUPPORTED_PLATFORMS } from "@/modules/meta-gate/channels";
 
 const PRODUCT = "Ego Pants (Noir)";
 const SIBLING = "Sahara Crop Top";
@@ -167,6 +184,7 @@ const TARGETING = tool("generate_advantage_plus_profile", {
 });
 const status = (code: number, message = "error") => APIError.generate(code, { type: "error", error: { type: "x", message } }, message, new Headers());
 
+const UNAVAILABLE = { version: 1, status: "unavailable", unavailable_reason: "assessment_error" };
 const REQUEST_ID = "2f6a1c3e-6b8f-4c1d-9a7e-0d1f2a3b4c5d";
 async function generate(script: Scripted[], body: Record<string, unknown> = { requestId: REQUEST_ID, brandName: "KASA", productId: PRODUCT_ID }) {
   model.script = [...script];
@@ -197,6 +215,7 @@ beforeEach(() => {
   mirror.source.mockReset().mockImplementation((_workspace: string, _user: string, productId: number) => (productId === PRODUCT_ID ? SOURCE : null));
   mirror.stored.mockReset().mockResolvedValue(null);
   commit.mockReset().mockResolvedValue({ campaignId: "c-1", versionId: "v-1" });
+  Object.assign(policy, { readiness: { kind: "ready" }, results: [assessed()], assessments: [], home: "NG", recommended: UNAVAILABLE, stored: [] });
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -215,6 +234,13 @@ function expectCoded(result: { status: number; body: Record<string, unknown> }, 
   // The brief page stops here instead of polling for a receipt that cannot exist (F6).
   expect(isDefinitiveGenerationResponse(result.status, result.body)).toBe(true);
   expect(commit).not.toHaveBeenCalled();
+}
+
+/** A refusal with no model call, no generation record and nothing saved (AC10a). */
+function expectRefusedBeforeModels(result: { status: number; body: Record<string, unknown> }, code: string, status: number) {
+  expectCoded(result, code, status);
+  expect(model.calls).toHaveLength(0);
+  expect(records.rows).toHaveLength(0);
 }
 
 describe("a brief that succeeds", () => {
@@ -516,26 +542,12 @@ function storedPackage(captured: unknown = snapshot) {
   return sealEvidencePackage(draft, { economics: null, assessment: null });
 }
 
-describe("variations keep the kind of brief they vary (task 4)", () => {
-  it("a legacy brief is varied by name, from the saved brief and the server's snapshot, without a package", async () => {
+describe("a variation is of the brief's own package (task 4)", () => {
+  it("a brief saved before packages cannot be varied: there is nothing for the policy gate to assess (PR F)", async () => {
     campaigns.campaign = { id: CAMPAIGN_ID, product_name: PRODUCT, product_description: DESCRIPTION, product_price: "10000", campaign_goal: "Drive Website Sales" };
     campaigns.versions = [{ attempt_number: 1, evidence_package_sha256: null, brief_data: { productName: PRODUCT, isNewLaunch: true } }];
-    const result = await generate([GOOD_COPY, TARGETING], variation());
-    expect(result.status).toBe(200);
-    expect(mirror.lookups).toHaveLength(0);
-    const args = commit.mock.calls[0][0];
-    expect(args.p_evidence).toBeNull();
-    expect(args.p_campaign_id).toBe(CAMPAIGN_ID);
-    expect(args.p_campaign).toMatchObject({ product_name: PRODUCT, product_description: DESCRIPTION, product_price: "10000", campaign_goal: "Drive Website Sales" });
-    expect(args.p_context.isNewLaunch).toBe(true);
-    expect(args.p_context.evidencePackage).toBeUndefined();
-    expect(promptOf(model.calls[0])).toContain("NEW LAUNCH BRIEF");
-    expect(promptOf(model.calls[0])).toContain(`Shopify product description: ${DESCRIPTION}`);
-    // It keeps reading the snapshot by name, so it records which snapshot that was and no figures of its own.
-    expect(args.p_context.performanceMetrics).toEqual({
-      version: 1, kind: "legacy", targeting: "generated",
-      snapshot: { source: "shop_insights", shop_key: 7, computed_at: COMPUTED_AT, as_of: "2026-09-26T00:00:00.000Z", schema_version: null },
-    });
+    expectRefusedBeforeModels(await generate([GOOD_COPY, TARGETING], variation()), "policy_brief_predates_checks", 409);
+    expect(policy.assessments).toHaveLength(0);
   });
 
   it("a package brief is varied from its stored package, not re-read from the mirror, and re-sealed for the same product", async () => {
@@ -701,5 +713,159 @@ describe("current performance metrics with snapshot provenance (task 4 decision,
     expect(result.status).toBe(200);
     expect(model.calls).toHaveLength(1);
     expect(commit.mock.calls[0][0].p_context.performanceMetrics).toMatchObject({ kind: "package", targeting: "reused" });
+  });
+});
+
+describe("the advertising policy gate (OT-ONEOFF-01, PR F)", () => {
+  const refusal = (code: string, ...problems: string[]) => ({ kind: "refused", channel: "meta", code, problems });
+  const INCONSISTENT = refusal("policy_unavailable", "evidence_inconsistent");
+  /** What the log says about a refusal: its code and, after model calls, the usage it wasted. */
+  const logged = () => vi.mocked(console.warn).mock.calls.map(([line]) => String(line)).filter((line) => line.includes("meta-gate")).map((line) => JSON.parse(line));
+  const saved = () => commit.mock.calls[0][0];
+
+  it("assesses exactly the stored draft before any model call, again after the last, and commits with that assessment", async () => {
+    policy.results = [assessed({ id: "00000000-0000-4000-8000-000000000001" }), assessed({ id: "00000000-0000-4000-8000-000000000002" })];
+    expect((await generate([GOOD_COPY, TARGETING])).status).toBe(200);
+    expect(policy.stored).toHaveLength(1);
+    const input = { workspaceId: WORKSPACE, actorId: "user_test", productId: PRODUCT_ID, channel: "meta", packageSha256: policy.stored[0] };
+    expect(policy.assessments).toEqual([{ ...input, modelCalls: 0 }, { ...input, modelCalls: 2 }]);
+    expect(saved().p_policy).toEqual({
+      assessment_id: "00000000-0000-4000-8000-000000000002", assessment_key: "e".repeat(64), constraints: [], answer_ids: ["answer-1"], authorisation_ids: [],
+    });
+    expect(saved().p_context.policy).toMatchObject({ assessment_id: "00000000-0000-4000-8000-000000000002", decision: "allow", evidence_package_sha256: policy.stored[0] });
+    // The package that was assessed is the brief's own, before its runs were added.
+    expect(JSON.parse(saved().p_evidence.canonical).product.shopify_id).toBe(PRODUCT_ID);
+  });
+
+  it.each([undefined, "meta", "facebook", "instagram"])("writes a Meta brief for platform %s and saves the channel, not the word", async (platform) => {
+    expect((await generate([GOOD_COPY, TARGETING], { requestId: REQUEST_ID, brandName: "KASA", productId: PRODUCT_ID, ...(platform ? { platform } : {}) })).status).toBe(200);
+    expect(saved().p_campaign.platform).toBe("meta");
+  });
+
+  it.each(UNSUPPORTED_PLATFORMS)("refuses platform %s before looking anything up", async (platform) => {
+    expectRefusedBeforeModels(await generate([GOOD_COPY], { requestId: REQUEST_ID, brandName: "KASA", productId: PRODUCT_ID, platform }), "channel_generation_unsupported", 422);
+    expect([mirror.lookups, policy.assessments, policy.stored]).toEqual([[], [], []]);
+  });
+
+  it.each([
+    ["policy_ruleset_missing", 503], ["policy_ruleset_invalid", 503], ["policy_ruleset_stale", 409], ["policy_unavailable", 503],
+  ])("refuses every brief while the ruleset is not ready (%s), and stores nothing", async (code, status) => {
+    policy.readiness = refusal(code);
+    expectRefusedBeforeModels(await generate([GOOD_COPY]), code, status);
+    expect([policy.stored, policy.assessments]).toEqual([[], []]);
+  });
+
+  it.each<[string, number, () => unknown]>([
+    ["policy_withheld", 409, () => assessed({ decision: "withhold" })],
+    ["policy_ruleset_stale", 409, () => assessed({ stale: true })],
+    ["policy_constraint_unsupported", 409, () => assessed({ constraints: [textRule()] })],
+    ["policy_target_market_excluded", 422, () => assessed({ constraints: [excluded("NG")] })],
+    ["policy_no_permitted_country", 422, () => assessed({ constraints: [allowedOnly("US"), allowedOnly("GB")] })],
+    ["policy_unavailable", 503, () => refusal("policy_unavailable", "evidence_package_missing")],
+    ["policy_unavailable", 503, () => ({ kind: "not_assessed" })],
+  ])("refuses %s (%i) before any model call", async (code, status, result) => {
+    policy.results = [result()];
+    const response = await generate([GOOD_COPY]);
+    expectRefusedBeforeModels(response, code, status);
+    expect(logged()).toEqual([expect.objectContaining({ msg: "brief refused before generation", code })]);
+    if (code === "policy_withheld") expect(response.body).toMatchObject({ primary_reason: "prohibited", reasons: ["prohibited", "fixture.reason"], assessment_id: expect.any(String) });
+  });
+
+  it("drafts a new brief again once when the product synced meanwhile, and writes from the new draft (E1)", async () => {
+    policy.results = [INCONSISTENT, assessed()];
+    mirror.source.mockImplementationOnce(() => SOURCE).mockImplementation(() => ({ ...SOURCE, product: { ...SOURCE.product, title: "Ego Pants (Ivory)" } }));
+    const copy = text(JSON.stringify({ headline: "Wide-leg linen", primaryText: "Wide-leg linen pants finished with hand-beaded cowrie details.", description: "Wide-leg linen pants", cta: "Shop Now", angleUsed: "Cut" }));
+    await generate([copy, TARGETING]);
+    expect(mirror.lookups).toHaveLength(2);
+    expect(policy.stored).toHaveLength(2);
+    expect(promptOf(model.calls[0])).toContain("Product: Ego Pants (Ivory)");
+  });
+
+  it("refuses after a second change, and when the product's shop is another one by then", async () => {
+    policy.results = [INCONSISTENT];
+    expectRefusedBeforeModels(await generate([GOOD_COPY]), "policy_unavailable", 503);
+    expect(policy.stored).toHaveLength(2);
+    mirror.source.mockImplementationOnce(() => SOURCE).mockImplementation(() => ({ ...SOURCE, shop: { ...SOURCE.shop, shop_key: 8 } }));
+    expectRefusedBeforeModels(await generate([GOOD_COPY]), "product_not_found", 404);
+  });
+
+  it("applies the limits to everything that is saved and returned", async () => {
+    const constraints = [minAge(18), minAge(30, "NG"), excluded("NO")];
+    policy.results = [assessed({ constraints })];
+    policy.recommended = assessmentIn("NG", ["Lagos:NG", "Oslo:NO"]);
+    expect((await generate([GOOD_COPY, TARGETING])).status).toBe(200);
+    const { p_context, p_response, p_policy } = saved();
+    for (const insights of [p_context.aiInsights, p_response.aiInsights]) expect(insights.targeting).toMatchObject({ age_min: 30, age_max: 44 });
+    expect(p_response.advantage_plus_guidance.seed_audience_suggestions).toMatchObject({ age_min: 30, age_max: 44 });
+    expect(p_context.assessment.guidance.geography.cities.map((c: { name: string }) => c.name)).toEqual(["Lagos"]);
+    expect(p_response.briefData).toBe(p_context);
+    expect(p_context.policy).toMatchObject({ decision: "allow_with_constraints", constraints, location_scope: { mode: "all_except", countries: ["NO"] }, locations: { removed_excluded: 1 }, age: { age: 30, raised: true } });
+    expect(p_policy.constraints).toEqual(constraints);
+  });
+
+  /** Refused after the model calls: coded, uncharged, nothing saved, and the wasted usage logged with the code (AC10b). */
+  async function expectAborted(code: string, status: number, commits = 0) {
+    const result = await generate([GOOD_COPY, TARGETING]);
+    expect(result).toMatchObject({ status, body: { code, charged: false, requestId: REQUEST_ID } });
+    expect(isDefinitiveGenerationResponse(result.status, result.body)).toBe(true);
+    expect(commit).toHaveBeenCalledTimes(commits);
+    expect(trail()).toEqual([["copy", 1, "ok"], ["targeting", 1, "ok"]]);
+    expect(logged()).toEqual([expect.objectContaining({ msg: "brief refused after generation", code, requestId: REQUEST_ID, wasted: expect.objectContaining({ steps: { copy: expect.anything(), targeting: expect.anything() } }) })]);
+  }
+
+  it("saves nothing when the assessment changed while the models wrote", async () => {
+    policy.results = [assessed(), assessed({ decision: "withhold" })];
+    await expectAborted("policy_changed_during_generation", 409);
+  });
+
+  it("saves nothing when the target market is by then one the limits exclude", async () => {
+    policy.results = [assessed({ constraints: [excluded("NO")] })];
+    policy.recommended = assessmentIn("NO", []);
+    await expectAborted("policy_changed_during_generation", 409);
+  });
+
+  it("saves nothing when the generated audience is wholly below the minimum age", async () => {
+    policy.results = [assessed({ constraints: [minAge(50)] })];
+    await expectAborted("policy_age_range_incompatible", 422);
+  });
+
+  it.each([["policy_gate_changed", 409], ["policy_gate_busy", 503]] as const)("reports the commit's own refusal, %s, and does not try again", async (code, status) => {
+    commit.mockReset().mockRejectedValue(new Error(code));
+    await expectAborted(code, status, 1);
+  });
+
+  describe("a variation", () => {
+    const aiInsights = {
+      creative_hooks: HOOKS, advantage_plus_guidance: {}, budget: { recommended_duration_days: 14, reasoning: "Test budget.", currency: "NGN" },
+      targeting: { locations: [{ name: "Oslo", country: "NO", source: "x", market_type: "domestic" }], age_min: 18, age_max: 24, age_reasoning: "Core buyers.", gender: "All", interests: [] },
+    };
+    beforeEach(() => {
+      const captured = storedPackage();
+      mirror.stored.mockImplementation(async (sha: string) => (sha === captured.sha256 ? parseStoredPackage(captured.canonical) : null));
+      campaigns.campaign = { id: CAMPAIGN_ID, product_name: PRODUCT, product_description: DESCRIPTION, product_price: "10000.00", campaign_goal: "Drive Website Sales" };
+      campaigns.versions = [{
+        attempt_number: 1, evidence_package_sha256: captured.sha256,
+        brief_data: { productName: PRODUCT, goal: "Drive Website Sales", evidencePackage: { sha256: captured.sha256 }, merchantDescription: null, aiInsights },
+      }];
+    });
+
+    it("applies today's limits to the audience it reuses", async () => {
+      policy.results = [assessed({ constraints: [minAge(21), excluded("NO")] })];
+      expect((await generate([GOOD_COPY], variation())).status).toBe(200);
+      expect(saved().p_context.aiInsights.targeting).toMatchObject({ age_min: 21, age_max: 24, locations: [] });
+      expect(saved().p_policy.constraints).toHaveLength(2);
+    });
+
+    it("refuses a reused audience below the minimum age before any model call", async () => {
+      policy.results = [assessed({ constraints: [minAge(25)] })];
+      expectRefusedBeforeModels(await generate([GOOD_COPY], variation()), "policy_age_range_incompatible", 422);
+    });
+
+    it("refuses when the product changed since the brief, without drafting it again", async () => {
+      policy.results = [INCONSISTENT];
+      expectRefusedBeforeModels(await generate([GOOD_COPY], variation()), "product_changed_since_brief", 409);
+      expect(mirror.lookups).toHaveLength(0);
+      expect(policy.stored).toHaveLength(1);
+    });
   });
 });

@@ -4,6 +4,7 @@ import { finalizeBriefVersion, getBriefVersions, getCampaign, tenantFor } from "
 import { computeBudgetPlan, normalizeMaxTotalBudget, savedMaxTestBudget } from "@/lib/budget-plan";
 import { economicsForBrief } from "@/modules/economics/brief-run";
 import { assessmentForBrief } from "@/modules/intelligence/assessment-service";
+import { constrainForBrief } from "@/modules/meta-gate/constraints";
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const authResult = await requireUser();
@@ -48,7 +49,8 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     economics = await economicsForBrief({ userId, productId: savedProductId as string | number, testDays: context.selectedDuration,
       testLimit: explicitMax === undefined ? undefined : parsed });
     // Phase 5: the product's assessment, made again from the new run, on the server; a client-sent one is never stored.
-    assessment = await assessmentForBrief({ userId, productId: savedProductId, economics });
+    // The brief's policy limits still hold: places it left out are not suggested again (OT-ONEOFF-01).
+    assessment = constrainForBrief(await assessmentForBrief({ userId, productId: savedProductId, economics }), version.brief_data);
     context.productShopifyId = savedProductId;
     context.economics = economics;
     context.assessment = assessment;
