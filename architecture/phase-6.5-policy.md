@@ -2296,6 +2296,39 @@ v2 records are refused. No record of either version exists.
 - **The real archive.**
 - **The final activation approval.**
 
+### Task 6.5-6 close-out, G2 method amendment G2-AM-1: the fixed cohort (owner and rule owner, 2026-12-22; no migration)
+
+**Method version:** `omnitarget.g2.method.v2-fixed-cohort`. It applies to the G2 sample only. Version 1 is the method as approved in Revision 3.2 and D8 and built in PR #104: a seeded draw over the products that have a stored Task 4 package.
+
+**The amendment, as approved:**
+
+> For the 150 specifically approved products in `omni-dev`, where a stored Task 4 evidence package does not exist, the G2 sample tool may build the package in memory from the existing staging evidence source and freeze it privately. The approved sample population is exactly those 150 products. Existing stored packages must be reused without modification. This G2-only procedure does not use merchant capture.
+
+**What it amends, and only for this sample.** The earlier decisions stay on record as they were made:
+
+| Decision | Before | Under G2-AM-1 |
+|---|---|---|
+| D8 (2026-12-16) | A development-store sample with generated briefs, and the paid model calls they need | 4 products keep the packages their briefs stored. The other 146 get a package built in memory. No brief, model call or credit |
+| Task 6.5-6, the sample's evidence | Stored packages only; nothing is rebuilt | A stored package is reused byte for byte. A missing one is built by Task 4's own builder from Task 4's own evidence source |
+| OT-ONEOFF-01 revision 2, section 2.10 | Capture is for the merchant flow only, never for G2 | Unchanged. The withdrawn D13 stays withdrawn: `capture.ts` and migration 0070 are not used by G2, and `boundaries.test.ts` refuses either in `scripts/ops` |
+
+**Not amended:** the ruleset, the engine, the extension, the pools, quotas, order and spare slots, the seed's role, the P15 thresholds, the blind reviews and P22, reconciliation, acceptance, the report's schema and validator, the archive, and every gate after the sample.
+
+**The cohort** is the approved catalogue file, named by the SHA-256 recorded on 2026-12-16 before the owner imported it. The operator gives that hash (`--expect-cohort-sha256`); the command never derives one. The file names products by URL handle, because Shopify assigned their IDs at the import. Each of the 150 handles must be exactly one product of the approved shop, and its title, vendor, type, tags, category, description, options, variants and status must still be the file's.
+
+**The command** is `sample.ts freeze` (`scripts/ops/policy/sample-freeze.ts`; what it shares with `draw` is in `sample-governance.ts`):
+
+- It reads staging in the one read-only transaction and writes only the private run folder.
+- **A built package** has economics and assessment recorded as `not_recorded`, never as zeros, and names no prompt or model routing. Its `captured_at` is the latest time recorded in its own inputs, not the time of the run, so unchanged inputs give the same package and SHA-256.
+- **All or nothing.** A missing, duplicated, unexpected, changed, truncated, inconsistent, unassessed or excluded product refuses the whole freeze. So does a selection that is not exactly the 150. No product is dropped or substituted. The reasons go to a private file.
+- **The write is atomic:** a temporary folder, every file read back, the whole run re-derived from its files (`verifyFrozenRun`), then one rename. `sample.ts verify-freeze` repeats that check offline at any time.
+- **The console** gets counts, digests and the folder: never a pool, a decision, the seed or a product.
+- `sample.json` keeps its schema and adds `fixed_cohort` (method, cohort hash, shop, origins, versions, provenance, zero spend). `evidence.json` holds every package and extension. `freeze-report.json` holds the pool sizes, the redistribution and what the sample can't measure.
+
+**A measure with no member is `not measurable`,** never zero and never passed. The report view the reviewers sign says so, and the signed limitations statement must disclose the empty pools, what follows from them, the redistribution and the nature of the cohort (`sample.ts limitations` writes the text privately). The pools are not named here, because the reviewers may read this file before they attest.
+
+**What the results mean.** The cohort is a predefined, synthetic catalogue, not a random sample. Its results do not represent real merchants. The report's `3/n` bounds are arithmetic on this cohort's counts and must not be quoted as an estimate of real merchants' error rates.
+
 ### OT-ONEOFF-01: changes to the policy modules (standalone item; cross-references only)
 
 OT-ONEOFF-01 (Gateway recommendation and Meta advertising eligibility) is a standalone item, not a Phase 6.5 task. Its design (revision 1, revision 2 and revision 3) is kept privately; the master roadmap tracks it. It changes no policy decision, engine rule, ruleset, key or record function. This section only cross-references what it changes here.
@@ -2629,3 +2662,6 @@ A brief rests on a policy assessment, and the assessment on the shop's catalogue
   - PR E (`0071`) was authorised to start at once, as described under "PR E: the policy-input lock".
 
   Still separately gated: merging PR E; applying 0070, 0070a and 0071 to staging; PR F and PR G; G2, registration and activation.
+- **2026-12-22 (G2 method amendment G2-AM-1):** The owner, also as rule owner, approved the fixed cohort for the G2 sample (see "G2 method amendment G2-AM-1") and authorised its freeze and the blind review interface. It narrowly amends D8, Task 6.5-6's stored-packages-only rule and OT-ONEOFF-01 revision 2 section 2.10; D13 stays withdrawn. The owner had declined the 146 paid briefs D8 needed.
+
+  Still separately gated: both human reviews and attestations; reconciliation and acceptance; signing the report; signing and encryption keys and the trust root; Stage C and the archive; registration, approval, freshness review and activation; the activation lock; applying 0070, 0070a, 0071 and 0072; merging PR #113; deploying the interface. G2 is held.
