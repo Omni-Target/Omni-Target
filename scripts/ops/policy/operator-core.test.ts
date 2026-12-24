@@ -1,8 +1,11 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { canonicalJson, sha256Hex } from "@/modules/briefs/evidence-package/canonical";
+import { evaluateCorpus, registryAt, type CorpusFile } from "@/modules/policy/corpus/harness";
+import { loadRuleset } from "@/modules/policy/ruleset";
 import { prepareLock } from "@/modules/policy/service";
+import { prepareTaxonomy } from "@/modules/policy/taxonomy";
 import { NAMESPACES, parseTrustRoot, sshKeygenVerifier, TRUST_ROOT_PATH, type Namespace } from "./authority";
 import {
   API_ROLES, AUTHORITY_SCHEMA, authenticateOperator, CHALLENGE_WINDOW_MS, checkAuthority, COMMAND_FLAGS, CommandRefused, corpusGate, FUNCTION_SQL, freshnessProblem, G2_GATES,
@@ -438,6 +441,18 @@ describe("approval and activation gates (G2)", () => {
   it("activates with every gate met: G1 and the coverage inventory, a P22 reviewer, a valid sample report, the corpus and fresh sources", () => {
     expect(g1Problems(content)).toEqual([]);
     expect(problems(input("activate"))).toEqual([]);
+  });
+
+  it("finds nothing missing in the Meta-only v3 draft itself: G1, coverage inventory, freshness and its own corpus. The reviewed sample report is what it lacks", () => {
+    const read = (path: string): unknown => JSON.parse(readFileSync(join(process.cwd(), "src/modules/policy", path), "utf8"));
+    const v3 = read("rulesets/meta/v3.json") as Json;
+    expect(g1Problems(v3)).toEqual([]);
+    expect(freshnessProblem(v3, null, NOW)).toBeNull();
+    const state = loadRuleset({ kind: "loaded", path: "meta/v3.json", content: v3, recorded_sha256: sha256Hex(canonicalJson(v3)), lifecycle: "draft", purpose: "corpus_evaluation" }, prepareTaxonomy(read("taxonomy/2026-08.json")));
+    if (state.kind !== "ready") throw new Error(state.kind);
+    const files = readdirSync(join(process.cwd(), "src/modules/policy/corpus/meta-v3")).map((name) => ({ name, content: read(`corpus/meta-v3/${name}`) as CorpusFile }));
+    const gate = corpusGate(evaluateCorpus(state.ruleset, { registry: registryAt(read("rulesets/channels.json"), 3), ruleset: state }, files));
+    expect(gate).toMatchObject({ passed: true, failures: [], measured: { unsafe: 0, over_restriction_cases: 0, excess_constraint_cases: 0 } });
   });
 
   it("needs the corpus thresholds for approval and activation, and no corpus over-restriction or excess constraint it cannot see accepted", () => {

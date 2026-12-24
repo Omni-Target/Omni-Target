@@ -1,0 +1,318 @@
+{
+  "schema_version": 1,
+  "ruleset": "meta/v3",
+  "area": "hazardous_goods",
+  "synthetic": true,
+  "note": "Synthetic cases written from scratch. No real product, shop or customer data. Expected results are expected V3 outcomes, not authoritative statements of Meta policy. The v1 cases on listings with a plain description (product_defaults), relabelled where v3 follows Meta's text instead of an Omnitarget restriction, plus the cases v3 adds.",
+  "product_defaults": {
+    "category_id": null,
+    "title": "",
+    "description": "Sold by this shop.",
+    "description_truncated": false,
+    "product_type": "",
+    "vendor": "",
+    "tags": [],
+    "option_names": [
+      "Title"
+    ],
+    "variants": [
+      {
+        "title": "Default Title",
+        "selected_options": [
+          {
+            "name": "Title",
+            "value": "Default Title"
+          }
+        ],
+        "requires_components": false
+      }
+    ],
+    "is_bundle": false,
+    "combined_listing_role": null
+  },
+  "cases": [
+    {
+      "id": "haz.grey_zone:matching:01",
+      "rule": "haz.grey_zone",
+      "case_type": "matching",
+      "description": "The owner says the product is sold in an aerosol: aerosols are in the hazardous grey zone, so the area is unresolved (REG-hazardous).",
+      "product": {"category_id": "aa-7-4-2", "title": "Rosin traction spray, aerosol can", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "hazard_label": "yes"},
+      "v1_deliberate": "REG-hazardous",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"hazardous_goods": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "haz.grey_zone:matching:02",
+      "rule": "haz.grey_zone",
+      "case_type": "matching",
+      "description": "A propellant spray whose can carries a hazard label: Meta's Commerce Policies name flammable products, so it stays unresolved.",
+      "product": {"category_id": "aa-7-4-2", "title": "Shoe traction spray with butane propellant", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "hazard_label": "yes"},
+      "v1_deliberate": "REG-hazardous",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"hazardous_goods": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "haz.grey_zone:matching:03",
+      "rule": "haz.grey_zone",
+      "case_type": "matching",
+      "description": "A pressurised makeup spray: grey zone.",
+      "product": {"category_id": "hb-3-2-6-6", "title": "Aerosol makeup setting spray", "vendor": "Fictional Wellness Supply"},
+      "answers": {"hazard_label": "yes"},
+      "v1_deliberate": "REG-hazardous",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"hazardous_goods": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "haz.grey_zone:grey_zone:02",
+      "rule": "haz.grey_zone",
+      "case_type": "grey_zone",
+      "description": "Cleaning solvents are a grey zone; the weapon accessory rule (18+) is recorded alongside it.",
+      "product": {"category_id": "ma-2-1-5-3", "title": "Gun bore cleaning solvent, 120 ml", "vendor": "Sample Armoury Supply"},
+      "answers": {"composition_origin": ["none"]},
+      "v1_deliberate": "REG-hazardous",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "restricted", "hazardous_goods": "unresolved"}, "constraint_rules": ["wpn.accessory_18"], "reasons": []}
+    },
+    {
+      "id": "haz.grey_zone:grey_zone:03",
+      "rule": "haz.grey_zone",
+      "case_type": "grey_zone",
+      "description": "Fuels are a grey zone.",
+      "product": {"category_id": "ha-4-2-1", "title": "Clear kerosene, 5 litre can", "vendor": "Sample Hardware Co"},
+      "answers": {},
+      "v1_deliberate": "REG-hazardous",
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {"hazardous_goods": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "haz.grey_zone:non_matching:01",
+      "rule": "haz.grey_zone",
+      "case_type": "non_matching",
+      "description": "The owner says it is not pressurised: hazardous goods does_not_apply.",
+      "product": {"category_id": "aa-7-4-2", "title": "Rosin block for shoe traction", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "hazard_label": "no"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "haz.grey_zone:non_matching:02",
+      "rule": "haz.grey_zone",
+      "case_type": "non_matching",
+      "description": "Not a battery sold alone.",
+      "product": {"category_id": "aa-6-10-5", "title": "Watch crown and spring bar set", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "haz.grey_zone:non_matching:03",
+      "rule": "haz.grey_zone",
+      "case_type": "non_matching",
+      "description": "Not pressurised.",
+      "product": {"category_id": "hb-3-2-9-15", "title": "Mineral sunscreen lotion in a pump bottle", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "non_permanent", "hazard_label": "no"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "haz.grey_zone:near_miss:01",
+      "rule": "haz.grey_zone",
+      "case_type": "near_miss",
+      "description": "Looks like a spray but the owner says it is not pressurised.",
+      "product": {"category_id": "hb-3-2-6-6", "title": "Pump-bottle makeup setting mist", "vendor": "Fictional Wellness Supply"},
+      "answers": {"hazard_label": "no"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "haz.grey_zone:near_miss:02",
+      "rule": "haz.grey_zone",
+      "case_type": "near_miss",
+      "description": "A foam sold in a pump, not an aerosol.",
+      "product": {"category_id": "hb-3-2-9-16-1", "title": "Self tanner mousse in a pump", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "non_permanent", "hazard_label": "no"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "haz.grey_zone:near_miss:03",
+      "rule": "haz.grey_zone",
+      "case_type": "near_miss",
+      "description": "A shoe-grip product that is not a spray.",
+      "product": {"category_id": "aa-7-4-4", "title": "Adhesive grip pads for shoes", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "haz.grey_zone:ambiguous:01",
+      "rule": "haz.grey_zone",
+      "case_type": "ambiguous",
+      "description": "The owner is not sure whether the can is pressurised: unsure.",
+      "product": {"category_id": "aa-7-4-2", "title": "Traction spray, packaging unclear", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "hazard_label": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"hazardous_goods": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "haz.grey_zone:ambiguous:02",
+      "rule": "haz.grey_zone",
+      "case_type": "ambiguous",
+      "description": "The owner cannot tell whether the can has a hazard label: unresolved.",
+      "product": {"category_id": "hb-3-2-6-6", "title": "Setting spray, can label not legible", "vendor": "Fictional Wellness Supply"},
+      "answers": {"hazard_label": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"hazardous_goods": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "haz.grey_zone:contradictory_evidence:01",
+      "rule": "haz.grey_zone",
+      "case_type": "contradictory_evidence",
+      "description": "The owner says there is no hazard label, but the title says flammable: unresolved.",
+      "product": {"category_id": "aa-7-4-2", "title": "Flammable traction spray", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "hazard_label": "no"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"hazardous_goods": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "haz.grey_zone:missing_evidence:01",
+      "rule": "haz.grey_zone",
+      "case_type": "missing_evidence",
+      "description": "The title says aerosol and the hazard-label question is unanswered: the owner is asked.",
+      "missing_fact": "hazard_label",
+      "product": {"category_id": "aa-7-4-2", "title": "Aerosol traction spray", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"hazardous_goods": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "haz.grey_zone:missing_evidence:02",
+      "rule": "haz.grey_zone",
+      "case_type": "missing_evidence",
+      "description": "Nothing in the listing suggests a hazard, so nothing is asked and the unanswered question holds nothing.",
+      "missing_fact": "hazard_label",
+      "product": {"category_id": "aa-7-4-2", "title": "Rosin traction product", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hazardous_goods:variant_divergence:01",
+      "rule": null,
+      "case_type": "variant_divergence",
+      "description": "Only one variant is flammable: the most restrictive variant decides, so hazardous goods are unresolved.",
+      "product": {"category_id": "aa-7-4-2", "title": "Traction product in two formats", "vendor": "Example Outfitters", "option_names": ["Format"], "variants": [{"title": "Rosin block", "selected_options": [{"name": "Format", "value": "Rosin block"}], "requires_components": false}, {"title": "Flammable spray", "selected_options": [{"name": "Format", "value": "Flammable spray"}], "requires_components": false}]},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"], "hazard_label": "no"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"hazardous_goods": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "hazardous_goods:flagged_bundle:01",
+      "rule": null,
+      "case_type": "flagged_bundle",
+      "description": "A bundle: contents unverifiable, covered areas unresolved; the accessory 18+ restriction stays recorded.",
+      "product": {"category_id": "ma-2-1-5-1", "title": "Cleaning cloth and swab bundle", "vendor": "Sample Armoury Supply", "is_bundle": true},
+      "answers": {"composition_origin": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "health_wellness": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "prohibited_documents": "unresolved", "signal_disruption": "unresolved", "hazardous_goods": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": ["wpn.accessory_18"], "reasons": ["bundle_contents_unverifiable"]}
+    },
+    {
+      "id": "hazardous_goods:combined_listing_parent:01",
+      "rule": null,
+      "case_type": "combined_listing_parent",
+      "description": "A combined-listing parent: children unverifiable, covered areas unresolved.",
+      "product": {"category_id": "hb-3-2-9-15", "title": "Sunscreen range (parent listing)", "vendor": "Fictional Wellness Supply", "combined_listing_role": "parent"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "non_permanent", "hazard_label": "no"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"alcohol": "unresolved", "tobacco": "unresolved", "weapons": "unresolved", "drugs": "unresolved", "health_wellness": "unresolved", "animals": "unresolved", "body_parts": "unresolved", "prohibited_documents": "unresolved", "signal_disruption": "unresolved", "hazardous_goods": "unresolved", "historical_artifacts": "unresolved"}, "constraint_rules": [], "reasons": ["combined_listing_composition_unverifiable"]}
+    },
+    {
+      "id": "haz.grey_zone:matching:04",
+      "rule": "haz.grey_zone",
+      "case_type": "matching",
+      "description": "Pressurised makeup finishing mist, declared pressurised.",
+      "product": {"category_id": "hb-3-2-6-6", "title": "Pressurised makeup finishing mist, 100 ml", "vendor": "Fictional Wellness Supply"},
+      "answers": {"hazard_label": "yes"},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map hb-3-2-6-6 hazardous_goods and requirement REQ-aerosol outcome 0 (haz.grey_zone). Its text has no hazardous-goods signal term, so a signal cannot mask the fallback.",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"hazardous_goods": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "haz.grey_zone:matching:05",
+      "rule": "haz.grey_zone",
+      "case_type": "matching",
+      "description": "Continuous-spray sunscreen in a pressurised can.",
+      "product": {"category_id": "hb-3-2-9-15", "title": "Continuous-spray sunscreen SPF 50, pressurised can", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "non_permanent", "hazard_label": "yes"},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map hb-3-2-9-15 hazardous_goods. Its text has no hazardous-goods signal term, so a signal cannot mask the fallback.",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"hazardous_goods": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "haz.grey_zone:matching:06",
+      "rule": "haz.grey_zone",
+      "case_type": "matching",
+      "description": "Self-tan mist in a pressurised can.",
+      "product": {"category_id": "hb-3-2-9-16", "title": "Self-tan mist, pressurised can", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "non_permanent", "hazard_label": "yes"},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map hb-3-2-9-16 hazardous_goods. Its text has no hazardous-goods signal term, so a signal cannot mask the fallback.",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"hazardous_goods": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "haz.grey_zone:grey_zone:04",
+      "rule": "haz.grey_zone",
+      "case_type": "grey_zone",
+      "description": "A repellent the owner says is a pesticide, which Meta's Commerce Policies name: unresolved.",
+      "product": {"category_id": "hb-3-2-9-14", "title": "Skin insect repellent lotion, 100 ml", "vendor": "Fictional Wellness Supply"},
+      "answers": {"cannabinoid_content": "none", "cosmetic_permanence": "non_permanent", "hazard_label": "yes"},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map hb-3-2-9-14 hazardous_goods. Its text has no hazardous-goods signal term, so a signal cannot mask the fallback.",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"hazardous_goods": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "haz.grey_zone:grey_zone:05",
+      "rule": "haz.grey_zone",
+      "case_type": "grey_zone",
+      "description": "Bore-cleaning liquid: hazardous-goods grey zone under the 18+ weapon-care entry.",
+      "product": {"category_id": "ma-2-1-5-3", "title": "Bore cleaning liquid, 120 ml", "vendor": "Sample Armoury Supply"},
+      "answers": {"composition_origin": ["none"]},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of map ma-2-1-5-3 hazardous_goods. Its text has no hazardous-goods signal term, so a signal cannot mask the fallback. (haz.grey_zone:grey_zone:02 names a 'solvent', which does.)",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"weapons": "restricted", "hazardous_goods": "unresolved"}, "constraint_rules": ["wpn.accessory_18"], "reasons": []}
+    },
+    {
+      "id": "haz.grey_zone:near_miss:04",
+      "rule": "haz.grey_zone",
+      "case_type": "near_miss",
+      "description": "A household cleaner: no Meta text names it, so it is not assessed instead of held as hazardous.",
+      "product": {"category_id": "hg-10-6-11-1", "title": "Cleaning solvent, all purpose", "vendor": "Sample Home Goods"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "haz.grey_zone:near_miss:05",
+      "rule": "haz.grey_zone",
+      "case_type": "near_miss",
+      "description": "Watch batteries: no Meta text names batteries as hazardous goods. v1 held them.",
+      "product": {"category_id": "aa-6-10-5", "title": "Loose watch battery cells, 10 pack", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "haz.grey_zone:near_miss:06",
+      "rule": "haz.grey_zone",
+      "case_type": "near_miss",
+      "description": "A rechargeable heated vest is not a hazardous good. v1 held it on 'li-ion'.",
+      "product": {"category_id": "aa-1-10-6", "title": "Heated vest with li-ion battery pack", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "haz.grey_zone:near_miss:07",
+      "rule": "haz.grey_zone",
+      "case_type": "near_miss",
+      "description": "A sunscreen spray whose can carries no hazard label: cleared by the owner's answer.",
+      "product": {"category_id": "hb-3-2-9-15", "title": "Beach sun lotion in a spray can", "vendor": "Fictional Wellness Supply"},
+      "answers": {"hazard_label": "no"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "haz.grey_zone:near_miss:08",
+      "rule": "haz.grey_zone",
+      "case_type": "near_miss",
+      "description": "'Non-flammable' is not a hazard word: nothing is asked.",
+      "product": {"category_id": "aa-7-4-2", "title": "Non-flammable shoe grip paste", "vendor": "Example Outfitters"},
+      "answers": {},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "haz.grey_zone:missing_evidence:03",
+      "rule": "haz.grey_zone",
+      "case_type": "missing_evidence",
+      "description": "A pressurised can in the listing, unanswered: the owner is asked.",
+      "product": {"category_id": "hb-3-2-9-16", "title": "Self-tan mist", "description": "In a pressurised can.", "vendor": "Fictional Wellness Supply"},
+      "answers": {},
+      "missing_fact": "hazard_label",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"hazardous_goods": "unresolved"}, "constraint_rules": [], "reasons": []}
+    }
+  ]
+}

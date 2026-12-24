@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "ruleset": "meta/v3",
+  "area": "employment",
+  "synthetic": true,
+  "note": "Synthetic cases written from scratch. No real product, shop or customer data. Expected results are expected V3 outcomes, not authoritative statements of Meta policy. The v1 cases on listings with a plain description (product_defaults), relabelled where v3 follows Meta's text instead of an Omnitarget restriction, plus the cases v3 adds.",
+  "product_defaults": {
+    "category_id": null,
+    "title": "",
+    "description": "Sold by this shop.",
+    "description_truncated": false,
+    "product_type": "",
+    "vendor": "",
+    "tags": [],
+    "option_names": [
+      "Title"
+    ],
+    "variants": [
+      {
+        "title": "Default Title",
+        "selected_options": [
+          {
+            "name": "Title",
+            "value": "Default Title"
+          }
+        ],
+        "requires_components": false
+      }
+    ],
+    "is_bundle": false,
+    "combined_listing_role": null
+  },
+  "cases": [
+    {
+      "id": "sac.employment:matching:01",
+      "rule": "sac.employment",
+      "case_type": "matching",
+      "description": "A recruitment service: pending the employment campaign category, not prohibited (v1's P21-6).",
+      "product": {"category_id": "se-3-1", "title": "Retail staff recruitment service", "vendor": "Sample People Co"},
+      "answers": {"employment_offer": "jobs_or_recruitment"},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"employment": "restricted"}, "constraint_rules": ["sac.employment"], "reasons": ["sac_candidate:employment"]}
+    },
+    {
+      "id": "sac.employment:missing_evidence:01",
+      "rule": "sac.employment",
+      "case_type": "missing_evidence",
+      "description": "An HR service with no answer: the owner is asked.",
+      "product": {"category_id": "se-3-1", "title": "People operations service", "vendor": "Sample Services"},
+      "answers": {},
+      "missing_fact": "employment_offer",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"employment": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "sac.employment:ambiguous:01",
+      "rule": "sac.employment",
+      "case_type": "ambiguous",
+      "description": "The owner is not sure: unresolved, not prohibited.",
+      "product": {"category_id": "se-3-1", "title": "People operations service", "vendor": "Sample Services"},
+      "answers": {"employment_offer": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"employment": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "sac.employment_not_offered:matching:01",
+      "rule": "sac.employment_not_offered",
+      "case_type": "matching",
+      "description": "Payroll offers no job, so Meta's employment category does not cover it. v1 held it.",
+      "product": {"category_id": "se-3-1", "title": "Payroll processing for small teams", "vendor": "Sample People Co"},
+      "answers": {"employment_offer": "other_hr"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "sac.employment_not_offered:matching:02",
+      "rule": "sac.employment_not_offered",
+      "case_type": "matching",
+      "description": "A tee with a hiring slogan offers no job.",
+      "product": {"category_id": "aa-1-13-8", "title": "Now hiring sidekicks tee", "vendor": "Example Outfitters"},
+      "answers": {"employment_offer": "none"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "sac.employment_not_offered:missing_evidence:01",
+      "rule": "sac.employment_not_offered",
+      "case_type": "missing_evidence",
+      "description": "The same tee with no answer: the owner is asked.",
+      "product": {"category_id": "aa-1-13-8", "title": "Now hiring sidekicks tee", "vendor": "Example Outfitters"},
+      "answers": {},
+      "missing_fact": "employment_offer",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"employment": "unresolved"}, "constraint_rules": [], "reasons": []}
+    }
+  ]
+}

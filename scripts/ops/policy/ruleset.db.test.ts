@@ -4,7 +4,8 @@
  * database's own refusals when the command's checks are bypassed; the grants, exactly 0069's, and the command's refusal
  * when they are not; the lock the command prints; and the assessment
  * service's ruleset chain over the result. Each test uses its own isolated test channel (t_<tag>) with content derived
- * from meta v1 in this throwaway database only. The real Meta ruleset is never registered, and nothing here reaches
+ * from meta v1 in this throwaway database only. The real Meta ruleset is never registered (one test offers the v3 draft's
+ * text to the database and undoes it in the same transaction), and nothing here reaches
  * staging: staging.ts's target checks are covered offline (staging.test.ts). Every authority record is signed with
  * throwaway keys generated for this run (PR #104 remediation); the trust root naming them exists only in memory.
  *
@@ -60,6 +61,7 @@ const raw = (operation: Operation, params: unknown[]): PlannedCall => ({ operati
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const read = (path: string): unknown => JSON.parse(readFileSync(join(process.cwd(), "src/modules/policy", path), "utf8"));
 const V1 = read("rulesets/meta/v1.json") as Json;
+const V3 = read("rulesets/meta/v3.json") as Json;
 const CHANNELS = read("rulesets/channels.json") as Json;
 const taxonomy = prepareTaxonomy(read("taxonomy/2026-08.json"));
 const AUTHOR: string = V1.approval.author;
@@ -214,6 +216,24 @@ describe("the operator command's lifecycle (0067/0068 functions, as policy_opera
     expect((await readActive(q)).some((r) => r.channel === t.channel)).toBe(false);
     expect((await chain(t, prepareLock(lock))).state.kind).toBe("missing");
     expect(await plan(t, "approve")).toMatchObject({ ok: false, problems: expect.arrayContaining(["invalid transition: retired -> approved"]) });
+  });
+
+  it("takes the Meta-only v3 draft's exact text: the database recomputes the engine's hash. Undone at once: nothing is registered", async () => {
+    const canonical = canonicalJson(V3);
+    const sha256 = sha256Hex(canonical);
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      await client.query("set local role policy_operator");
+      const { sql } = raw("register", []);
+      const params = (hash: string) => ["meta", 3, canonical, hash, RULESET_COMMIT, "meta/v3.json", V3.taxonomy.snapshot_sha256, AUTHOR];
+      expect(Number((await client.query(sql, params(sha256))).rows[0].result)).toBeGreaterThan(0);
+      await expect(client.query(sql, params("e".repeat(64)))).rejects.toThrow(/policy_ruleset_hash_mismatch/);
+    } finally {
+      await client.query("rollback");
+      client.release();
+    }
+    expect(await hashTaken(q, sha256)).toBe(false);
   });
 
   it("plans nothing for an invalid transition, another actor, a hash mismatch or a stale ruleset, and the database stays unchanged", async () => {

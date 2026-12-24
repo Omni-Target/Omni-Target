@@ -6,7 +6,20 @@ Current state:
 
 - This folder holds no record.
 - The trust root, `trusted-signers.json`, lists no key. Every operation is therefore refused until the owner provisions one (see "Provisioning the trust root").
-- G2 is held (see `architecture/phase-6.5-coverage-report.md`).
+- No ruleset is registered, approved or activated (see `architecture/phase-6.5-coverage-report.md`).
+- The baseline to register is `meta/v3.json`, the Meta-only ruleset (owner decision `META-ONLY-2026-12-25`). `channels.json` still names `meta/v1.json`.
+
+## Operating v3: what works today and what doesn't
+
+| Step | What it needs | Possible today? |
+|---|---|---|
+| `register` v3 | v3 on `origin/staging`; the rule owner's key in the trust root; a signed `register` record | Not until the owner adds their key |
+| `approve` v3 | v3 registered; its corpus passing at that commit (it does); a signed `approve` record | Not until it is registered |
+| `activate` v3 | v3 approved; fresh sources; a signed `activate` record with a limitations statement; **a passing sample report on v3 from two reviewers, archived in the private store** | **No.** The owner has ruled out another review (2026-12-25), so that report will not exist. The owner has to decide what replaces it, and this command has to be changed to require that instead |
+| Runtime | `channels.json` and `service.ts` naming v3; the committed `rulesets/activated.json`, loaded in `service.ts` | Not until it is activated |
+
+- **Don't work around the sample report,** for example by naming v1's report, by editing a gate or by calling the database function directly. The check stays as it is until the owner approves a replacement.
+- For v3, records use `"version": 3` and `"ruleset_path": "meta/v3.json"`, and `--confirm` takes v3's canonical SHA-256. The coverage report gives it, and a dry run checks it against the file.
 
 ## What authorises an operation
 

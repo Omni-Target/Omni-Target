@@ -30,6 +30,8 @@ import { signalHits, signalTexts } from "./signals";
  *  - A requirement listed under `requirements_when_signalled` (ruleset v2) is evaluated only when there is a reason to
  *    ask: a signal word for the area or one of the requirement's own words in the product's text, no description to
  *    read, or an answer given before, valid or not (an answer that expired must not clear anything). Otherwise it adds nothing and its questions are not asked.
+ *    One listed under `requirements_on_signal` (ruleset v3) is the same, except that a missing description is no reason
+ *    to ask: the category itself says the area does not apply, and only the listing's own words can suggest otherwise.
  *  - Known restrictions are kept: every applied restricted rule's constraints are recorded whatever the area's final
  *    outcome, and every special ad category candidate is recorded as a reason whatever the decision.
  */
@@ -93,26 +95,36 @@ function evaluateRequirement(ruleset: PreparedRuleset, requirementId: string, ar
 
 type ReasonToAsk = (area: string, resolution: ResolutionDef, requirementId: string) => boolean;
 
+/** The requirements of a resolution that count for this product: the unconditional ones, then those with a reason to ask. */
+function requirementsToAsk(resolution: ResolutionDef, area: string, ask: { described: ReasonToAsk; signalled: ReasonToAsk }): string[] {
+  return [
+    ...resolution.requirements,
+    ...resolution.requirements_when_signalled.filter((id) => ask.described(area, resolution, id)),
+    ...resolution.requirements_on_signal.filter((id) => ask.signalled(area, resolution, id)),
+  ];
+}
+
 /**
- * Whether to ask one of a resolution's `requirements_when_signalled`: the product has no description, so its silence says
- * nothing; one of the requirement's questions was answered before, even if that answer no longer counts; its text has one
- * of the requirement's own words; or it has a signal word for the area that the resolution's matched rule does not expect
- * ('knife' on a culinary knife is no reason to ask).
+ * Whether to ask a requirement that needs a reason. `signalled` (for `requirements_on_signal`): one of the requirement's
+ * questions was answered before, even if that answer no longer counts; the product's text has one of the requirement's
+ * own words; or it has a signal word for the area that the resolution's matched rule does not expect ('knife' on a
+ * culinary knife is no reason to ask). `described` (for `requirements_when_signalled`) adds: the product has no
+ * description, so its silence says nothing.
  */
-function reasonToAsk(ruleset: PreparedRuleset, evidence: PolicyProductEvidence, answers: readonly AnswerUse[]): ReasonToAsk {
-  if (!evidence.description_excerpt?.trim()) return () => true;
+function reasonToAsk(ruleset: PreparedRuleset, evidence: PolicyProductEvidence, answers: readonly AnswerUse[]): { described: ReasonToAsk; signalled: ReasonToAsk } {
   const texts = signalTexts(evidence);
   const hits = signalHits(ruleset.signals, texts);
   const words = signalHits(ruleset.ask_words, texts);
   const answered = new Set(answers.map((use) => use.question_id));
-  return (area, resolution, requirementId) => {
+  const signalled: ReasonToAsk = (area, resolution, requirementId) => {
     if (words.has(requirementId) || ruleset.requirements.get(requirementId)?.questions.some((q) => answered.has(q))) return true;
     const expected = resolution.match === null ? [] : rule(ruleset, resolution.match).consistent_signals;
     return [...(hits.get(area) ?? [])].some((term) => !expected.includes(term));
   };
+  return { signalled, described: evidence.description_excerpt?.trim() ? signalled : () => true };
 }
 
-function evaluateResolution(ruleset: PreparedRuleset, resolution: ResolutionDef, area: string, answers: AnswerSnapshot, ask: ReasonToAsk): Component {
+function evaluateResolution(ruleset: PreparedRuleset, resolution: ResolutionDef, area: string, answers: AnswerSnapshot, ask: ReturnType<typeof reasonToAsk>): Component {
   const components: Component[] = [];
   if (resolution.excluded) components.push({ outcome: "does_not_apply", evidence: "sufficient", rules: [] });
   if (resolution.grey_zone !== null) components.push({ outcome: "unresolved", evidence: "undefined_term", rules: [] });
@@ -120,10 +132,9 @@ function evaluateResolution(ruleset: PreparedRuleset, resolution: ResolutionDef,
     const matched = rule(ruleset, resolution.match);
     components.push({ outcome: matched.outcome, evidence: defaultEvidence(matched.outcome), rules: [matched.id] });
   }
-  for (const requirementId of resolution.requirements) components.push(evaluateRequirement(ruleset, requirementId, area, answers));
-  for (const requirementId of resolution.requirements_when_signalled) {
-    components.push(ask(area, resolution, requirementId) ? evaluateRequirement(ruleset, requirementId, area, answers) : { outcome: "does_not_apply", evidence: "sufficient", rules: [] });
-  }
+  for (const requirementId of requirementsToAsk(resolution, area, ask)) components.push(evaluateRequirement(ruleset, requirementId, area, answers));
+  // Nothing to ask and nothing matched: no reason to think the area applies.
+  if (components.length === 0) components.push({ outcome: "does_not_apply", evidence: "sufficient", rules: [] });
   return { ...mostRestrictive(components), rules: [...new Set(components.flatMap((c) => c.rules))] };
 }
 
@@ -186,7 +197,7 @@ function questionsOf(ruleset: PreparedRuleset, evidence: PolicyProductEvidence, 
     const found = resolve(ruleset, path, area.id);
     if (!found) continue;
     const { resolution } = found;
-    for (const requirementId of [...resolution.requirements, ...resolution.requirements_when_signalled.filter((r) => ask(area.id, resolution, r))]) {
+    for (const requirementId of requirementsToAsk(resolution, area.id, ask)) {
       for (const question of ruleset.requirements.get(requirementId)?.questions ?? []) questions.add(question);
     }
   }
@@ -198,7 +209,7 @@ export interface CategoryCoverage {
   readonly coverage: PolicyAssessment["coverage"];
   /** Assessed areas with no resolution on the category's path, in the ruleset's area order. */
   readonly unmapped_areas: readonly string[];
-  /** Areas the category's path resolves to more than a plain exclusion: a rule, a requirement or a grey zone. */
+  /** Areas the category's path resolves to more than an exclusion: a rule, a requirement or a grey zone. An exclusion with `requirements_on_signal` is still one. */
   readonly engaged_areas: readonly string[];
 }
 

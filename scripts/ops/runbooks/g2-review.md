@@ -4,8 +4,10 @@
 (P22). It replaces editing a JSON file by hand. The file it exports is the one `sample.ts measure` and the reconciliation
 read.
 
-**State: live on staging since 2026-12-22.** The owner authorised both reviews to start on that day. Reviews are not signed
-(G2-AM-2). Each further deployment needs the owner's go-ahead.
+**State: finished with.** The page has been live on staging since 2026-12-22. Both reviews were completed and recorded by
+2026-12-24, and the owner has decided that there will be no further review (2026-12-25, `META-ONLY-2026-12-25` in
+`architecture/phase-6.5-policy.md`). Send nobody a new file or link. The rest of this page records how the review was run.
+The page can be closed whenever the owner says so (see the end).
 
 ## The two links
 
@@ -55,7 +57,9 @@ private window, loses the answers, so reviewers save copies.
 
 ## Staging release plan
 
-Each step needs its own approval. A merge into `staging` deploys nothing.
+This is how the first release was made. **Since 2026-12-22, a merge into `staging` deploys the staging site automatically:** the
+Vercel project `omni-target-staging` is connected to the repository. So approving a merge approves a staging deployment, and
+step 1 is no longer needed. No migration is applied by a merge.
 
 1. **Deploy by hand** from an isolated worktree of `staging` at the merge commit (`deployments.md`), with the Omnitarget
    Vercel account: link the worktree to `omni-target-staging`, then `vercel deploy --prod`. In that project "production" is
@@ -73,6 +77,6 @@ Each step needs its own approval. A merge into `staging` deploys nothing.
 - The code writes store snapshots at schema 10. The background worker for staging runs locally, and must run the same commit.
 - PR #113 is not part of it and must not be deployed.
 
-**To close the page,** remove `src/app/g2` and redeploy; there is no switch. Do it once G2 closes and before the production
-release (`release-checklist.md`). Answers already in a reviewer's browser stay there, so ask for a saved copy first. **To undo
+**To close the page,** remove `src/app/g2` and merge; there is no switch. It needs the owner's go-ahead. Do it before the
+production release (`release-checklist.md`). Answers already in a reviewer's browser stay there, so ask for a saved copy first. **To undo
 the release:** promote the previous deployment of `omni-target-staging`.

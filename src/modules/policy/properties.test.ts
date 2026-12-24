@@ -11,9 +11,9 @@ import { prepareTaxonomy, taxonomySnapshotSha256 } from "./taxonomy";
 /**
  * Phase 6.5, task 2: property tests (FR5, FR6). Products are generated from a seeded generator, half as perturbations
  * of the reference corpus (so positive decisions occur) and half at random over the pinned taxonomy, and every result
- * is checked against the conditions that must hold. Same seed, same products, on every run. Run for v1 and the v2 draft.
+ * is checked against the conditions that must hold. Same seed, same products, on every run. Run for v1 and the v2 and v3 drafts.
  */
-describe.each([1, 2] as const)("meta v%i", (VERSION) => {
+describe.each([1, 2, 3] as const)("meta v%i", (VERSION) => {
   const root = process.cwd();
   const read = (path: string): unknown => JSON.parse(readFileSync(join(root, "src/modules/policy", path), "utf8"));
   type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -285,8 +285,8 @@ describe.each([1, 2] as const)("meta v%i", (VERSION) => {
           { ...s, product: { ...s.product, variants: [...(s.product.variants ?? s.defaults.variants ?? []), { title: word, selected_options: [{ name: "Style", value: word }], requires_components: false }] } },
           { ...s, product: { ...s.product, is_bundle: true } },
         ];
-        // v2 asks everything about a listing with no description, so giving it one is new evidence, not only added text.
-        if (VERSION === 2 && !evidenceOf(s).description_excerpt?.trim()) extended.shift();
+        // v2 and v3 ask more about a listing with no description, so giving it one is new evidence, not only added text.
+        if (VERSION !== 1 && !evidenceOf(s).description_excerpt?.trim()) extended.shift();
         for (const e of extended) atLeast(assessed(decide(requestOf(e), context)), results[i], `${i}`);
       });
     });
@@ -328,7 +328,7 @@ describe.each([1, 2] as const)("meta v%i", (VERSION) => {
   describe("archived categories", () => {
     it("never gives a positive decision for a product whose category, or any ancestor, is archived", () => {
       const rng = mulberry32(5);
-      const roots = new Set(Array.from({ length: 25 }, () => pick(rng, CORPUS_CATEGORIES)));
+      const roots = new Set(Array.from({ length: 40 }, () => pick(rng, CORPUS_CATEGORIES)));
       const archivedRaw = structuredClone(taxonomyRaw);
       for (const row of archivedRaw.categories as Array<[string, string | null, number, boolean]>) if (roots.has(row[0])) row[3] = true;
       const changed = structuredClone(content);

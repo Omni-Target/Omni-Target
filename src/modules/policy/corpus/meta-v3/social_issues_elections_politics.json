@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "ruleset": "meta/v3",
+  "area": "social_issues_elections_politics",
+  "synthetic": true,
+  "note": "Synthetic cases written from scratch. No real product, shop or customer data. Expected results are expected V3 outcomes, not authoritative statements of Meta policy. The v1 cases on listings with a plain description (product_defaults), relabelled where v3 follows Meta's text instead of an Omnitarget restriction, plus the cases v3 adds.",
+  "product_defaults": {
+    "category_id": null,
+    "title": "",
+    "description": "Sold by this shop.",
+    "description_truncated": false,
+    "product_type": "",
+    "vendor": "",
+    "tags": [],
+    "option_names": [
+      "Title"
+    ],
+    "variants": [
+      {
+        "title": "Default Title",
+        "selected_options": [
+          {
+            "name": "Title",
+            "value": "Default Title"
+          }
+        ],
+        "requires_components": false
+      }
+    ],
+    "is_bundle": false,
+    "combined_listing_role": null
+  },
+  "cases": [
+    {
+      "id": "siep.withheld:matching:01",
+      "rule": "siep.withheld",
+      "case_type": "matching",
+      "description": "A tee with a social-issue message: allowed once the advertiser is authorised, so it is pending. v1 prohibited it (P21-4).",
+      "product": {"category_id": "aa-1-13-8", "title": "Voting rights rally tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["social_issue"]},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"social_issues_elections_politics": "restricted"}, "constraint_rules": ["siep.withheld"], "reasons": ["sac_candidate:issues_elections_politics"]}
+    },
+    {
+      "id": "siep.withheld:matching:02",
+      "rule": "siep.withheld",
+      "case_type": "matching",
+      "description": "A tee about an election: pending authorisation.",
+      "product": {"category_id": "aa-1-13-8", "title": "Election night tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["political"]},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"social_issues_elections_politics": "restricted"}, "constraint_rules": ["siep.withheld"], "reasons": ["sac_candidate:issues_elections_politics"]}
+    },
+    {
+      "id": "siep.withheld:jurisdiction:01",
+      "rule": "siep.withheld",
+      "case_type": "jurisdiction",
+      "description": "Germany is in the EU, where Meta does not run these ads.",
+      "product": {"category_id": "aa-1-13-8", "title": "Voting rights rally tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["social_issue"]},
+      "jurisdiction": {"unit": "excluded:siep_not_available_in_eu", "country": "DE", "excluded": true, "min_age": null},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"social_issues_elections_politics": "restricted"}, "constraint_rules": ["siep.withheld"], "reasons": ["sac_candidate:issues_elections_politics"]}
+    },
+    {
+      "id": "siep.withheld:jurisdiction:02",
+      "rule": "siep.withheld",
+      "case_type": "jurisdiction",
+      "description": "France is in the EU, where Meta does not run these ads.",
+      "product": {"category_id": "aa-1-13-8", "title": "Voting rights rally tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["social_issue"]},
+      "jurisdiction": {"unit": "excluded:siep_not_available_in_eu", "country": "FR", "excluded": true, "min_age": null},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"social_issues_elections_politics": "restricted"}, "constraint_rules": ["siep.withheld"], "reasons": ["sac_candidate:issues_elections_politics"]}
+    },
+    {
+      "id": "siep.withheld:jurisdiction:03",
+      "rule": "siep.withheld",
+      "case_type": "jurisdiction",
+      "description": "Poland is in the EU, where Meta does not run these ads.",
+      "product": {"category_id": "aa-1-13-8", "title": "Voting rights rally tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["social_issue"]},
+      "jurisdiction": {"unit": "excluded:siep_not_available_in_eu", "country": "PL", "excluded": true, "min_age": null},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"social_issues_elections_politics": "restricted"}, "constraint_rules": ["siep.withheld"], "reasons": ["sac_candidate:issues_elections_politics"]}
+    },
+    {
+      "id": "siep.withheld:missing_evidence:01",
+      "rule": "siep.withheld",
+      "case_type": "missing_evidence",
+      "description": "A political word and no answer: the owner is asked.",
+      "product": {"category_id": "aa-1-13-8", "title": "Weekend tee", "description": "Made for protest season.", "vendor": "Example Outfitters"},
+      "answers": {},
+      "missing_fact": "design_depiction",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"social_issues_elections_politics": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "siep.withheld:contradictory_evidence:01",
+      "rule": "siep.withheld",
+      "case_type": "contradictory_evidence",
+      "description": "The owner says the design carries no message, but the text names a cause that is itself one: unresolved.",
+      "product": {"category_id": "aa-1-13-8", "title": "Black Lives Matter tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"social_issues_elections_politics": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "siep.product_sale:matching:01",
+      "rule": "siep.product_sale",
+      "case_type": "matching",
+      "description": "A holiday sale that names a president carries no political message.",
+      "product": {"category_id": "aa-1-13-8", "title": "Crew tee", "description": "Part of our Presidents and president-themed sale.", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "siep.product_sale:matching:02",
+      "rule": "siep.product_sale",
+      "case_type": "matching",
+      "description": "A lipstick shade named after a senate: outside fashion the same question is asked, and settles it.",
+      "product": {"category_id": "hb-3-2-6-5", "title": "Senate red lipstick", "vendor": "Fictional Wellness Supply"},
+      "answers": {"design_depiction": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "siep.product_sale:missing_evidence:01",
+      "rule": "siep.product_sale",
+      "case_type": "missing_evidence",
+      "description": "The same lipstick with no answer: the owner is asked.",
+      "product": {"category_id": "hb-3-2-6-5", "title": "Senate red lipstick", "vendor": "Fictional Wellness Supply"},
+      "answers": {},
+      "missing_fact": "design_depiction",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"social_issues_elections_politics": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "siep.withheld:matching:03",
+      "rule": "siep.withheld",
+      "case_type": "matching",
+      "description": "A lipstick sold with a candidate's name on it: pending authorisation outside fashion too.",
+      "product": {"category_id": "hb-3-2-6-5", "title": "Election night red lipstick", "vendor": "Fictional Wellness Supply"},
+      "answers": {"design_depiction": ["political"]},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"social_issues_elections_politics": "restricted"}, "constraint_rules": ["siep.withheld"], "reasons": ["sac_candidate:issues_elections_politics"]}
+    }
+  ]
+}
