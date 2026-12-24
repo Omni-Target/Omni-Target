@@ -337,7 +337,7 @@ async function productContext(session: OwnerSession, productId: number, channel:
   }
   const at = deps.repository.now();
   const result = decide(assessmentRequest(channel, at, ruleset, productId, evidence, rows[0], rows[1]), { registry: governance.registry, ruleset: resolved.state });
-  const applicable = applicableQuestions(ruleset, evidence);
+  const applicable = applicableQuestions(ruleset, evidence, result.kind === "assessed" ? result.assessment.answers : []);
   return {
     shopKey, resolved, ruleset, packageSha256: read.stored.sha256, evidence, applicable,
     actionable: actionableQuestions(ruleset, evidence, applicable, result), answerRows: rows[0], at,

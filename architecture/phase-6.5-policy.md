@@ -2357,6 +2357,49 @@ A page for the two reviewers to label the sample, in place of editing JSON by ha
 - **The format.** Unchanged: `omnitarget.policy.sample-review.v1`. Application code may not import `scripts/ops`, so the page states the format again, and `scripts/ops/policy/review-interface.test.ts` holds the two together.
 - **Leaks.** `boundaries.test.ts` refuses a request, log, telemetry call or address change in the page's browser code, and any mention of a pool, the seed or an engine result.
 
+### Task 6.5-6 close-out, Meta ruleset v2 and G2 method amendment G2-AM-3 (owner and rule owner, 2026-12-24; no migration)
+
+**State:** `rulesets/meta/v2.json` is a draft. `channels.json` still names v1, so no product decision reads v2. It is not registered, approved in the lifecycle or activated.
+
+**Why.** v1 asks its questions by category. Every garment is asked which species it is made of and what its design shows, whatever its listing says. The questions protect against a few products and are put to all of them.
+
+**What v2 changes, as approved:**
+
+| Item | Change | Amends |
+|---|---|---|
+| V2-1 | Materials (animal, plant, human, antique) are asked about only when there is a reason to ask. When the owner answers that a named fur or ostrich leather is not of a listed species, the answer clears it; v1 held it whatever the answer | P7 |
+| V2-2 | Permanent-makeup pigments are 18+. Lash and brow growth treatments are always asked whether they are prescription products. Activewear and supplements with a weight or body-shape claim are asked about it. Named prescription or unsafe ingredients (`changes_from_v1` in the file) hold the product | none |
+| V2-3 | The same "reason to ask" for designs, cannabinoids, erotic marketing, slimming, weapon function, permanent skin effects, protein, aerosols, batteries, and prescriptions for weight-loss products. Kitchen knives are culinary by category unless the listing suggests another use | P7, G1-15 |
+
+Every rule keeps v1's outcome, limits, countries and sources. Medicine, live animals, alcohol-free drinks, swords, replica documents, money, housing and job questions are still always asked.
+
+**A reason to ask** (`requirements_when_signalled` on a map entry, `ask_when` on a requirement; `engine.ts` `reasonToAsk`) is any of:
+
+- the product has no description;
+- its text has one of the requirement's own `ask_when` words, or a signal word for the area that the matched rule does not expect;
+- one of the requirement's questions was answered before, even if that answer has expired, been revoked or no longer matches the product. So editing a listing never clears a product.
+
+Otherwise the requirement is `does_not_apply` and its questions are not asked. An `ask_when` word never contradicts a clearance.
+
+**What the P7 amendment accepts.** v1 read a listing's silence as unknown. v2 reads it as no reason to ask. A restricted material or design is missed when the listing does not mention it: a listing that is not in English, a detail only in the photo, or one after the first 600 characters of the description. Meta's own review is then the only check.
+
+**Skin care (decision 3).** Ordinary skin care, tinted sunscreen and teeth whitening are not 18+: Meta exempts non-permanent cosmetics and dental products (`hw.exempt`, unchanged from v1). The next sample's reviewers are told so.
+
+**G2-AM-3: owner answers in the sample.** For the next G2 sample, the system's questions are answered for each product before the comparison, and the reviewers label the final outcome given those answers. Before, the sample recorded no answers, so any product with an open question was withheld by design. It amends the sample method only: P15's thresholds, the blind reviews, P22 and every later gate stay.
+
+- A change of ruleset needs a new sample in any case. It uses other products: v2 was written after the first sample's products had been seen.
+- Not built yet: how the answers are recorded, who gives them, and the reviewers' new instructions. The first run's files are untouched.
+
+**The v2 corpus** (`corpus/meta-v2`, 744 cases):
+
+- v1's 682 cases, on listings that now have a plain description. The 22 that v1 held only for an unanswered question keep an empty description, so they are still asked.
+- Those 22 again with the description, now not asked, and 40 cases for what v2 adds.
+- One v1 label changed outright (`ani.not_derived:contradictory_evidence:01`, ostrich leather); the case is now real ivory, and ostrich leather is a new cleared case.
+
+The corpus structure, harness, property and mutation tests run for both versions. `ruleset-v2.test.ts` holds v2 to the changes listed above.
+
+**Before v2 can be used:** point `channels.json` and `service.ts` at it, the new sample, then registration, lifecycle approval and activation, each separately approved.
+
 ### OT-ONEOFF-01: changes to the policy modules (standalone item; cross-references only)
 
 OT-ONEOFF-01 (Gateway recommendation and Meta advertising eligibility) is a standalone item, not a Phase 6.5 task. Its design (revision 1, revision 2 and revision 3) is kept privately; the master roadmap tracks it. It changes no policy decision, engine rule, ruleset, key or record function. This section only cross-references what it changes here.
@@ -2700,3 +2743,6 @@ A brief rests on a policy assessment, and the assessment on the shop's catalogue
   - PR E (`0071`) was authorised to start at once, as described under "PR E: the policy-input lock".
 
   Still separately gated: merging PR E; applying 0070, 0070a and 0071 to staging; PR F and PR G; G2, registration and activation.
+- **2026-12-24 (Meta ruleset v2 and G2-AM-3):** The owner, for the rule owner and the second reviewer, approved the content of ruleset v2 (V2-1, V2-2 and V2-3), Meta's exemption for ordinary skin care and teeth whitening, and answering the system's questions in the next G2 sample. See "Meta ruleset v2 and G2 method amendment G2-AM-3". It amends P7 and G1-15 as described there.
+
+  Still separately gated: merging the pull request; pointing the channel registry at v2; the new sample; registration, lifecycle approval, freshness review and activation. G2 is held.

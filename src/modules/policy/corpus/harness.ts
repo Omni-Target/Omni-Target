@@ -2,6 +2,7 @@ import type { AssessmentRequest, PolicyAnswerRecord, PolicyProductEvidence } fro
 import { decide, type PolicyContext, type PolicyDecision } from "../decision";
 import { targetingFor } from "../engine";
 import { factFingerprint } from "../facts";
+import { prepareRegistry, type RegistryLoad } from "../registry";
 import type { PreparedRuleset } from "../ruleset";
 import { normaliseSignalText, signalHits, signalTexts } from "../signals";
 
@@ -18,6 +19,11 @@ import { normaliseSignalText, signalHits, signalTexts } from "../signals";
  */
 
 export const CORPUS_ASSESSED_AT = "2026-12-10T00:00:00.000Z";
+
+/** The channel registry pointing at a Meta ruleset version: the committed one names v1, so a draft is tested on a changed copy. */
+export function registryAt(channels: unknown, version: number): RegistryLoad {
+  return prepareRegistry(JSON.parse(JSON.stringify(channels).replaceAll("meta/v1.json", `meta/v${version}.json`)));
+}
 const ANSWERED_AT = "2026-12-09T00:00:00.000Z";
 const SHOPIFY_UPDATED_AT = "2026-12-01T00:00:00.000Z";
 const STALE_FINGERPRINT = "0".repeat(64);

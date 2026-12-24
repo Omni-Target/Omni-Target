@@ -164,6 +164,29 @@ describe("freshness measured from the oldest source review", () => {
   });
 });
 
+describe("requirements_when_signalled (ruleset v2)", () => {
+  const withRequirement = (id: string, askWhen?: Json) => changed((c) => {
+    const entry = (c.taxonomy_map.entries as Json[]).find((e) => e.node === "aa");
+    entry!.areas.animals = { requirements_when_signalled: [id] };
+    if (askWhen) (c.evidence_requirements as Json[]).find((r) => r.id === id)!.ask_when = askWhen;
+  });
+
+  it("accepts a requirement that has its own ask_when words, and is empty throughout v1", () => {
+    expect(withRequirement("REQ-composition", { words: ["fur"], except: ["faux fur"] }).kind).toBe("ready");
+    const state = loadRuleset(source(), taxonomy);
+    if (state.kind !== "ready") throw new Error("v1 did not load");
+    expect(state.ruleset.ask_words).toEqual([]);
+    for (const areas of state.ruleset.map.values()) for (const resolution of areas.values()) expect(resolution.requirements_when_signalled).toEqual([]);
+  });
+
+  it("refuses a requirement with no ask_when words, an unknown one, or one with no outcome for the area", () => {
+    expect(problems(withRequirement("REQ-composition"))).toMatch(/REQ-composition has no ask_when words/);
+    expect(problems(withRequirement("REQ-composition", { words: [], except: [] }))).toMatch(/schema: .*ask_when/);
+    expect(problems(withRequirement("REQ-unknown"))).toMatch(/unknown requirement REQ-unknown/);
+    expect(problems(withRequirement("REQ-protein", { words: ["bulking"], except: [] }))).toMatch(/REQ-protein/);
+  });
+});
+
 // The re-hash test clones, hashes and loads 204 rulesets: about 2 s alone, several times that on a busy CI runner, so the
 // default 5 s per test is too tight (it timed out on CI run 48813028086).
 describe("FR24: every rule is sourced", { timeout: 60_000 }, () => {
