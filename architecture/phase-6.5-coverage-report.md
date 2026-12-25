@@ -86,7 +86,7 @@ The labels were written by the author of the rules. The corpus shows that the en
 
 ## 4. The fixed cohort
 
-v3 was run on the 150 frozen products of the first sample, as a comparison with v1. It is not a new sample and not a pass. How it was done, what it shows and its limits are in the Phase 6.5 record; its figures were reported to the owner and are not published here.
+v3 was run on the 150 frozen products of the first sample, as a comparison with v1. It is not a new sample and not a pass: measured strictly against labels given under the old policy, v3 would not meet the thresholds either. How it was done, what it shows and its limits are in the Phase 6.5 record; its figures were reported to the owner and are not published here.
 
 ## 5. Known limitations
 

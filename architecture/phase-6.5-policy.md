@@ -2483,7 +2483,10 @@ v3 is generated from v1, not from v2. It uses the engine feature merged with v2,
 
 - **The original result stands, against v1.** Both reviews were completed, their disagreements were settled against Meta's text on the reviewers' instruction, and v1 did not meet P15's thresholds. The files are unchanged and private.
 - **v3 was run on the same 150 frozen products** as a fixed-cohort comparison. It is not a new sample, not a G2 result and not a pass. The result for each product is private, and its figures were reported to the owner directly, because this repository is public.
-- **What it shows.** v3 withholds far fewer of these products than v1. Every one it withholds that the old labels would have cleared is waiting for an answer from the merchant; none is held by a prohibition.
+- **What it shows.**
+  - v3 withholds far fewer of these products than v1. Every one it withholds that the old labels would have cleared is waiting for an answer from the merchant; none is held by a prohibition.
+  - A few results are more lenient than the old labels. Either Meta exempts that kind of product (ordinary, non-permanent cosmetics), or the same age limit already applies under another rule.
+  - **Measured strictly against the old labels, v3 would not meet P15's thresholds either.** The open questions count as over-restriction and the more lenient results as unsafe.
 - **What it doesn't show.**
   - The labels were given under v1's policy, so some differences are a change of policy and not an error.
   - v3 was written after these products had been seen.
