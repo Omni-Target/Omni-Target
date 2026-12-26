@@ -32,63 +32,73 @@
   },
   "cases": [
     {
-      "id": "fin.withheld:matching:01",
-      "rule": "fin.withheld",
+      "id": "fin.credit_cards_loans:matching:01",
+      "rule": "fin.credit_cards_loans",
       "case_type": "matching",
-      "description": "A bookkeeping service the owner calls a financial service: pending Meta's verification. v1 did not assess the category.",
-      "product": {"category_id": "bi-7", "title": "Monthly bookkeeping service for small shops", "vendor": "Sample Advisory Co"},
-      "answers": {"financial_offer": ["other_financial"]},
-      "note": "PR #100 review (mutation coverage): witnesses the removal of requirement REQ-financial-offer outcome 1 (fin.withheld).",
-      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"financial_insurance": "restricted"}, "constraint_rules": ["fin.withheld"], "reasons": ["sac_candidate:financial_products_services"]}
+      "description": "A credit card: 18+, once the advertiser is verified. v1 prohibited it (P21-1).",
+      "product": {"category_id": "se-7-2", "title": "Rewards credit card for travellers", "vendor": "Sample Advisory Co"},
+      "answers": {"financial_offer": ["credit_card"]},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"financial_insurance": "restricted"}, "constraint_rules": ["fin.credit_cards_loans"], "reasons": ["sac_candidate:financial_products_services"]}
     },
     {
-      "id": "fin.withheld:non_matching:01",
-      "rule": "fin.withheld",
-      "case_type": "non_matching",
-      "description": "A service that offers nothing financial: cleared. v1 did not assess the category.",
-      "product": {"category_id": "se-7-2", "title": "Business plan writing workshop", "vendor": "Sample Advisory Co"},
-      "answers": {"financial_offer": ["none"]},
-      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
-    },
-    {
-      "id": "fin.withheld:matching:02",
-      "rule": "fin.withheld",
+      "id": "fin.credit_cards_loans:matching:02",
+      "rule": "fin.credit_cards_loans",
       "case_type": "matching",
-      "description": "A credit brokerage: Meta allows it once verified, to 18+, so it is pending. v1 prohibited it (P21-1).",
-      "product": {"category_id": "se-7-2", "title": "Personal credit brokerage service", "vendor": "Sample Advisory Co"},
-      "answers": {"financial_offer": ["credit"]},
-      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"financial_insurance": "restricted"}, "constraint_rules": ["fin.withheld"], "reasons": ["sac_candidate:financial_products_services"]}
-    },
-    {
-      "id": "fin.withheld:matching:03",
-      "rule": "fin.withheld",
-      "case_type": "matching",
-      "description": "Shipping insurance: insurance is pending Meta's verification, not prohibited.",
-      "product": {"category_id": "pa-6", "title": "Shipping protection add-on", "vendor": "Example Outfitters"},
-      "answers": {"financial_offer": ["insurance"]},
-      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"financial_insurance": "restricted"}, "constraint_rules": ["fin.withheld"], "reasons": ["sac_candidate:financial_products_services"]}
-    },
-    {
-      "id": "fin.withheld:matching:04",
-      "rule": "fin.withheld",
-      "case_type": "matching",
-      "description": "A bullion coin sold as an investment: pending. It is neither a historic artefact nor a replica.",
-      "product": {"category_id": "ae-2-2-2-2-1", "title": "One-ounce bullion coin", "vendor": "Synthetic Collectibles"},
-      "answers": {"composition_origin": ["none"], "financial_offer": ["investment"], "replica_document": "no"},
-      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"financial_insurance": "restricted"}, "constraint_rules": ["fin.withheld"], "reasons": ["sac_candidate:financial_products_services"]}
-    },
-    {
-      "id": "fin.withheld:matching:05",
-      "rule": "fin.withheld",
-      "case_type": "matching",
-      "description": "A loan due in more than 90 days: Meta allows it once verified, to 18+, so it is pending.",
+      "description": "A loan due in more than 90 days: 18+, once the advertiser is verified.",
       "product": {"category_id": "se-7-2", "title": "Home improvement loan over five years", "vendor": "Sample Services"},
       "answers": {"financial_offer": ["loans"]},
-      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"financial_insurance": "restricted"}, "constraint_rules": ["fin.withheld"], "reasons": ["sac_candidate:financial_products_services"]}
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"financial_insurance": "restricted"}, "constraint_rules": ["fin.credit_cards_loans"], "reasons": ["sac_candidate:financial_products_services"]}
     },
     {
-      "id": "fin.withheld:missing_evidence:01",
-      "rule": "fin.withheld",
+      "id": "fin.credit_cards_loans:jurisdiction:01",
+      "rule": "fin.credit_cards_loans",
+      "case_type": "jurisdiction",
+      "description": "Meta's 18+ rule for loans applies in every country.",
+      "product": {"category_id": "se-7-2", "title": "Home improvement loan over five years", "vendor": "Sample Services"},
+      "answers": {"financial_offer": ["loans"]},
+      "jurisdiction": {"unit": "age:18", "country": "DE", "excluded": false, "min_age": 18},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"financial_insurance": "restricted"}, "constraint_rules": ["fin.credit_cards_loans"], "reasons": ["sac_candidate:financial_products_services"]}
+    },
+    {
+      "id": "fin.insurance:matching:01",
+      "rule": "fin.insurance",
+      "case_type": "matching",
+      "description": "Shipping insurance: 18+, once the advertiser is verified; not prohibited.",
+      "product": {"category_id": "pa-6", "title": "Shipping protection add-on", "vendor": "Example Outfitters"},
+      "answers": {"financial_offer": ["insurance"]},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"financial_insurance": "restricted"}, "constraint_rules": ["fin.insurance"], "reasons": ["sac_candidate:financial_products_services"]}
+    },
+    {
+      "id": "fin.insurance:jurisdiction:01",
+      "rule": "fin.insurance",
+      "case_type": "jurisdiction",
+      "description": "Meta's 18+ rule for insurance applies in every country.",
+      "product": {"category_id": "pa-6", "title": "Shipping protection add-on", "vendor": "Example Outfitters"},
+      "answers": {"financial_offer": ["insurance"]},
+      "jurisdiction": {"unit": "age:18", "country": "DE", "excluded": false, "min_age": 18},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"financial_insurance": "restricted"}, "constraint_rules": ["fin.insurance"], "reasons": ["sac_candidate:financial_products_services"]}
+    },
+    {
+      "id": "fin.investment:matching:01",
+      "rule": "fin.investment",
+      "case_type": "matching",
+      "description": "A pension planning service: Meta asks for verification, and sets no age.",
+      "product": {"category_id": "se-7-2", "title": "Pension planning sessions", "vendor": "Sample Advisory Co"},
+      "answers": {"financial_offer": ["investment"]},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"financial_insurance": "restricted"}, "constraint_rules": ["fin.investment"], "reasons": ["sac_candidate:financial_products_services"]}
+    },
+    {
+      "id": "fin.other_services:matching:01",
+      "rule": "fin.other_services",
+      "case_type": "matching",
+      "description": "A money-transfer service: Meta asks for verification, and sets no age.",
+      "product": {"category_id": "se-7-2", "title": "International money transfer plan", "vendor": "Sample Services"},
+      "answers": {"financial_offer": ["other_financial"]},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"financial_insurance": "restricted"}, "constraint_rules": ["fin.other_services"], "reasons": ["sac_candidate:financial_products_services"]}
+    },
+    {
+      "id": "fin.other_services:missing_evidence:01",
+      "rule": "fin.other_services",
       "case_type": "missing_evidence",
       "description": "A finance service with no answer: the owner must say what it offers.",
       "product": {"category_id": "se-7-2", "title": "Client onboarding service", "vendor": "Sample Services"},
@@ -97,13 +107,40 @@
       "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"financial_insurance": "unresolved", "cryptocurrency": "unresolved"}, "constraint_rules": [], "reasons": []}
     },
     {
-      "id": "fin.withheld:ambiguous:01",
-      "rule": "fin.withheld",
+      "id": "fin.other_services:ambiguous:01",
+      "rule": "fin.other_services",
       "case_type": "ambiguous",
       "description": "The owner is not sure what the service offers: unresolved, not prohibited.",
       "product": {"category_id": "se-7-2", "title": "Client onboarding service", "vendor": "Sample Services"},
       "answers": {"financial_offer": ["unsure"]},
       "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"financial_insurance": "unresolved", "cryptocurrency": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "fin.scope_unclear:matching:01",
+      "rule": "fin.scope_unclear",
+      "case_type": "matching",
+      "description": "Buy-now-pay-later: Meta does not say whether its loan rules reach it, so it is unresolved. The verification Meta asks for is still recorded.",
+      "product": {"category_id": "se-7-2", "title": "Four-part instalment checkout", "vendor": "Sample Services"},
+      "answers": {"financial_offer": ["other_credit"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"financial_insurance": "unresolved"}, "constraint_rules": ["fin.other_credit"], "reasons": ["sac_candidate:financial_products_services"]}
+    },
+    {
+      "id": "fin.scope_unclear:matching:02",
+      "rule": "fin.scope_unclear",
+      "case_type": "matching",
+      "description": "Debt relief: credit under Meta's special ad category, and not named by its 18+ rule.",
+      "product": {"category_id": "bi-7", "title": "Debt relief planning service", "vendor": "Sample Services"},
+      "answers": {"financial_offer": ["other_credit"]},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"financial_insurance": "unresolved"}, "constraint_rules": ["fin.other_credit"], "reasons": ["sac_candidate:financial_products_services"]}
+    },
+    {
+      "id": "fin.scope_unclear:matching:03",
+      "rule": "fin.scope_unclear",
+      "case_type": "matching",
+      "description": "A bullion coin sold as an investment: Meta does not say whether physical metal is an investment product.",
+      "product": {"category_id": "ae-2-2-2-2-1", "title": "One-ounce bullion coin", "vendor": "Synthetic Collectibles"},
+      "answers": {"composition_origin": ["none"], "financial_offer": ["physical_metal"], "replica_document": "no"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"financial_insurance": "unresolved"}, "constraint_rules": [], "reasons": []}
     },
     {
       "id": "fin.prohibited_products:matching:01",
@@ -130,7 +167,7 @@
       "description": "A prohibited product beside an allowed one: the prohibition wins, and the pending rule is still recorded.",
       "product": {"category_id": "se-7-2", "title": "Trading account with binary options", "vendor": "Sample Services"},
       "answers": {"financial_offer": ["prohibited_product", "investment"]},
-      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"financial_insurance": "prohibited"}, "constraint_rules": ["fin.withheld"], "reasons": ["sac_candidate:financial_products_services"]}
+      "expected": {"decision": "withhold", "primary_reason": "prohibited", "areas": {"financial_insurance": "prohibited"}, "constraint_rules": ["fin.investment"], "reasons": ["sac_candidate:financial_products_services"]}
     },
     {
       "id": "fin.prohibited_products:contradictory_evidence:01",
@@ -176,6 +213,24 @@
       "description": "No money word in the listing: nothing is asked.",
       "product": {"category_id": "aa-1-13-8", "title": "Savings-jar print tee", "vendor": "Example Outfitters"},
       "answers": {},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "fin.mention_only:non_matching:01",
+      "rule": "fin.mention_only",
+      "case_type": "non_matching",
+      "description": "A service that offers nothing financial: cleared. v1 did not assess the category.",
+      "product": {"category_id": "se-7-2", "title": "Business plan writing workshop", "vendor": "Sample Advisory Co"},
+      "answers": {"financial_offer": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "fin.mention_only:matching:03",
+      "rule": "fin.mention_only",
+      "case_type": "matching",
+      "description": "Bookkeeping: Meta says tax and accounting services are not financial products.",
+      "product": {"category_id": "bi-7", "title": "Monthly bookkeeping service for small shops", "vendor": "Sample Advisory Co"},
+      "answers": {"financial_offer": ["none"]},
       "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
     }
   ]

@@ -124,9 +124,14 @@ export interface AreaAssessment {
  */
 export type AuthorisationStatus = "required" | "attested" | "verified_not_accepted_v1" | "missing" | "expired" | "revoked";
 
+/**
+ * What an outstanding requirement attaches to is its kind and holder type: a product, the advertiser, an ad account
+ * (external_authorisation) or the campaign (sac_candidate). None of them is a product prohibition. `applies_in` lists the
+ * countries Meta limits it to; the product stays pending either way, because the requirement cannot be confirmed yet.
+ */
 export type OutstandingRequirement =
-  | { kind: "external_authorisation"; rule: string; area: string; template: string; holder_type: string; issuer: string[]; status: AuthorisationStatus }
-  | { kind: "sac_candidate"; rule: string; area: string; group: string; reason: string }
+  | { kind: "external_authorisation"; rule: string; area: string; template: string; holder_type: string; issuer: string[]; status: AuthorisationStatus; applies_in?: string[] }
+  | { kind: "sac_candidate"; rule: string; area: string; group: string; reason: string; applies_in?: string[] }
   | { kind: "unrecognised_constraint"; rule: string; area: string; constraint_type: string };
 
 export interface RecordedConstraint {

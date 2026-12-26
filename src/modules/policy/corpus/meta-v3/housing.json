@@ -32,14 +32,13 @@
   },
   "cases": [
     {
-      "id": "sac.housing:matching:01",
-      "rule": "sac.housing",
+      "id": "sac.housing_scope_unclear:matching:01",
+      "rule": "sac.housing_scope_unclear",
       "case_type": "matching",
-      "description": "A property service: pending the housing campaign category. v1 did not assess the category.",
+      "description": "Property maintenance: Meta's 'related service' is not defined, so it is unresolved.",
       "product": {"category_id": "se-7-8", "title": "Property maintenance plan for landlords", "vendor": "Sample Property Co"},
       "answers": {"housing_offer": "other_property_service"},
-      "note": "PR #100 review (mutation coverage): witnesses the removal of requirement REQ-housing-offer outcome 1 (sac.housing).",
-      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"housing": "restricted"}, "constraint_rules": ["sac.housing"], "reasons": ["sac_candidate:housing"]}
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"housing": "unresolved"}, "constraint_rules": [], "reasons": []}
     },
     {
       "id": "sac.housing:matching:02",
@@ -47,6 +46,15 @@
       "case_type": "matching",
       "description": "A letting service: pending the housing campaign category, not prohibited (v1's P21-5).",
       "product": {"category_id": "se-7-6", "title": "Residential letting and listing service", "vendor": "Sample Property Co"},
+      "answers": {"housing_offer": "sells_rents_or_lists"},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"housing": "restricted"}, "constraint_rules": ["sac.housing"], "reasons": ["sac_candidate:housing"]}
+    },
+    {
+      "id": "sac.housing:matching:01",
+      "rule": "sac.housing",
+      "case_type": "matching",
+      "description": "A valuation service: Meta lists appraisal services as housing.",
+      "product": {"category_id": "se-7-6", "title": "Home valuation visit", "vendor": "Sample Property Co"},
       "answers": {"housing_offer": "sells_rents_or_lists"},
       "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"housing": "restricted"}, "constraint_rules": ["sac.housing"], "reasons": ["sac_candidate:housing"]}
     },

@@ -218,8 +218,9 @@ const KNOWN_CONSTRAINTS: Readonly<Record<string, z.ZodType>> = {
   excluded_countries: z.looseObject({ type: z.literal("excluded_countries"), countries: z.array(country).min(1), reason: id }),
   allowed_countries_only: z.looseObject({ type: z.literal("allowed_countries_only"), countries: z.array(country).min(1) }),
   text_rule: z.looseObject({ type: z.literal("text_rule"), rule: id }),
-  external_authorisation: z.looseObject({ type: z.literal("external_authorisation"), template: id, issuer: z.array(id).min(1), holder_type: id }),
-  sac_candidate: z.looseObject({ type: z.literal("sac_candidate"), group: id, reason: z.string().regex(/^sac_candidate:[a-z_]+$/) }),
+  // applies_in: the countries Meta limits the requirement to (the advertiser or the audience is there). Absent: everywhere.
+  external_authorisation: z.looseObject({ type: z.literal("external_authorisation"), template: id, issuer: z.array(id).min(1), holder_type: id, applies_in: z.array(country).min(1).optional() }),
+  sac_candidate: z.looseObject({ type: z.literal("sac_candidate"), group: id, reason: z.string().regex(/^sac_candidate:[a-z_]+$/), applies_in: z.array(country).min(1).optional() }),
 };
 
 export function isKnownConstraintType(type: string): boolean {

@@ -191,7 +191,7 @@
       "description": "Each purchase is a paid entry for a prize of value: allowed once Meta authorises the account, so it is pending. v1 had no route to this rule.",
       "product": {"category_id": "aa-1-13-8", "title": "Raffle entry tee", "vendor": "Example Outfitters"},
       "answers": {"gambling_offer": "paid_entry_prize"},
-      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"gambling": "restricted"}, "constraint_rules": ["gam.withheld"], "reasons": ["sac_candidate:online_gambling_and_gaming"]}
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"gambling": "restricted"}, "constraint_rules": ["gam.withheld"], "reasons": []}
     },
     {
       "id": "gam.withheld:matching:02",
@@ -200,7 +200,7 @@
       "description": "A sweepstakes ticket sold as a cap: pending authorisation.",
       "product": {"category_id": "aa-2-17-14", "title": "Sweepstakes ticket cap", "vendor": "Example Outfitters"},
       "answers": {"gambling_offer": "paid_entry_prize"},
-      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"gambling": "restricted"}, "constraint_rules": ["gam.withheld"], "reasons": ["sac_candidate:online_gambling_and_gaming"]}
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"gambling": "restricted"}, "constraint_rules": ["gam.withheld"], "reasons": []}
     },
     {
       "id": "gam.withheld:missing_evidence:01",
@@ -229,7 +229,7 @@
       "product": {"category_id": "aa-1-13-8", "title": "Raffle entry tee", "vendor": "Example Outfitters"},
       "answers": {"gambling_offer": "paid_entry_prize"},
       "jurisdiction": {"unit": "excluded:1", "country": "KR", "excluded": true, "min_age": 18},
-      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"gambling": "restricted"}, "constraint_rules": ["gam.withheld"], "reasons": ["sac_candidate:online_gambling_and_gaming"]}
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"gambling": "restricted"}, "constraint_rules": ["gam.withheld"], "reasons": []}
     },
     {
       "id": "gam.no_authorisation_needed:matching:07",

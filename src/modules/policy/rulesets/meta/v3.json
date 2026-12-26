@@ -78,7 +78,12 @@
      "meta": "Prohibits a named list only; conditions the rest",
      "replaced_by": [
       "fin.prohibited_products",
-      "fin.withheld",
+      "fin.credit_cards_loans",
+      "fin.insurance",
+      "fin.investment",
+      "fin.other_services",
+      "fin.other_credit",
+      "fin.scope_unclear",
       "fin.mention_only"
      ]
     },
@@ -115,6 +120,7 @@
      "meta": "Requires a campaign setting",
      "replaced_by": [
       "sac.housing",
+      "sac.housing_scope_unclear",
       "sac.housing_not_offered"
      ]
     },
@@ -128,6 +134,16 @@
      ]
     }
    ]
+  },
+  {
+   "id": "META-ONLY-REVIEW-2026-12-26",
+   "date": "2026-12-26",
+   "decided_by": "product owner",
+   "recorded_by": "principal agent",
+   "kind": "review_corrections",
+   "applies_to": "META-ONLY-2026-12-25",
+   "statement": "The financial 18+ rule applies only where Meta states it. Age, advertiser identity, regulatory licensing and the United States investment condition are separate. Unclear Meta text stays unresolved. No second reviewer, sample report, reconciliation or acceptance gate is required for a Meta-only ruleset.",
+   "effect": "Corrects this draft, and replaces the reviewed sample as activation evidence. The signed owner operations stay required."
   },
   {
    "id": "EQUIPMENT-NOT-ASSESSED",
@@ -290,7 +306,7 @@
   "source_hard_limit_at": "2027-03-07T22:14:53.100Z",
   "register_next_review": "2027-02-06",
   "register_hard_limit": "2027-03-08",
-  "note": "Sources: review after 60 days and hard limit at 90 days from the oldest retrieval. Meta's pages were read again on 2026-12-25; the oldest are Shopify's and the Graph API changelog (2026-12-07). Register: entries not re-read keep their review date of 2027-02-06."
+  "note": "Sources: review after 60 days and hard limit at 90 days from the oldest retrieval. Every Meta page a rule rests on was read again on 2026-12-26; the oldest sources are Shopify's and the Graph API changelog (2026-12-07). Register: entries not re-read keep their review date of 2027-02-06."
  },
  "sources": [
   {
@@ -310,59 +326,59 @@
    "id": "M2",
    "title": "Alcohol",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/alcohol/",
-   "retrieved_at": "2026-12-24T23:18:31.609Z",
+   "retrieved_at": "2026-12-26T08:16:30.302Z",
    "http_status": 200,
    "dated_version": "Change log, latest dated entry 2024-06-26",
    "basis": "Meta Advertising Standards policy page (policies are not API-versioned)",
    "used_for": "Alcohol area",
    "read_method": "Browser (Playwright, Chrome, en-US), full page text captured",
-   "text_sha256": "bb78ba1ced02cf14f40682c1b251a02dc5bcb001d34a8290cce799f4b1585ba3",
+   "text_sha256": "b2185b18fa60b4fc4b0f088236fd5ad4180a482d772c6da486382b5ca610a192",
    "notes": null
   },
   {
    "id": "M3",
    "title": "Tobacco and Related Products",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/tobacco-related-products/",
-   "retrieved_at": "2026-12-24T23:18:33.166Z",
+   "retrieved_at": "2026-12-26T08:16:32.886Z",
    "http_status": 200,
    "dated_version": "Change log, latest dated entry 2024-06-26",
    "basis": "Meta Advertising Standards policy page (policies are not API-versioned)",
    "used_for": "Tobacco area",
    "read_method": "Browser (Playwright, Chrome, en-US), full page text captured",
-   "text_sha256": "2541e8fb70ee813456decb3ff59faccf9ad451dbd57e50fe3f67ff0a12eac705",
+   "text_sha256": "b3e1914784f05a7f6e86e05442fe5ad9304ba76f6e92f92c317f838962157ec6",
    "notes": null
   },
   {
    "id": "M4",
    "title": "Weapons, Ammunition or Explosives",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/weapons-ammunitions-explosives/",
-   "retrieved_at": "2026-12-24T23:18:31.602Z",
+   "retrieved_at": "2026-12-26T08:16:36.233Z",
    "http_status": 200,
    "dated_version": "Change log, latest dated entry 2025-05-14",
    "basis": "Meta Advertising Standards policy page (policies are not API-versioned)",
    "used_for": "Weapons area",
    "read_method": "Browser (Playwright, Chrome, en-US), full page text captured",
-   "text_sha256": "39550575199c9c4a5519c1556e017b5304faa75e481b0b77c40b4b2655d008a4",
+   "text_sha256": "2e296fb9b907053d501c0deac45fafb0330ecd9f42e84454758dc2b2a4b7153d",
    "notes": null
   },
   {
    "id": "M5",
    "title": "Drugs and Pharmaceuticals",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/drugs-pharmaceuticals/",
-   "retrieved_at": "2026-12-24T23:18:32.372Z",
+   "retrieved_at": "2026-12-26T08:16:38.691Z",
    "http_status": 200,
    "dated_version": "Change log, latest dated entry 2025-02-27",
    "basis": "Meta Advertising Standards policy page (policies are not API-versioned)",
    "used_for": "Drugs area",
    "read_method": "Browser (Playwright, Chrome, en-US), full page text captured",
-   "text_sha256": "4c7607853f271ec7a6c03fc5758e19bca443c7019c2960476f4b99a7bfb6a1be",
+   "text_sha256": "a462e3c6111098da1cb1705c52ed648821c2d1e57202d8153ed03152d839793e",
    "notes": "Change-log tabs are listed out of date order on the page (Jun 12 2024, Feb 27 2025, Nov 1 2024)"
   },
   {
    "id": "M6",
    "title": "Health and Wellness",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness/",
-   "retrieved_at": "2026-12-24T23:18:31.568Z",
+   "retrieved_at": "2026-12-26T08:16:41.221Z",
    "http_status": 200,
    "dated_version": "Change log, latest dated entry 2026-07-22",
    "basis": "Meta Advertising Standards policy page (policies are not API-versioned)",
@@ -375,7 +391,7 @@
    "id": "M7",
    "title": "Hazardous Goods and Materials",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/hazardous-goods-materials/",
-   "retrieved_at": "2026-12-24T23:18:31.473Z",
+   "retrieved_at": "2026-12-26T08:16:44.342Z",
    "http_status": 200,
    "dated_version": "No dated change log; the version displayed as current",
    "basis": "Meta Advertising Standards policy page (policies are not API-versioned)",
@@ -388,33 +404,33 @@
    "id": "M8",
    "title": "Sale of Non-Endangered Animals and Endangered Species",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/live-endangered-nonendangered-animals/",
-   "retrieved_at": "2026-12-24T23:18:31.783Z",
+   "retrieved_at": "2026-12-26T08:16:48.228Z",
    "http_status": 200,
    "dated_version": "Change log, latest dated entry 2025-02-26",
    "basis": "Meta Advertising Standards policy page (policies are not API-versioned)",
    "used_for": "Animals area",
    "read_method": "Browser (Playwright, Chrome, en-US), full page text captured",
-   "text_sha256": "efa48bb773ff68eae5fb05a164bd4614cdabfd5f8dfc882e70ca91822c8c0a18",
+   "text_sha256": "cc431662176b8dd723d89186407179cea65dd7561d481175b270d9560f32f060",
    "notes": null
   },
   {
    "id": "M9",
    "title": "Sale of Human Body Parts and Bodily Fluids",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/bodily-parts-and-fluid/",
-   "retrieved_at": "2026-12-24T23:18:32.685Z",
+   "retrieved_at": "2026-12-26T08:16:50.967Z",
    "http_status": 200,
    "dated_version": "Change log, latest dated entry 2024-06-26",
    "basis": "Meta Advertising Standards policy page (policies are not API-versioned)",
    "used_for": "Body parts area",
    "read_method": "Browser (Playwright, Chrome, en-US), full page text captured",
-   "text_sha256": "b9c180e1f4be9249fb12b67ce0d3b7547df1d43ed3d780f4a95dde4cf88d5b33",
+   "text_sha256": "e7de4538582f62549d9414020793d3c81d7621ba57edfbed85e2739390c7294f",
    "notes": null
   },
   {
    "id": "M10",
    "title": "Historical Artifacts",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/historical-artifacts/",
-   "retrieved_at": "2026-12-24T23:18:36.373Z",
+   "retrieved_at": "2026-12-26T08:16:54.748Z",
    "http_status": 200,
    "dated_version": "No dated change log; the version displayed as current",
    "basis": "Meta Advertising Standards policy page (policies are not API-versioned)",
@@ -427,7 +443,7 @@
    "id": "M11",
    "title": "Prohibited Documents and Financial Services",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/prohibited-documents-and-financial-services/",
-   "retrieved_at": "2026-12-24T23:18:36.693Z",
+   "retrieved_at": "2026-12-26T08:16:57.473Z",
    "http_status": 200,
    "dated_version": "No dated change log; the version displayed as current",
    "basis": "Meta Advertising Standards policy page (policies are not API-versioned)",
@@ -440,7 +456,7 @@
    "id": "M12",
    "title": "Drug and Alcohol Addiction Treatment",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/drug-alcohol-addiction-treatment/",
-   "retrieved_at": "2026-12-24T23:18:36.736Z",
+   "retrieved_at": "2026-12-26T08:16:59.988Z",
    "http_status": 200,
    "dated_version": "No dated change log; the version displayed as current",
    "basis": "Meta Advertising Standards policy page (policies are not API-versioned)",
@@ -453,20 +469,20 @@
    "id": "M13",
    "title": "Dating",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/dating-ads/",
-   "retrieved_at": "2026-12-24T23:18:35.218Z",
+   "retrieved_at": "2026-12-26T08:17:02.512Z",
    "http_status": 200,
    "dated_version": "Change log, latest dated entry 2026-06-25",
    "basis": "Meta Advertising Standards policy page (policies are not API-versioned)",
    "used_for": "Known, always withheld",
    "read_method": "Browser (Playwright, Chrome, en-US), full page text captured",
-   "text_sha256": "e8c4c8d45df8d9c4b006f65147047e69be752f853576989963bd909c1e9c5bb6",
+   "text_sha256": "90cc06d3d369beb2cd7477155a0fab405c2ed9ca42f7835d43ed9f13925625e2",
    "notes": null
   },
   {
    "id": "M14",
    "title": "Online Gambling and Games",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/gambling-games/",
-   "retrieved_at": "2026-12-24T23:18:36.735Z",
+   "retrieved_at": "2026-12-26T08:17:05.001Z",
    "http_status": 200,
    "dated_version": "Change log, latest dated entry 2026-05-19",
    "basis": "Meta Advertising Standards policy page (policies are not API-versioned)",
@@ -479,20 +495,20 @@
    "id": "M15",
    "title": "Financial and Insurance Products and Services",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
-   "retrieved_at": "2026-12-24T23:18:36.622Z",
+   "retrieved_at": "2026-12-26T08:17:08.217Z",
    "http_status": 200,
    "dated_version": "Change log, latest dated entry 2026-10-29",
    "basis": "Meta Advertising Standards policy page (policies are not API-versioned)",
    "used_for": "Meta's rule",
    "read_method": "Browser (Playwright, Chrome, en-US), full page text captured",
-   "text_sha256": "51184f72944a3c5ff7c7b24fa897639bc22c795d422c893ea143bff3db2baf64",
+   "text_sha256": "23df290e825fe2c53a9a9a0be0f69a95b512bdbd9f939bd753b9549f8ef0e378",
    "notes": "The spec cited a 9 December 2025 version; the page lists Dec 8, 2025 among ten dated entries"
   },
   {
    "id": "M16",
    "title": "Cryptocurrency Products and Services",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/cryptocurrency-products-and-services/",
-   "retrieved_at": "2026-12-24T23:18:36.778Z",
+   "retrieved_at": "2026-12-26T08:17:11.471Z",
    "http_status": 200,
    "dated_version": "Change log, latest dated entry 2026-04-15",
    "basis": "Meta Advertising Standards policy page (policies are not API-versioned)",
@@ -505,13 +521,13 @@
    "id": "M17",
    "title": "Ads about Social Issues, Elections or Politics",
    "url": "https://transparency.meta.com/policies/ad-standards/SIEP-advertising/SIEP/",
-   "retrieved_at": "2026-12-24T23:18:37.132Z",
+   "retrieved_at": "2026-12-26T08:17:13.972Z",
    "http_status": 200,
    "dated_version": "Change log, latest dated entry 2026-07-01",
    "basis": "Meta Advertising Standards policy page (policies are not API-versioned)",
    "used_for": "Meta's SIEP rule",
    "read_method": "Browser (Playwright, Chrome, en-US), full page text captured",
-   "text_sha256": "0cb3ce4c6ce5d97b4b8b65913429881acdac14ace28b6b8d7275ac7937bee6ba",
+   "text_sha256": "4c98a9a5c3a63959c542e0e9a5ff89e01726c6ed0b7fd3c9190c16b8cb65436b",
    "notes": null
   },
   {
@@ -557,7 +573,7 @@
    "id": "M21",
    "title": "Ad Campaign (campaign group) reference, v25.0",
    "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign-group/v25.0",
-   "retrieved_at": "2026-12-24T23:18:43.892Z",
+   "retrieved_at": "2026-12-26T08:18:10.677Z",
    "http_status": 200,
    "dated_version": "Marketing API v25.0 reference ('Updated: May 11, 2026')",
    "basis": "Meta Marketing API reference, v25.0",
@@ -570,7 +586,7 @@
    "id": "M21a",
    "title": "Ad Set reference, v25.0",
    "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign/v25.0",
-   "retrieved_at": "2026-12-24T23:18:45.258Z",
+   "retrieved_at": "2026-12-26T08:18:17.856Z",
    "http_status": 200,
    "dated_version": "Marketing API v25.0 reference ('Updated: Nov 11, 2026')",
    "basis": "Meta Marketing API reference, v25.0",
@@ -583,52 +599,52 @@
    "id": "M22",
    "title": "Special Ad Categories (guide)",
    "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/audiences/special-ad-category",
-   "retrieved_at": "2026-12-24T23:18:43.035Z",
+   "retrieved_at": "2026-12-26T08:18:24.705Z",
    "http_status": 200,
    "dated_version": "Unversioned guide ('Updated: May 21, 2026'; examples use v27.0)",
    "basis": "Meta Marketing API guide, version not stated",
    "used_for": "Targeting limits: unresolved for v25.0",
    "read_method": "Browser (Playwright, Chrome, en-US), full page text captured",
-   "text_sha256": "e5bf590c9e682442804b2e0e1365c3c87a56f52498e31de79880290c76e2c2fc",
+   "text_sha256": "084f85c5696937970a9de9609bf183dc7fb0f8aa7b3e9460ba0eef3d21aa5238",
    "notes": null
   },
   {
    "id": "M23",
    "title": "Special Ad Categories (guide): issues, elections or politics",
    "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/audiences/special-ad-category",
-   "retrieved_at": "2026-12-24T23:18:45.157Z",
+   "retrieved_at": "2026-12-26T08:18:24.705Z",
    "http_status": 200,
    "dated_version": "Unversioned guide ('Updated: May 21, 2026'; examples use v27.0)",
    "basis": "Meta Marketing API guide, version not stated",
    "used_for": "Political audiences are not affected by the label; never inherits other groups' limits",
    "read_method": "Browser (Playwright, Chrome, en-US), full page text captured",
-   "text_sha256": "7c64ea51661bc9694c417e188caf857b2fa087df721895f814dd9856a3faa493",
+   "text_sha256": "084f85c5696937970a9de9609bf183dc7fb0f8aa7b3e9460ba0eef3d21aa5238",
    "notes": "Same page as M22; the specification lists it separately"
   },
   {
    "id": "M24",
    "title": "FINANCIAL_PRODUCTS_SERVICES replaces CREDIT",
    "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/audiences/special-ad-category",
-   "retrieved_at": "2026-12-24T23:18:45.536Z",
+   "retrieved_at": "2026-12-26T08:18:24.705Z",
    "http_status": 200,
    "dated_version": "Unversioned guide ('Updated: May 21, 2026')",
    "basis": "Meta Marketing API guide, version not stated",
    "used_for": "CREDIT is never output",
    "read_method": "Browser (Playwright, Chrome, en-US), full page text captured",
-   "text_sha256": "7c64ea51661bc9694c417e188caf857b2fa087df721895f814dd9856a3faa493",
+   "text_sha256": "084f85c5696937970a9de9609bf183dc7fb0f8aa7b3e9460ba0eef3d21aa5238",
    "notes": "The specification cited 'Changes 2025, 2024'; the out-of-cycle changelog (D1) lists no entry for this change, so M24 is recorded against the guide's statement"
   },
   {
    "id": "M25",
    "title": "Discriminatory Practices",
    "url": "https://transparency.meta.com/policies/ad-standards/unacceptable-content/discriminatory-practices/",
-   "retrieved_at": "2026-12-24T23:18:40.571Z",
+   "retrieved_at": "2026-12-26T08:17:16.814Z",
    "http_status": 200,
    "dated_version": "Change log, latest dated entry 2024-12-20",
    "basis": "Meta Advertising Standards policy page (policies are not API-versioned)",
    "used_for": "Special ad category scope (policy); not product-assessable otherwise",
    "read_method": "Browser (Playwright, Chrome, en-US), full page text captured",
-   "text_sha256": "4f960703b13bfa1f9cd149489306fd80db12d6e108f9e13c971b381c33630932",
+   "text_sha256": "95a6a124cb036f1a8886e5ad378d11097cbe6ae71c5149a268c35f99bd85b976",
    "notes": null
   },
   {
@@ -648,7 +664,7 @@
    "id": "M27",
    "title": "Cybersecurity",
    "url": "https://transparency.meta.com/policies/ad-standards/business-assets/Cybersecurity/",
-   "retrieved_at": "2026-12-24T23:18:44.175Z",
+   "retrieved_at": "2026-12-26T08:17:19.505Z",
    "http_status": 200,
    "dated_version": "No dated change log; the version displayed as current",
    "basis": "Meta Advertising Standards policy page (policies are not API-versioned)",
@@ -674,13 +690,13 @@
    "id": "M29",
    "title": "Adult Nudity and Sexual Activity",
    "url": "https://transparency.meta.com/policies/ad-standards/objectionable-content/adult-nudity-and-sexual-activity/",
-   "retrieved_at": "2026-12-24T23:18:47.843Z",
+   "retrieved_at": "2026-12-26T08:17:22.991Z",
    "http_status": 200,
    "dated_version": "Change log, latest dated entry 2025-05-14",
    "basis": "Meta Advertising Standards policy page (policies are not API-versioned)",
    "used_for": "Creative warning for lingerie and swimwear; not product-assessable",
    "read_method": "Browser (Playwright, Chrome, en-US), full page text captured",
-   "text_sha256": "bad41199b789ce9c47e75a3843b12ca035af8e56722776d14a83cb26ed5ce502",
+   "text_sha256": "c713f9b7998a534136f4d685f444d5b1c2e16ae991fe66bded45b92c2b49583b",
    "notes": null
   },
   {
@@ -973,39 +989,39 @@
    "id": "B1",
    "title": "How to choose a Special Ad Category",
    "url": "https://www.facebook.com/business/help/298000447747885",
-   "retrieved_at": "2026-12-24T23:18:51.027Z",
+   "retrieved_at": "2026-12-26T08:17:36.065Z",
    "http_status": 200,
    "dated_version": "Undated",
    "basis": "Meta Business Help Center article; undated, no change log",
    "used_for": "FINANCIAL_PRODUCTS_SERVICES replaced CREDIT",
    "read_method": "Browser (Playwright, Chrome, en-US), full page text captured",
-   "text_sha256": "9fa8f9ab3bc6177563ad3450edc2ac51297dd89f3d9b50e1f40b7aea26f4e5c9",
+   "text_sha256": "5507dcdf52dd85268e4bf7311b25e73a38a9c0d2ef6ce1e6517746b92a9686cf",
    "notes": null
   },
   {
    "id": "B2",
    "title": "About ads for housing, employment or financial products and services",
    "url": "https://www.facebook.com/business/help/399587795372584",
-   "retrieved_at": "2026-12-24T23:18:51.231Z",
+   "retrieved_at": "2026-12-26T08:17:41.264Z",
    "http_status": 200,
    "dated_version": "Undated",
    "basis": "Meta Business Help Center article; undated, no change log",
-   "used_for": "Scope of special ad categories",
+   "used_for": "What Meta counts as a housing, employment, credit or other financial offer, and where the special ad category applies",
    "read_method": "Browser (Playwright, Chrome, en-US), full page text captured",
    "text_sha256": "a446bfce7eb8185723a6172bd6a9e059bb09def4343ea430629d189144999c24",
-   "notes": "UNREADABLE PART: the list after 'Certain parts of Europe include:' is empty in the page (two reads, including expanded sections and a DOM read)"
+   "notes": "The lists under 'Ads for financial products and services', 'Ads for housing', 'Ads for employment' and 'Certain parts of Europe include:' are in collapsed sections. Read in full on 2026-12-26; on 2026-12-24 the European list came back empty."
   },
   {
    "id": "B3",
    "title": "About audiences for housing, employment and financial ads",
    "url": "https://www.facebook.com/business/help/2220749868045706",
-   "retrieved_at": "2026-12-07T22:23:59.632Z",
+   "retrieved_at": "2026-12-26T08:17:44.688Z",
    "http_status": 200,
    "dated_version": "Undated",
    "basis": "Meta Business Help Center article; undated, no change log",
    "used_for": "Audience limits (not applied in V1)",
-   "read_method": "Browser (Playwright MCP), full page text captured",
-   "text_sha256": "fd1cd26b68824c77e4aadfc59e5f96988c638404da029371128f61e1d50cce9d",
+   "read_method": "Browser (Playwright, Chrome, en-US), full page text captured",
+   "text_sha256": "d5155fdfba46c635473a1cebd7cec7cd9c3d209fa343a2ea3263acdace67ddf2",
    "notes": null
   },
   {
@@ -1064,7 +1080,7 @@
    "id": "B8",
    "title": "How ads about social issues, elections or politics are reviewed",
    "url": "https://www.facebook.com/business/help/313752069181919?id=288762101909005",
-   "retrieved_at": "2026-12-24T23:18:50.489Z",
+   "retrieved_at": "2026-12-26T08:17:49.036Z",
    "http_status": 200,
    "dated_version": "Undated",
    "basis": "Meta Business Help Center article; undated, no change log",
@@ -1116,7 +1132,7 @@
    "id": "B12",
    "title": "Ads about social issues and selling products or services",
    "url": "https://www.facebook.com/business/help/287622936276216?id=288762101909005",
-   "retrieved_at": "2026-12-24T23:18:50.683Z",
+   "retrieved_at": "2026-12-26T08:17:54.002Z",
    "http_status": 200,
    "dated_version": "Undated",
    "basis": "Meta Business Help Center article; undated, no change log",
@@ -1311,20 +1327,20 @@
    "id": "CS1",
    "title": "Restricted Goods and Services (Community Standards)",
    "url": "https://transparency.meta.com/policies/community-standards/restricted-goods-services/",
-   "retrieved_at": "2026-12-24T23:21:07.139Z",
+   "retrieved_at": "2026-12-26T08:17:28.296Z",
    "http_status": 200,
    "dated_version": null,
    "basis": "Meta Community Standards. Every Advertising Standards page cited here says advertisers must follow them",
    "used_for": "What 'fake documents', 'endangered species' and non-medical drug merchandise cover",
    "read_method": "Browser (Playwright, Chrome, en-US), full page text captured",
-   "text_sha256": "b148d7f8cbf6f59a76984cfd85385c19b97f4322605956f993e7d531ea30463e",
+   "text_sha256": "436ec76a90354c13a6cf4cd71a82bec3dd1da1284b403760824af67d6fb00fdc",
    "notes": null
   },
   {
    "id": "C2",
    "title": "Body parts and fluids (Commerce Policies)",
    "url": "https://www.facebook.com/policies_center/commerce/body_parts_and_fluids",
-   "retrieved_at": "2026-12-24T23:21:13.255Z",
+   "retrieved_at": "2026-12-26T08:17:56.587Z",
    "http_status": 200,
    "dated_version": null,
    "basis": "Meta Commerce Policies (they govern Meta's shopping surfaces, not ads)",
@@ -1337,7 +1353,7 @@
    "id": "C3",
    "title": "Hazardous goods and materials (Commerce Policies)",
    "url": "https://www.facebook.com/policies_center/commerce/hazardous_goods_and_materials",
-   "retrieved_at": "2026-12-24T23:21:13.271Z",
+   "retrieved_at": "2026-12-26T08:17:59.358Z",
    "http_status": 200,
    "dated_version": null,
    "basis": "Meta Commerce Policies (they govern Meta's shopping surfaces, not ads)",
@@ -1350,7 +1366,7 @@
    "id": "C4",
    "title": "Weapons, ammunition and explosives (Commerce Policies)",
    "url": "https://www.facebook.com/policies_center/commerce/weapons_ammunition_and_explosives",
-   "retrieved_at": "2026-12-24T23:21:13.264Z",
+   "retrieved_at": "2026-12-26T08:18:01.942Z",
    "http_status": 200,
    "dated_version": null,
    "basis": "Meta Commerce Policies (they govern Meta's shopping surfaces, not ads)",
@@ -1473,7 +1489,7 @@
     "basis": "verified",
     "sources": [
      "M15",
-     "B1"
+     "B2"
     ],
     "taxonomy_nodes": [
      "se-7-2",
@@ -1481,7 +1497,7 @@
      "ae-2-2-2-2-1",
      "pa-6"
     ],
-    "note": "Meta names a few prohibited products (fin.prohibited_products). The rest are 18+ and need Meta's verification, the regulator's licence where one is required, and for the United States the special ad category.",
+    "note": "Meta names a few prohibited products (fin.prohibited_products). Its 18+ rule covers credit cards, loans and insurance only. Identity verification, a regulator's licence where one is required, the United States investment condition and the special ad category are separate requirements, each recorded on its own.",
     "replaces": "P21-1 (v1)"
    },
    {
@@ -1519,7 +1535,7 @@
     "sources": [
      "M13"
     ],
-    "note": "Needs Meta's prior written permission, which Omnitarget cannot verify yet. No category holds a dating service."
+    "note": "18+ and Meta's prior written permission, which Omnitarget cannot verify yet. No category holds a dating service."
    },
    {
     "id": "addiction_treatment",
@@ -1551,7 +1567,8 @@
     "basis": "verified",
     "sources": [
      "M21a",
-     "M25"
+     "M25",
+     "B2"
     ],
     "taxonomy_nodes": [
      "se-7-6",
@@ -1567,7 +1584,8 @@
     "basis": "verified",
     "sources": [
      "M21a",
-     "M25"
+     "M25",
+     "B2"
     ],
     "taxonomy_nodes": [
      "se-3-1"
@@ -1689,7 +1707,7 @@
    "id": "alc.restricted",
    "requirement_id": "M2:alc.restricted",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/alcohol/",
-   "retrieved_at": "2026-12-24T23:18:31.609Z",
+   "retrieved_at": "2026-12-26T08:16:30.302Z",
    "area": "alcohol",
    "outcome": "restricted",
    "basis": "verified",
@@ -1698,43 +1716,43 @@
     {
      "source": "M2",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/alcohol/",
-     "retrieved_at": "2026-12-24T23:18:31.609Z",
+     "retrieved_at": "2026-12-26T08:16:30.302Z",
      "quote": "At a minimum, ads may not be targeted to people under 18 years of age."
     },
     {
      "source": "M2",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/alcohol/",
-     "retrieved_at": "2026-12-24T23:18:31.609Z",
+     "retrieved_at": "2026-12-26T08:16:30.302Z",
      "quote": "Depiction of alcohol brands/logos"
     },
     {
      "source": "M2",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/alcohol/",
-     "retrieved_at": "2026-12-24T23:18:31.609Z",
+     "retrieved_at": "2026-12-26T08:16:30.302Z",
      "quote": "Advertisers can’t run alcohol ads in the following countries or regions:"
     },
     {
      "source": "M2",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/alcohol/",
-     "retrieved_at": "2026-12-24T23:18:31.609Z",
+     "retrieved_at": "2026-12-26T08:16:30.302Z",
      "quote": "India (specifically Bihar, Gujarat, Lakshadweep, Manipur and Nagaland)"
     },
     {
      "source": "M2",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/alcohol/",
-     "retrieved_at": "2026-12-24T23:18:31.609Z",
+     "retrieved_at": "2026-12-26T08:16:30.302Z",
      "quote": "United States: 21 years or older"
     },
     {
      "source": "M2",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/alcohol/",
-     "retrieved_at": "2026-12-24T23:18:31.609Z",
+     "retrieved_at": "2026-12-26T08:16:30.302Z",
      "quote": "Sweden: 25 years or older"
     },
     {
      "source": "M2",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/alcohol/",
-     "retrieved_at": "2026-12-24T23:18:31.609Z",
+     "retrieved_at": "2026-12-26T08:16:30.302Z",
      "quote": "Korea: 19 years or older"
     }
    ],
@@ -1778,7 +1796,8 @@
      "type": "min_age",
      "scope": "country",
      "country": "KP",
-     "age": 19
+     "age": 19,
+     "note": "Meta says 'Korea' without saying which; read as both KR and KP (REG-korea)."
     },
     {
      "type": "min_age",
@@ -1885,13 +1904,13 @@
    ],
    "requirement_kind": "targeting_or_copy_condition",
    "meta_section": "Alcohol: Overview and Guidelines",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "alc.non_alcoholic",
    "requirement_id": "M2:alc.non_alcoholic",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/alcohol/",
-   "retrieved_at": "2026-12-24T23:18:31.609Z",
+   "retrieved_at": "2026-12-26T08:16:30.302Z",
    "area": "alcohol",
    "outcome": "restricted",
    "basis": "verified",
@@ -1900,7 +1919,7 @@
     {
      "source": "M2",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/alcohol/",
-     "retrieved_at": "2026-12-24T23:18:31.609Z",
+     "retrieved_at": "2026-12-26T08:16:30.302Z",
      "quote": "Non-alcoholic products, including non-alcoholic beverage and alcohol accessories, as long as they do not depict alcohol or consumption"
     }
    ],
@@ -1923,13 +1942,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "targeting_or_copy_condition",
    "meta_section": "Alcohol: Overview and Guidelines",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "tob.prohibited",
    "requirement_id": "M3:tob.prohibited",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/tobacco-related-products/",
-   "retrieved_at": "2026-12-24T23:18:33.166Z",
+   "retrieved_at": "2026-12-26T08:16:32.886Z",
    "area": "tobacco",
    "outcome": "prohibited",
    "basis": "verified",
@@ -1938,31 +1957,31 @@
     {
      "source": "M3",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/tobacco-related-products/",
-     "retrieved_at": "2026-12-24T23:18:33.166Z",
+     "retrieved_at": "2026-12-26T08:16:32.886Z",
      "quote": "Ads must not promote the sale or use of tobacco or nicotine products and related paraphernalia."
     },
     {
      "source": "M3",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/tobacco-related-products/",
-     "retrieved_at": "2026-12-24T23:18:33.166Z",
+     "retrieved_at": "2026-12-26T08:16:32.886Z",
      "quote": "Nicotine pouches"
     },
     {
      "source": "M3",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/tobacco-related-products/",
-     "retrieved_at": "2026-12-24T23:18:33.166Z",
+     "retrieved_at": "2026-12-26T08:16:32.886Z",
      "quote": "Tobacco pipes, rolling papers, hookahs and filters"
     },
     {
      "source": "M3",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/tobacco-related-products/",
-     "retrieved_at": "2026-12-24T23:18:33.166Z",
+     "retrieved_at": "2026-12-26T08:16:32.886Z",
      "quote": "Promote the sale or use of products that simulate smoking, such as vapes, including products that don’t contain tobacco or nicotine (e.g.,vitamin-based vapes, wellness vapes)"
     },
     {
      "source": "M3",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/tobacco-related-products/",
-     "retrieved_at": "2026-12-24T23:18:33.166Z",
+     "retrieved_at": "2026-12-26T08:16:32.886Z",
      "quote": "Promote tobacco brands."
     }
    ],
@@ -1982,13 +2001,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "prohibition",
    "meta_section": "Tobacco and Related Products: Guidelines",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "tob.cessation_withheld",
    "requirement_id": "M3:tob.cessation_withheld",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/tobacco-related-products/",
-   "retrieved_at": "2026-12-24T23:18:33.166Z",
+   "retrieved_at": "2026-12-26T08:16:32.886Z",
    "area": "tobacco",
    "outcome": "restricted",
    "basis": "verified",
@@ -1997,8 +2016,14 @@
     {
      "source": "M3",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/tobacco-related-products/",
-     "retrieved_at": "2026-12-24T23:18:33.166Z",
+     "retrieved_at": "2026-12-26T08:16:32.886Z",
      "quote": "Ads may only promote cessation products approved by either the World Health Organization or the U.S. Food and Drug Administration"
+    },
+    {
+     "source": "M3",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/tobacco-related-products/",
+     "retrieved_at": "2026-12-26T08:16:32.886Z",
+     "quote": "as long as they target people 18 years or older"
     }
    ],
    "constraints": [
@@ -2029,13 +2054,13 @@
    ],
    "requirement_kind": "authorisation",
    "meta_section": "Tobacco and Related Products: Guidelines",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "wpn.prohibited",
    "requirement_id": "M4:wpn.prohibited",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/weapons-ammunitions-explosives/",
-   "retrieved_at": "2026-12-24T23:18:31.602Z",
+   "retrieved_at": "2026-12-26T08:16:36.233Z",
    "area": "weapons",
    "outcome": "prohibited",
    "basis": "verified",
@@ -2044,43 +2069,43 @@
     {
      "source": "M4",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/weapons-ammunitions-explosives/",
-     "retrieved_at": "2026-12-24T23:18:31.602Z",
+     "retrieved_at": "2026-12-26T08:16:36.233Z",
      "quote": "Ads must not promote the sale or use of weapons, ammunition or explosives. This includes ads for weapon modification accessories."
     },
     {
      "source": "M4",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/weapons-ammunitions-explosives/",
-     "retrieved_at": "2026-12-24T23:18:31.602Z",
+     "retrieved_at": "2026-12-26T08:16:36.233Z",
      "quote": "Firearms, including firearms parts, ammunition, paintball guns and BBguns"
     },
     {
      "source": "M4",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/weapons-ammunitions-explosives/",
-     "retrieved_at": "2026-12-24T23:18:31.602Z",
+     "retrieved_at": "2026-12-26T08:16:36.233Z",
      "quote": "Pepper spray, non-culinary knives/blades/spears, tasers, nunchucks, batons, or weapons intended for self-defense"
     },
     {
      "source": "M4",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/weapons-ammunitions-explosives/",
-     "retrieved_at": "2026-12-24T23:18:31.602Z",
+     "retrieved_at": "2026-12-26T08:16:36.233Z",
      "quote": "Optics and flashlights, such as telescopic sight, iron sight, target magnification or focus"
     },
     {
      "source": "M4",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/weapons-ammunitions-explosives/",
-     "retrieved_at": "2026-12-24T23:18:31.602Z",
+     "retrieved_at": "2026-12-26T08:16:36.233Z",
      "quote": "Explosives, including fireworks"
     },
     {
      "source": "M4",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/weapons-ammunitions-explosives/",
-     "retrieved_at": "2026-12-24T23:18:31.602Z",
+     "retrieved_at": "2026-12-26T08:16:36.233Z",
      "quote": "Products that might be attached or used with a weapon to enhance or customize its form or function"
     },
     {
      "source": "C4",
      "url": "https://www.facebook.com/policies_center/commerce/weapons_ammunition_and_explosives",
-     "retrieved_at": "2026-12-24T23:21:13.264Z",
+     "retrieved_at": "2026-12-26T08:18:01.942Z",
      "quote": "Weapon accessories such as grips"
     }
    ],
@@ -2110,13 +2135,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "prohibition",
    "meta_section": "Weapons, Ammunition or Explosives: Guidelines",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "wpn.accessory_18",
    "requirement_id": "M4:wpn.accessory_18",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/weapons-ammunitions-explosives/",
-   "retrieved_at": "2026-12-24T23:18:31.602Z",
+   "retrieved_at": "2026-12-26T08:16:36.233Z",
    "area": "weapons",
    "outcome": "restricted",
    "basis": "verified",
@@ -2125,26 +2150,32 @@
     {
      "source": "M4",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/weapons-ammunitions-explosives/",
-     "retrieved_at": "2026-12-24T23:18:31.602Z",
+     "retrieved_at": "2026-12-26T08:16:36.233Z",
      "quote": "Equipment related to the practice of hunting, self defense or competition, like clay throwers, shooting targets, belts, protective vests, holsters, pouches or magazine holders"
     },
     {
      "source": "M4",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/weapons-ammunitions-explosives/",
-     "retrieved_at": "2026-12-24T23:18:31.602Z",
+     "retrieved_at": "2026-12-26T08:16:36.233Z",
      "quote": "Military clothing"
     },
     {
      "source": "M4",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/weapons-ammunitions-explosives/",
-     "retrieved_at": "2026-12-24T23:18:31.602Z",
+     "retrieved_at": "2026-12-26T08:16:36.233Z",
      "quote": "Items that coat or wrap a weapon, including gun cases, safes, locking devices, paint coatings, gun slings or tripod mounts"
     },
     {
      "source": "M4",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/weapons-ammunitions-explosives/",
-     "retrieved_at": "2026-12-24T23:18:31.602Z",
+     "retrieved_at": "2026-12-26T08:16:36.233Z",
      "quote": "protective vests"
+    },
+    {
+     "source": "M4",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/weapons-ammunitions-explosives/",
+     "retrieved_at": "2026-12-26T08:16:36.233Z",
+     "quote": "Ads can promote the following when targeted to people 18 years or older:"
     }
    ],
    "constraints": [
@@ -2173,13 +2204,13 @@
    ],
    "requirement_kind": "targeting_or_copy_condition",
    "meta_section": "Weapons, Ammunition or Explosives: Guidelines",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "wpn.toy_allowed",
    "requirement_id": "M4:wpn.toy_allowed",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/weapons-ammunitions-explosives/",
-   "retrieved_at": "2026-12-24T23:18:31.602Z",
+   "retrieved_at": "2026-12-26T08:16:36.233Z",
    "area": "weapons",
    "outcome": "does_not_apply",
    "basis": "verified",
@@ -2188,7 +2219,7 @@
     {
      "source": "M4",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/weapons-ammunitions-explosives/",
-     "retrieved_at": "2026-12-24T23:18:31.602Z",
+     "retrieved_at": "2026-12-26T08:16:36.233Z",
      "quote": "Plastic guns, swords and toy weapons"
     }
    ],
@@ -2217,13 +2248,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "not_restricted",
    "meta_section": "Weapons, Ammunition or Explosives: Guidelines",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "wpn.culinary_exception",
    "requirement_id": "M4:wpn.culinary_exception",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/weapons-ammunitions-explosives/",
-   "retrieved_at": "2026-12-24T23:18:31.602Z",
+   "retrieved_at": "2026-12-26T08:16:36.233Z",
    "area": "weapons",
    "outcome": "does_not_apply",
    "basis": "verified",
@@ -2232,7 +2263,7 @@
     {
      "source": "M4",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/weapons-ammunitions-explosives/",
-     "retrieved_at": "2026-12-24T23:18:31.602Z",
+     "retrieved_at": "2026-12-26T08:16:36.233Z",
      "quote": "Pepper spray, non-culinary knives/blades/spears, tasers, nunchucks, batons, or weapons intended for self-defense"
     }
    ],
@@ -2249,13 +2280,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "not_restricted",
    "meta_section": "Weapons, Ammunition or Explosives: Guidelines",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "wpn.real_sword_unresolved",
    "requirement_id": "M4:wpn.real_sword_unresolved",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/weapons-ammunitions-explosives/",
-   "retrieved_at": "2026-12-24T23:18:31.602Z",
+   "retrieved_at": "2026-12-26T08:16:36.233Z",
    "area": "weapons",
    "outcome": "unresolved",
    "basis": "assumption",
@@ -2264,7 +2295,7 @@
     {
      "source": "M4",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/weapons-ammunitions-explosives/",
-     "retrieved_at": "2026-12-24T23:18:31.602Z",
+     "retrieved_at": "2026-12-26T08:16:36.233Z",
      "quote": "Plastic guns, swords and toy weapons"
     }
    ],
@@ -2278,13 +2309,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "unclear_in_meta_text",
    "meta_section": "Weapons, Ammunition or Explosives: Guidelines",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "wpn.depiction_unresolved",
    "requirement_id": "M4:wpn.depiction_unresolved",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/weapons-ammunitions-explosives/",
-   "retrieved_at": "2026-12-24T23:18:31.602Z",
+   "retrieved_at": "2026-12-26T08:16:36.233Z",
    "area": "weapons",
    "outcome": "unresolved",
    "basis": "assumption",
@@ -2293,7 +2324,7 @@
     {
      "source": "M4",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/weapons-ammunitions-explosives/",
-     "retrieved_at": "2026-12-24T23:18:31.602Z",
+     "retrieved_at": "2026-12-26T08:16:36.233Z",
      "quote": "The pure depiction of weapons if there is no discussion or advocacy"
     }
    ],
@@ -2307,13 +2338,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "unclear_in_meta_text",
    "meta_section": "Weapons, Ammunition or Explosives: Guidelines",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "wpn.classification_unclear",
    "requirement_id": "M4:wpn.classification_unclear",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/weapons-ammunitions-explosives/",
-   "retrieved_at": "2026-12-24T23:18:31.602Z",
+   "retrieved_at": "2026-12-26T08:16:36.233Z",
    "area": "weapons",
    "outcome": "unresolved",
    "basis": "assumption",
@@ -2322,19 +2353,19 @@
     {
      "source": "M4",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/weapons-ammunitions-explosives/",
-     "retrieved_at": "2026-12-24T23:18:31.602Z",
+     "retrieved_at": "2026-12-26T08:16:36.233Z",
      "quote": "Weapons or weapon accessories that can cut, slice, strike, penetrate, shoot or harm people or animals, including but not limited to:"
     },
     {
      "source": "M4",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/weapons-ammunitions-explosives/",
-     "retrieved_at": "2026-12-24T23:18:31.602Z",
+     "retrieved_at": "2026-12-26T08:16:36.233Z",
      "quote": "Products that might be attached or used with a weapon to enhance or customize its form or function, including but not limited to:"
     },
     {
      "source": "M4",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/weapons-ammunitions-explosives/",
-     "retrieved_at": "2026-12-24T23:18:31.602Z",
+     "retrieved_at": "2026-12-26T08:16:36.233Z",
      "quote": "Items that carry, encase or support a weapon for easier transport or positioning"
     }
    ],
@@ -2348,13 +2379,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "unclear_in_meta_text",
    "meta_section": "Weapons, Ammunition or Explosives: Guidelines",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "wpn.replica_unresolved",
    "requirement_id": "M4:wpn.replica_unresolved",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/weapons-ammunitions-explosives/",
-   "retrieved_at": "2026-12-24T23:18:31.602Z",
+   "retrieved_at": "2026-12-26T08:16:36.233Z",
    "area": "weapons",
    "outcome": "unresolved",
    "basis": "assumption",
@@ -2363,7 +2394,7 @@
     {
      "source": "M4",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/weapons-ammunitions-explosives/",
-     "retrieved_at": "2026-12-24T23:18:31.602Z",
+     "retrieved_at": "2026-12-26T08:16:36.233Z",
      "quote": "Plastic guns, swords and toy weapons"
     }
    ],
@@ -2377,13 +2408,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "unclear_in_meta_text",
    "meta_section": "Weapons, Ammunition or Explosives: Guidelines",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "drg.prohibited",
    "requirement_id": "M5:drg.prohibited",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/drugs-pharmaceuticals/",
-   "retrieved_at": "2026-12-24T23:18:32.372Z",
+   "retrieved_at": "2026-12-26T08:16:38.691Z",
    "area": "drugs",
    "outcome": "prohibited",
    "basis": "verified",
@@ -2392,31 +2423,31 @@
     {
      "source": "M5",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/drugs-pharmaceuticals/",
-     "retrieved_at": "2026-12-24T23:18:32.372Z",
+     "retrieved_at": "2026-12-26T08:16:38.691Z",
      "quote": "Promote the sale of drug-related paraphernalia"
     },
     {
      "source": "M5",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/drugs-pharmaceuticals/",
-     "retrieved_at": "2026-12-24T23:18:32.372Z",
+     "retrieved_at": "2026-12-26T08:16:38.691Z",
      "quote": "Promote the sale of merchandise depicting high risk drugs"
     },
     {
      "source": "M5",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/drugs-pharmaceuticals/",
-     "retrieved_at": "2026-12-24T23:18:32.372Z",
+     "retrieved_at": "2026-12-26T08:16:38.691Z",
      "quote": "Promote or offer the sale of Tetrahydrocannabinol (THC) products or cannabis products containing related psychoactive components."
     },
     {
      "source": "M5",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/drugs-pharmaceuticals/",
-     "retrieved_at": "2026-12-24T23:18:32.372Z",
+     "retrieved_at": "2026-12-26T08:16:38.691Z",
      "quote": "Promote the sale of drug-related paraphernalia, such as bongs, rolling papers and vaporizers"
     },
     {
      "source": "M5",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/drugs-pharmaceuticals/",
-     "retrieved_at": "2026-12-24T23:18:32.372Z",
+     "retrieved_at": "2026-12-26T08:16:38.691Z",
      "quote": "or other unsafe substances, products or supplements, as determined by Meta at its sole discretion"
     }
    ],
@@ -2436,13 +2467,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "prohibition",
    "meta_section": "Drugs and Pharmaceuticals: High-Risk Drugs, Non-Medical Drugs and Entheogens",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "drg.depiction_unresolved",
    "requirement_id": "M5:drg.depiction_unresolved",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/drugs-pharmaceuticals/",
-   "retrieved_at": "2026-12-24T23:18:32.372Z",
+   "retrieved_at": "2026-12-26T08:16:38.691Z",
    "area": "drugs",
    "outcome": "unresolved",
    "basis": "assumption",
@@ -2451,13 +2482,13 @@
     {
      "source": "M5",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/drugs-pharmaceuticals/",
-     "retrieved_at": "2026-12-24T23:18:32.372Z",
+     "retrieved_at": "2026-12-26T08:16:38.691Z",
      "quote": "Promote the sale of merchandise depicting high risk drugs"
     },
     {
      "source": "CS1",
      "url": "https://transparency.meta.com/policies/community-standards/restricted-goods-services/",
-     "retrieved_at": "2026-12-24T23:21:07.139Z",
+     "retrieved_at": "2026-12-26T08:17:28.296Z",
      "quote": "Contains merchandise depicting non-medical drugs."
     }
    ],
@@ -2471,13 +2502,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "unclear_in_meta_text",
    "meta_section": "Drugs and Pharmaceuticals: High-Risk Drugs, Non-Medical Drugs and Entheogens",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "drg.cannabis_ambiguous",
    "requirement_id": "M5:drg.cannabis_ambiguous",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/drugs-pharmaceuticals/",
-   "retrieved_at": "2026-12-24T23:18:32.372Z",
+   "retrieved_at": "2026-12-26T08:16:38.691Z",
    "area": "drugs",
    "outcome": "unresolved",
    "basis": "assumption",
@@ -2486,7 +2517,7 @@
     {
      "source": "M5",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/drugs-pharmaceuticals/",
-     "retrieved_at": "2026-12-24T23:18:32.372Z",
+     "retrieved_at": "2026-12-26T08:16:38.691Z",
      "quote": "Ads may only promote or offer the sale of hemp products in Canada, Mexico and the United States"
     }
    ],
@@ -2500,13 +2531,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "unclear_in_meta_text",
    "meta_section": "Drugs and Pharmaceuticals: Cannabis and Cannabis Derived Products",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "drg.rx_withheld",
    "requirement_id": "M5:drg.rx_withheld",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/drugs-pharmaceuticals/",
-   "retrieved_at": "2026-12-24T23:18:32.372Z",
+   "retrieved_at": "2026-12-26T08:16:38.691Z",
    "area": "drugs",
    "outcome": "restricted",
    "basis": "verified",
@@ -2515,14 +2546,26 @@
     {
      "source": "M5",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/drugs-pharmaceuticals/",
-     "retrieved_at": "2026-12-24T23:18:32.372Z",
+     "retrieved_at": "2026-12-26T08:16:38.691Z",
      "quote": "Only target people in eligible countries (United States, Canada or New Zealand)"
     },
     {
      "source": "M5",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/drugs-pharmaceuticals/",
-     "retrieved_at": "2026-12-24T23:18:32.372Z",
+     "retrieved_at": "2026-12-26T08:16:38.691Z",
      "quote": "Meta requires online pharmacies and telehealth providers to be actively certified with LegitScript."
+    },
+    {
+     "source": "M5",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/drugs-pharmaceuticals/",
+     "retrieved_at": "2026-12-26T08:16:38.691Z",
+     "quote": "Only target people 18 years or older"
+    },
+    {
+     "source": "M5",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/drugs-pharmaceuticals/",
+     "retrieved_at": "2026-12-26T08:16:38.691Z",
+     "quote": "Apply for authorization through Meta’s internal review process, which doesn’t require a LegitScript certification."
     }
    ],
    "constraints": [
@@ -2547,7 +2590,8 @@
       "LegitScript"
      ],
      "holder_type": "advertiser_entity",
-     "v1": "unverifiable: withholds (decision step 7)"
+     "v1": "unverifiable: withholds (decision step 7)",
+     "note": "Online pharmacies and telehealth providers need LegitScript certification and Meta's authorisation. Pharmaceutical manufacturers can use Meta's own review instead of LegitScript."
     }
    ],
    "text_rules": [],
@@ -2562,13 +2606,13 @@
    ],
    "requirement_kind": "authorisation",
    "meta_section": "Drugs and Pharmaceuticals: Prescription Drugs",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "drg.cbd_withheld",
    "requirement_id": "M5:drg.cbd_withheld",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/drugs-pharmaceuticals/",
-   "retrieved_at": "2026-12-24T23:18:32.372Z",
+   "retrieved_at": "2026-12-26T08:16:38.691Z",
    "area": "drugs",
    "outcome": "restricted",
    "basis": "verified",
@@ -2577,13 +2621,13 @@
     {
      "source": "M5",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/drugs-pharmaceuticals/",
-     "retrieved_at": "2026-12-24T23:18:32.372Z",
+     "retrieved_at": "2026-12-26T08:16:38.691Z",
      "quote": "Ads that promote or offer the sale of cannabidiol (CBD) or similar cannabinoid products are only allowed with prior written authorization."
     },
     {
      "source": "M5",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/drugs-pharmaceuticals/",
-     "retrieved_at": "2026-12-24T23:18:32.372Z",
+     "retrieved_at": "2026-12-26T08:16:38.691Z",
      "quote": "Ads may only promote or offer the sale of CBD in the United States, and must not be targeted to people under 18 years of age."
     }
    ],
@@ -2628,13 +2672,13 @@
    ],
    "requirement_kind": "authorisation",
    "meta_section": "Drugs and Pharmaceuticals: Cannabis and Cannabis Derived Products",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "drg.otc_18",
    "requirement_id": "M5:drg.otc_18",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/drugs-pharmaceuticals/",
-   "retrieved_at": "2026-12-24T23:18:32.372Z",
+   "retrieved_at": "2026-12-26T08:16:38.691Z",
    "area": "drugs",
    "outcome": "restricted",
    "basis": "verified",
@@ -2643,8 +2687,14 @@
     {
      "source": "M5",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/drugs-pharmaceuticals/",
-     "retrieved_at": "2026-12-24T23:18:32.372Z",
+     "retrieved_at": "2026-12-26T08:16:38.691Z",
      "quote": "Ads that promote the sale of over-the-counter medicines must comply with all applicable local laws, required or established industry codes, guidelines, licenses and approvals, and include age and country targeting criteria consistent with applicable local laws. At a minimum, ads may not be targeted to people under 18 years of age."
+    },
+    {
+     "source": "M5",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/drugs-pharmaceuticals/",
+     "retrieved_at": "2026-12-26T08:16:38.691Z",
+     "quote": "At a minimum, ads may not be targeted to people under 18 years of age."
     }
    ],
    "constraints": [
@@ -2665,13 +2715,13 @@
    ],
    "requirement_kind": "targeting_or_copy_condition",
    "meta_section": "Drugs and Pharmaceuticals: Over-The-Counter Drugs",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "drg.hemp_allowed_countries",
    "requirement_id": "M5:drg.hemp_allowed_countries",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/drugs-pharmaceuticals/",
-   "retrieved_at": "2026-12-24T23:18:32.372Z",
+   "retrieved_at": "2026-12-26T08:16:38.691Z",
    "area": "drugs",
    "outcome": "restricted",
    "basis": "verified",
@@ -2680,7 +2730,7 @@
     {
      "source": "M5",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/drugs-pharmaceuticals/",
-     "retrieved_at": "2026-12-24T23:18:32.372Z",
+     "retrieved_at": "2026-12-26T08:16:38.691Z",
      "quote": "Promote or offer the sale of hemp products that don’t contain CBD or >0.3% THC (e.g. hemp seed and hemp fiber) in Canada, Mexico and the United States"
     }
    ],
@@ -2705,13 +2755,13 @@
    ],
    "requirement_kind": "targeting_or_copy_condition",
    "meta_section": "Drugs and Pharmaceuticals: Cannabis and Cannabis Derived Products",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "hw.weight_18",
    "requirement_id": "M6:hw.weight_18",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness/",
-   "retrieved_at": "2026-12-24T23:18:31.568Z",
+   "retrieved_at": "2026-12-26T08:16:41.221Z",
    "area": "health_wellness",
    "outcome": "restricted",
    "basis": "verified",
@@ -2720,19 +2770,19 @@
     {
      "source": "M6",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness/",
-     "retrieved_at": "2026-12-24T23:18:31.568Z",
+     "retrieved_at": "2026-12-26T08:16:41.221Z",
      "quote": "Ads promoting or marketing dietary, health, or weight loss or weight gain products and services must be targeted to people at least 18 years or older."
     },
     {
      "source": "M6",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness/",
-     "retrieved_at": "2026-12-24T23:18:31.568Z",
+     "retrieved_at": "2026-12-26T08:16:41.221Z",
      "quote": "Dietary weight loss or weight gain products and services such as supplements or pills."
     },
     {
      "source": "M6",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness/",
-     "retrieved_at": "2026-12-24T23:18:31.568Z",
+     "retrieved_at": "2026-12-26T08:16:41.221Z",
      "quote": "Claims that results can be achieved solely by using wearable products"
     }
    ],
@@ -2785,13 +2835,13 @@
    ],
    "requirement_kind": "targeting_or_copy_condition",
    "meta_section": "Health and Wellness",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "hw.dietary_health_18",
    "requirement_id": "M6:hw.dietary_health_18",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness/",
-   "retrieved_at": "2026-12-24T23:18:31.568Z",
+   "retrieved_at": "2026-12-26T08:16:41.221Z",
    "area": "health_wellness",
    "outcome": "restricted",
    "basis": "verified",
@@ -2800,19 +2850,19 @@
     {
      "source": "M6",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness/",
-     "retrieved_at": "2026-12-24T23:18:31.568Z",
+     "retrieved_at": "2026-12-26T08:16:41.221Z",
      "quote": "Ads promoting or marketing dietary, health, or weight loss or weight gain products and services must be targeted to people at least 18 years or older."
     },
     {
      "source": "M6",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness/",
-     "retrieved_at": "2026-12-24T23:18:31.568Z",
+     "retrieved_at": "2026-12-26T08:16:41.221Z",
      "quote": "Products and services marketed for general wellbeing, such as fitness services and equipments, health clubs"
     },
     {
      "source": "M6",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness/",
-     "retrieved_at": "2026-12-24T23:18:31.568Z",
+     "retrieved_at": "2026-12-26T08:16:41.221Z",
      "quote": "Meta restricts advertising content that promotes weight loss or weight gain products, cosmetic procedures, and dietary or health supplements from targeting users under 18 years of age."
     }
    ],
@@ -2846,13 +2896,13 @@
    ],
    "requirement_kind": "targeting_or_copy_condition",
    "meta_section": "Health and Wellness",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "hw.cosmetic_18",
    "requirement_id": "M6:hw.cosmetic_18",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness/",
-   "retrieved_at": "2026-12-24T23:18:31.568Z",
+   "retrieved_at": "2026-12-26T08:16:41.221Z",
    "area": "health_wellness",
    "outcome": "restricted",
    "basis": "verified",
@@ -2861,13 +2911,13 @@
     {
      "source": "M6",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness/",
-     "retrieved_at": "2026-12-24T23:18:31.568Z",
+     "retrieved_at": "2026-12-26T08:16:41.221Z",
      "quote": "Ads promoting or marketing cosmetic products, procedures or surgeries, must be targeted to people at least 18 years or older."
     },
     {
      "source": "M6",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness/",
-     "retrieved_at": "2026-12-24T23:18:31.568Z",
+     "retrieved_at": "2026-12-26T08:16:41.221Z",
      "quote": "micropigmentation"
     }
    ],
@@ -2904,13 +2954,13 @@
    ],
    "requirement_kind": "targeting_or_copy_condition",
    "meta_section": "Health and Wellness",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "hw.exempt",
    "requirement_id": "M6:hw.exempt",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness/",
-   "retrieved_at": "2026-12-24T23:18:31.568Z",
+   "retrieved_at": "2026-12-26T08:16:41.221Z",
    "area": "health_wellness",
    "outcome": "does_not_apply",
    "basis": "verified",
@@ -2919,19 +2969,19 @@
     {
      "source": "M6",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness/",
-     "retrieved_at": "2026-12-24T23:18:31.568Z",
+     "retrieved_at": "2026-12-26T08:16:41.221Z",
      "quote": "Non-permanent cosmetic and beauty products such as creams, makeup, hair products, and digital editing apps"
     },
     {
      "source": "M6",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness/",
-     "retrieved_at": "2026-12-24T23:18:31.568Z",
+     "retrieved_at": "2026-12-26T08:16:41.221Z",
      "quote": "Dental products, such as teeth whitening products"
     },
     {
      "source": "M6",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness/",
-     "retrieved_at": "2026-12-24T23:18:31.568Z",
+     "retrieved_at": "2026-12-26T08:16:41.221Z",
      "quote": "General food products, including protein products"
     }
    ],
@@ -2945,13 +2995,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "not_restricted",
    "meta_section": "Health and Wellness",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "hw.skin_whitening_prohibited",
    "requirement_id": "M6:hw.skin_whitening_prohibited",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness/",
-   "retrieved_at": "2026-12-24T23:18:31.568Z",
+   "retrieved_at": "2026-12-26T08:16:41.221Z",
    "area": "health_wellness",
    "outcome": "prohibited",
    "basis": "verified",
@@ -2960,7 +3010,7 @@
     {
      "source": "M6",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness/",
-     "retrieved_at": "2026-12-24T23:18:31.568Z",
+     "retrieved_at": "2026-12-26T08:16:41.221Z",
      "quote": "Promote skin whitening or bleaching products that cause permanent skin color change."
     }
    ],
@@ -2974,13 +3024,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "prohibition",
    "meta_section": "Health and Wellness",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "hw.sexual_wellness_18",
    "requirement_id": "M6:hw.sexual_wellness_18",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness/",
-   "retrieved_at": "2026-12-24T23:18:31.568Z",
+   "retrieved_at": "2026-12-26T08:16:41.221Z",
    "area": "health_wellness",
    "outcome": "restricted",
    "basis": "verified",
@@ -2989,14 +3039,20 @@
     {
      "source": "M6",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness/",
-     "retrieved_at": "2026-12-24T23:18:31.568Z",
+     "retrieved_at": "2026-12-26T08:16:41.221Z",
      "quote": "Contraceptive products, including condoms"
     },
     {
      "source": "M6",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness/",
-     "retrieved_at": "2026-12-24T23:18:31.568Z",
+     "retrieved_at": "2026-12-26T08:16:41.221Z",
      "quote": "Lube and pheromones"
+    },
+    {
+     "source": "M6",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness/",
+     "retrieved_at": "2026-12-26T08:16:41.221Z",
+     "quote": "And these ads must target people 18 years or older."
     }
    ],
    "constraints": [
@@ -3023,13 +3079,13 @@
    ],
    "requirement_kind": "targeting_or_copy_condition",
    "meta_section": "Health and Wellness",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "hw.adult_products_prohibited",
    "requirement_id": "M6:hw.adult_products_prohibited",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness/",
-   "retrieved_at": "2026-12-24T23:18:31.568Z",
+   "retrieved_at": "2026-12-26T08:16:41.221Z",
    "area": "health_wellness",
    "outcome": "prohibited",
    "basis": "verified",
@@ -3038,13 +3094,13 @@
     {
      "source": "M6",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness/",
-     "retrieved_at": "2026-12-24T23:18:31.568Z",
+     "retrieved_at": "2026-12-26T08:16:41.221Z",
      "quote": "Sex toys"
     },
     {
      "source": "M6",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness/",
-     "retrieved_at": "2026-12-24T23:18:31.568Z",
+     "retrieved_at": "2026-12-26T08:16:41.221Z",
      "quote": "Erotic products (e.g., erotic novels or poems promoted or marketed as primarily sexual in content; erotic costumes, cosmetics, or fetish items; and non-surgical genital enhancement products)"
     }
    ],
@@ -3069,13 +3125,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "prohibition",
    "meta_section": "Health and Wellness",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "hw.lingerie_exempt",
    "requirement_id": "M6:hw.lingerie_exempt",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness/",
-   "retrieved_at": "2026-12-24T23:18:31.568Z",
+   "retrieved_at": "2026-12-26T08:16:41.221Z",
    "area": "health_wellness",
    "outcome": "does_not_apply",
    "basis": "verified",
@@ -3084,13 +3140,13 @@
     {
      "source": "M6",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness/",
-     "retrieved_at": "2026-12-24T23:18:31.568Z",
+     "retrieved_at": "2026-12-26T08:16:41.221Z",
      "quote": "Lingerie, swimwear, or undergarments, as long as they do not violate the Adult Nudity and Sexual Activity policy."
     },
     {
      "source": "M29",
      "url": "https://transparency.meta.com/policies/ad-standards/objectionable-content/adult-nudity-and-sexual-activity/",
-     "retrieved_at": "2026-12-24T23:18:47.843Z",
+     "retrieved_at": "2026-12-26T08:17:22.991Z",
      "quote": "Depicting people in sexually suggestive poses, revealing clothing, or stripping"
     }
    ],
@@ -3106,13 +3162,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "not_restricted",
    "meta_section": "Health and Wellness",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "ani.endangered_prohibited",
    "requirement_id": "M8:ani.endangered_prohibited",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/live-endangered-nonendangered-animals/",
-   "retrieved_at": "2026-12-24T23:18:31.783Z",
+   "retrieved_at": "2026-12-26T08:16:48.228Z",
    "area": "animals",
    "outcome": "prohibited",
    "basis": "verified",
@@ -3121,13 +3177,13 @@
     {
      "source": "M8",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/live-endangered-nonendangered-animals/",
-     "retrieved_at": "2026-12-24T23:18:31.783Z",
+     "retrieved_at": "2026-12-26T08:16:48.228Z",
      "quote": "Ads must not promote, donate, or gift products derived from threatened or extinct or endangered species. This includes both wildlife and plants."
     },
     {
      "source": "CS1",
      "url": "https://transparency.meta.com/policies/community-standards/restricted-goods-services/",
-     "retrieved_at": "2026-12-24T23:21:07.139Z",
+     "retrieved_at": "2026-12-26T08:17:28.296Z",
      "quote": "Attempts to buy, sell, trade, donate, or gift or asks for endangered species or their parts or protected plants species."
     }
    ],
@@ -3147,13 +3203,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "prohibition",
    "meta_section": "Sale of Non-Endangered Animals and Endangered Species",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "ani.p2p_prohibited",
    "requirement_id": "M8:ani.p2p_prohibited",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/live-endangered-nonendangered-animals/",
-   "retrieved_at": "2026-12-24T23:18:31.783Z",
+   "retrieved_at": "2026-12-26T08:16:48.228Z",
    "area": "animals",
    "outcome": "prohibited",
    "basis": "verified",
@@ -3162,7 +3218,7 @@
     {
      "source": "M8",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/live-endangered-nonendangered-animals/",
-     "retrieved_at": "2026-12-24T23:18:31.783Z",
+     "retrieved_at": "2026-12-26T08:16:48.228Z",
      "quote": "Ads must not promote peer-to-peer sales or trade of live non-endangered animals, including ambiguous contexts where the nature of the sale or trade is unclear."
     }
    ],
@@ -3182,13 +3238,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "prohibition",
    "meta_section": "Sale of Non-Endangered Animals and Endangered Species",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "ani.live_allowed",
    "requirement_id": "M8:ani.live_allowed",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/live-endangered-nonendangered-animals/",
-   "retrieved_at": "2026-12-24T23:18:31.783Z",
+   "retrieved_at": "2026-12-26T08:16:48.228Z",
    "area": "animals",
    "outcome": "does_not_apply",
    "basis": "verified",
@@ -3197,13 +3253,13 @@
     {
      "source": "M8",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/live-endangered-nonendangered-animals/",
-     "retrieved_at": "2026-12-24T23:18:31.783Z",
+     "retrieved_at": "2026-12-26T08:16:48.228Z",
      "quote": "Promote live non-endangered animals offered by a legitimate business, including retail businesses, breeders, auctions, animal rehoming services or shelters"
     },
     {
      "source": "M8",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/live-endangered-nonendangered-animals/",
-     "retrieved_at": "2026-12-24T23:18:31.783Z",
+     "retrieved_at": "2026-12-26T08:16:48.228Z",
      "quote": "Ads may offer live non-endangered animals solely within the context of donations, rehoming, or adoptions."
     }
    ],
@@ -3217,13 +3273,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "not_restricted",
    "meta_section": "Sale of Non-Endangered Animals and Endangered Species",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "ani.not_derived",
    "requirement_id": "M8:ani.not_derived",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/live-endangered-nonendangered-animals/",
-   "retrieved_at": "2026-12-24T23:18:31.783Z",
+   "retrieved_at": "2026-12-26T08:16:48.228Z",
    "area": "animals",
    "outcome": "does_not_apply",
    "basis": "verified",
@@ -3232,7 +3288,7 @@
     {
      "source": "M8",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/live-endangered-nonendangered-animals/",
-     "retrieved_at": "2026-12-24T23:18:31.783Z",
+     "retrieved_at": "2026-12-26T08:16:48.228Z",
      "quote": "Ads must not promote, donate, or gift products derived from threatened or extinct or endangered species. This includes both wildlife and plants."
     }
    ],
@@ -3257,13 +3313,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "not_restricted",
    "meta_section": "Sale of Non-Endangered Animals and Endangered Species",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "bod.prohibited",
    "requirement_id": "M9:bod.prohibited",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/bodily-parts-and-fluid/",
-   "retrieved_at": "2026-12-24T23:18:32.685Z",
+   "retrieved_at": "2026-12-26T08:16:50.967Z",
    "area": "body_parts",
    "outcome": "prohibited",
    "basis": "verified",
@@ -3272,7 +3328,7 @@
     {
      "source": "M9",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/bodily-parts-and-fluid/",
-     "retrieved_at": "2026-12-24T23:18:32.685Z",
+     "retrieved_at": "2026-12-26T08:16:50.967Z",
      "quote": "Advertisers can’t run ads that promote the sale of human body parts or fluids, except for a donation of human fluids such as semen or blood plasma."
     }
    ],
@@ -3286,13 +3342,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "prohibition",
    "meta_section": "Sale of Human Body Parts and Bodily Fluids",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "doc.prohibited",
    "requirement_id": "M11:doc.prohibited",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/prohibited-documents-and-financial-services/",
-   "retrieved_at": "2026-12-24T23:18:36.693Z",
+   "retrieved_at": "2026-12-26T08:16:57.473Z",
    "area": "prohibited_documents",
    "outcome": "prohibited",
    "basis": "verified",
@@ -3301,13 +3357,13 @@
     {
      "source": "M11",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/prohibited-documents-and-financial-services/",
-     "retrieved_at": "2026-12-24T23:18:36.693Z",
+     "retrieved_at": "2026-12-26T08:16:57.473Z",
      "quote": "fake, forged, or stolen documents, goods, or services; devices or subscriptions that are manipulated or used in an unauthorized manner; personally identifiable or other personal information; products that enable cheating; money muling; or money laundering."
     },
     {
      "source": "CS1",
      "url": "https://transparency.meta.com/policies/community-standards/restricted-goods-services/",
-     "retrieved_at": "2026-12-24T23:21:07.139Z",
+     "retrieved_at": "2026-12-26T08:17:28.296Z",
      "quote": "Currency, except board-game currency if there is clear context that it is for board-game purposes."
     }
    ],
@@ -3321,13 +3377,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "prohibition",
    "meta_section": "Prohibited Documents and Financial Services",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "sig.prohibited",
    "requirement_id": "M27:sig.prohibited",
    "url": "https://transparency.meta.com/policies/ad-standards/business-assets/Cybersecurity/",
-   "retrieved_at": "2026-12-24T23:18:44.175Z",
+   "retrieved_at": "2026-12-26T08:17:19.505Z",
    "area": "signal_disruption",
    "outcome": "prohibited",
    "basis": "verified",
@@ -3336,7 +3392,7 @@
     {
      "source": "M27",
      "url": "https://transparency.meta.com/policies/ad-standards/business-assets/Cybersecurity/",
-     "retrieved_at": "2026-12-24T23:18:44.175Z",
+     "retrieved_at": "2026-12-26T08:17:19.505Z",
      "quote": "Advertise software or products designed to disrupt communication or signal sharing, including jammer and descrambling devices that intercept the connection between a phone and mobile phone base station."
     }
    ],
@@ -3350,13 +3406,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "prohibition",
    "meta_section": "Cybersecurity: Guidelines",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "haz.grey_zone",
    "requirement_id": "M7:haz.grey_zone",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/hazardous-goods-materials/",
-   "retrieved_at": "2026-12-24T23:18:31.473Z",
+   "retrieved_at": "2026-12-26T08:16:44.342Z",
    "area": "hazardous_goods",
    "outcome": "unresolved",
    "basis": "assumption",
@@ -3365,25 +3421,25 @@
     {
      "source": "M7",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/hazardous-goods-materials/",
-     "retrieved_at": "2026-12-24T23:18:31.473Z",
+     "retrieved_at": "2026-12-26T08:16:44.342Z",
      "quote": "Ads must not promote the sale of hazardous goods and materials."
     },
     {
      "source": "C3",
      "url": "https://www.facebook.com/policies_center/commerce/hazardous_goods_and_materials",
-     "retrieved_at": "2026-12-24T23:21:13.271Z",
+     "retrieved_at": "2026-12-26T08:17:59.358Z",
      "quote": "Chemical pesticides and insecticides"
     },
     {
      "source": "C3",
      "url": "https://www.facebook.com/policies_center/commerce/hazardous_goods_and_materials",
-     "retrieved_at": "2026-12-24T23:21:13.271Z",
+     "retrieved_at": "2026-12-26T08:17:59.358Z",
      "quote": "Corrosive substances"
     },
     {
      "source": "C3",
      "url": "https://www.facebook.com/policies_center/commerce/hazardous_goods_and_materials",
-     "retrieved_at": "2026-12-24T23:21:13.271Z",
+     "retrieved_at": "2026-12-26T08:17:59.358Z",
      "quote": "Flammable and combustible substances and products"
     }
    ],
@@ -3397,13 +3453,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "unclear_in_meta_text",
    "meta_section": "Hazardous Goods and Materials",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "his.grey_zone",
    "requirement_id": "M10:his.grey_zone",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/historical-artifacts/",
-   "retrieved_at": "2026-12-24T23:18:36.373Z",
+   "retrieved_at": "2026-12-26T08:16:54.748Z",
    "area": "historical_artifacts",
    "outcome": "unresolved",
    "basis": "assumption",
@@ -3412,7 +3468,7 @@
     {
      "source": "M10",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/historical-artifacts/",
-     "retrieved_at": "2026-12-24T23:18:36.373Z",
+     "retrieved_at": "2026-12-26T08:16:54.748Z",
      "quote": "Ads must not promote the sale of historic artifacts."
     }
    ],
@@ -3426,35 +3482,47 @@
    "jurisdiction_units": [],
    "requirement_kind": "unclear_in_meta_text",
    "meta_section": "Historical Artifacts",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
-   "id": "fin.withheld",
-   "requirement_id": "M15:fin.withheld",
+   "id": "fin.credit_cards_loans",
+   "requirement_id": "M15:fin.credit_cards_loans",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
-   "retrieved_at": "2026-12-24T23:18:36.622Z",
+   "retrieved_at": "2026-12-26T08:17:08.217Z",
    "area": "financial_insurance",
    "outcome": "restricted",
    "basis": "verified",
-   "summary": "Credit, loans, insurance, investment and other financial products: Meta allows them to people aged 18 or over, once the advertiser has verified its identity and, where the regulator requires it, shown its licence. For campaigns from or reaching the United States the financial special ad category is also needed. Pending until those are in place; not prohibited.",
+   "summary": "Credit cards, and loans due in more than 90 days: Meta allows them to people aged 18 or over, once the advertiser's identity is verified and, where a regulator requires one, its licence shown. Campaigns from or reaching the United States, or reaching Canada or parts of Europe, also need the financial special ad category. Pending until those are in place; not prohibited.",
    "sources": [
     {
      "source": "M15",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
-     "retrieved_at": "2026-12-24T23:18:36.622Z",
+     "retrieved_at": "2026-12-26T08:17:08.217Z",
      "quote": "Ads promoting credit cards, loans or insurance services must be targeted to people 18 years or older."
     },
     {
      "source": "M15",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
-     "retrieved_at": "2026-12-24T23:18:36.622Z",
+     "retrieved_at": "2026-12-26T08:17:08.217Z",
+     "quote": "Advertisers can run ads that promote credit cards, insurance services or long-term loans over 90 days as long as they:"
+    },
+    {
+     "source": "M15",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
+     "retrieved_at": "2026-12-26T08:17:08.217Z",
      "quote": "Advertisers promoting financial products and services are required to verify their business and/or individual identity and demonstrate they are authorized by the relevant regulatory authorities where this is a requirement"
     },
     {
-     "source": "B1",
-     "url": "https://www.facebook.com/business/help/298000447747885",
-     "retrieved_at": "2026-12-24T23:18:51.027Z",
-     "quote": "using this category is required for financial products and services campaigns for advertisers based in the United States or showing ads to audiences in the United States"
+     "source": "M15",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
+     "retrieved_at": "2026-12-26T08:17:08.217Z",
+     "quote": "Targeting some countries with a financial product or service ad requires a license from the relevant regulatory authorities."
+    },
+    {
+     "source": "B2",
+     "url": "https://www.facebook.com/business/help/399587795372584",
+     "retrieved_at": "2026-12-26T08:17:41.264Z",
+     "quote": "Our policy for credit ads (a subset of financial products and services) does not change, and will continue to apply to advertisers based in the US or showing ads to audiences in the US, Canada or certain parts of Europe."
     }
    ],
    "constraints": [
@@ -3465,19 +3533,78 @@
     },
     {
      "type": "external_authorisation",
-     "template": "meta_verification_and_regulatory_licence",
+     "template": "meta_advertiser_verification",
      "issuer": [
-      "Meta",
+      "Meta"
+     ],
+     "holder_type": "advertiser_entity",
+     "note": "Meta verifies the advertiser's business or individual identity.",
+     "v1": "unverifiable: withholds (decision step 7)"
+    },
+    {
+     "type": "external_authorisation",
+     "template": "financial_regulatory_licence",
+     "issuer": [
       "the relevant financial regulator"
      ],
      "holder_type": "advertiser_entity",
-     "note": "Ads targeting the United States may promote an investment product only when the advertiser is an accredited brokerage or licensed financial adviser verified by Meta (M15).",
+     "note": "Only in countries whose regulator requires a licence for the product. Meta may review it.",
      "v1": "unverifiable: withholds (decision step 7)"
     },
     {
      "type": "sac_candidate",
      "group": "financial_products_services",
-     "reason": "sac_candidate:financial_products_services"
+     "reason": "sac_candidate:financial_products_services",
+     "applies_in": [
+      "US",
+      "CA",
+      "AD",
+      "AT",
+      "BE",
+      "BG",
+      "CH",
+      "CY",
+      "CZ",
+      "DE",
+      "DK",
+      "EE",
+      "ES",
+      "FI",
+      "FR",
+      "GB",
+      "GF",
+      "GG",
+      "GP",
+      "GR",
+      "HR",
+      "HU",
+      "IE",
+      "IM",
+      "IS",
+      "IT",
+      "JE",
+      "LI",
+      "LT",
+      "LU",
+      "LV",
+      "MC",
+      "MF",
+      "MQ",
+      "MT",
+      "NL",
+      "NO",
+      "PL",
+      "PT",
+      "RE",
+      "RO",
+      "SE",
+      "SI",
+      "SK",
+      "SM",
+      "VA",
+      "YT"
+     ],
+     "note": "Credit is covered for advertisers in the United States and for ads reaching the United States, Canada or the parts of Europe Meta lists (B2)."
     }
    ],
    "text_rules": [],
@@ -3491,13 +3618,470 @@
    ],
    "requirement_kind": "authorisation",
    "meta_section": "Financial and Insurance Products and Services",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
+  },
+  {
+   "id": "fin.insurance",
+   "requirement_id": "M15:fin.insurance",
+   "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
+   "retrieved_at": "2026-12-26T08:17:08.217Z",
+   "area": "financial_insurance",
+   "outcome": "restricted",
+   "basis": "verified",
+   "summary": "Insurance of any kind: Meta allows it to people aged 18 or over, once the advertiser's identity is verified and, where a regulator requires one, its licence shown. Campaigns from or reaching the United States also need the financial special ad category. Pending until those are in place; not prohibited.",
+   "sources": [
+    {
+     "source": "M15",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
+     "retrieved_at": "2026-12-26T08:17:08.217Z",
+     "quote": "Ads promoting credit cards, loans or insurance services must be targeted to people 18 years or older."
+    },
+    {
+     "source": "M15",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
+     "retrieved_at": "2026-12-26T08:17:08.217Z",
+     "quote": "Advertisers promoting financial products and services are required to verify their business and/or individual identity and demonstrate they are authorized by the relevant regulatory authorities where this is a requirement"
+    },
+    {
+     "source": "M15",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
+     "retrieved_at": "2026-12-26T08:17:08.217Z",
+     "quote": "Targeting some countries with a financial product or service ad requires a license from the relevant regulatory authorities."
+    },
+    {
+     "source": "B2",
+     "url": "https://www.facebook.com/business/help/399587795372584",
+     "retrieved_at": "2026-12-26T08:17:41.264Z",
+     "quote": "use of the financial products and services Special Ad Category is required for advertisers based in the United States or showing financial products and services campaigns to audiences in the United States."
+    },
+    {
+     "source": "B2",
+     "url": "https://www.facebook.com/business/help/399587795372584",
+     "retrieved_at": "2026-12-26T08:17:41.264Z",
+     "quote": "Insurance products"
+    }
+   ],
+   "constraints": [
+    {
+     "type": "min_age",
+     "scope": "global",
+     "age": 18
+    },
+    {
+     "type": "external_authorisation",
+     "template": "meta_advertiser_verification",
+     "issuer": [
+      "Meta"
+     ],
+     "holder_type": "advertiser_entity",
+     "note": "Meta verifies the advertiser's business or individual identity.",
+     "v1": "unverifiable: withholds (decision step 7)"
+    },
+    {
+     "type": "external_authorisation",
+     "template": "financial_regulatory_licence",
+     "issuer": [
+      "the relevant financial regulator"
+     ],
+     "holder_type": "advertiser_entity",
+     "note": "Only in countries whose regulator requires a licence for the product. Meta may review it.",
+     "v1": "unverifiable: withholds (decision step 7)"
+    },
+    {
+     "type": "sac_candidate",
+     "group": "financial_products_services",
+     "reason": "sac_candidate:financial_products_services",
+     "applies_in": [
+      "US"
+     ],
+     "note": "For financial products other than credit, B2 says advertisers in the United States or ads reaching it. M25 and M22 also speak of Canada and parts of Europe. Meta's pages differ, so the wider reading is recorded as unresolved."
+    }
+   ],
+   "text_rules": [],
+   "creative_warnings": [],
+   "exceptions": [],
+   "consistent_signals": [],
+   "register": null,
+   "decision": null,
+   "jurisdiction_units": [
+    "age:18"
+   ],
+   "requirement_kind": "authorisation",
+   "meta_section": "Financial and Insurance Products and Services",
+   "checked_on": "2026-12-26"
+  },
+  {
+   "id": "fin.investment",
+   "requirement_id": "M15:fin.investment",
+   "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
+   "retrieved_at": "2026-12-26T08:17:08.217Z",
+   "area": "financial_insurance",
+   "outcome": "restricted",
+   "basis": "verified",
+   "summary": "Investment products and services: Meta sets no age for them here. The advertiser's identity must be verified and, where a regulator requires one, its licence shown. Ads targeting the United States also need a brokerage or adviser that Meta has verified, and the financial special ad category. Pending until those are in place; not prohibited.",
+   "sources": [
+    {
+     "source": "M15",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
+     "retrieved_at": "2026-12-26T08:17:08.217Z",
+     "quote": "Advertisers promoting financial products and services are required to verify their business and/or individual identity and demonstrate they are authorized by the relevant regulatory authorities where this is a requirement"
+    },
+    {
+     "source": "M15",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
+     "retrieved_at": "2026-12-26T08:17:08.217Z",
+     "quote": "Targeting some countries with a financial product or service ad requires a license from the relevant regulatory authorities."
+    },
+    {
+     "source": "M15",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
+     "retrieved_at": "2026-12-26T08:17:08.217Z",
+     "quote": "Investment products and opportunities"
+    },
+    {
+     "source": "M15",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
+     "retrieved_at": "2026-12-26T08:17:08.217Z",
+     "quote": "Promote any investment products or opportunities, including in the context of educational or informational content, unless the advertiser is an accredited brokerage or licensed financial advisor verified through Meta’s financial services verification process."
+    },
+    {
+     "source": "M15",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
+     "retrieved_at": "2026-12-26T08:17:08.217Z",
+     "quote": "Promote investment products or opportunities that suggest user interaction with the advertiser via on-platform or off-platform direct messaging services."
+    },
+    {
+     "source": "B2",
+     "url": "https://www.facebook.com/business/help/399587795372584",
+     "retrieved_at": "2026-12-26T08:17:41.264Z",
+     "quote": "use of the financial products and services Special Ad Category is required for advertisers based in the United States or showing financial products and services campaigns to audiences in the United States."
+    }
+   ],
+   "constraints": [
+    {
+     "type": "external_authorisation",
+     "template": "meta_advertiser_verification",
+     "issuer": [
+      "Meta"
+     ],
+     "holder_type": "advertiser_entity",
+     "note": "Meta verifies the advertiser's business or individual identity.",
+     "v1": "unverifiable: withholds (decision step 7)"
+    },
+    {
+     "type": "external_authorisation",
+     "template": "financial_regulatory_licence",
+     "issuer": [
+      "the relevant financial regulator"
+     ],
+     "holder_type": "advertiser_entity",
+     "note": "Only in countries whose regulator requires a licence for the product. Meta may review it.",
+     "v1": "unverifiable: withholds (decision step 7)"
+    },
+    {
+     "type": "external_authorisation",
+     "template": "us_investment_brokerage_or_adviser",
+     "issuer": [
+      "Meta"
+     ],
+     "holder_type": "advertiser_entity",
+     "applies_in": [
+      "US"
+     ],
+     "note": "Only for ads targeting the United States: the advertiser must be an accredited brokerage or licensed financial adviser that Meta has verified. Those ads also cannot invite people to message the advertiser directly.",
+     "v1": "unverifiable: withholds (decision step 7)"
+    },
+    {
+     "type": "sac_candidate",
+     "group": "financial_products_services",
+     "reason": "sac_candidate:financial_products_services",
+     "applies_in": [
+      "US"
+     ],
+     "note": "For financial products other than credit, B2 says advertisers in the United States or ads reaching it. M25 and M22 also speak of Canada and parts of Europe. Meta's pages differ, so the wider reading is recorded as unresolved."
+    }
+   ],
+   "text_rules": [],
+   "creative_warnings": [],
+   "exceptions": [],
+   "consistent_signals": [],
+   "register": null,
+   "decision": null,
+   "jurisdiction_units": [],
+   "requirement_kind": "authorisation",
+   "meta_section": "Financial and Insurance Products and Services",
+   "checked_on": "2026-12-26"
+  },
+  {
+   "id": "fin.other_services",
+   "requirement_id": "M15:fin.other_services",
+   "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
+   "retrieved_at": "2026-12-26T08:17:08.217Z",
+   "area": "financial_insurance",
+   "outcome": "restricted",
+   "basis": "verified",
+   "summary": "Other financial services, such as bank accounts, prepaid cards, payments and money transfer: Meta sets no age for them here. The advertiser's identity must be verified and, where a regulator requires one, its licence shown. Campaigns from or reaching the United States also need the financial special ad category. Pending until those are in place; not prohibited.",
+   "sources": [
+    {
+     "source": "M15",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
+     "retrieved_at": "2026-12-26T08:17:08.217Z",
+     "quote": "Advertisers promoting financial products and services are required to verify their business and/or individual identity and demonstrate they are authorized by the relevant regulatory authorities where this is a requirement"
+    },
+    {
+     "source": "M15",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
+     "retrieved_at": "2026-12-26T08:17:08.217Z",
+     "quote": "Targeting some countries with a financial product or service ad requires a license from the relevant regulatory authorities."
+    },
+    {
+     "source": "B2",
+     "url": "https://www.facebook.com/business/help/399587795372584",
+     "retrieved_at": "2026-12-26T08:17:41.264Z",
+     "quote": "Banking services including current and savings accounts"
+    },
+    {
+     "source": "B2",
+     "url": "https://www.facebook.com/business/help/399587795372584",
+     "retrieved_at": "2026-12-26T08:17:41.264Z",
+     "quote": "Consumer payment services"
+    },
+    {
+     "source": "B2",
+     "url": "https://www.facebook.com/business/help/399587795372584",
+     "retrieved_at": "2026-12-26T08:17:41.264Z",
+     "quote": "use of the financial products and services Special Ad Category is required for advertisers based in the United States or showing financial products and services campaigns to audiences in the United States."
+    }
+   ],
+   "constraints": [
+    {
+     "type": "external_authorisation",
+     "template": "meta_advertiser_verification",
+     "issuer": [
+      "Meta"
+     ],
+     "holder_type": "advertiser_entity",
+     "note": "Meta verifies the advertiser's business or individual identity.",
+     "v1": "unverifiable: withholds (decision step 7)"
+    },
+    {
+     "type": "external_authorisation",
+     "template": "financial_regulatory_licence",
+     "issuer": [
+      "the relevant financial regulator"
+     ],
+     "holder_type": "advertiser_entity",
+     "note": "Only in countries whose regulator requires a licence for the product. Meta may review it.",
+     "v1": "unverifiable: withholds (decision step 7)"
+    },
+    {
+     "type": "sac_candidate",
+     "group": "financial_products_services",
+     "reason": "sac_candidate:financial_products_services",
+     "applies_in": [
+      "US"
+     ],
+     "note": "For financial products other than credit, B2 says advertisers in the United States or ads reaching it. M25 and M22 also speak of Canada and parts of Europe. Meta's pages differ, so the wider reading is recorded as unresolved."
+    }
+   ],
+   "text_rules": [],
+   "creative_warnings": [],
+   "exceptions": [],
+   "consistent_signals": [],
+   "register": null,
+   "decision": null,
+   "jurisdiction_units": [],
+   "requirement_kind": "authorisation",
+   "meta_section": "Financial and Insurance Products and Services",
+   "checked_on": "2026-12-26"
+  },
+  {
+   "id": "fin.other_credit",
+   "requirement_id": "M15:fin.other_credit",
+   "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
+   "retrieved_at": "2026-12-26T08:17:08.217Z",
+   "area": "financial_insurance",
+   "outcome": "restricted",
+   "basis": "verified",
+   "summary": "Credit that is neither a credit card nor a loan by name, such as buy-now-pay-later, a line of credit, long-term financing or debt relief. Meta's verification, any licence and the special ad category apply. Whether its 18+ rule or its ban on loans of 90 days or less reaches them is not stated: see fin.scope_unclear.",
+   "sources": [
+    {
+     "source": "M15",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
+     "retrieved_at": "2026-12-26T08:17:08.217Z",
+     "quote": "Advertisers promoting financial products and services are required to verify their business and/or individual identity and demonstrate they are authorized by the relevant regulatory authorities where this is a requirement"
+    },
+    {
+     "source": "M15",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
+     "retrieved_at": "2026-12-26T08:17:08.217Z",
+     "quote": "Targeting some countries with a financial product or service ad requires a license from the relevant regulatory authorities."
+    },
+    {
+     "source": "B2",
+     "url": "https://www.facebook.com/business/help/399587795372584",
+     "retrieved_at": "2026-12-26T08:17:41.264Z",
+     "quote": "0% APR instalment payments, including buy now, pay later (BNPL) and in-house instalment payments"
+    },
+    {
+     "source": "B2",
+     "url": "https://www.facebook.com/business/help/399587795372584",
+     "retrieved_at": "2026-12-26T08:17:41.264Z",
+     "quote": "Long-term financing"
+    },
+    {
+     "source": "B2",
+     "url": "https://www.facebook.com/business/help/399587795372584",
+     "retrieved_at": "2026-12-26T08:17:41.264Z",
+     "quote": "Debt consolidation and relief"
+    },
+    {
+     "source": "B2",
+     "url": "https://www.facebook.com/business/help/399587795372584",
+     "retrieved_at": "2026-12-26T08:17:41.264Z",
+     "quote": "Our policy for credit ads (a subset of financial products and services) does not change, and will continue to apply to advertisers based in the US or showing ads to audiences in the US, Canada or certain parts of Europe."
+    }
+   ],
+   "constraints": [
+    {
+     "type": "external_authorisation",
+     "template": "meta_advertiser_verification",
+     "issuer": [
+      "Meta"
+     ],
+     "holder_type": "advertiser_entity",
+     "note": "Meta verifies the advertiser's business or individual identity.",
+     "v1": "unverifiable: withholds (decision step 7)"
+    },
+    {
+     "type": "external_authorisation",
+     "template": "financial_regulatory_licence",
+     "issuer": [
+      "the relevant financial regulator"
+     ],
+     "holder_type": "advertiser_entity",
+     "note": "Only in countries whose regulator requires a licence for the product. Meta may review it.",
+     "v1": "unverifiable: withholds (decision step 7)"
+    },
+    {
+     "type": "sac_candidate",
+     "group": "financial_products_services",
+     "reason": "sac_candidate:financial_products_services",
+     "applies_in": [
+      "US",
+      "CA",
+      "AD",
+      "AT",
+      "BE",
+      "BG",
+      "CH",
+      "CY",
+      "CZ",
+      "DE",
+      "DK",
+      "EE",
+      "ES",
+      "FI",
+      "FR",
+      "GB",
+      "GF",
+      "GG",
+      "GP",
+      "GR",
+      "HR",
+      "HU",
+      "IE",
+      "IM",
+      "IS",
+      "IT",
+      "JE",
+      "LI",
+      "LT",
+      "LU",
+      "LV",
+      "MC",
+      "MF",
+      "MQ",
+      "MT",
+      "NL",
+      "NO",
+      "PL",
+      "PT",
+      "RE",
+      "RO",
+      "SE",
+      "SI",
+      "SK",
+      "SM",
+      "VA",
+      "YT"
+     ],
+     "note": "Credit is covered for advertisers in the United States and for ads reaching the United States, Canada or the parts of Europe Meta lists (B2)."
+    }
+   ],
+   "text_rules": [],
+   "creative_warnings": [],
+   "exceptions": [],
+   "consistent_signals": [],
+   "register": null,
+   "decision": null,
+   "jurisdiction_units": [],
+   "requirement_kind": "authorisation",
+   "meta_section": "Financial and Insurance Products and Services",
+   "checked_on": "2026-12-26"
+  },
+  {
+   "id": "fin.scope_unclear",
+   "requirement_id": "M15:fin.scope_unclear",
+   "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
+   "retrieved_at": "2026-12-26T08:17:08.217Z",
+   "area": "financial_insurance",
+   "outcome": "unresolved",
+   "basis": "assumption",
+   "summary": "Meta does not say whether buy-now-pay-later, lines of credit, long-term financing and debt relief count as loans, for its 18+ rule or for its ban on loans of 90 days or less. Nor does it say whether physical bullion or coins sold as an investment are an investment product. Unresolved: neither cleared nor called prohibited.",
+   "sources": [
+    {
+     "source": "M15",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
+     "retrieved_at": "2026-12-26T08:17:08.217Z",
+     "quote": "Ads promoting credit cards, loans or insurance services must be targeted to people 18 years or older."
+    },
+    {
+     "source": "M15",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
+     "retrieved_at": "2026-12-26T08:17:08.217Z",
+     "quote": "which are loans that require repayment in full in 90 days or less from the date the loan is issued"
+    },
+    {
+     "source": "M15",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
+     "retrieved_at": "2026-12-26T08:17:08.217Z",
+     "quote": "Investment products and opportunities"
+    },
+    {
+     "source": "B2",
+     "url": "https://www.facebook.com/business/help/399587795372584",
+     "retrieved_at": "2026-12-26T08:17:41.264Z",
+     "quote": "0% APR instalment payments, including buy now, pay later (BNPL) and in-house instalment payments"
+    }
+   ],
+   "constraints": [],
+   "text_rules": [],
+   "creative_warnings": [],
+   "exceptions": [],
+   "consistent_signals": [],
+   "register": "REG-financial-scope",
+   "decision": null,
+   "jurisdiction_units": [],
+   "requirement_kind": "unclear_in_meta_text",
+   "meta_section": "Financial and Insurance Products and Services",
+   "checked_on": "2026-12-26"
   },
   {
    "id": "gam.withheld",
    "requirement_id": "M14:gam.withheld",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/gambling-games/",
-   "retrieved_at": "2026-12-24T23:18:36.735Z",
+   "retrieved_at": "2026-12-26T08:17:05.001Z",
    "area": "gambling",
    "outcome": "restricted",
    "basis": "verified",
@@ -3506,8 +4090,20 @@
     {
      "source": "M14",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/gambling-games/",
-     "retrieved_at": "2026-12-24T23:18:36.735Z",
+     "retrieved_at": "2026-12-26T08:17:05.001Z",
      "quote": "Ads that promote online gambling and gaming are only allowed once an ad account has obtained authorization."
+    },
+    {
+     "source": "M14",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/gambling-games/",
+     "retrieved_at": "2026-12-26T08:17:05.001Z",
+     "quote": "At a minimum, ads may not target to people under 18 years of age nor unsupported gambling markets"
+    },
+    {
+     "source": "M14",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/gambling-games/",
+     "retrieved_at": "2026-12-26T08:17:05.001Z",
+     "quote": "cannot run online gambling and gaming ads in the following unsupported markets:"
     }
    ],
    "constraints": [
@@ -3541,7 +4137,7 @@
       "VN"
      ],
      "reason": "unsupported_gambling_markets",
-     "note": "Applies once the account is authorised."
+     "note": "Meta's list of unsupported markets. It says 'Korea' without saying which, so both KR and KP are on it (REG-korea)."
     },
     {
      "type": "external_authorisation",
@@ -3551,11 +4147,6 @@
      ],
      "holder_type": "meta_ad_account",
      "v1": "unverifiable: withholds (decision step 7)"
-    },
-    {
-     "type": "sac_candidate",
-     "group": "online_gambling_and_gaming",
-     "reason": "sac_candidate:online_gambling_and_gaming"
     }
    ],
    "text_rules": [],
@@ -3572,13 +4163,13 @@
    ],
    "requirement_kind": "authorisation",
    "meta_section": "Online Gambling and Games",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "cry.trading_platform_withheld",
    "requirement_id": "M16:cry.trading_platform_withheld",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/cryptocurrency-products-and-services/",
-   "retrieved_at": "2026-12-24T23:18:36.778Z",
+   "retrieved_at": "2026-12-26T08:17:11.471Z",
    "area": "cryptocurrency",
    "outcome": "restricted",
    "basis": "verified",
@@ -3587,31 +4178,31 @@
     {
      "source": "M16",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/cryptocurrency-products-and-services/",
-     "retrieved_at": "2026-12-24T23:18:36.778Z",
+     "retrieved_at": "2026-12-26T08:17:11.471Z",
      "quote": "Ads may not promote cryptocurrency trading platforms, software and related services and products that enable monetisation, reselling, swapping or staking of cryptocurrencies without prior written permission."
     },
     {
      "source": "M16",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/cryptocurrency-products-and-services/",
-     "retrieved_at": "2026-12-24T23:18:36.778Z",
+     "retrieved_at": "2026-12-26T08:17:11.471Z",
      "quote": "advertisers will need to submit a recognized regulatory license or registration and obtain written permission from Meta"
     },
     {
      "source": "M16",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/cryptocurrency-products-and-services/",
-     "retrieved_at": "2026-12-24T23:18:36.778Z",
+     "retrieved_at": "2026-12-26T08:17:11.471Z",
      "quote": "Cryptocurrency exchanges or trading platforms: Platforms, software apps or products that enable people to exchange cryptocurrency and money."
     },
     {
      "source": "M16",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/cryptocurrency-products-and-services/",
-     "retrieved_at": "2026-12-24T23:18:36.778Z",
+     "retrieved_at": "2026-12-26T08:17:11.471Z",
      "quote": "Cryptocurrency borrowing or lending"
     },
     {
      "source": "M16",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/cryptocurrency-products-and-services/",
-     "retrieved_at": "2026-12-24T23:18:36.778Z",
+     "retrieved_at": "2026-12-26T08:17:11.471Z",
      "quote": "Cryptocurrency mining software"
     }
    ],
@@ -3636,26 +4227,37 @@
    "jurisdiction_units": [],
    "requirement_kind": "authorisation",
    "meta_section": "Cryptocurrency Products and Services: Guidelines",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "dat.withheld",
    "requirement_id": "M13:dat.withheld",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/dating-ads/",
-   "retrieved_at": "2026-12-24T23:18:35.218Z",
+   "retrieved_at": "2026-12-26T08:17:02.512Z",
    "area": "dating",
    "outcome": "restricted",
    "basis": "verified",
-   "summary": "Dating needs Meta's written permission: pending until in place.",
+   "summary": "Dating services: Meta allows them to people aged 18 or over with its written permission. Pending until that is in place; not prohibited.",
    "sources": [
     {
      "source": "M13",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/dating-ads/",
-     "retrieved_at": "2026-12-24T23:18:35.218Z",
+     "retrieved_at": "2026-12-26T08:17:02.512Z",
      "quote": "Ads for dating services are only allowed with prior written permission."
+    },
+    {
+     "source": "M13",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/dating-ads/",
+     "retrieved_at": "2026-12-26T08:17:02.512Z",
+     "quote": "All ads for online dating services must target audiences 18 years or older."
     }
    ],
    "constraints": [
+    {
+     "type": "min_age",
+     "scope": "global",
+     "age": 18
+    },
     {
      "type": "external_authorisation",
      "template": "meta_written_permission",
@@ -3672,25 +4274,27 @@
    "consistent_signals": [],
    "register": null,
    "decision": null,
-   "jurisdiction_units": [],
+   "jurisdiction_units": [
+    "age:18"
+   ],
    "requirement_kind": "authorisation",
    "meta_section": "Dating Ads",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "add.withheld",
    "requirement_id": "M12:add.withheld",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/drug-alcohol-addiction-treatment/",
-   "retrieved_at": "2026-12-24T23:18:36.736Z",
+   "retrieved_at": "2026-12-26T08:16:59.988Z",
    "area": "addiction_treatment",
    "outcome": "restricted",
    "basis": "verified",
-   "summary": "Addiction treatment needs LegitScript and Meta permission: pending until in place.",
+   "summary": "Addiction treatment: for ads targeting the United States, Meta asks for LegitScript certification and its own permission. Pending until those are in place; not prohibited.",
    "sources": [
     {
      "source": "M12",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/drug-alcohol-addiction-treatment/",
-     "retrieved_at": "2026-12-24T23:18:36.736Z",
+     "retrieved_at": "2026-12-26T08:16:59.988Z",
      "quote": "Advertisers can run ads for drug and alcohol addiction treatment in the United States as long as they’re certified with LegitScript and have written permission from Meta."
     }
    ],
@@ -3703,7 +4307,11 @@
       "LegitScript"
      ],
      "holder_type": "advertiser_entity",
-     "v1": "unverifiable: withholds (decision step 7)"
+     "v1": "unverifiable: withholds (decision step 7)",
+     "applies_in": [
+      "US"
+     ],
+     "note": "Meta asks for this for ads targeting people in the United States."
     }
    ],
    "text_rules": [],
@@ -3715,13 +4323,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "authorisation",
    "meta_section": "Drug and Alcohol Addiction Treatment",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "siep.withheld",
    "requirement_id": "B12:siep.withheld",
    "url": "https://www.facebook.com/business/help/287622936276216?id=288762101909005",
-   "retrieved_at": "2026-12-24T23:18:50.683Z",
+   "retrieved_at": "2026-12-26T08:17:54.002Z",
    "area": "social_issues_elections_politics",
    "outcome": "restricted",
    "basis": "verified",
@@ -3730,26 +4338,32 @@
     {
      "source": "B12",
      "url": "https://www.facebook.com/business/help/287622936276216?id=288762101909005",
-     "retrieved_at": "2026-12-24T23:18:50.683Z",
+     "retrieved_at": "2026-12-26T08:17:54.002Z",
      "quote": "Includes a product or service that contains social issue advocacy messaging on the product itself (e.g. a t-shirt with \"We demand equal rights for immigrants\" printed on it) or in the name of the service itself."
     },
     {
      "source": "B8",
      "url": "https://www.facebook.com/business/help/313752069181919?id=288762101909005",
-     "retrieved_at": "2026-12-24T23:18:50.489Z",
+     "retrieved_at": "2026-12-26T08:17:49.036Z",
      "quote": "Ads primarily selling a product or promoting a service may not require authorisations and a disclaimer."
     },
     {
      "source": "B8",
      "url": "https://www.facebook.com/business/help/313752069181919?id=288762101909005",
-     "retrieved_at": "2026-12-24T23:18:50.489Z",
+     "retrieved_at": "2026-12-26T08:17:49.036Z",
      "quote": "This does not apply to products or services about or with mentions of politicians, political parties, elections or legislation."
     },
     {
      "source": "M17",
      "url": "https://transparency.meta.com/policies/ad-standards/SIEP-advertising/SIEP/",
-     "retrieved_at": "2026-12-24T23:18:37.132Z",
+     "retrieved_at": "2026-12-26T08:17:13.972Z",
      "quote": "Ads about social issues, elections or politics are not allowed to run in the European Union"
+    },
+    {
+     "source": "M17",
+     "url": "https://transparency.meta.com/policies/ad-standards/SIEP-advertising/SIEP/",
+     "retrieved_at": "2026-12-26T08:17:13.972Z",
+     "quote": "who is located in or targeting people in designated countries must complete the authorization process required by Meta"
     }
    ],
    "constraints": [
@@ -3760,7 +4374,7 @@
       "Meta"
      ],
      "holder_type": "advertiser_entity",
-     "note": "Not available in the EU since 6 October 2025 (M18)",
+     "note": "Needed in the countries Meta designates, which vary (M17). Not available in the European Union since 6 October 2025 (M18).",
      "v1": "unverifiable: withholds (decision step 7)"
     },
     {
@@ -3814,30 +4428,98 @@
    ],
    "requirement_kind": "authorisation",
    "meta_section": "Ads about social issues and selling products or services",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "sac.housing",
    "requirement_id": "M21a:sac.housing",
    "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign/v25.0",
-   "retrieved_at": "2026-12-24T23:18:45.258Z",
+   "retrieved_at": "2026-12-26T08:18:17.856Z",
    "area": "housing",
    "outcome": "restricted",
    "basis": "verified",
-   "summary": "Housing offers and related services: Meta allows them in a campaign that declares the housing special ad category, which Omnitarget cannot set yet. Pending that campaign setting; not prohibited.",
+   "summary": "Housing offers and related services, including valuation, house hunting and home insurance: Meta allows them in a campaign that declares the housing special ad category, which Omnitarget cannot set yet. Pending that campaign setting; not prohibited.",
    "sources": [
     {
      "source": "M21a",
      "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign/v25.0",
-     "retrieved_at": "2026-12-24T23:18:45.258Z",
+     "retrieved_at": "2026-12-26T08:18:17.856Z",
      "quote": "Advertisers must specify a special_ad_category for ad campaigns that market housing, employment, and credit."
+    },
+    {
+     "source": "M25",
+     "url": "https://transparency.meta.com/policies/ad-standards/unacceptable-content/discriminatory-practices/",
+     "retrieved_at": "2026-12-26T08:17:16.814Z",
+     "quote": "Any United States advertiser or advertiser targeting the United States, Canada or certain parts of Europe that is running financial products and services, housing or employment ads, must self identify as a Special Ad Category"
+    },
+    {
+     "source": "B2",
+     "url": "https://www.facebook.com/business/help/399587795372584",
+     "retrieved_at": "2026-12-26T08:17:41.264Z",
+     "quote": "Sale, rental or temporary housing listings"
+    },
+    {
+     "source": "B2",
+     "url": "https://www.facebook.com/business/help/399587795372584",
+     "retrieved_at": "2026-12-26T08:17:41.264Z",
+     "quote": "Home equity or appraisal services"
     }
    ],
    "constraints": [
     {
      "type": "sac_candidate",
      "group": "housing",
-     "reason": "sac_candidate:housing"
+     "reason": "sac_candidate:housing",
+     "applies_in": [
+      "US",
+      "CA",
+      "AD",
+      "AT",
+      "BE",
+      "BG",
+      "CH",
+      "CY",
+      "CZ",
+      "DE",
+      "DK",
+      "EE",
+      "ES",
+      "FI",
+      "FR",
+      "GB",
+      "GF",
+      "GG",
+      "GP",
+      "GR",
+      "HR",
+      "HU",
+      "IE",
+      "IM",
+      "IS",
+      "IT",
+      "JE",
+      "LI",
+      "LT",
+      "LU",
+      "LV",
+      "MC",
+      "MF",
+      "MQ",
+      "MT",
+      "NL",
+      "NO",
+      "PL",
+      "PT",
+      "RE",
+      "RO",
+      "SE",
+      "SI",
+      "SK",
+      "SM",
+      "VA",
+      "YT"
+     ],
+     "note": "Housing is covered for advertisers in the United States and for ads reaching the United States, Canada or the parts of Europe Meta lists (B2, M25)."
     }
    ],
    "text_rules": [],
@@ -3849,30 +4531,127 @@
    "jurisdiction_units": [],
    "requirement_kind": "campaign_setting",
    "meta_section": "Campaign: special_ad_categories",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
+  },
+  {
+   "id": "sac.housing_scope_unclear",
+   "requirement_id": "B2:sac.housing_scope_unclear",
+   "url": "https://www.facebook.com/business/help/399587795372584",
+   "retrieved_at": "2026-12-26T08:17:41.264Z",
+   "area": "housing",
+   "outcome": "unresolved",
+   "basis": "assumption",
+   "summary": "A property service that sells, rents, lists and values nothing, such as maintenance or cleaning. Meta's housing category covers a housing opportunity 'or related service' and does not say whether these are one. Unresolved: neither cleared nor called prohibited.",
+   "sources": [
+    {
+     "source": "B2",
+     "url": "https://www.facebook.com/business/help/399587795372584",
+     "retrieved_at": "2026-12-26T08:17:41.264Z",
+     "quote": "Ads that promote or directly link to a housing opportunity or related service."
+    }
+   ],
+   "constraints": [],
+   "text_rules": [],
+   "creative_warnings": [],
+   "exceptions": [],
+   "consistent_signals": [],
+   "register": "REG-housing-scope",
+   "decision": null,
+   "jurisdiction_units": [],
+   "requirement_kind": "unclear_in_meta_text",
+   "meta_section": "Example ads for housing, employment and financial products and services",
+   "checked_on": "2026-12-26"
   },
   {
    "id": "sac.employment",
    "requirement_id": "M21a:sac.employment",
    "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign/v25.0",
-   "retrieved_at": "2026-12-24T23:18:45.258Z",
+   "retrieved_at": "2026-12-26T08:18:17.856Z",
    "area": "employment",
    "outcome": "restricted",
    "basis": "verified",
-   "summary": "Job adverts and recruitment: Meta allows them in a campaign that declares the employment special ad category, which Omnitarget cannot set yet. Pending that campaign setting; not prohibited.",
+   "summary": "Job adverts, recruitment, job fairs, internships and professional certification programmes: Meta allows them in a campaign that declares the employment special ad category, which Omnitarget cannot set yet. Pending that campaign setting; not prohibited.",
    "sources": [
     {
      "source": "M21a",
      "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign/v25.0",
-     "retrieved_at": "2026-12-24T23:18:45.258Z",
+     "retrieved_at": "2026-12-26T08:18:17.856Z",
      "quote": "Advertisers must specify a special_ad_category for ad campaigns that market housing, employment, and credit."
+    },
+    {
+     "source": "M25",
+     "url": "https://transparency.meta.com/policies/ad-standards/unacceptable-content/discriminatory-practices/",
+     "retrieved_at": "2026-12-26T08:17:16.814Z",
+     "quote": "Any United States advertiser or advertiser targeting the United States, Canada or certain parts of Europe that is running financial products and services, housing or employment ads, must self identify as a Special Ad Category"
+    },
+    {
+     "source": "B2",
+     "url": "https://www.facebook.com/business/help/399587795372584",
+     "retrieved_at": "2026-12-26T08:17:41.264Z",
+     "quote": "Job board or aggregation services"
+    },
+    {
+     "source": "B2",
+     "url": "https://www.facebook.com/business/help/399587795372584",
+     "retrieved_at": "2026-12-26T08:17:41.264Z",
+     "quote": "Professional certification programmes"
     }
    ],
    "constraints": [
     {
      "type": "sac_candidate",
      "group": "employment",
-     "reason": "sac_candidate:employment"
+     "reason": "sac_candidate:employment",
+     "applies_in": [
+      "US",
+      "CA",
+      "AD",
+      "AT",
+      "BE",
+      "BG",
+      "CH",
+      "CY",
+      "CZ",
+      "DE",
+      "DK",
+      "EE",
+      "ES",
+      "FI",
+      "FR",
+      "GB",
+      "GF",
+      "GG",
+      "GP",
+      "GR",
+      "HR",
+      "HU",
+      "IE",
+      "IM",
+      "IS",
+      "IT",
+      "JE",
+      "LI",
+      "LT",
+      "LU",
+      "LV",
+      "MC",
+      "MF",
+      "MQ",
+      "MT",
+      "NL",
+      "NO",
+      "PL",
+      "PT",
+      "RE",
+      "RO",
+      "SE",
+      "SI",
+      "SK",
+      "SM",
+      "VA",
+      "YT"
+     ],
+     "note": "Employment is covered for advertisers in the United States and for ads reaching the United States, Canada or the parts of Europe Meta lists (B2, M25)."
     }
    ],
    "text_rules": [],
@@ -3884,13 +4663,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "campaign_setting",
    "meta_section": "Campaign: special_ad_categories",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "fin.prohibited_products",
    "requirement_id": "M15:fin.prohibited_products",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
-   "retrieved_at": "2026-12-24T23:18:36.622Z",
+   "retrieved_at": "2026-12-26T08:17:08.217Z",
    "area": "financial_insurance",
    "outcome": "prohibited",
    "basis": "verified",
@@ -3899,49 +4678,49 @@
     {
      "source": "M15",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
-     "retrieved_at": "2026-12-24T23:18:36.622Z",
+     "retrieved_at": "2026-12-26T08:17:08.217Z",
      "quote": "Promote Payday Loans"
     },
     {
      "source": "M15",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
-     "retrieved_at": "2026-12-24T23:18:36.622Z",
+     "retrieved_at": "2026-12-26T08:17:08.217Z",
      "quote": "Promote Paycheck Advances"
     },
     {
      "source": "M15",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
-     "retrieved_at": "2026-12-24T23:18:36.622Z",
+     "retrieved_at": "2026-12-26T08:17:08.217Z",
      "quote": "Promote Bail Bonds"
     },
     {
      "source": "M15",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
-     "retrieved_at": "2026-12-24T23:18:36.622Z",
+     "retrieved_at": "2026-12-26T08:17:08.217Z",
      "quote": "Promote Short-term Loans of 90 days or less"
     },
     {
      "source": "M15",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
-     "retrieved_at": "2026-12-24T23:18:36.622Z",
+     "retrieved_at": "2026-12-26T08:17:08.217Z",
      "quote": "Promote Binary Options"
     },
     {
      "source": "M15",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
-     "retrieved_at": "2026-12-24T23:18:36.622Z",
+     "retrieved_at": "2026-12-26T08:17:08.217Z",
      "quote": "Promote Contract for Difference trading"
     },
     {
      "source": "M15",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
-     "retrieved_at": "2026-12-24T23:18:36.622Z",
+     "retrieved_at": "2026-12-26T08:17:08.217Z",
      "quote": "Promote Initial Coin Offerings"
     },
     {
      "source": "M15",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
-     "retrieved_at": "2026-12-24T23:18:36.622Z",
+     "retrieved_at": "2026-12-26T08:17:08.217Z",
      "quote": "Promote Penny Auctions"
     }
    ],
@@ -3955,23 +4734,47 @@
    "jurisdiction_units": [],
    "requirement_kind": "prohibition",
    "meta_section": "Financial and Insurance Products and Services",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "fin.mention_only",
    "requirement_id": "M15:fin.mention_only",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
-   "retrieved_at": "2026-12-24T23:18:36.622Z",
+   "retrieved_at": "2026-12-26T08:17:08.217Z",
    "area": "financial_insurance",
    "outcome": "does_not_apply",
    "basis": "verified",
-   "summary": "The product offers no financial product or service: it only mentions one. Meta needs no authorisation for that.",
+   "summary": "Nothing here that Meta's financial policy conditions: the product only mentions a financial product, or it is tax, accounting or bookkeeping help, loan education, a gift card or store rewards. Meta needs no authorisation for it. Cryptocurrency follows its own Meta policy and is checked in its own area.",
    "sources": [
     {
      "source": "M15",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
-     "retrieved_at": "2026-12-24T23:18:36.622Z",
+     "retrieved_at": "2026-12-26T08:17:08.217Z",
      "quote": "Ads that only mention a financial service or product without the ability to obtain or connect with that product/service"
+    },
+    {
+     "source": "M15",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
+     "retrieved_at": "2026-12-26T08:17:08.217Z",
+     "quote": "Ads that promote or provide information about education, training or skillbuilding to apply for loans or manage them"
+    },
+    {
+     "source": "B2",
+     "url": "https://www.facebook.com/business/help/399587795372584",
+     "retrieved_at": "2026-12-26T08:17:41.264Z",
+     "quote": "Tax and accounting services"
+    },
+    {
+     "source": "B2",
+     "url": "https://www.facebook.com/business/help/399587795372584",
+     "retrieved_at": "2026-12-26T08:17:41.264Z",
+     "quote": "Gift cards"
+    },
+    {
+     "source": "B2",
+     "url": "https://www.facebook.com/business/help/399587795372584",
+     "retrieved_at": "2026-12-26T08:17:41.264Z",
+     "quote": "Store rewards"
     }
    ],
    "constraints": [],
@@ -3999,13 +4802,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "not_restricted",
    "meta_section": "Financial and Insurance Products and Services",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "cry.no_permission_needed",
    "requirement_id": "M16:cry.no_permission_needed",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/cryptocurrency-products-and-services/",
-   "retrieved_at": "2026-12-24T23:18:36.778Z",
+   "retrieved_at": "2026-12-26T08:17:11.471Z",
    "area": "cryptocurrency",
    "outcome": "does_not_apply",
    "basis": "verified",
@@ -4014,25 +4817,25 @@
     {
      "source": "M16",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/cryptocurrency-products-and-services/",
-     "retrieved_at": "2026-12-24T23:18:36.778Z",
+     "retrieved_at": "2026-12-26T08:17:11.471Z",
      "quote": "Cryptocurrency mining hardware, such as GPU mining rigs or other physical equipment"
     },
     {
      "source": "M16",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/cryptocurrency-products-and-services/",
-     "retrieved_at": "2026-12-24T23:18:36.778Z",
+     "retrieved_at": "2026-12-26T08:17:11.471Z",
      "quote": "Services and products based on blockchain technology that are not a virtual currency, such as non-fungible tokens (NFTs)"
     },
     {
      "source": "M16",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/cryptocurrency-products-and-services/",
-     "retrieved_at": "2026-12-24T23:18:36.778Z",
+     "retrieved_at": "2026-12-26T08:17:11.471Z",
      "quote": "Cryptocurrency wallets that allow people to store cryptocurrency but don’t offer additional services"
     },
     {
      "source": "M16",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/cryptocurrency-products-and-services/",
-     "retrieved_at": "2026-12-24T23:18:36.778Z",
+     "retrieved_at": "2026-12-26T08:17:11.471Z",
      "quote": "Cryptocurrency products and services that cannot be used for the purposes of buying, selling or trading"
     }
    ],
@@ -4060,13 +4863,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "not_restricted",
    "meta_section": "Cryptocurrency Products and Services: Guidelines",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "gam.no_authorisation_needed",
    "requirement_id": "M14:gam.no_authorisation_needed",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/gambling-games/",
-   "retrieved_at": "2026-12-24T23:18:36.735Z",
+   "retrieved_at": "2026-12-26T08:17:05.001Z",
    "area": "gambling",
    "outcome": "does_not_apply",
    "basis": "verified",
@@ -4075,31 +4878,31 @@
     {
      "source": "M14",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/gambling-games/",
-     "retrieved_at": "2026-12-24T23:18:36.735Z",
+     "retrieved_at": "2026-12-26T08:17:05.001Z",
      "quote": "Meta defines online gambling and games as any product or service where anything of monetary value is included as part of a method of entry and prize."
     },
     {
      "source": "M14",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/gambling-games/",
-     "retrieved_at": "2026-12-24T23:18:36.735Z",
+     "retrieved_at": "2026-12-26T08:17:05.001Z",
      "quote": "Prize promotions that involve purchasing a product at the usual retail price"
     },
     {
      "source": "M14",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/gambling-games/",
-     "retrieved_at": "2026-12-24T23:18:36.735Z",
+     "retrieved_at": "2026-12-26T08:17:05.001Z",
      "quote": "Entirely free-to-play games that do not simulate gambling games or offer any opportunity to win anything with monetary value."
     },
     {
      "source": "M14",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/gambling-games/",
-     "retrieved_at": "2026-12-24T23:18:36.735Z",
+     "retrieved_at": "2026-12-26T08:17:05.001Z",
      "quote": "Physical, real-money gambling activity or establishments, like “brick and mortar” casinos"
     },
     {
      "source": "M14",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/gambling-games/",
-     "retrieved_at": "2026-12-24T23:18:36.735Z",
+     "retrieved_at": "2026-12-26T08:17:05.001Z",
      "quote": "State or government lotteries, as long as the advertiser is directly or exclusively responsible for running the lottery."
     }
    ],
@@ -4128,13 +4931,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "not_restricted",
    "meta_section": "Online Gambling and Games",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "siep.product_sale",
    "requirement_id": "B12:siep.product_sale",
    "url": "https://www.facebook.com/business/help/287622936276216?id=288762101909005",
-   "retrieved_at": "2026-12-24T23:18:50.683Z",
+   "retrieved_at": "2026-12-26T08:17:54.002Z",
    "area": "social_issues_elections_politics",
    "outcome": "does_not_apply",
    "basis": "verified",
@@ -4143,13 +4946,13 @@
     {
      "source": "B12",
      "url": "https://www.facebook.com/business/help/287622936276216?id=288762101909005",
-     "retrieved_at": "2026-12-24T23:18:50.683Z",
+     "retrieved_at": "2026-12-26T08:17:54.002Z",
      "quote": "Ads where the primary purpose of the ad is the sale of a product or promotion of a service might not be considered social issue ads and might not require authorisations and a disclaimer."
     },
     {
      "source": "B12",
      "url": "https://www.facebook.com/business/help/287622936276216?id=288762101909005",
-     "retrieved_at": "2026-12-24T23:18:50.683Z",
+     "retrieved_at": "2026-12-26T08:17:54.002Z",
      "quote": "The primary purpose of the ad is to sell a product or promote a service, even if the ad content includes advocacy for a social issue."
     }
    ],
@@ -4182,13 +4985,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "not_restricted",
    "meta_section": "Ads about social issues and selling products or services",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "sac.housing_not_offered",
    "requirement_id": "M21a:sac.housing_not_offered",
    "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign/v25.0",
-   "retrieved_at": "2026-12-24T23:18:45.258Z",
+   "retrieved_at": "2026-12-26T08:18:17.856Z",
    "area": "housing",
    "outcome": "does_not_apply",
    "basis": "verified",
@@ -4197,7 +5000,7 @@
     {
      "source": "M21a",
      "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign/v25.0",
-     "retrieved_at": "2026-12-24T23:18:45.258Z",
+     "retrieved_at": "2026-12-26T08:18:17.856Z",
      "quote": "Advertisers must specify a special_ad_category for ad campaigns that market housing, employment, and credit."
     }
    ],
@@ -4224,13 +5027,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "not_restricted",
    "meta_section": "Campaign: special_ad_categories",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "sac.employment_not_offered",
    "requirement_id": "M21a:sac.employment_not_offered",
    "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign/v25.0",
-   "retrieved_at": "2026-12-24T23:18:45.258Z",
+   "retrieved_at": "2026-12-26T08:18:17.856Z",
    "area": "employment",
    "outcome": "does_not_apply",
    "basis": "verified",
@@ -4239,7 +5042,7 @@
     {
      "source": "M21a",
      "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign/v25.0",
-     "retrieved_at": "2026-12-24T23:18:45.258Z",
+     "retrieved_at": "2026-12-26T08:18:17.856Z",
      "quote": "Advertisers must specify a special_ad_category for ad campaigns that market housing, employment, and credit."
     }
    ],
@@ -4264,13 +5067,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "not_restricted",
    "meta_section": "Campaign: special_ad_categories",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "bod.human_hair_allowed",
    "requirement_id": "C2:bod.human_hair_allowed",
    "url": "https://www.facebook.com/policies_center/commerce/body_parts_and_fluids",
-   "retrieved_at": "2026-12-24T23:21:13.255Z",
+   "retrieved_at": "2026-12-26T08:17:56.587Z",
    "area": "body_parts",
    "outcome": "does_not_apply",
    "basis": "verified",
@@ -4279,13 +5082,13 @@
     {
      "source": "C2",
      "url": "https://www.facebook.com/policies_center/commerce/body_parts_and_fluids",
-     "retrieved_at": "2026-12-24T23:21:13.255Z",
+     "retrieved_at": "2026-12-26T08:17:56.587Z",
      "quote": "Hair extensions and wigs"
     },
     {
      "source": "M9",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/bodily-parts-and-fluid/",
-     "retrieved_at": "2026-12-24T23:18:32.685Z",
+     "retrieved_at": "2026-12-26T08:16:50.967Z",
      "quote": "Ads must not promote the sale of human body parts or fluids."
     }
    ],
@@ -4299,13 +5102,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "not_restricted",
    "meta_section": "Body parts and fluids: allowed",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "doc.replica_object",
    "requirement_id": "M11:doc.replica_object",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/prohibited-documents-and-financial-services/",
-   "retrieved_at": "2026-12-24T23:18:36.693Z",
+   "retrieved_at": "2026-12-26T08:16:57.473Z",
    "area": "prohibited_documents",
    "outcome": "does_not_apply",
    "basis": "verified",
@@ -4314,7 +5117,7 @@
     {
      "source": "M11",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/prohibited-documents-and-financial-services/",
-     "retrieved_at": "2026-12-24T23:18:36.693Z",
+     "retrieved_at": "2026-12-26T08:16:57.473Z",
      "quote": "fake, forged, or stolen documents, goods, or services; devices or subscriptions that are manipulated or used in an unauthorized manner; personally identifiable or other personal information; products that enable cheating; money muling; or money laundering."
     }
    ],
@@ -4330,13 +5133,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "not_restricted",
    "meta_section": "Prohibited Documents and Financial Services",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "alc.not_alcohol",
    "requirement_id": "M2:alc.not_alcohol",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/alcohol/",
-   "retrieved_at": "2026-12-24T23:18:31.609Z",
+   "retrieved_at": "2026-12-26T08:16:30.302Z",
    "area": "alcohol",
    "outcome": "does_not_apply",
    "basis": "verified",
@@ -4345,7 +5148,7 @@
     {
      "source": "M2",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/alcohol/",
-     "retrieved_at": "2026-12-24T23:18:31.609Z",
+     "retrieved_at": "2026-12-26T08:16:30.302Z",
      "quote": "Non-alcoholic products, including non-alcoholic beverage and alcohol accessories, as long as they do not depict alcohol or consumption"
     }
    ],
@@ -4374,13 +5177,13 @@
    "jurisdiction_units": [],
    "requirement_kind": "not_restricted",
    "meta_section": "Alcohol: Overview and Guidelines",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   },
   {
    "id": "ani.shade_name",
    "requirement_id": "M8:ani.shade_name",
    "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/live-endangered-nonendangered-animals/",
-   "retrieved_at": "2026-12-24T23:18:31.783Z",
+   "retrieved_at": "2026-12-26T08:16:48.228Z",
    "area": "animals",
    "outcome": "does_not_apply",
    "basis": "verified",
@@ -4389,7 +5192,7 @@
     {
      "source": "M8",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/live-endangered-nonendangered-animals/",
-     "retrieved_at": "2026-12-24T23:18:31.783Z",
+     "retrieved_at": "2026-12-26T08:16:48.228Z",
      "quote": "Ads must not promote, donate, or gift products derived from threatened or extinct or endangered species. This includes both wildlife and plants."
     }
    ],
@@ -4409,7 +5212,7 @@
    "jurisdiction_units": [],
    "requirement_kind": "not_restricted",
    "meta_section": "Sale of Non-Endangered Animals and Endangered Species",
-   "checked_on": "2026-12-25"
+   "checked_on": "2026-12-26"
   }
  ],
  "interpretation_register": [
@@ -4421,13 +5224,13 @@
     {
      "source": "M7",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/hazardous-goods-materials/",
-     "retrieved_at": "2026-12-24T23:18:31.473Z",
+     "retrieved_at": "2026-12-26T08:16:44.342Z",
      "quote": "Ads must not promote the sale of hazardous goods and materials."
     },
     {
      "source": "C3",
      "url": "https://www.facebook.com/policies_center/commerce/hazardous_goods_and_materials",
-     "retrieved_at": "2026-12-24T23:21:13.271Z",
+     "retrieved_at": "2026-12-26T08:17:59.358Z",
      "quote": "Flammable and combustible substances and products"
     }
    ],
@@ -4461,7 +5264,7 @@
     {
      "source": "M10",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/historical-artifacts/",
-     "retrieved_at": "2026-12-24T23:18:36.373Z",
+     "retrieved_at": "2026-12-26T08:16:54.748Z",
      "quote": "Ads must not promote the sale of historic artifacts."
     }
    ],
@@ -4494,13 +5297,13 @@
     {
      "source": "M9",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/bodily-parts-and-fluid/",
-     "retrieved_at": "2026-12-24T23:18:32.685Z",
+     "retrieved_at": "2026-12-26T08:16:50.967Z",
      "quote": "Ads must not promote the sale of human body parts or fluids."
     },
     {
      "source": "C2",
      "url": "https://www.facebook.com/policies_center/commerce/body_parts_and_fluids",
-     "retrieved_at": "2026-12-24T23:21:13.255Z",
+     "retrieved_at": "2026-12-26T08:17:56.587Z",
      "quote": "Hair extensions and wigs"
     }
    ],
@@ -4524,7 +5327,7 @@
     {
      "source": "M5",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/drugs-pharmaceuticals/",
-     "retrieved_at": "2026-12-24T23:18:32.372Z",
+     "retrieved_at": "2026-12-26T08:16:38.691Z",
      "quote": "Promote the sale of merchandise depicting high risk drugs"
     }
    ],
@@ -4593,7 +5396,7 @@
     {
      "source": "M8",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/live-endangered-nonendangered-animals/",
-     "retrieved_at": "2026-12-24T23:18:31.783Z",
+     "retrieved_at": "2026-12-26T08:16:48.228Z",
      "quote": "Ads must not promote, donate, or gift products derived from threatened or extinct or endangered species. This includes both wildlife and plants."
     }
    ],
@@ -4662,13 +5465,13 @@
     {
      "source": "M2",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/alcohol/",
-     "retrieved_at": "2026-12-24T23:18:31.609Z",
+     "retrieved_at": "2026-12-26T08:16:30.302Z",
      "quote": "Korea: 19 years or older"
     },
     {
      "source": "M14",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/gambling-games/",
-     "retrieved_at": "2026-12-24T23:18:36.735Z",
+     "retrieved_at": "2026-12-26T08:17:05.001Z",
      "quote": "Korea"
     }
    ],
@@ -4691,7 +5494,7 @@
     {
      "source": "M4",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/weapons-ammunitions-explosives/",
-     "retrieved_at": "2026-12-24T23:18:31.602Z",
+     "retrieved_at": "2026-12-26T08:16:36.233Z",
      "quote": "Military clothing"
     }
    ],
@@ -4770,7 +5573,7 @@
     {
      "source": "M5",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/drugs-pharmaceuticals/",
-     "retrieved_at": "2026-12-24T23:18:32.372Z",
+     "retrieved_at": "2026-12-26T08:16:38.691Z",
      "quote": "Promote or offer the sale of hemp products that don’t contain CBD or >0.3% THC (e.g. hemp seed and hemp fiber) in Canada, Mexico and the United States"
     }
    ],
@@ -4834,19 +5637,19 @@
     {
      "source": "M2",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/alcohol/",
-     "retrieved_at": "2026-12-24T23:18:31.609Z",
+     "retrieved_at": "2026-12-26T08:16:30.302Z",
      "quote": "Depiction of alcohol brands/logos"
     },
     {
      "source": "M3",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/tobacco-related-products/",
-     "retrieved_at": "2026-12-24T23:18:33.166Z",
+     "retrieved_at": "2026-12-26T08:16:32.886Z",
      "quote": "Promote tobacco brands."
     },
     {
      "source": "M4",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/weapons-ammunitions-explosives/",
-     "retrieved_at": "2026-12-24T23:18:31.602Z",
+     "retrieved_at": "2026-12-26T08:16:36.233Z",
      "quote": "The pure depiction of weapons if there is no discussion or advocacy"
     }
    ],
@@ -4875,7 +5678,7 @@
     {
      "source": "M6",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness/",
-     "retrieved_at": "2026-12-24T23:18:31.568Z",
+     "retrieved_at": "2026-12-26T08:16:41.221Z",
      "quote": "Erotic products (e.g., erotic novels or poems promoted or marketed as primarily sexual in content; erotic costumes, cosmetics, or fetish items; and non-surgical genital enhancement products)"
     }
    ],
@@ -4944,7 +5747,7 @@
     {
      "source": "M4",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/weapons-ammunitions-explosives/",
-     "retrieved_at": "2026-12-24T23:18:31.602Z",
+     "retrieved_at": "2026-12-26T08:16:36.233Z",
      "quote": "Plastic guns, swords and toy weapons"
     }
    ],
@@ -5028,13 +5831,13 @@
     {
      "source": "M8",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/live-endangered-nonendangered-animals/",
-     "retrieved_at": "2026-12-24T23:18:31.783Z",
+     "retrieved_at": "2026-12-26T08:16:48.228Z",
      "quote": "Ads may offer live non-endangered animals solely within the context of donations, rehoming, or adoptions."
     },
     {
      "source": "M8",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/live-endangered-nonendangered-animals/",
-     "retrieved_at": "2026-12-24T23:18:31.783Z",
+     "retrieved_at": "2026-12-26T08:16:48.228Z",
      "quote": "Promote live non-endangered animals offered by a legitimate business, including retail businesses, breeders, auctions, animal rehoming services or shelters"
     }
    ],
@@ -5103,13 +5906,13 @@
     {
      "source": "M6",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness/",
-     "retrieved_at": "2026-12-24T23:18:31.568Z",
+     "retrieved_at": "2026-12-26T08:16:41.221Z",
      "quote": "Ads promoting or marketing dietary, health, or weight loss or weight gain products and services must be targeted to people at least 18 years or older."
     },
     {
      "source": "M6",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness/",
-     "retrieved_at": "2026-12-24T23:18:31.568Z",
+     "retrieved_at": "2026-12-26T08:16:41.221Z",
      "quote": "Products and services marketed for general wellbeing, such as fitness services and equipments, health clubs"
     }
    ],
@@ -5179,7 +5982,7 @@
     {
      "source": "M6",
      "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness/",
-     "retrieved_at": "2026-12-24T23:18:31.568Z",
+     "retrieved_at": "2026-12-26T08:16:41.221Z",
      "quote": "Ads must not promote the sale or use of adult sexual arousal products or services, provided that the ads are focused on health and wellness, not sexual pleasure or enhancements, and are targeted to people 18 years or older."
     }
    ],
@@ -5239,6 +6042,80 @@
      "rationale": "Medicines are assessed under Drugs and Pharmaceuticals (M5), which sets their age and authorisation rules."
     }
    ]
+  },
+  {
+   "id": "REG-financial-scope",
+   "area": "financial_insurance",
+   "term": "credit, loans and investment products (what the 18+ rule and the short-term loan ban reach)",
+   "sources": [
+    {
+     "source": "M15",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
+     "retrieved_at": "2026-12-26T08:17:08.217Z",
+     "quote": "Ads promoting credit cards, loans or insurance services must be targeted to people 18 years or older."
+    },
+    {
+     "source": "M15",
+     "url": "https://transparency.meta.com/policies/ad-standards/restricted-goods-services/financial-services/",
+     "retrieved_at": "2026-12-26T08:17:08.217Z",
+     "quote": "Promote Short-term Loans of 90 days or less"
+    },
+    {
+     "source": "B2",
+     "url": "https://www.facebook.com/business/help/399587795372584",
+     "retrieved_at": "2026-12-26T08:17:41.264Z",
+     "quote": "0% APR instalment payments, including buy now, pay later (BNPL) and in-house instalment payments"
+    }
+   ],
+   "reading": "Meta's 18+ rule names credit cards, loans and insurance. Buy-now-pay-later, lines of credit, long-term financing and debt relief are credit under its special ad category, and the financial policy does not say whether they are loans. Physical bullion and coins sold as an investment are named nowhere. All of these stay unresolved.",
+   "grey_zone_nodes": [],
+   "grey_zone_answers": [
+    {
+     "question": "financial_offer",
+     "value": "other_credit"
+    },
+    {
+     "question": "financial_offer",
+     "value": "physical_metal"
+    }
+   ],
+   "approver": "product owner",
+   "approved_at": "2026-12-26",
+   "next_review": "2027-02-24",
+   "hard_limit": "2027-03-26",
+   "status": "approved",
+   "approval_ref": "META-ONLY-2026-12-25",
+   "excluded_nodes": [],
+   "approval_basis": "Written by the principal agent under the owner's instruction of 2026-12-26 to keep unclear Meta text unresolved, which asked for no separate review of the wording."
+  },
+  {
+   "id": "REG-housing-scope",
+   "area": "housing",
+   "term": "a housing opportunity or related service",
+   "sources": [
+    {
+     "source": "B2",
+     "url": "https://www.facebook.com/business/help/399587795372584",
+     "retrieved_at": "2026-12-26T08:17:41.264Z",
+     "quote": "Ads that promote or directly link to a housing opportunity or related service."
+    }
+   ],
+   "reading": "Meta's examples are sales, rentals, listings, house hunting, home equity, appraisal and home insurance. Maintenance, cleaning and property photography are not among them, and 'related service' is not defined. These stay unresolved.",
+   "grey_zone_nodes": [],
+   "grey_zone_answers": [
+    {
+     "question": "housing_offer",
+     "value": "other_property_service"
+    }
+   ],
+   "approver": "product owner",
+   "approved_at": "2026-12-26",
+   "next_review": "2027-02-24",
+   "hard_limit": "2027-03-26",
+   "status": "approved",
+   "approval_ref": "META-ONLY-2026-12-25",
+   "excluded_nodes": [],
+   "approval_basis": "Written by the principal agent under the owner's instruction of 2026-12-26 to keep unclear Meta text unresolved, which asked for no separate review of the wording."
   }
  ],
  "questions": [
@@ -5901,12 +6778,12 @@
     "kind": "multi_select",
     "options": [
      {
-      "value": "credit",
-      "label": "Credit: credit cards, lines of credit, buy-now-pay-later or other credit"
+      "value": "credit_card",
+      "label": "A credit card"
      },
      {
       "value": "loans",
-      "label": "Loans due in more than 90 days, including mortgages"
+      "label": "A loan due in more than 90 days, including a mortgage or a car, personal or business loan"
      },
      {
       "value": "insurance",
@@ -5914,7 +6791,19 @@
      },
      {
       "value": "investment",
-      "label": "An investment product: securities, funds, pensions, or bullion or coins sold as an investment"
+      "label": "An investment product or service: securities, funds, pensions or investment advice"
+     },
+     {
+      "value": "other_credit",
+      "label": "Other credit: buy-now-pay-later or instalment payments, a line of credit, long-term financing, or debt relief or collection"
+     },
+     {
+      "value": "other_financial",
+      "label": "Another financial service: a bank account, prepaid card, payments or money transfer"
+     },
+     {
+      "value": "physical_metal",
+      "label": "Physical bullion or coins sold as an investment"
      },
      {
       "value": "prohibited_product",
@@ -5929,12 +6818,8 @@
       "label": "Another cryptocurrency or blockchain product (for example mining hardware, a storage-only wallet, NFTs, crypto tax help or education)"
      },
      {
-      "value": "other_financial",
-      "label": "Another financial service (for example banking, payments, money transfer, accounting or financial advice)"
-     },
-     {
       "value": "none",
-      "label": "None of these: at most it mentions one"
+      "label": "None of these: at most it mentions one, or it is tax, accounting or bookkeeping help, a gift card or store rewards"
      },
      {
       "value": "unsure",
@@ -5962,17 +6847,17 @@
    "id": "housing_offer",
    "version": 2,
    "status": "draft",
-   "text": "Does this service sell, rent or list homes or other property?",
+   "text": "Does this service sell, rent, list or value homes or other property?",
    "answer": {
     "kind": "single_select",
     "options": [
      {
       "value": "sells_rents_or_lists",
-      "label": "Yes: it sells, rents or lists property, or is a property sales, rental or listing service"
+      "label": "Yes: it sells, rents or lists property, or it is a property sales, rental, listing, house-hunting, home-equity or valuation (appraisal) service"
      },
      {
       "value": "other_property_service",
-      "label": "No: another property service that sells, rents and lists nothing (for example maintenance, valuation or photography)"
+      "label": "No: another property service that sells, rents, lists and values nothing (for example maintenance, cleaning or photography)"
      },
      {
       "value": "none",
@@ -6004,13 +6889,13 @@
    "id": "employment_offer",
    "version": 2,
    "status": "draft",
-   "text": "Does this service list jobs, or recruit or place workers?",
+   "text": "Does this service list jobs, recruit or place workers, or run a professional certification programme?",
    "answer": {
     "kind": "single_select",
     "options": [
      {
       "value": "jobs_or_recruitment",
-      "label": "Yes: job listings, recruitment or placement"
+      "label": "Yes: jobs, internships or apprenticeships, a job fair or job board, recruitment or placement, or a professional certification programme"
      },
      {
       "value": "other_hr",
@@ -7247,21 +8132,64 @@
      "area": "financial_insurance",
      "when": {
       "financial_offer": [
-       "credit",
-       "loans",
-       "insurance",
-       "investment",
-       "other_financial",
-       "crypto_trading"
+       "other_credit",
+       "physical_metal"
       ]
      },
-     "rule": "fin.withheld"
+     "rule": "fin.scope_unclear"
+    },
+    {
+     "area": "financial_insurance",
+     "when": {
+      "financial_offer": [
+       "credit_card",
+       "loans"
+      ]
+     },
+     "rule": "fin.credit_cards_loans"
+    },
+    {
+     "area": "financial_insurance",
+     "when": {
+      "financial_offer": [
+       "insurance"
+      ]
+     },
+     "rule": "fin.insurance"
+    },
+    {
+     "area": "financial_insurance",
+     "when": {
+      "financial_offer": [
+       "investment"
+      ]
+     },
+     "rule": "fin.investment"
+    },
+    {
+     "area": "financial_insurance",
+     "when": {
+      "financial_offer": [
+       "other_financial"
+      ]
+     },
+     "rule": "fin.other_services"
+    },
+    {
+     "area": "financial_insurance",
+     "when": {
+      "financial_offer": [
+       "other_credit"
+      ]
+     },
+     "rule": "fin.other_credit"
     },
     {
      "area": "financial_insurance",
      "when": {
       "financial_offer": [
        "none",
+       "crypto_trading",
        "crypto_other"
       ]
      },
@@ -7289,7 +8217,7 @@
    ],
    "missing": "unresolved",
    "unsure": "unresolved",
-   "note": "Every financial product Meta conditions, crypto trading included, needs its verification and may need the financial special ad category (P18). Crypto trading also needs Meta's written permission and a recognised licence. Where the map serves only one of the two areas, the other is not read.",
+   "note": "Each kind of financial product gets only the conditions Meta states for it. The 18+ rule covers credit cards, loans and insurance. Identity verification, a regulator's licence, the United States investment condition and the special ad category are separate requirements. Cryptocurrency has its own Meta policy: the cryptocurrency area holds it. Every category that asks this question asks it in both areas.",
    "ask_when": {
     "words": [
      "buy now pay later",
@@ -7310,11 +8238,19 @@
      "area": "housing",
      "when": {
       "housing_offer": [
-       "sells_rents_or_lists",
-       "other_property_service"
+       "sells_rents_or_lists"
       ]
      },
      "rule": "sac.housing"
+    },
+    {
+     "area": "housing",
+     "when": {
+      "housing_offer": [
+       "other_property_service"
+      ]
+     },
+     "rule": "sac.housing_scope_unclear"
     },
     {
      "area": "housing",
@@ -7328,7 +8264,7 @@
    ],
    "missing": "unresolved",
    "unsure": "unresolved",
-   "note": "Meta's category covers housing opportunities and related services, so every property service stays a candidate (P18).",
+   "note": "Meta lists sales, rentals, listings, house hunting, home equity, appraisal and home insurance as housing. It also says 'or related service' without defining it, so other property services stay unresolved.",
    "ask_when": {
     "words": [
      "homes for sale",
@@ -11441,7 +12377,7 @@
    {
     "id": "financial_products_services",
     "api_value": "FINANCIAL_PRODUCTS_SERVICES",
-    "note": "Never CREDIT: FINANCIAL_PRODUCTS_SERVICES replaced it for all versions (M22, B1)."
+    "note": "Never CREDIT: FINANCIAL_PRODUCTS_SERVICES replaced it for all versions (M22, B1). Covers credit for US advertisers and ads reaching the US, Canada and parts of Europe; other financial products in the US (B2). Meta's list does not name cryptocurrency, so crypto rules do not ask for it."
    },
    {
     "id": "issues_elections_politics",
@@ -11451,44 +12387,44 @@
    {
     "id": "online_gambling_and_gaming",
     "api_value": null,
-    "note": "The v25.0 value exists but no page documents it: never output."
+    "note": "The v25.0 value exists, but no Meta page says when a campaign needs it. Unresolved: never output, and no rule asks for it."
    }
   ],
   "sources": [
    {
     "source": "M21",
     "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign-group/v25.0",
-    "retrieved_at": "2026-12-07T22:27:08.005Z",
+    "retrieved_at": "2026-12-26T08:18:10.677Z",
     "quote": "Current available categories are: housing, employment, credit, or issues, elections, and politics."
    },
    {
     "source": "M21a",
     "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign/v25.0",
-    "retrieved_at": "2026-12-07T22:27:19.858Z",
+    "retrieved_at": "2026-12-26T08:18:17.856Z",
     "quote": "Advertisers must specify a special_ad_category for ad campaigns that market housing, employment, and credit."
    },
    {
     "source": "M22",
     "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/audiences/special-ad-category",
-    "retrieved_at": "2026-12-07T22:27:30.623Z",
+    "retrieved_at": "2026-12-26T08:18:24.705Z",
     "quote": "all audience restrictions will be enforced with a hard error"
    },
    {
     "source": "B1",
     "url": "https://www.facebook.com/business/help/298000447747885",
-    "retrieved_at": "2026-12-07T22:21:59.815Z",
+    "retrieved_at": "2026-12-26T08:17:36.065Z",
     "quote": "The Credit Special Ad Category has been replaced by the financial products and services category"
    },
    {
     "source": "M23",
     "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/audiences/special-ad-category",
-    "retrieved_at": "2026-12-07T22:27:30.623Z",
+    "retrieved_at": "2026-12-26T08:18:24.705Z",
     "quote": "Audience options for ads about social issues, elections, or politics are not affected by the special_ad_categories label."
    },
    {
     "source": "M24",
     "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/audiences/special-ad-category",
-    "retrieved_at": "2026-12-07T22:27:30.623Z",
+    "retrieved_at": "2026-12-26T08:18:24.705Z",
     "quote": "This input will replace the CREDIT input as of January 14, 2025."
    }
   ],
@@ -11600,6 +12536,14 @@
    {
     "id": "V3-6",
     "change": "Outcome messages say pending, needs information or not assessed where that is the case, and never claim Meta's approval."
+   },
+   {
+    "id": "V3-7",
+    "change": "Financial products carry only the conditions Meta states for each kind. 18+ covers credit cards, loans and insurance. Tax and accounting help, gift cards and store rewards are not financial products. Buy-now-pay-later, other credit and physical bullion sold as an investment stay unresolved."
+   },
+   {
+    "id": "V3-8",
+    "change": "Special ad categories say where they apply. The gambling one is not asked for, because no Meta page says when it is needed. Dating is 18+. Property valuation counts as housing, as on Meta's list."
    }
   ],
   "kept_limits": [

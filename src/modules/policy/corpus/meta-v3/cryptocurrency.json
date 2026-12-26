@@ -38,8 +38,17 @@
       "description": "A crypto exchange: Meta allows it with a licence and written permission, so it is pending. v1 did not assess the category.",
       "product": {"category_id": "se-7-2", "title": "Digital asset exchange onboarding service", "vendor": "Sample Advisory Co"},
       "answers": {"financial_offer": ["crypto_trading"]},
-      "note": "PR #100 review (mutation coverage): witnesses the removal of requirement REQ-financial-offer outcome 2 (cry.trading_platform_withheld).",
-      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"financial_insurance": "restricted", "cryptocurrency": "restricted"}, "constraint_rules": ["cry.trading_platform_withheld", "fin.withheld"], "reasons": ["sac_candidate:financial_products_services"]}
+      "note": "PR #100 review (mutation coverage): witnesses the removal of the requirement REQ-financial-offer outcome for cry.trading_platform_withheld.",
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"cryptocurrency": "restricted"}, "constraint_rules": ["cry.trading_platform_withheld"], "reasons": []}
+    },
+    {
+      "id": "cry.trading_platform_withheld:matching:02",
+      "rule": "cry.trading_platform_withheld",
+      "case_type": "matching",
+      "description": "A shipping add-on whose owner names a crypto trading service: the condition holds in a category that asks for another reason.",
+      "product": {"category_id": "pa-6", "title": "Protection add-on with trading account", "vendor": "Example Outfitters"},
+      "answers": {"financial_offer": ["crypto_trading"]},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"cryptocurrency": "restricted"}, "constraint_rules": ["cry.trading_platform_withheld"], "reasons": []}
     },
     {
       "id": "cry.trading_platform_withheld:contradictory_evidence:01",
@@ -48,7 +57,7 @@
       "description": "The owner names both a trading service and another crypto product: the condition stays.",
       "product": {"category_id": "bi-7", "title": "Coin custody and staking plan", "vendor": "Sample Services"},
       "answers": {"financial_offer": ["crypto_trading", "crypto_other"]},
-      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"financial_insurance": "restricted", "cryptocurrency": "restricted"}, "constraint_rules": ["cry.trading_platform_withheld", "fin.withheld"], "reasons": ["sac_candidate:financial_products_services"]}
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"cryptocurrency": "restricted"}, "constraint_rules": ["cry.trading_platform_withheld"], "reasons": []}
     },
     {
       "id": "cry.no_permission_needed:matching:01",

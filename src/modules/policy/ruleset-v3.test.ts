@@ -74,7 +74,7 @@ describe("every rule is traced to Meta", () => {
     const problems: string[] = [];
     const sources = new Map((v3.sources as Json[]).map((s) => [s.id, s]));
     for (const r of rules) {
-      if (!r.meta_section || r.checked_on !== "2026-12-25") problems.push(`${r.id}: section or date`);
+      if (!r.meta_section || r.checked_on !== "2026-12-26") problems.push(`${r.id}: section or date`);
       if (!r.sources.length) problems.push(`${r.id}: no source`);
       for (const q of r.sources) {
         if (!META.test(q.url) || !q.quote || sources.get(q.source)?.url !== q.url || sources.get(q.source)?.retrieved_at !== q.retrieved_at) problems.push(`${r.id}: ${q.source}`);
@@ -95,6 +95,29 @@ describe("every rule is traced to Meta", () => {
 
   it("never restricts on Meta's Commerce Policies alone: they only explain a term the Advertising Standards use", () => {
     for (const r of rules.filter((x) => x.outcome !== "does_not_apply")) expect(r.sources.some((q: Json) => !COMMERCE.includes(q.source)), r.id).toBe(true);
+  });
+
+  it("sets no global age that one of its own quotes does not state", () => {
+    const aged = rules.filter((r) => r.constraints.some((c: Json) => c.type === "min_age" && c.scope === "global"));
+    expect(aged.length).toBeGreaterThan(10);
+    for (const r of aged) for (const c of r.constraints.filter((x: Json) => x.type === "min_age" && x.scope === "global")) {
+      expect(r.sources.some((q: Json) => q.quote.includes(String(c.age))), `${r.id} ${c.age}`).toBe(true);
+    }
+  });
+
+  it("keeps a requirement on the advertiser, the ad account or the campaign apart from a prohibition", () => {
+    const LEVEL: Record<string, string> = { product: "product", advertiser_entity: "advertiser", meta_business: "advertiser", meta_ad_account: "ad account" };
+    for (const r of rules) {
+      const requirements = r.constraints.filter((c: Json) => ["external_authorisation", "sac_candidate"].includes(c.type));
+      for (const c of requirements) if (c.type === "external_authorisation") expect(LEVEL[c.holder_type], r.id).toBeDefined();
+      if (r.outcome === "prohibited") expect(r.constraints, r.id).toEqual([]);
+      if (requirements.length) expect(r.outcome, r.id).toBe("restricted");
+    }
+  });
+
+  it("asks for a special ad category only where a Meta page says when it is needed", () => {
+    const groups = new Set(rules.flatMap((r) => r.constraints.filter((c: Json) => c.type === "sac_candidate").map((c: Json) => c.group as string)));
+    expect([...groups].sort()).toEqual(["employment", "financial_products_services", "housing", "issues_elections_politics"]);
   });
 
   it("lists every rule, with its sources, in the source register", () => {
@@ -131,11 +154,69 @@ describe("no Omnitarget restriction is left", () => {
   it("keeps every prohibition v1 took from Meta's text, and removes no country limit", () => {
     const kept = (v1.rules as Json[]).filter((r) => r.outcome === "prohibited" && r.basis !== "v1_restriction" && !r.id.includes("p21"));
     for (const r of kept) expect(rules.find((x) => x.id === r.id)?.outcome, r.id).toBe("prohibited");
-    for (const r of (v1.rules as Json[]).filter((x) => x.outcome === "restricted")) {
+    // fin.withheld is the one rule v3 splits: v1 put 18+ on every financial product (see "financial products" below).
+    for (const r of (v1.rules as Json[]).filter((x) => x.outcome === "restricted" && x.id !== "fin.withheld")) {
       const now = rules.find((x) => x.id === r.id) as Json;
       const limits = (x: Json) => x.constraints.filter((c: Json) => ["min_age", "excluded_countries", "allowed_countries_only"].includes(c.type)).map((c: Json) => JSON.stringify([c.type, c.scope, c.country, c.age, c.countries]));
       expect(limits(now), r.id).toEqual(expect.arrayContaining(limits(r)));
     }
+  });
+});
+
+describe("financial products carry only the conditions Meta states for each kind", () => {
+  const SERVICE = { category_id: "se-7-2", title: "Client service" };
+  const requirementsFor = (value: string) => {
+    const { decision, primary_reason, assessment } = assess(corpusEvidence(DEFAULTS, SERVICE, 1), { financial_offer: [value] });
+    return {
+      decision, primary_reason, minAge: targetingFor(assessment.constraints, "DE").min_age,
+      templates: assessment.requirements.flatMap((r) => (r.kind === "external_authorisation" ? [r.template] : [])).sort(),
+      campaign: assessment.requirements.flatMap((r) => (r.kind === "sac_candidate" ? [r] : [])),
+      requirements: assessment.requirements,
+    };
+  };
+  const VERIFIED = ["financial_regulatory_licence", "meta_advertiser_verification"];
+
+  it.each(["credit_card", "loans", "insurance"])("sets 18+ for %s, as Meta does", (value) => {
+    expect(requirementsFor(value)).toMatchObject({ decision: "withhold", primary_reason: "requirement_outstanding", minAge: 18, templates: VERIFIED });
+  });
+
+  it.each(["investment", "other_financial", "other_credit", "physical_metal", "crypto_trading", "crypto_other", "none"])("sets no age for %s, because Meta states none", (value) => {
+    expect(requirementsFor(value).minAge).toBeNull();
+  });
+
+  it("asks an investment advertiser for the United States condition as its own requirement, for the United States only", () => {
+    const { templates, requirements, primary_reason } = requirementsFor("investment");
+    expect(primary_reason).toBe("requirement_outstanding");
+    expect(templates).toEqual([...VERIFIED, "us_investment_brokerage_or_adviser"].sort());
+    for (const r of requirements) if (r.kind === "external_authorisation") expect(r.applies_in, r.template).toEqual(r.template === "us_investment_brokerage_or_adviser" ? ["US"] : undefined);
+    for (const value of ["credit_card", "loans", "insurance", "other_financial"]) expect(requirementsFor(value).templates, value).toEqual(VERIFIED);
+  });
+
+  it("limits the special ad category to the places Meta lists: credit more widely than the rest", () => {
+    for (const value of ["credit_card", "loans"]) expect(requirementsFor(value).campaign[0].applies_in, value).toEqual(expect.arrayContaining(["US", "CA", "GB", "DE"]));
+    for (const value of ["insurance", "investment", "other_financial"]) expect(requirementsFor(value).campaign[0].applies_in, value).toEqual(["US"]);
+    expect(requirementsFor("crypto_trading").campaign).toEqual([]);
+  });
+
+  it("leaves what Meta does not settle unresolved, and never calls it prohibited", () => {
+    for (const value of ["other_credit", "physical_metal"]) expect(requirementsFor(value), value).toMatchObject({ decision: "withhold", primary_reason: "unresolved" });
+    expect(requirementsFor("other_credit").templates).toEqual(VERIFIED);
+  });
+
+  it("clears tax and accounting help, which Meta says is not a financial product", () => {
+    expect(run({ category_id: "bi-7", title: "Bookkeeping for small shops" }, { financial_offer: ["none"] })).toMatchObject({ decision: "allow" });
+    expect(rules.find((r) => r.id === "fin.mention_only")?.sources.map((q: Json) => q.quote)).toContain("Tax and accounting services");
+  });
+
+  it("asks the question in both areas or in neither, so a crypto answer always reaches the crypto rule", () => {
+    const asks = (area: unknown) => JSON.stringify(area ?? null).includes("REQ-financial-offer") || (area as Json | undefined)?.match === "cry.no_permission_needed";
+    let pairs = 0;
+    for (const e of v3.taxonomy_map.entries as Json[]) {
+      expect(asks(e.areas.financial_insurance), e.node).toBe(asks(e.areas.cryptocurrency));
+      if (asks(e.areas.financial_insurance)) pairs++;
+    }
+    expect(pairs).toBeGreaterThan(20);
+    expect(run({ category_id: "pa-6", title: "Shipping add-on" }, { financial_offer: ["crypto_trading"] })).toMatchObject({ reason: "requirement_outstanding", rules: ["cry.trading_platform_withheld"] });
   });
 });
 

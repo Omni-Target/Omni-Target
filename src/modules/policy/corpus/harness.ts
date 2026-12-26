@@ -20,9 +20,14 @@ import { normaliseSignalText, signalHits, signalTexts } from "../signals";
 
 export const CORPUS_ASSESSED_AT = "2026-12-10T00:00:00.000Z";
 
-/** The channel registry pointing at a Meta ruleset version: the committed one names v1, so a draft is tested on a changed copy. */
-export function registryAt(channels: unknown, version: number): RegistryLoad {
-  return prepareRegistry(JSON.parse(JSON.stringify(channels).replaceAll("meta/v1.json", `meta/v${version}.json`)));
+/**
+ * The channel registry pointing at one ruleset version. The committed registry names the version in use, so any other
+ * version (a draft, or an older one) is evaluated on a changed copy; the committed file is never written.
+ */
+export function registryAt(channels: unknown, version: number, channel = "meta"): RegistryLoad {
+  const copy = structuredClone(channels) as { channels?: Array<{ channel?: unknown; ruleset?: unknown }> };
+  for (const entry of copy.channels ?? []) if (entry.channel === channel && entry.ruleset !== undefined) entry.ruleset = `${channel}/v${version}.json`;
+  return prepareRegistry(copy);
 }
 const ANSWERED_AT = "2026-12-09T00:00:00.000Z";
 const SHOPIFY_UPDATED_AT = "2026-12-01T00:00:00.000Z";

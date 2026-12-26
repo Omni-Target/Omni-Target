@@ -351,8 +351,8 @@ describe.each([1, 2, 3] as const)("meta v%i", (VERSION) => {
     it("builds a mutant for every map entry, area resolution, requirement outcome and rule", () => {
       const counts = { map: 0, area: 0, outcome: 0, rule: 0 };
       for (const m of mutants) counts[m.kind]++;
-      expect(counts).toEqual(pin({ map: 120, area: 415, outcome: 64, rule: 51 }, { map: 123, area: 418, outcome: 64, rule: 51 }, { map: 115, area: 551, outcome: 80, rule: 55 }));
-      expect({ fallback: fallbackMutants.length, only_resolution: onlyResolutionMutants.length }).toEqual(pin({ fallback: 189, only_resolution: 410 }, { fallback: 195, only_resolution: 410 }, { fallback: 199, only_resolution: 547 }));
+      expect(counts).toEqual(pin({ map: 120, area: 415, outcome: 64, rule: 51 }, { map: 123, area: 418, outcome: 64, rule: 51 }, { map: 115, area: 551, outcome: 86, rule: 61 }));
+      expect({ fallback: fallbackMutants.length, only_resolution: onlyResolutionMutants.length }).toEqual(pin({ fallback: 189, only_resolution: 410 }, { fallback: 195, only_resolution: 410 }, { fallback: 205, only_resolution: 547 }));
     });
 
     it("generates every valid answer to each question, as answers.ts accepts it, and nothing else, in a fixed order", () => {
@@ -380,7 +380,7 @@ describe.each([1, 2, 3] as const)("meta v%i", (VERSION) => {
         expect(answers.filter((answer) => Array.isArray(answer) && answer.includes("none") && answer.length > 1), id).toEqual([]);
       }
       const sizes = Object.fromEntries([...base.questions.values()].filter((q) => q.kind === "multi_select").map((q) => [q.id, answerSpace(q.id).length]));
-      expect(sizes).toEqual({ composition_origin: 513, design_depiction: 257, financial_offer: pin(257, 257, 513) });
+      expect(sizes).toEqual({ composition_origin: 513, design_depiction: 257, financial_offer: pin(257, 257, 2_049) });
       expect(answerSpace("composition_origin")).toContainEqual(["hemp", "unsure"]);
       expect(answerSpace("composition_origin")).toContainEqual(["real_fur", "human_remains", "unsure"]);
       expect(answerSpace("design_depiction")).toContainEqual(["alcohol", "tobacco", "weapons", "high_risk_drugs", "other_drugs", "political", "social_issue", "unsure"]);
@@ -466,10 +466,10 @@ describe.each([1, 2, 3] as const)("meta v%i", (VERSION) => {
         if (!witnessed) unwitnessed.push(m.label);
       }
       expect(unwitnessed.sort()).toEqual(Object.keys(OUTCOME_PRESERVING).sort());
-      expect(fallbackMutants.length - unwitnessed.length).toBe(pin(168, 174, 178));
+      expect(fallbackMutants.length - unwitnessed.length).toBe(pin(168, 174, 184));
       // Fallback mutants that would turn a corpus product positive or drop one of its constraints, all reported unsafe above.
-      expect(new Set(weakened).size).toBe(pin(82, 90, 85));
-      expect(weakenedClasses).toEqual(pin({ false_clearance: 130, missing_constraint: 39 }, { false_clearance: 147, missing_constraint: 43 }, { false_clearance: 136, missing_constraint: 43 }));
+      expect(new Set(weakened).size).toBe(pin(82, 90, 91));
+      expect(weakenedClasses).toEqual(pin({ false_clearance: 130, missing_constraint: 39 }, { false_clearance: 147, missing_constraint: 43 }, { false_clearance: 143, missing_constraint: 43 }));
     });
 
     it("proves each listed mutant outcome-preserving: every valid answer at every node where it applies gives the same outcome", () => {

@@ -296,6 +296,7 @@ export function evaluatePolicy(ruleset: PreparedRuleset, input: EngineInput): Po
   const restricted = applied.filter((r) => r.outcome === "restricted");
   const constraints: RecordedConstraint[] = [];
   const requirements: OutstandingRequirement[] = [];
+  const scope = (constraint: Record<string, unknown>) => (constraint.applies_in ? { applies_in: [...(constraint.applies_in as string[])] } : {});
   for (const r of restricted) {
     for (const constraint of r.constraints) {
       constraints.push({ rule: r.id, area: r.area, constraint: { ...constraint } });
@@ -304,10 +305,10 @@ export function evaluatePolicy(ruleset: PreparedRuleset, input: EngineInput): Po
         const holderType = String(constraint.holder_type);
         requirements.push({
           kind: "external_authorisation", rule: r.id, area: r.area, template, holder_type: holderType, issuer: [...(constraint.issuer as string[])],
-          status: authorisationStatus(input.authorisations, { template, holder_type: holderType }, input.assessedAt),
+          status: authorisationStatus(input.authorisations, { template, holder_type: holderType }, input.assessedAt), ...scope({ ...constraint }),
         });
       } else if (constraint.type === "sac_candidate") {
-        requirements.push({ kind: "sac_candidate", rule: r.id, area: r.area, group: String(constraint.group), reason: String(constraint.reason) });
+        requirements.push({ kind: "sac_candidate", rule: r.id, area: r.area, group: String(constraint.group), reason: String(constraint.reason), ...scope({ ...constraint }) });
       } else if (!isKnownConstraintType(constraint.type)) {
         // A constraint the engine cannot apply must not be dropped silently: it withholds the product.
         requirements.push({ kind: "unrecognised_constraint", rule: r.id, area: r.area, constraint_type: constraint.type });

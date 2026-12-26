@@ -41,6 +41,15 @@
       "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"employment": "restricted"}, "constraint_rules": ["sac.employment"], "reasons": ["sac_candidate:employment"]}
     },
     {
+      "id": "sac.employment:matching:02",
+      "rule": "sac.employment",
+      "case_type": "matching",
+      "description": "A professional certification programme: on Meta's list of employment ads.",
+      "product": {"category_id": "se-3-1", "title": "Forklift operator certification programme", "vendor": "Sample People Co"},
+      "answers": {"employment_offer": "jobs_or_recruitment"},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"employment": "restricted"}, "constraint_rules": ["sac.employment"], "reasons": ["sac_candidate:employment"]}
+    },
+    {
       "id": "sac.employment:missing_evidence:01",
       "rule": "sac.employment",
       "case_type": "missing_evidence",
