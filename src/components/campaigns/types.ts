@@ -11,7 +11,8 @@ export interface GeneratedCopy {
   primaryText: string;
   description: string;
   cta: string;
-  copywriterNote: string;
+  /** Null when the brief has none: shown as absent, never filled in. */
+  copywriterNote: string | null;
 }
 
 export interface BudgetStrategy {

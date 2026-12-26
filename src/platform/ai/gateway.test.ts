@@ -6,6 +6,7 @@ import {
   APIError,
   APIUserAbortError,
 } from "@anthropic-ai/sdk";
+import { z } from "zod";
 
 // Model access, fault injection (Phase 6, task 3; AI-04, F8, F9). The client, clock, wait and record store are injected,
 // so no call leaves the process and no time passes.
@@ -14,6 +15,7 @@ vi.mock("./records", () => ({ insertAttempt: vi.fn(), settleAttempt: vi.fn() }))
 import type { AttemptRecord } from "./attempts";
 import type { ModelMessage, ModelRequest } from "./client";
 import { failureBody, FAILURE_MESSAGES, FAILURE_STATUS, ModelCallError } from "./failures";
+import { responseContract } from "./structured-output";
 import { callModel, classifyError, settleModelAttempt, startGenerationRun, stopOutcome, type GatewayDeps } from "./gateway";
 import { MAX_TRANSIENT_RETRIES, MIN_ATTEMPT_MS, MODEL_BUDGET_MS, MODEL_ROUTING_VERSION, PRICE_VERSION, RETRY_WAIT_MS, STEP_CONFIG } from "./models";
 
@@ -21,7 +23,10 @@ const SECRET_PRODUCT_TEXT = "Hand-beaded cowrie trousers, a private catalogue de
 const request: ModelRequest = {
   system: "You write ad copy.",
   messages: [{ role: "user", content: SECRET_PRODUCT_TEXT }],
+  output: responseContract(z.strictObject({})),
 };
+const answer = (value: unknown): Partial<ModelMessage> =>
+  ({ content: [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value), citations: null }] });
 
 function message(overrides: Partial<ModelMessage> = {}): ModelMessage {
   return {
@@ -80,14 +85,18 @@ async function failure(promise: Promise<unknown>): Promise<ModelCallError> {
 
 describe("a successful attempt", () => {
   it("sends the prompt with the configured model, output cap and thinking, a timeout and no SDK retries", async () => {
-    const h = harness([message({ stop_reason: "tool_use" })]);
-    const result = await callModel("targeting", { ...request, tools: [], tool_choice: { type: "tool", name: "t" } }, h.run, h.deps);
-    expect(result).toMatchObject({ step: "targeting", attempt: 1, recordId: "record-1", summaryIndex: 0 });
+    const h = harness([message()]);
+    const result = await callModel("targeting", request, h.run, h.deps);
+    expect(result).toMatchObject({ step: "targeting", attempt: 1, recordId: "record-1", summaryIndex: 0, output: {} });
     expect(h.calls).toHaveLength(1);
     expect(h.calls[0].body).toMatchObject({
       model: STEP_CONFIG.targeting.model, max_tokens: STEP_CONFIG.targeting.maxTokens, thinking: { type: "disabled" },
-      system: request.system, messages: request.messages, tool_choice: { type: "tool", name: "t" },
+      system: request.system, messages: request.messages,
+      output_config: { format: { type: "json_schema", schema: request.output.schema } },
     });
+    // Structured JSON is the answer itself: no step offers or forces a tool.
+    expect(h.calls[0].body).not.toHaveProperty("tools");
+    expect(h.calls[0].body).not.toHaveProperty("tool_choice");
     expect(h.calls[0].options).toEqual({ timeout: STEP_CONFIG.targeting.timeoutMs, maxRetries: 0 });
   });
 
@@ -126,7 +135,7 @@ describe("a successful attempt", () => {
 });
 
 describe("only the prompt can be set by a caller", () => {
-  it.each(["model", "max_tokens", "thinking", "betas", "metadata", "stream", "temperature", "service_tier"])("rejects %s before any call or record", async (field) => {
+  it.each(["model", "max_tokens", "thinking", "betas", "metadata", "stream", "temperature", "service_tier", "tools", "tool_choice", "output_config"])("rejects %s before any call or record", async (field) => {
     const h = harness([message()]);
     await expect(callModel("copy", { ...request, [field]: "x" } as unknown as ModelRequest, h.run, h.deps)).rejects.toThrow(`model request field not allowed: ${field}`);
     expect(h.calls).toHaveLength(0);
@@ -206,6 +215,62 @@ describe("fault injection: every failure is coded, bounded and recorded", () => 
     expect(h.calls).toHaveLength(1);
     expect(h.rows[0]).toMatchObject({ outcome: "output_truncated", stop_reason: "max_tokens" });
   });
+
+  it.each(["tool_use", "stop_sequence", "pause_turn", "a_reason_added_later", null])("stop reason %s fails closed as output_invalid, even with a valid answer", async (reason) => {
+    const h = harness([message({ stop_reason: reason as ModelMessage["stop_reason"] }), message()]);
+    expect(await failure(callModel("copy", request, h.run, h.deps))).toMatchObject({ code: "output_invalid", detail: `stop_reason ${reason}` });
+    expect(h.calls).toHaveLength(1);
+    expect(h.rows.map((r) => [r.outcome, r.stop_reason])).toEqual([["output_invalid", reason]]);
+  });
+});
+
+describe("the answer is checked against the contract it was asked for (Task 5)", () => {
+  const output = responseContract(z.strictObject({ cta: z.enum(["Shop Now", "Learn More"]), note: z.string().nullable() }));
+  const typed: ModelRequest<{ cta: "Shop Now" | "Learn More"; note: string | null }> = { ...request, output };
+
+  it("returns the parsed answer", async () => {
+    const h = harness([message(answer({ cta: "Shop Now", note: null }))]);
+    expect((await callModel("copy", typed, h.run, h.deps)).output).toEqual({ cta: "Shop Now", note: null });
+  });
+
+  it("reads past a thinking block, which copy may return", async () => {
+    const h = harness([message({ content: [{ type: "thinking", thinking: "", signature: "s" }, { type: "text", text: '{"cta":"Shop Now","note":null}', citations: null }] as ModelMessage["content"] })]);
+    expect((await callModel("copy", typed, h.run, h.deps)).output.cta).toBe("Shop Now");
+  });
+
+  it.each([
+    ["no text at all", { content: [] }, "answer: not_json"],
+    ["text that is not JSON", answer(SECRET_PRODUCT_TEXT), "answer: not_json"],
+    ["JSON inside a code fence", answer('```json\n{"cta":"Shop Now","note":null}\n```'), "answer: not_json"],
+    ["a cut-off object", answer('{"cta":"Shop Now"'), "answer: not_json"],
+    ["a missing property", answer({ cta: "Shop Now" }), "note: invalid_type"],
+    ["an extra property", answer({ cta: "Shop Now", note: null, title: SECRET_PRODUCT_TEXT }), "answer: unrecognized_keys"],
+    ["a value outside the list", answer({ cta: "Get Offer", note: null }), "cta: invalid_value"],
+    ["the wrong type", answer({ cta: "Shop Now", note: 4 }), "note: invalid_type"],
+    ["an array", answer([]), "answer: invalid_type"],
+  ])("%s ends as output_invalid: recorded once with its cost, never retried, and never quoted", async (_label, overrides, detail) => {
+    const h = harness([message(overrides), message()]);
+    const error = await failure(callModel("copy", typed, h.run, h.deps));
+    expect(error).toMatchObject({ code: "output_invalid", detail });
+    expect(error.message).not.toContain(SECRET_PRODUCT_TEXT);
+    expect(h.calls).toHaveLength(1);
+    expect(h.rows).toHaveLength(1);
+    expect(h.rows[0]).toMatchObject({ outcome: "output_invalid", stop_reason: "end_turn", input_tokens: 1000 });
+    expect(h.rows[0].cost_usd).toBeGreaterThan(0);
+    expect(JSON.stringify(h.rows)).not.toContain(SECRET_PRODUCT_TEXT);
+    expect(h.run.attempts.map((a) => a.outcome)).toEqual(["output_invalid"]);
+  });
+
+  it("records a prompt version that changes with the schema, the listed buttons included", async () => {
+    const version = async (options: [string, ...string[]]) => {
+      const h = harness([message(answer({ cta: "Learn More" }))]);
+      await callModel("copy", { ...request, output: responseContract(z.strictObject({ cta: z.enum(options) })) }, h.run, h.deps);
+      return h.rows[0].prompt_version;
+    };
+    const learnMore = await version(["Learn More"]);
+    expect(await version(["Learn More"])).toBe(learnMore);
+    expect(await version(["Shop Now", "Learn More"])).not.toBe(learnMore);
+  });
 });
 
 describe("the run's deadline bounds every attempt", () => {
@@ -280,9 +345,11 @@ describe("the verdict on an attempt's output", () => {
 describe("classification", () => {
   it("maps stop reasons", () => {
     expect(stopOutcome("end_turn")).toBe("ok");
-    expect(stopOutcome("tool_use")).toBe("ok");
     expect(stopOutcome("refusal")).toBe("model_refused");
     expect(stopOutcome("max_tokens")).toBe("output_truncated");
+    for (const other of ["tool_use", "stop_sequence", "pause_turn", "a_reason_added_later", "", null, undefined]) {
+      expect(stopOutcome(other), String(other)).toBe("output_invalid");
+    }
   });
 
   it("retries only what one more attempt could fix", () => {

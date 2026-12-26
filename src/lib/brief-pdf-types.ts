@@ -80,7 +80,7 @@ export interface BriefPDFParams {
     primaryText: string;
     description: string;
     cta: string;
-    copywriterNote: string;
+    copywriterNote: string | null;
   };
   creative_hooks?: CreativeHook[];
   advantage_plus_guidance?: AdvantagePlusGuidance;

@@ -5,6 +5,7 @@ import Anthropic, {
   APIError,
   APIUserAbortError,
 } from "@anthropic-ai/sdk";
+import type { ResponseContract } from "./structured-output";
 
 /**
  * The model client factory (Phase 6, task 3; D5, F8, F9). The only file in the application that imports the Anthropic
@@ -17,23 +18,33 @@ import Anthropic, {
 export type ModelMessage = Anthropic.Message;
 export type ModelMessageParam = Anthropic.MessageParam;
 export type ModelContentBlockParam = Anthropic.ContentBlockParam;
-export type ModelTool = Anthropic.Tool;
-export type ModelToolChoice = Anthropic.ToolChoice;
 export type ModelSystem = string | Anthropic.TextBlockParam[];
 export type ModelUsage = Anthropic.Usage;
 
-/** The fields a caller may set. Model, output cap and thinking come from configuration; nothing else is allowed. */
-export interface ModelRequest {
+/**
+ * The fields a caller may set: the prompt, and what the answer must be. Model, output cap and thinking come from
+ * configuration; nothing else is allowed. No step uses tools: every answer is structured JSON (task 5).
+ */
+export interface ModelRequest<T = unknown> {
   system: ModelSystem;
   messages: ModelMessageParam[];
-  tools?: ModelTool[];
-  tool_choice?: ModelToolChoice;
+  output: ResponseContract<T>;
+}
+
+/** The request as sent. */
+export interface ModelRequestBody {
+  system: ModelSystem;
+  messages: ModelMessageParam[];
+  output_config: { format: Anthropic.JSONOutputFormat };
+  model: string;
+  max_tokens: number;
+  thinking?: { type: "disabled" };
 }
 
 export interface ModelClient {
   messages: {
     create(
-      body: ModelRequest & { model: string; max_tokens: number; thinking?: { type: "disabled" } },
+      body: ModelRequestBody,
       options: { timeout: number; maxRetries: 0; signal?: AbortSignal },
     ): Promise<ModelMessage>;
   };

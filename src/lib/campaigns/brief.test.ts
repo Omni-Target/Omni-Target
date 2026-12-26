@@ -889,6 +889,25 @@ describe("buildBriefHTML tests", () => {
     expect(html).toContain("word-spacing:normal;");
   });
 
+  it("shows a missing writer's note as absent, and a saved one as it was written (Phase 6, task 5; D7)", async () => {
+    const payloadWith = (copywriterNote: string | null) => buildBriefPdfPayload({
+      brandName: "K | KASA", productName: "Ego Pants", productPrice: 120000, goal: "Drive Website Sales", generatedCopy: { ...copy, copywriterNote },
+      selectedCta: "Shop Now", aiInsights: baseInsights(1), storeInsights: null, selectedDuration: 7, selectedStrategyIndex: 1, gatewayInsight: null, isNewLaunch: false,
+    });
+    for (const missing of [null, ""]) {
+      const payload = payloadWith(missing);
+      expect(payload.copy.copywriterNote).toBeNull();
+      const html = await buildBriefHTML(payload);
+      expect(html).not.toContain("Creative Hook Strategy &amp; Positioning");
+      expect(html).not.toContain("Creative Hook Strategy & Positioning");
+      expect(html).not.toMatch(/Written to catch|>null</);
+    }
+    // A brief saved before this task keeps the text it was saved with, the old default included.
+    for (const saved of ["Lead with value.", "Written to catch feed attention, highlight the genuine craftsmanship of Ego Pants, and encourage shoppers to visit your store and buy."]) {
+      expect(await buildBriefHTML(payloadWith(saved))).toContain(saved);
+    }
+  });
+
   it("renders founder-friendly Yellow Light friction checks and Red Light testing spend range", async () => {
     const payload = buildBriefPdfPayload({
       // S0.6: spend checkpoints derive from the merchant's own cap (₦70,000 over 7 days).

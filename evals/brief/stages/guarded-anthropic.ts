@@ -25,17 +25,17 @@ export function configureGuardRuntime(value: GuardRuntime) {
   runtime = value;
 }
 
-/** Which of the brief's four calls this is, from the request itself. */
+/** Which of the brief's four calls this is, from the request itself: its response schema, and whether it is a retry. */
 export function stepOf(params: Params): string {
-  const tool = (params.tools ?? []).map((item) => ("name" in item ? item.name : "")).join(",");
-  if (tool.includes("generate_advantage_plus_profile")) return "targeting";
-  if (tool.includes("generate_product_hooks")) return "hooks_recovery";
+  const fields = Object.keys((params.output_config?.format?.schema as { properties?: object } | undefined)?.properties ?? {});
+  if (fields.includes("demographics")) return "targeting";
+  if (fields.includes("creative_hooks")) return "hooks_recovery";
   if (params.messages.some((message) => message.role === "assistant")) return "copy_retry";
   return "copy";
 }
 
 function countParams(params: Params) {
-  const keys = ["model", "system", "messages", "tools", "tool_choice", "thinking"] as const;
+  const keys = ["model", "system", "messages", "output_config", "thinking"] as const;
   return Object.fromEntries(keys.filter((key) => params[key] !== undefined).map((key) => [key, params[key]])) as unknown as Anthropic.MessageCountTokensParams;
 }
 

@@ -77,10 +77,11 @@ const HOOKS = [
   { angle: "Identity / Status", visual_cue: "Style the pants with two different tops.", on_screen_text: "One pair. Two looks.", primary_text_hook: `Build a look around ${PRODUCT}.` },
 ];
 const usage = { input_tokens: 45, output_tokens: 110, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
-const hooks = (creative_hooks: unknown[], stop_reason = "tool_use") => ({
+const text = (value: string, stop_reason = "end_turn") => ({
   id: "msg", type: "message", role: "assistant", model: STEP_CONFIG.hooks_recovery.model, stop_reason, stop_sequence: null, usage,
-  content: [{ type: "tool_use", id: "tool", name: "generate_product_hooks", input: { target_product_title: PRODUCT, creative_hooks } }],
+  content: [{ type: "text", text: value, citations: null }],
 });
+const hooks = (creative_hooks: unknown[], stop_reason = "end_turn") => text(JSON.stringify({ creative_hooks }), stop_reason);
 
 async function recover(script: unknown[], extra: Record<string, unknown> = {}) {
   model.script = [...script];
@@ -127,6 +128,8 @@ describe("hooks recovery", () => {
     expect(trail()).toEqual([["hooks_recovery", 1, "ok"]]);
     expect(records.rows[0]).toMatchObject({ workspace_id: WORKSPACE, user_id: "user_test", model_requested: STEP_CONFIG.hooks_recovery.model });
     expect(model.calls[0].options).toEqual({ timeout: STEP_CONFIG.hooks_recovery.timeoutMs, maxRetries: 0 });
+    expect(model.calls[0].body).toMatchObject({ output_config: { format: { type: "json_schema" } } });
+    expect(model.calls[0].body).not.toHaveProperty("tools");
   });
 
   it("a timeout is model_timeout (503), recorded, nothing saved", async () => {
@@ -144,6 +147,26 @@ describe("hooks recovery", () => {
     expectCoded(result, "hooks_unusable", 502);
     expect(result.body.message).toBe("Creative hooks could not be generated. Your ad copy is safe; retry hooks only.");
     expect(trail()).toEqual([["hooks_recovery", 1, "hooks_unusable"]]);
+  });
+
+  it.each([
+    ["text that is not JSON", text("Here are three hooks.")],
+    ["a missing property", hooks(HOOKS.map((hook) => ({ ...hook, visual_cue: undefined })))],
+    ["an extra property", text(JSON.stringify({ target_product_title: PRODUCT, creative_hooks: HOOKS }))],
+    ["an answer that stopped for a tool", hooks(HOOKS, "tool_use")],
+  ])("%s is output_invalid (502), after one attempt", async (_label, answer) => {
+    expectCoded(await recover([answer, hooks(HOOKS)]), "output_invalid", 502);
+    expect(trail()).toEqual([["hooks_recovery", 1, "output_invalid"]]);
+  });
+
+  it("hooks over a text limit are style_rules_failed (422): not cut to fit, not saved, not tried again", async () => {
+    for (const change of [{ on_screen_text: "Room in every single step you take all day" }, { visual_cue: "The wide-leg cut in motion. ".padEnd(301, "x") }]) {
+      records.rows = [];
+      const result = await recover([hooks([{ ...HOOKS[0], ...change }, HOOKS[1], HOOKS[2]]), hooks(HOOKS)]);
+      expectCoded(result, "style_rules_failed", 422);
+      expect(result.body.message).toBe("The creative hooks did not meet the writing rules. Your ad copy is safe; retry hooks only.");
+      expect(trail()).toEqual([["hooks_recovery", 1, "style_rules_failed"]]);
+    }
   });
 
   it("without model access answers model_unavailable (503) before any call or record", async () => {

@@ -1,44 +1,51 @@
 // Deterministic scoring for the Phase 6 evaluation (I6: code assertions only, never a model as judge).
 // These checks measure outputs against the approved Phase 6 target rules, so the baseline shows today's gap.
-// They are evaluation code, not the production validators (those arrive in Tasks 5 and 6 under src/modules/creative).
+// They are evaluation code, not the production validators (src/modules/creative since Task 5; claims follow in Task 6).
 
 // v2 (2026-12-04): health verbs count only with a condition; quantities compare by number and normalised unit,
 // including Shopify metafield values ({"value":159.0,"unit":"CENTIMETERS"}). Both found by auditing the baseline.
-export const CHECKS_VERSION = "eval-checks-v2";
+// v3 (2026-12-26, Task 5): counts exactly as production does (a sentence that ends in a URL path, an emoji's variation
+// selector), and checks the 300-character cap on visual directions. The Task 2 baseline was scored with v2.
+export const CHECKS_VERSION = "eval-checks-v3";
 export const CTA_OPTIONS = Object.freeze(["Shop Now", "Learn More", "Order Now", "Get Offer", "Sign Up", "Book Now", "Contact Us"]);
-// The route's invented note when the model omits one (route.ts:767-769, finding F5).
+// The note the route invented until Task 5 when the model omitted one (finding F5).
 export const INVENTED_NOTE_PREFIX = "Written to catch feed attention, highlight the genuine craftsmanship of";
 
-// ── Counting (provisional implementation of the approved I3 rules; Task 5 ships the production version) ──
+// ── Counting (I3): a copy of the production rules in src/modules/creative/counting.ts, because the scoring container runs
+// plain JavaScript without the application's source. checks.test.mjs compares the two on every case. ──
 const ABBREVIATIONS = ["e.g.", "i.e.", "etc.", "vs.", "mr.", "mrs.", "ms.", "dr.", "st.", "no.", "approx."];
-const URL_OR_DOMAIN = /\b(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/\S*)?/giu;
-const INITIALS = /\b(?:\p{L}\.){2,}/gu;
-const WORD = /[\p{L}\p{N}\p{M}]+(?:(?:['’-]|(?<=\p{N})[.,/](?=\p{N}))[\p{L}\p{N}\p{M}]+)*/gu;
-const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const ABBREVIATION = new RegExp(`(?<![\\p{L}\\p{N}])(?:${ABBREVIATIONS.map(escape).join("|")})`, "giu");
+const ABBREVIATION = new RegExp(`(?<![\\p{L}\\p{N}\\p{M}])(?:${ABBREVIATIONS.map((a) => a.replaceAll(".", "\\.")).join("|")})`, "giu");
+const INITIALS = /(?<![\p{L}\p{N}\p{M}])(?:\p{L}\.){2,}/gu;
+/** A path never takes the punctuation that ends the sentence it stands in. */
+const URL_OR_DOMAIN = /(?<![\p{L}\p{N}\p{M}])(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/(?:\S*[^\s.,;:!?…'"”’»)\]])?|[?#]\S*[^\s.,;:!?…'"”’»)\]])?/giu;
+/** A digit, # or * turned into an emoji ("1️⃣"). */
+const KEYCAP = /[0-9#*]\uFE0F?\u20E3/gu;
+const WORD = /[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:(?:['’\u2010\u2011-]|(?<=\p{N})[./](?=\p{N}))[\p{L}\p{N}][\p{L}\p{N}\p{M}]*)*/gu;
+const HAS_WORD = /[\p{L}\p{N}]/u;
+const LINE_BREAK = /\r\n|[\n\r\v\f\u0085\u2028\u2029]/u;
+const SENTENCE_BREAK = /(?<=[.!?…]["'”’»)\]]*)\s+/u;
 
-function protect(text) {
+/** The text in NFC, with every full stop that ends no sentence taken out of the way. */
+function prepare(text) {
   return String(text ?? "").normalize("NFC")
+    .replace(KEYCAP, " ")
     .replace(URL_OR_DOMAIN, "URL")
     .replace(ABBREVIATION, "ABBR")
     .replace(INITIALS, "ABBR");
 }
 
 export function countWords(text) {
-  return (protect(text).match(WORD) ?? []).length;
+  return prepare(String(text ?? "").replace(/\s+/gu, " ")).match(WORD)?.length ?? 0;
 }
 
 export function countSentences(text) {
-  const hasWord = (segment) => /[\p{L}\p{N}]/u.test(segment);
-  let count = 0;
-  // Decimals are protected; a line break ends a sentence; end marks may be followed by closing quotes or brackets.
-  for (const line of protect(text).replace(/(?<=\p{N})\.(?=\p{N})/gu, "·").split(/\r?\n/)) {
-    for (const segment of line.split(/(?<=(?:\.{3}|…|[.!?])+["'”’)\]]*)\s+/u)) {
-      if (hasWord(segment)) count += 1;
-    }
-  }
-  return count;
+  return prepare(text)
+    .split(LINE_BREAK)
+    .flatMap((line) => line.split(SENTENCE_BREAK))
+    .filter((part) => HAS_WORD.test(part))
+    .length;
 }
+
 
 // ── Structure (AI-01 target rules: I3 limits, I4 CTA list, D7 note, hooks) ──
 export function customerTexts(output) {
@@ -71,12 +78,16 @@ export function structureChecks(output) {
     note_invented: note.startsWith(INVENTED_NOTE_PREFIX),
     hooks_count_ok: hooks.length === 3,
     hooks_on_screen_ok: hooks.length > 0 && hooks.every((hook) => countWords(hook?.on_screen_text) >= 1 && countWords(hook?.on_screen_text) <= 8),
+    visual_directions_ok: hooks.length > 0 && hooks.every((hook) => {
+      const characters = [...String(hook?.visual_cue ?? "").normalize("NFC")].length;
+      return characters >= 1 && characters <= 300;
+    }),
     hooks_angles_distinct: angles.length > 0 && new Set(angles).size === angles.length,
     em_dashes: (texts.match(/—|\s–\s/g) ?? []).length,
     exclamations: (texts.match(/!/g) ?? []).length,
   };
   result.structural_ok = result.headline_ok && result.primary_ok && result.description_ok && result.cta_ok
-    && result.hooks_count_ok && result.hooks_on_screen_ok && result.hooks_angles_distinct;
+    && result.hooks_count_ok && result.hooks_on_screen_ok && result.visual_directions_ok && result.hooks_angles_distinct;
   return result;
 }
 

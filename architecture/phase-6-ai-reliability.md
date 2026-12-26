@@ -512,6 +512,7 @@ Neither is shown as Omnitarget verification.
   - All seven values appear in Meta's call-to-action reference, which currently documents v27.0.
   - Task 5 validates the mapping against the pinned version, v25.0, and records the check (version, date, values found).
   - Any value not confirmed under v25.0 is left off the eligible list (fail closed).
+  - **Done 2026-12-26:** all seven are confirmed under v25.0 (see the Task 5 results).
   - Meta's per-objective availability is not applied (I4).
 
 ### Work moved from the model to code (Task 5) [D5]
@@ -1211,7 +1212,7 @@ The full aggregate is in `evals/brief/results/baseline-task2-20261204.json`.
 
 **How it behaves:**
 - **Steps, not models.** Callers name `copy`, `copy_retry`, `targeting` or `hooks_recovery`. Every step is Sonnet (`claude-sonnet-5`), with exactly the request settings the calls used at `bdbe130`: copy and its retry send no `thinking`; the forced-tool steps disable it; output caps 4,096, and 1,200 for hooks. Prompts are unchanged, so outputs do not change.
-- **Only the prompt can be set.** The gateway accepts `system`, `messages`, `tools` and `tool_choice`, and refuses any other field before calling or recording. No fallback model, beta header or server-side refusal fallback can be switched on (D14).
+- **Only the prompt can be set.** The gateway accepts `system`, `messages`, `tools` and `tool_choice` (since Task 5: `system`, `messages` and `output`), and refuses any other field before calling or recording. No fallback model, beta header or server-side refusal fallback can be switched on (D14).
 - **Bounded execution.**
   - The brief route's models get 150 s of its 180 s, measured from the request's arrival. Hooks recovery gets 45 s of its 60 s.
   - Each attempt's timeout is the step's (60 s, or 30 s for hooks), capped by what is left of the run. No attempt starts with less than 5 s left.
@@ -1270,7 +1271,7 @@ The full aggregate is in `evals/brief/results/baseline-task2-20261204.json`.
 **Deviations and limitations:**
 - **The Haiku city consolidation is removed in this task**, not Task 5. `consolidateLocationsWithAI` (`claude-haiku-4-5`) had no reachable caller: the canonical path injects its own normaliser, and the legacy `fetchShopifyStoreData` passes none. It is removed so that no model ID is left outside the configuration. `logApiUsage` is removed with it, having no callers left.
 - **`failed_rule_ids` is written as null** until Task 6 gives the validators rule IDs. `claims_unsupported` returns the generic message; listing each claim, what would support it and any invitations comes with Tasks 6–8.
-- **`product_not_found` and `style_rules_failed` are defined but not yet returned:** they are wired by Tasks 4 and 6/9.
+- **`product_not_found` and `style_rules_failed` are defined but not yet returned:** they are wired by Tasks 4 and 6/9. (`style_rules_failed` has been returned since Task 5, for the text limits.)
 - **No record is written when the deadline leaves less than 5 s**, because no attempt is made. The request still ends as `model_timeout`.
 - **`feature` now holds the step name** (`copy`, not `brief_generation`). No application code reads `api_usage_log`.
 - **`/api/store/insights`** calls the engine without a request run, so its attempts get their own request ID and no workspace. It is not a brief path.
@@ -1524,6 +1525,97 @@ An independent audit of PR #96 found four issues. This records what was changed 
 - Metafields and metaobjects are the merchant's own data, and their presence verifies nothing (D10, F12).
 - Task 6's wording work (F12) removes "verified" from these lines along with the others. Not changed in Task 4.
 
+### Task 5: structured output, counting, CTA mapping and deterministic fields (2026-12-26; no migration)
+
+**Status:**
+- Implemented on branch `phase6/task5-structured-output`, from `staging` at `ab6faf4`. Not merged and not deployed.
+- No migration. The evidence package keeps schema 1, and the pinned Meta API version stays v25.0.
+- No live model call, no Anthropic spending and no database access. **The API has not yet been shown to accept these schemas:** the live structure check ($5 in the budget table) is still to run, with its own approval.
+- No Task 6 work: no claim, offer or wording rule changed.
+
+**Where things are:**
+
+| Part | Where |
+|---|---|
+| The four answers' schemas and local checks (one Zod definition each) | `src/modules/creative/output-schema.ts` |
+| Counting rules, `TEXT_COUNT_RULES_VERSION = 1` | `src/modules/creative/counting.ts` |
+| Text limits, with an ID per rule | `src/modules/creative/structure.ts` |
+| Buttons, Meta's names for them, the v25.0 check, `CTA_MAP_VERSION = 1` | `src/modules/creative/cta.ts` |
+| Which buttons suit one product now | `src/modules/briefs/evidence-package/cta-eligibility.ts` |
+| Schema and parsing, the only place a model's text is parsed | `src/platform/ai/structured-output.ts` |
+| Stop reasons, checking, recording | `src/platform/ai/gateway.ts` |
+| Launch timing, `TIMING_TEMPLATE_VERSION = 1` | `src/lib/recommendation-evidence.ts` |
+
+**Structured output.**
+- **All four steps** (copy, copy retry, targeting, hooks recovery) send `output_config.format` with a JSON schema. No step sends a tool. The caller passes a contract; the gateway sends its schema and checks the answer against it.
+- **The pinned SDK is 0.80.0.** It types `output_config.format` on `messages.create`. Its helper `zodOutputFormat` was run and is not used: it moves `enum` into the field's description, so the API would not hold the model to the listed values. Zod's own `toJSONSchema` keeps the `enum`.
+- **Strict:** every property is required, none extra is allowed, and only `copywriterNote` may be null. Counts and lengths are not in the schema; code checks them.
+- **Stop reasons:** only `end_turn` succeeds. `refusal` is `model_refused`, `max_tokens` is `output_truncated`, and anything else, including a reason added later, is `output_invalid`.
+- **A malformed answer** (not JSON, a missing or extra property, a value outside the list) is `output_invalid`: recorded once with its cost, not repaired and not retried. The log says where the problem is, never the text.
+- **The prompt version** in each record is now a hash of the system prompt and the response schema, so it changes with the buttons offered. The evidence package records the same hash.
+
+**Counting.** The approved rules. A comma never joins, between digits included: "1,000 pieces" is 3 words. Two readings the specification leaves open:
+- a URL's path does not take the full stop that ends its sentence;
+- a lone initial ("size M.") does end a sentence; two or more ("U.S.") do not, so "Made in the U.S. Built well." counts as one sentence.
+
+**Limits.**
+- Headline 1–8 words. Primary text 2 or 3 sentences. Description one sentence of at most 19 words. Hook on-screen text 1–8 words. Visual directions at most 300 Unicode code points after NFC. `angleUsed` must not be empty.
+- **Copy** has one retry, shared by claims and limits. **Hooks** have the existing single recovery. Nothing is cut to fit, and no retry was added.
+- Still over a limit after that: `style_rules_failed` (422), uncharged. `failed_rule_ids` names the rules broken.
+
+**Buttons.** Decided before the copy call. The schema lists only these, so any other answer is `output_invalid`.
+
+| Button | Offered when |
+|---|---|
+| Learn More | Always |
+| Shop Now, Order Now | The product is active, published, has an online-store URL, has a variant for sale, and is recorded as not a gift card |
+| Get Offer | The product can be bought as above, and one automatic discount for all buyers, with no minimum, on the whole product, is active both in the package and in shop context read in the last 24 hours |
+| Book Now | The package and the mirror both place the product in Shopify's own "Services" category |
+| Contact Us | The published contact information page holds a usable email address or a labelled phone number |
+| Sign Up | Never: the mirror records no subscription |
+
+- Anything unknown leaves the button out. A brief without a package gets Learn More only.
+- **A variation** keeps its package's facts and reads the mirror again for the buttons alone. If that read fails, it gets Learn More only.
+- **Meta's values:** read on 2026-12-26 from Meta's own page for v25.0, [Ad Creative Link Data Call To Action](https://developers.facebook.com/docs/marketing-api/reference/ad-creative-link-data-call-to-action/v25.0). Its `type` enum lists all seven: `SHOP_NOW`, `LEARN_MORE`, `ORDER_NOW`, `GET_OFFER`, `SIGN_UP`, `BOOK_NOW`, `CONTACT_US`. This was a reading of the documentation; no Graph API call was made. A test fails if the pinned version changes without a new check.
+
+**Fields written by code.**
+- **Title, peak days, launch recommendation and timing reasoning** are no longer asked for. The title is the catalogue's. The timing is the template that already overwrote the model's, now versioned.
+- **`optimization_reasoning`** is no longer asked for either. It stays in every brief, because the brief page, the PDF and the targeting summary read it. They read the campaign guidance's text, which code already wrote.
+- **`context.creativeRules`** in each version's saved brief data holds the counting, button and timing versions, the Meta API version and the buttons offered.
+- **The package's `text_counting` and `cta_mapping`** are now 1. Packages stored with null still read, and a variation of one records today's versions.
+
+**The writer's note.** Null when the model gives none, or a blank one. The route, the review step, the brief page and the PDF no longer invent one, and show nothing in its place. Saved briefs keep the text they were saved with.
+
+**`/api/generate-brief`** answers 410 to every signed-in request, whatever `LEGACY_AI_ENDPOINTS_ENABLED` says, and its model code is removed. The shared retirement helper and `/api/store/insights` are unchanged.
+
+**Evaluation harness.** Config `phase6-task5-v1`, checks `eval-checks-v3`: production's counting rules (a test compares the two), and the 300-character cap. The Task 2 baseline was scored with v2 and stays a measure of the old request. The run stage has not been re-run (no spending).
+
+**Changes in behaviour and points to know:**
+- **Targeting with a malformed answer is now `output_invalid`**, not `targeting_unusable`. Both are 502 and uncharged. `targeting_unusable` remains for ages that cannot be used (under 18, out of order, not whole).
+- **More copy will need its retry.** In the Task 2 baseline, 3.1% of primary texts and 1.5% of descriptions were over a limit, and those briefs were saved anyway. Such copy is now regenerated once, then refused.
+- **Get Offer is stricter than the approved rule** in one point: the product itself must also be buyable.
+- **A variation checks its saved hooks before using them:** the listed angles, exactly three, distinct angles, no empty text, and the text limits.
+  - Hooks that pass are used as saved, with no model call.
+  - Hooks that break a rule are not used or cut. They get the single `hooks_recovery` attempt a new brief already gets, inside the same time budget. The saved audience and budget stay. If that attempt fails, the request ends with its code: nothing is saved or charged.
+  - In the Task 2 baseline, 4.6% of accepted briefs had an on-screen text over the limit, so a few older briefs will use this. The attempt cost about $0.007 there.
+  - Hooks the merchant already recovered for a version are the ones reused, as on the brief page.
+  - The earlier version is never changed. Claims in saved hooks are not checked again here; that is Task 6.
+- **The merchant's own button picker is unchanged:** the review step still offers all seven. The rule covers what the model may choose.
+- **The first call with a new schema is slower** while the provider compiles it, and each set of buttons is its own schema.
+- **`buildVerifiedFallbackHooks`** (`validate-brief.ts`) is left with only its tests using it.
+
+**Verification (local, on the final tree):**
+
+| Check | Result |
+|---|---|
+| `tsc --noEmit` | clean |
+| ESLint on the changed files | 0 errors, 2 warnings, both there before |
+| Affected unit tests: `src/platform`, `src/modules/{creative,briefs,meta-recommendation}`, `src/app/api/{campaigns,generate-brief,meta}`, `src/lib`, `src/components`, `evals/brief` | 95 files, 1,352 tests passed |
+| `src/modules/policy`, `scripts/ops/policy` (they build evidence packages) | 675 tests passed |
+| `eval.sh ci` (scorer, no network) | 39 probes, 6 fixtures, 0 failures |
+| `pnpm build` (CI placeholders) | succeeds |
+| Full unit suite and DB suite | not run locally: no SQL, configuration or dependency changed; CI runs both |
+
 ## Approval record
 
 - **2026-12-03:** revision 4 approved in principle, and revision 5 records the final safeguards.
@@ -1535,7 +1627,9 @@ An independent audit of PR #96 found four issues. This records what was changed 
 - **2026-12-05:** Task 3 closure authorised: apply 0065 to staging, then merge PR #95 (done: `2e57463`). Task 4 authorised: implementation and one PR into `staging`. Merging Task 4 and applying 0066 to the staging database each need separate approval. Task 5 and later are not authorised.
 - **2026-12-06:** Task 4 audit remediation authorised on the Task 4 branch: the price fix, the evidence-drift investigation and the two P2 records. Merging PR #96 and applying 0066 still each need separate approval. Tasks 5 and 6 are not authorised.
 - **2026-12-06:** the product owner decided the evidence-drift policy: current product-performance metrics, with source-snapshot provenance on every version. The original package's facts stay immutable (see "Audit remediation"). Its implementation is Task 4 work on the Task 4 branch. Merging PR #96 and applying 0066 still each need separate approval.
-- **This approval covers Task 1, the audit and plan, only.** Implementation tasks 2–12 each need their own authorisation. The staging-only and production restrictions remain binding.
+- **2026-12-26:** Task 5 authorised: implementation and one PR into `staging`, with no live model call, paid evaluation, database access, migration or deployment. Merging needs separate approval. Task 6 is not authorised.
+- **2026-12-26:** independent review of PR #121: commas no longer join numbers, and saved hooks are checked before a variation reuses them. `TEXT_COUNT_RULES_VERSION` stays 1, because no brief has been counted with the earlier reading.
+- **The first approval (2026-12-03) covers Task 1, the audit and plan, only.** Implementation tasks 2–12 each need their own authorisation. The staging-only and production restrictions remain binding.
 
 ## Possible future extension: other model providers (not Phase 6)
 

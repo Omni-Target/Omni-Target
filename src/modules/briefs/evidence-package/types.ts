@@ -191,10 +191,11 @@ export interface EvidencePackage {
   versions: {
     package_schema: typeof EVIDENCE_PACKAGE_SCHEMA_VERSION;
     evidence_rules: typeof EVIDENCE_RULES_VERSION;
-    /** Tasks 5 and 7 introduce these; null until then. */
+    /** Task 7 introduces this; null until then. */
     attestation_policy: null;
-    text_counting: null;
-    cta_mapping: null;
+    /** How the brief's text was counted and which button map was used (task 5); null in a package made before them. */
+    text_counting: number | null;
+    cta_mapping: number | null;
     prompt: { copy_system: string; renderer: typeof PROMPT_RENDERER_VERSION };
     model_routing: string;
     calculations: {

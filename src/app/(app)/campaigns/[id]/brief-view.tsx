@@ -94,9 +94,7 @@ function versionToCopy(v: BriefVersionRow): GeneratedCopy {
     primaryText: v.primary_text ?? "",
     description: v.description ?? "",
     cta: v.cta ?? "",
-    copywriterNote:
-      v.copywriter_note ||
-      "Written to catch shoppers' attention in their feed, highlight the real product details, and encourage them to visit your store and buy.",
+    copywriterNote: v.copywriter_note || null,
   };
 }
 
@@ -135,9 +133,7 @@ export function BriefView({
         primaryText: campaign.primary_text ?? "",
         description: campaign.description ?? "",
         cta: campaign.cta ?? "",
-        copywriterNote:
-          campaign.copywriter_note ||
-          "Written to catch shoppers' attention in their feed, highlight the real product details, and encourage them to visit your store and buy.",
+        copywriterNote: campaign.copywriter_note || null,
       },
     [bd.generatedCopy, campaign],
   );

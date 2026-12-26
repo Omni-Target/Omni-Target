@@ -2,6 +2,7 @@
 // Phase 6 Task 2: every model attempt is counted, reserved and settled; anything uncertain stops before the call.
 import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it, vi } from "vitest";
+import { copyContract, HOOKS_CONTRACT, TARGETING_CONTRACT } from "@/modules/creative/output-schema";
 import { SpendGuardRefusal } from "../lib/spend-guard.mjs";
 import { guardedCreate, stepOf, type GuardRuntime } from "./guarded-anthropic";
 import type { CaseContext } from "./run-context";
@@ -28,6 +29,14 @@ describe("guardedCreate", () => {
     expect(guard.reserve).toHaveBeenCalledWith(expect.objectContaining({ amount_micros: (Math.ceil(100 * 1.1) + 64) * 4 + 1000 * 10 }));
     expect(guard.settle).toHaveBeenCalledWith(expect.objectContaining({ outcome: "ok", amount_micros: 100 * 2 + 20 * 10 }));
     expect(context.attempts[0]).toMatchObject({ step: "copy", outcome: "ok", model_served: "claude-sonnet-5" });
+  });
+
+  it("counts the response schema with the prompt, since it is billed as input", async () => {
+    const { runtime } = setup();
+    const countTokens = vi.fn().mockResolvedValue({ input_tokens: 100 });
+    const output_config = { format: { type: "json_schema" as const, schema: HOOKS_CONTRACT.schema } };
+    await guardedCreate({ runtime, countTokens, create: vi.fn().mockResolvedValue(message) }, params({ output_config }), undefined);
+    expect(countTokens).toHaveBeenCalledWith(expect.objectContaining({ output_config }));
   });
 
   it("makes no call when the input cannot be counted", async () => {
@@ -73,7 +82,9 @@ describe("stepOf", () => {
   it("names the brief's four calls", () => {
     expect(stepOf(params())).toBe("copy");
     expect(stepOf(params({ messages: [{ role: "user", content: "a" }, { role: "assistant", content: "b" }, { role: "user", content: "c" }] }))).toBe("copy_retry");
-    expect(stepOf(params({ tools: [{ name: "generate_advantage_plus_profile", input_schema: { type: "object" } }] }))).toBe("targeting");
-    expect(stepOf(params({ tools: [{ name: "generate_product_hooks", input_schema: { type: "object" } }] }))).toBe("hooks_recovery");
+    const answering = (contract: { schema: Record<string, unknown> }) => params({ output_config: { format: { type: "json_schema", schema: contract.schema } } });
+    expect(stepOf(answering(copyContract(["Learn More"])))).toBe("copy");
+    expect(stepOf(answering(TARGETING_CONTRACT))).toBe("targeting");
+    expect(stepOf(answering(HOOKS_CONTRACT))).toBe("hooks_recovery");
   });
 });

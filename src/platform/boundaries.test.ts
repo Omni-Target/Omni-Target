@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
+import { copyContract, HOOKS_CONTRACT, TARGETING_CONTRACT } from "@/modules/creative/output-schema";
 
 /**
  * Phase 1 task 1: the service-role client must stay on the server. These checks
@@ -114,7 +115,7 @@ describe("financial figures come only from the economics engine (Phase 4, task 8
     expect(offenders).toEqual([]);
     const route = files.find((file) => file.path === "app/api/campaigns/generate/route.ts")!.text;
     expect(usesAnthropic(route)).toBe(true);
-    const lastModelCall = Math.max(route.lastIndexOf("messages.create("), route.lastIndexOf("callModel("), route.lastIndexOf("generateRecommendations("));
+    const lastModelCall = Math.max(route.lastIndexOf("messages.create("), route.lastIndexOf("callModel("), route.lastIndexOf("generateRecommendations("), route.lastIndexOf("generateCreativeHooksOnly("));
     const economics = route.indexOf("economicsForBrief(");
     expect(lastModelCall).toBeGreaterThan(0);
     expect(economics).toBeGreaterThan(lastModelCall);
@@ -127,16 +128,17 @@ describe("locations, channels and interests never come from the AI (Phase 5, tas
   const engine = text("lib/insights-engine.ts");
   const block = (start: string, end: string) => engine.slice(engine.indexOf(start), engine.indexOf(end, engine.indexOf(start)));
 
-  it("the AI's targeting tool has no location or interest field, and its prompts ask for none", () => {
-    const tool = block("export const ADVANTAGE_PLUS_TOOL", "\n};");
+  it("the AI's answers have no location or interest field, and its prompts ask for none", () => {
     const system = block("export const ADVANTAGE_PLUS_SYSTEM_PROMPT", "`;");
-    expect(tool.length).toBeGreaterThan(100);
-    expect(tool).not.toMatch(/\blocations\s*:|\bseed_interests\s*:|\binterests\s*:/);
+    const fields = (schema: unknown): string[] => !schema || typeof schema !== "object" ? [] : Object.entries(schema)
+      .flatMap(([key, value]) => [...(key === "properties" ? Object.keys(value as object) : []), ...fields(value)]);
+    for (const contract of [copyContract(["Learn More"]), TARGETING_CONTRACT, HOOKS_CONTRACT]) {
+      expect(fields(contract.schema).length).toBeGreaterThan(3);
+      expect(fields(contract.schema).filter((field) => /location|interest|city|region|country/i.test(field))).toEqual([]);
+    }
     expect(system).not.toMatch(/seed_interests|expansion cities|Always include "Online shopping"/);
     expect(system).toMatch(/Never name a city, region, country, or interest/);
-    for (const path of ["lib/insights-engine.ts", "app/api/generate-brief/route.ts"]) {
-      expect(text(path), path).not.toMatch(/Dynamic Location Intelligence/);
-    }
+    expect(engine).not.toMatch(/Dynamic Location Intelligence/);
   });
 
   it("no source supplies a default interest, and the unverified resolver is gone", () => {
@@ -151,7 +153,7 @@ describe("locations, channels and interests never come from the AI (Phase 5, tas
     expect(offenders).toEqual([]);
     const route = text("app/api/campaigns/generate/route.ts");
     expect(usesModel(route)).toBe(true);
-    const lastModelCall = Math.max(route.lastIndexOf("messages.create("), route.lastIndexOf("callModel("), route.lastIndexOf("generateRecommendations("));
+    const lastModelCall = Math.max(route.lastIndexOf("messages.create("), route.lastIndexOf("callModel("), route.lastIndexOf("generateRecommendations("), route.lastIndexOf("generateCreativeHooksOnly("));
     const economics = route.indexOf("economicsForBrief(");
     const assessment = route.indexOf("assessmentForBrief(");
     expect(lastModelCall).toBeGreaterThan(0);
@@ -192,7 +194,7 @@ describe("model access goes through one configuration and one gateway (Phase 6, 
 
   it("asks for a step, never a model, wherever a model is called", () => {
     const callers = files.filter((file) => /\bcallModel\(/.test(file.text) && file.path !== "platform/ai/gateway.ts").map((file) => file.path).sort();
-    expect(callers).toEqual(["app/api/campaigns/generate/route.ts", "app/api/generate-brief/route.ts", "lib/insights-engine.ts"]);
+    expect(callers).toEqual(["app/api/campaigns/generate/route.ts", "lib/insights-engine.ts"]);
     for (const path of callers) {
       const text = files.find((file) => file.path === path)!.text;
       for (const match of text.matchAll(/\bcallModel\(\s*["']([\w-]+)["']/g)) expect(["copy", "copy_retry", "targeting", "hooks_recovery"], path).toContain(match[1]);
@@ -202,8 +204,36 @@ describe("model access goes through one configuration and one gateway (Phase 6, 
 
   it("keeps Anthropic's server-side fallbacks and beta features off: the gateway sends only the prompt fields", () => {
     const gateway = files.find((file) => file.path === "platform/ai/gateway.ts")!.text;
-    expect(gateway).toMatch(/const ALLOWED_FIELDS = new Set<string>\(\["system", "messages", "tools", "tool_choice"\]\)/);
+    expect(gateway).toMatch(/const ALLOWED_FIELDS = new Set<string>\(\["system", "messages", "output"\]\)/);
     expect(files.filter((file) => /anthropic-beta|\bbetas\s*:|\.beta\.messages/.test(file.text)).map((file) => file.path)).toEqual([]);
+  });
+
+  it("asks for structured JSON, never a tool call, and parses a model's text in one place (task 5)", () => {
+    const modelFiles = files.filter((file) => file.path.startsWith("platform/ai/") || /\bcallModel\(/.test(file.text));
+    for (const file of modelFiles) {
+      const code = withoutComments(file.text);
+      expect(code, file.path).not.toMatch(/\btool_choice\b|\btools\s*[:?]|\binput_schema\b|["']tool_use["']/);
+      if (file.path !== "platform/ai/structured-output.ts") expect(code, file.path).not.toMatch(/JSON\.parse\(/);
+    }
+    expect(files.find((file) => file.path === "platform/ai/gateway.ts")!.text).toMatch(/output_config: \{ format: \{ type: "json_schema"/);
+  });
+
+  it("the retired /api/generate-brief holds no way to call a model (task 5)", () => {
+    const route = files.find((file) => file.path === "app/api/generate-brief/route.ts")!.text;
+    expect(imports(route).sort()).toEqual(["@/lib/api/require-user", "@/lib/api/retired-endpoint"]);
+  });
+
+  it("no source writes a note in place of one the model did not give (task 5; D7)", () => {
+    expect(files.filter((file) => /Written to catch|copywriterNote\s*(?:\|\||\?\?)\s*\n?\s*["'`][^"'`]/.test(file.text)).map((file) => file.path)).toEqual([]);
+  });
+
+  it("the creative rules are pure: no model, database, network, clock, randomness or environment (task 5)", () => {
+    const creative = files.filter((file) => file.path.startsWith("modules/creative/"));
+    expect(creative.map((file) => file.path).sort()).toEqual(["counting", "cta", "output-schema", "structure"].map((name) => `modules/creative/${name}.ts`));
+    for (const file of creative) {
+      expect(imports(file.text).filter((specifier) => !["zod", "@/platform/ai/structured-output", "./counting", "./cta"].includes(specifier)), file.path).toEqual([]);
+      expect(withoutComments(file.text), file.path).not.toMatch(/\bDate\b|\bMath\.random\(|\brandomUUID\(|\bprocess\.env\b|\bfetch\(|\bIntl\b/);
+    }
   });
 });
 
@@ -218,7 +248,7 @@ describe("the brief's product comes from the server, and its package is sealed a
   });
 
   it("seals the package only after the last model call, with the runs recorded after it", () => {
-    const lastModelCall = Math.max(route.lastIndexOf("callModel("), route.lastIndexOf("generateRecommendations("));
+    const lastModelCall = Math.max(route.lastIndexOf("callModel("), route.lastIndexOf("generateRecommendations("), route.lastIndexOf("generateCreativeHooksOnly("));
     const seal = route.indexOf("sealEvidencePackage(");
     expect(seal).toBeGreaterThan(route.indexOf("assessmentForBrief("));
     expect(seal).toBeGreaterThan(lastModelCall);

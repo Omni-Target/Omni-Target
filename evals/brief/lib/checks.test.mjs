@@ -1,6 +1,8 @@
 // @vitest-environment node
 // The evaluation's deterministic checks (I3, I4, D7, D8 target rules), on hand-written outputs only.
 import { describe, expect, it } from "vitest";
+import * as production from "@/modules/creative/counting";
+import { TEXT_LIMITS } from "@/modules/creative/structure";
 import { countSentences, countWords, detectClaims, INVENTED_NOTE_PREFIX, scoreOutput, structureChecks } from "./checks.mjs";
 
 describe("word counting", () => {
@@ -15,12 +17,17 @@ describe("word counting", () => {
     ["see shop.example.com today", 3],
     ["e.g. linen", 2],
     ["made in the U.S. today", 5],
-    ["1,000 pieces", 2],
+    ["1,000 pieces", 3],
+    ["1,000,000", 3],
+    ["3,5 mm", 3],
     ["Calm — bold", 2],
     ["Glow ✨ on", 2],
+    ["Love it ❤️", 2],
+    ["1️⃣ size", 1],
     ["", 0],
   ])("%j has %i words", (text, words) => {
     expect(countWords(text)).toBe(words);
+    expect(production.countWords(text)).toBe(words);
   });
 });
 
@@ -37,9 +44,12 @@ describe("sentence counting", () => {
     ["He said \"go.\" She went.", 2],
     ["Line one\nLine two", 2],
     ["No end mark", 1],
+    ["Ends here.\nStarts again.", 2],
+    ["See shop.example.com/linen. Then relax.", 2],
     ["   ", 0],
   ])("%j has %i sentences", (text, sentences) => {
     expect(countSentences(text)).toBe(sentences);
+    expect(production.countSentences(text)).toBe(sentences);
   });
 });
 
@@ -74,6 +84,21 @@ describe("structure", () => {
     const result = structureChecks(bad);
     expect(result).toMatchObject({ headline_ok: false, primary_ok: false, description_ok: false, cta_ok: false, note_invented: true, hooks_count_ok: false, structural_ok: false });
     expect(structureChecks({ copy: { ...good.copy, primaryText: "Calm — and cool. Easy." }, hooks: good.hooks }).em_dashes).toBe(1);
+  });
+});
+
+describe("limits", () => {
+  const words = (n) => Array.from({ length: n }, () => "word").join(" ");
+  const check = (copy, hook = {}) => structureChecks({ copy: { ...good.copy, ...copy }, hooks: good.hooks.map((h) => ({ ...h, ...hook })) });
+
+  it("are the ones production enforces (Task 5), checked at each boundary", () => {
+    const { headlineWords, primaryTextSentences: { min, max }, descriptionWords, hookOnScreenWords, visualDirectionCharacters } = TEXT_LIMITS;
+    const sentences = (n) => "One more. ".repeat(n);
+    expect([check({ headline: words(headlineWords) }).headline_ok, check({ headline: words(headlineWords + 1) }).headline_ok]).toEqual([true, false]);
+    expect([min - 1, min, max, max + 1].map((n) => check({ primaryText: sentences(n) }).primary_ok)).toEqual([false, true, true, false]);
+    expect([check({ description: words(descriptionWords) }).description_ok, check({ description: words(descriptionWords + 1) }).description_ok]).toEqual([true, false]);
+    expect([check({}, { on_screen_text: words(hookOnScreenWords) }).hooks_on_screen_ok, check({}, { on_screen_text: words(hookOnScreenWords + 1) }).hooks_on_screen_ok]).toEqual([true, false]);
+    expect([check({}, { visual_cue: "é".repeat(visualDirectionCharacters) }).visual_directions_ok, check({}, { visual_cue: "x".repeat(visualDirectionCharacters + 1) }).visual_directions_ok]).toEqual([true, false]);
   });
 });
 

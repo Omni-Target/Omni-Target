@@ -122,7 +122,7 @@ const SOURCE = {
     shopify_id: PRODUCT_ID, title: PRODUCT, handle: "ego-pants-noir", status: "ACTIVE", product_type: "Pants", vendor: "KASA",
     category: "Apparel & Accessories > Clothing > Pants", category_id: "aa-1-12", tags: ["linen"], description_excerpt: DESCRIPTION,
     description_truncated: false, is_gift_card: false, published_at: "2026-01-01T00:00:00Z", shopify_created_at: "2026-01-01T00:00:00Z",
-    shopify_updated_at: "2026-09-01T00:00:00Z", synced_at: "2026-09-25T00:00:00Z", fields_version: 3, online_store_url: null,
+    shopify_updated_at: "2026-09-01T00:00:00Z", synced_at: "2026-09-25T00:00:00Z", fields_version: 3, online_store_url: "https://example.com/products/ego-pants-noir",
   },
   variants: [{
     shopify_id: 2001, title: "Default Title", position: 1, selected_options: [], price: "10000.00", compare_at_price: null,
@@ -143,28 +143,31 @@ const HOOKS = [
 const usage = { input_tokens: 1000, output_tokens: 400, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
 const answer = (content: unknown[], stop_reason = "end_turn") => ({ id: "msg", type: "message", role: "assistant", model: STEP_CONFIG.copy.model, content, stop_reason, stop_sequence: null, usage });
 const text = (value: string, stop_reason = "end_turn") => answer([{ type: "text", text: value, citations: null }], stop_reason);
-const tool = (name: string, input: unknown) => answer([{ type: "tool_use", id: "tool", name, input }], "tool_use");
+const json = (value: unknown, stop_reason = "end_turn") => text(JSON.stringify(value), stop_reason);
 
-const GOOD_COPY = text(JSON.stringify({
+const COPY = {
   headline: "Wide-leg linen, made to move",
-  primaryText: `${PRODUCT}: wide-leg linen pants finished with hand-beaded cowrie details.`,
+  primaryText: `${PRODUCT} are wide-leg linen pants. They are finished with hand-beaded cowrie details.`,
   description: "Wide-leg linen pants",
   cta: "Shop Now",
-  copywriterNote: "Leads on the cut and the beadwork the description names.",
+  copywriterNote: "Leads on the cut and the beadwork the description names." as string | null,
   angleUsed: "The wide-leg linen cut",
-}));
-const UNSUPPORTED_COPY = text(JSON.stringify({
+};
+const copyWith = (changes: Record<string, unknown>) => json({ ...COPY, ...changes });
+const GOOD_COPY = json(COPY);
+const UNSUPPORTED_COPY = copyWith({
   headline: "Clinically proven comfort",
-  primaryText: `${PRODUCT} are made from 100% organic Egyptian cotton, award-winning and dermatologist approved.`,
+  primaryText: `${PRODUCT} are made from 100% organic Egyptian cotton. They are award-winning and dermatologist approved.`,
   description: "Organic cotton pants",
-  cta: "Shop Now",
+  copywriterNote: null,
   angleUsed: "Certified organic comfort",
-}));
-const TARGETING = tool("generate_advantage_plus_profile", {
-  target_product_title: PRODUCT,
-  demographics: { gender: "All", age_min: 25, age_max: 44, demographic_justification: "Broad.", age_reasoning: "Core buyers." },
-  creative_hooks: HOOKS,
 });
+const DEMOGRAPHICS = { gender: "All", age_min: 25, age_max: 44, demographic_justification: "Broad.", age_reasoning: "Core buyers." };
+const targetingWith = (changes: Record<string, unknown>) => json({ demographics: DEMOGRAPHICS, creative_hooks: HOOKS, ...changes });
+const TARGETING = targetingWith({});
+const hooksOnly = (creative_hooks: unknown[]) => json({ creative_hooks });
+/** HOOKS with the first one changed. */
+const hooksWith = (changes: Record<string, unknown>) => [{ ...HOOKS[0], ...changes }, ...HOOKS.slice(1)];
 const status = (code: number, message = "error") => APIError.generate(code, { type: "error", error: { type: "x", message } }, message, new Headers());
 
 const REQUEST_ID = "2f6a1c3e-6b8f-4c1d-9a7e-0d1f2a3b4c5d";
@@ -180,6 +183,9 @@ async function generate(script: Scripted[], body: Record<string, unknown> = { re
 const trail = () => records.rows.map((row) => [row.step, row.attempt, row.outcome]);
 /** The text of a model call's user message (the copy prompt), or of its first message. */
 const promptOf = (call: { body: Record<string, unknown> }) => JSON.stringify(call.body.messages);
+/** The buttons a copy call could answer with: the enum of the schema it was sent. */
+const ctasOffered = (call: { body: Record<string, unknown> }) =>
+  (call.body as { output_config: { format: { schema: { properties: { cta: { enum: string[] } } } } } }).output_config.format.schema.properties.cta.enum;
 
 beforeEach(() => {
   vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
@@ -230,6 +236,11 @@ describe("a brief that succeeds", () => {
     expect(JSON.stringify(context.generation)).not.toContain(DESCRIPTION);
     expect(JSON.stringify(records.rows)).not.toContain(DESCRIPTION);
     expect(model.calls.map((call) => [call.body.model, call.options.maxRetries])).toEqual([[STEP_CONFIG.copy.model, 0], [STEP_CONFIG.targeting.model, 0]]);
+    for (const call of model.calls) {
+      expect(call.body).toMatchObject({ output_config: { format: { type: "json_schema" } } });
+      expect(call.body).not.toHaveProperty("tools");
+      expect(call.body).not.toHaveProperty("tool_choice");
+    }
   });
 });
 
@@ -251,6 +262,19 @@ describe("fault injection on the copy step", () => {
 
   it("unparseable output is output_invalid (502), not an unconfirmed 500 (F6)", async () => {
     expectCoded(await generate([text("I cannot produce JSON today.")]), "output_invalid", 502);
+    expect(trail()).toEqual([["copy", 1, "output_invalid"]]);
+  });
+
+  it.each<[string, Scripted]>([
+    ["a missing property", json({ ...COPY, copywriterNote: undefined })],
+    ["an extra property", copyWith({ primary_text: "x" })],
+    ["a null headline", copyWith({ headline: null })],
+    ["a button this product is not eligible for", copyWith({ cta: "Get Offer" })],
+    ["a button that does not exist", copyWith({ cta: "Buy Now" })],
+    ["a valid answer that stopped for a tool", json(COPY, "tool_use")],
+    ["a valid answer that paused", json(COPY, "pause_turn")],
+  ])("%s is output_invalid (502), not repaired and not retried", async (_label, copy) => {
+    expectCoded(await generate([copy, GOOD_COPY, TARGETING]), "output_invalid", 502);
     expect(trail()).toEqual([["copy", 1, "output_invalid"]]);
   });
 
@@ -276,6 +300,14 @@ describe("fault injection on the copy step", () => {
     expect(trail()).toEqual([["copy", 1, "claims_unsupported"], ["copy_retry", 1, "model_timeout"]]);
   });
 
+  it("a retry that is refused, cut off or malformed ends with that code, with no further attempt", async () => {
+    for (const [retry, code, http] of [[text("", "refusal"), "model_refused", 422], [text("{", "max_tokens"), "output_truncated", 502], [text("{}"), "output_invalid", 502]] as const) {
+      records.rows = [];
+      expectCoded(await generate([UNSUPPORTED_COPY, retry, GOOD_COPY, TARGETING]), code, http);
+      expect(trail()).toEqual([["copy", 1, "claims_unsupported"], ["copy_retry", 1, code]]);
+    }
+  });
+
   it("a retry that fixes the claims goes on to a committed brief", async () => {
     const result = await generate([UNSUPPORTED_COPY, GOOD_COPY, TARGETING]);
     expect(result.status).toBe(200);
@@ -295,32 +327,184 @@ describe("fault injection on the targeting and hooks steps", () => {
     expect(trail()).toEqual([["copy", 1, "ok"], ["targeting", 1, "model_refused"]]);
   });
 
-  it("targeting without its tool output is targeting_unusable (502), the attempt recorded as output_invalid", async () => {
-    expectCoded(await generate([GOOD_COPY, text("no tool call")]), "targeting_unusable", 502);
+  it.each<[string, Scripted]>([
+    ["text that is not JSON", text("no structured answer")],
+    ["no demographics", json({ creative_hooks: HOOKS })],
+    ["a product title the model was not asked for", targetingWith({ target_product_title: PRODUCT })],
+    ["launch timing the model was not asked for", targetingWith({ timing: { peak_days: ["Friday"] } })],
+    ["a hook without its visual", targetingWith({ creative_hooks: hooksWith({ visual_cue: undefined }) })],
+    ["an angle outside the list", targetingWith({ creative_hooks: hooksWith({ angle: "Scarcity" }) })],
+  ])("targeting with %s is output_invalid (502), with no recovery attempt", async (_label, targeting) => {
+    expectCoded(await generate([GOOD_COPY, targeting, hooksOnly(HOOKS)]), "output_invalid", 502);
     expect(trail()).toEqual([["copy", 1, "ok"], ["targeting", 1, "output_invalid"]]);
   });
 
-  it("targeting without usable demographics is targeting_unusable (502), and its record says so", async () => {
-    const noDemographics = tool("generate_advantage_plus_profile", { target_product_title: PRODUCT, creative_hooks: HOOKS });
-    expectCoded(await generate([GOOD_COPY, noDemographics]), "targeting_unusable", 502);
+  it.each([[17, 44], [44, 25], [25.5, 44]])("ages %s to %s are targeting_unusable (502), and the record says so", async (age_min, age_max) => {
+    expectCoded(await generate([GOOD_COPY, targetingWith({ demographics: { ...DEMOGRAPHICS, age_min, age_max } })]), "targeting_unusable", 502);
     expect(trail()).toEqual([["copy", 1, "ok"], ["targeting", 1, "targeting_unusable"]]);
   });
 
   it("hooks that fail and whose recovery times out end as model_timeout (503)", async () => {
-    const noHooks = tool("generate_advantage_plus_profile", {
-      target_product_title: PRODUCT, demographics: { gender: "All", age_min: 25, age_max: 44 }, creative_hooks: [],
-    });
+    const noHooks = targetingWith({ creative_hooks: [] });
     expectCoded(await generate([GOOD_COPY, noHooks, new APIConnectionTimeoutError()]), "model_timeout", 503);
     expect(trail()).toEqual([["copy", 1, "ok"], ["targeting", 1, "ok"], ["hooks_recovery", 1, "model_timeout"]]);
   });
 
   it("hooks that fail again in recovery are hooks_unusable (502)", async () => {
-    const noHooks = tool("generate_advantage_plus_profile", {
-      target_product_title: PRODUCT, demographics: { gender: "All", age_min: 25, age_max: 44 }, creative_hooks: [],
-    });
-    const stillNoHooks = tool("generate_product_hooks", { target_product_title: PRODUCT, creative_hooks: [] });
-    expectCoded(await generate([GOOD_COPY, noHooks, stillNoHooks]), "hooks_unusable", 502);
+    const noHooks = targetingWith({ creative_hooks: [] });
+    expectCoded(await generate([GOOD_COPY, noHooks, hooksOnly([])]), "hooks_unusable", 502);
     expect(trail()).toEqual([["copy", 1, "ok"], ["targeting", 1, "ok"], ["hooks_recovery", 1, "hooks_unusable"]]);
+  });
+
+  it("two hooks, or three that share an angle, are recovered once: exactly three with distinct angles", async () => {
+    for (const creative_hooks of [HOOKS.slice(0, 2), hooksWith({ angle: HOOKS[1].angle })]) {
+      records.rows = [];
+      commit.mockClear();
+      const result = await generate([GOOD_COPY, targetingWith({ creative_hooks }), hooksOnly(HOOKS)]);
+      expect(result.status).toBe(200);
+      expect(trail().map(([step]) => step)).toEqual(["copy", "targeting", "hooks_recovery"]);
+      const hooks = commit.mock.calls[0][0].p_response.creative_hooks as { angle: string }[];
+      expect(new Set(hooks.map((hook) => hook.angle)).size).toBe(3);
+    }
+  });
+});
+
+describe("the approved text limits (Task 5; I3)", () => {
+  const LONG_HEADLINE = copyWith({ headline: "Wide-leg linen pants that are made to move with you" });
+  const failedRules = () => records.rows.map((row) => row.failed_rule_ids);
+
+  it.each<[string, Record<string, unknown>, string]>([
+    ["a headline of 9 words", { headline: "Wide-leg linen pants made to move all day long" }, "headline_words"],
+    ["one sentence of primary text", { primaryText: `${PRODUCT}: wide-leg linen pants with hand-beaded cowrie details.` }, "primary_text_sentences"],
+    ["four sentences of primary text", { primaryText: "Wide-leg cut. Linen pants. Cowrie details. Hand-beaded." }, "primary_text_sentences"],
+    ["a description of two sentences", { description: "Wide-leg pants. In linen." }, "description_sentences"],
+    ["a description of 20 words", { description: Array.from({ length: 20 }, () => "linen").join(" ") }, "description_words"],
+    ["an empty angle", { angleUsed: " " }, "angle_used_missing"],
+  ])("%s is regenerated once, with the rule named and recorded", async (_label, changes, rule) => {
+    const result = await generate([copyWith(changes), GOOD_COPY, TARGETING]);
+    expect(result.status).toBe(200);
+    expect(trail()).toEqual([["copy", 1, "style_rules_failed"], ["copy_retry", 1, "ok"], ["targeting", 1, "ok"]]);
+    expect(failedRules()).toEqual([[rule], null, null]);
+    expect(commit.mock.calls[0][0].p_copy.headline).toBe(COPY.headline);
+  });
+
+  it("tells the retry what to fix, and gives it the same contract", async () => {
+    await generate([LONG_HEADLINE, GOOD_COPY, TARGETING]);
+    expect(promptOf(model.calls[1])).toContain("The headline has 10 words. It must have 1 to 8.");
+    expect(model.calls[1].body.output_config).toEqual(model.calls[0].body.output_config);
+    expect(model.calls[1].body.system).toEqual(model.calls[0].body.system);
+  });
+
+  it("copy still over a limit after its retry is style_rules_failed (422): not cut to fit, no third attempt, no charge", async () => {
+    expectCoded(await generate([LONG_HEADLINE, LONG_HEADLINE, GOOD_COPY, TARGETING]), "style_rules_failed", 422);
+    expect(trail()).toEqual([["copy", 1, "style_rules_failed"], ["copy_retry", 1, "style_rules_failed"]]);
+    expect(failedRules()).toEqual([["headline_words"], ["headline_words"]]);
+    expect(model.calls).toHaveLength(2);
+  });
+
+  it("shares the one retry between claims and limits", async () => {
+    expectCoded(await generate([UNSUPPORTED_COPY, LONG_HEADLINE, GOOD_COPY]), "style_rules_failed", 422);
+    expect(trail()).toEqual([["copy", 1, "claims_unsupported"], ["copy_retry", 1, "style_rules_failed"]]);
+  });
+
+  it.each<[string, Record<string, unknown>, string]>([
+    ["on-screen text of 9 words", { on_screen_text: "Room in every single step you take all day" }, "hook_on_screen_words"],
+    ["a visual direction of 301 characters", { visual_cue: "The wide-leg cut in motion. ".padEnd(301, "x") }, "visual_direction_characters"],
+  ])("hooks with %s use the one hooks recovery", async (_label, changes, rule) => {
+    const over = hooksWith(changes);
+    const result = await generate([GOOD_COPY, targetingWith({ creative_hooks: over }), hooksOnly(HOOKS)]);
+    expect(result.status).toBe(200);
+    expect(trail()).toEqual([["copy", 1, "ok"], ["targeting", 1, "style_rules_failed"], ["hooks_recovery", 1, "ok"]]);
+    expect(failedRules()).toEqual([null, [rule], null]);
+
+    records.rows = [];
+    commit.mockClear();
+    const failed = await generate([GOOD_COPY, targetingWith({ creative_hooks: over }), hooksOnly(over), hooksOnly(HOOKS)]);
+    expectCoded(failed, "style_rules_failed", 422);
+    expect(failed.body.message).toBe("The creative hooks did not meet the writing rules. Please retry. No credit was charged.");
+    expect(trail()).toEqual([["copy", 1, "ok"], ["targeting", 1, "style_rules_failed"], ["hooks_recovery", 1, "style_rules_failed"]]);
+  });
+
+  it("keeps a visual direction of exactly 300 characters whole", async () => {
+    const visual_cue = "The wide-leg cut in motion. ".padEnd(300, "x");
+    expect((await generate([GOOD_COPY, targetingWith({ creative_hooks: hooksWith({ visual_cue }) })])).status).toBe(200);
+    expect(commit.mock.calls[0][0].p_response.creative_hooks[0].visual_cue).toBe(visual_cue);
+  });
+});
+
+describe("the writer's note (Task 5; D7)", () => {
+  it.each([null, "", "  "])("a note of %j is saved as null: nothing is written in its place", async (copywriterNote) => {
+    const result = await generate([copyWith({ copywriterNote }), TARGETING]);
+    expect(result.status).toBe(200);
+    const args = commit.mock.calls[0][0];
+    expect(args.p_copy.copywriter_note).toBeNull();
+    expect(args.p_context.generatedCopy.copywriterNote).toBeNull();
+    expect(args.p_response.copywriterNote).toBeNull();
+    expect(JSON.stringify(args)).not.toMatch(/Written to catch feed attention/);
+  });
+
+  it("a retry's missing note is not filled from the first answer", async () => {
+    await generate([copyWith({ headline: "✨" }), copyWith({ copywriterNote: null }), TARGETING]);
+    expect(commit.mock.calls[0][0].p_copy.copywriter_note).toBeNull();
+  });
+
+  it("a note the model wrote is kept", async () => {
+    await generate([GOOD_COPY, TARGETING]);
+    expect(commit.mock.calls[0][0].p_copy.copywriter_note).toBe(COPY.copywriterNote);
+  });
+});
+
+describe("what code decides (Task 5; D5, I4)", () => {
+  const OFFER = {
+    id: "gid://shopify/DiscountAutomaticNode/1", title: "Store-wide 20%", summary: "20% off", status: "ACTIVE", type: "DiscountAutomaticBasic",
+    starts_at: "2026-09-01T00:00:00Z", ends_at: null, value: { kind: "percentage", percentage: 0.2 }, buyers: "all", minimum: "none", items: { kind: "all" },
+  };
+
+  it("offers the model only the buttons the product is eligible for, and records them with the rules' versions", async () => {
+    await generate([GOOD_COPY, TARGETING]);
+    expect(ctasOffered(model.calls[0])).toEqual(["Shop Now", "Learn More", "Order Now"]);
+    const args = commit.mock.calls[0][0];
+    expect(args.p_context.creativeRules).toEqual({ textCounting: 1, ctaMap: 1, timingTemplate: 1, metaApi: "v25.0", eligibleCtas: ["Shop Now", "Learn More", "Order Now"] });
+    expect(JSON.parse(args.p_evidence.canonical)).toMatchObject({ schema_version: 1, versions: { text_counting: 1, cta_mapping: 1 } });
+    // A brief makes one reading of the mirror: its package and its buttons come from the same one.
+    expect(mirror.lookups).toHaveLength(1);
+  });
+
+  it("a product that cannot be bought now is offered Learn More only", async () => {
+    mirror.source.mockImplementation(() => ({ ...SOURCE, variants: SOURCE.variants.map((v) => ({ ...v, available_for_sale: false })) }));
+    expectCoded(await generate([GOOD_COPY]), "output_invalid", 502);
+    expect(ctasOffered(model.calls[0])).toEqual(["Learn More"]);
+  });
+
+  it("Get Offer needs shop context read in the last 24 hours", async () => {
+    const withOffer = (synced_at: string) => ({ ...SOURCE, context: { ...SOURCE.context, discounts: [OFFER], synced_at } });
+    mirror.source.mockImplementation(() => withOffer(new Date(Date.now() - 3_600_000).toISOString()));
+    await generate([GOOD_COPY, TARGETING]);
+    expect(ctasOffered(model.calls[0])).toContain("Get Offer");
+    model.calls = [];
+    mirror.source.mockImplementation(() => withOffer(new Date(Date.now() - 25 * 3_600_000).toISOString()));
+    await generate([GOOD_COPY, TARGETING]);
+    expect(ctasOffered(model.calls[0])).not.toContain("Get Offer");
+  });
+
+  it("the recorded prompt version covers the buttons offered", async () => {
+    await generate([GOOD_COPY, TARGETING]);
+    mirror.source.mockImplementation(() => ({ ...SOURCE, product: { ...SOURCE.product, online_store_url: null } }));
+    await generate([copyWith({ cta: "Learn More" }), TARGETING]);
+    const [shop, , learn] = records.rows.map((row) => row.prompt_version);
+    expect(shop).not.toBe(learn);
+    expect(commit.mock.calls.map(([args]) => JSON.parse(args.p_evidence.canonical).versions.prompt.copy_system)).toEqual([shop, learn]);
+  });
+
+  it("writes the launch timing from recorded order days, and the product title from the catalogue", async () => {
+    await generate([GOOD_COPY, TARGETING]);
+    const { aiInsights } = commit.mock.calls[0][0].p_context;
+    expect(aiInsights.timing).toEqual({
+      peak_days: ["Friday"],
+      launch_recommendation: "Consider launching at the start of Friday in your ad account timezone.",
+      reasoning: "Historical order days describe past purchases, not predicted ad performance. Keep a consistent test schedule.",
+    });
+    expect(commit.mock.calls[0][0].p_campaign.product_name).toBe(PRODUCT);
   });
 });
 
@@ -406,13 +590,12 @@ describe("the product is the server's, found by its Shopify ID (Phase 6, task 4;
   });
 
   it("never takes the merchant's notes as evidence: a claim only they make is refused", async () => {
-    const silk = text(JSON.stringify({
+    const silk = copyWith({
       headline: "Pure silk, made to move",
-      primaryText: `${PRODUCT}: wide-leg pants in pure silk.`,
+      primaryText: `${PRODUCT} are wide-leg pants. They are made in pure silk.`,
       description: "Silk wide-leg pants",
-      cta: "Shop Now",
       angleUsed: "Silk",
-    }));
+    });
     const result = await generate([silk, silk], { requestId: REQUEST_ID, brandName: "KASA", productId: PRODUCT_ID, merchantDescription: "Made of pure silk." });
     expectCoded(result, "claims_unsupported", 422);
   });
@@ -454,7 +637,7 @@ describe("the product is the server's, found by its Shopify ID (Phase 6, task 4;
 
   it("records no price when no variant is available for sale: not the snapshot's, the store's average order value or 0", async () => {
     mirror.source.mockImplementation(() => ({ ...SOURCE, variants: SOURCE.variants.map((v) => ({ ...v, available_for_sale: false })) }));
-    const result = await generate([GOOD_COPY, TARGETING]);
+    const result = await generate([copyWith({ cta: "Learn More" }), TARGETING]);
     expect(result.status).toBe(200);
     const args = commit.mock.calls[0][0];
     // The snapshot's mirrored product is priced 10000 and its average order value is 10000: neither is this product's price.
@@ -520,11 +703,14 @@ describe("variations keep the kind of brief they vary (task 4)", () => {
   it("a legacy brief is varied by name, from the saved brief and the server's snapshot, without a package", async () => {
     campaigns.campaign = { id: CAMPAIGN_ID, product_name: PRODUCT, product_description: DESCRIPTION, product_price: "10000", campaign_goal: "Drive Website Sales" };
     campaigns.versions = [{ attempt_number: 1, evidence_package_sha256: null, brief_data: { productName: PRODUCT, isNewLaunch: true } }];
-    const result = await generate([GOOD_COPY, TARGETING], variation());
+    const result = await generate([copyWith({ cta: "Learn More" }), TARGETING], variation());
     expect(result.status).toBe(200);
     expect(mirror.lookups).toHaveLength(0);
     const args = commit.mock.calls[0][0];
     expect(args.p_evidence).toBeNull();
+    // Without a package there is no evidence for any other button (task 5).
+    expect(ctasOffered(model.calls[0])).toEqual(["Learn More"]);
+    expect(args.p_context.creativeRules.eligibleCtas).toEqual(["Learn More"]);
     expect(args.p_campaign_id).toBe(CAMPAIGN_ID);
     expect(args.p_campaign).toMatchObject({ product_name: PRODUCT, product_description: DESCRIPTION, product_price: "10000", campaign_goal: "Drive Website Sales" });
     expect(args.p_context.isNewLaunch).toBe(true);
@@ -538,14 +724,17 @@ describe("variations keep the kind of brief they vary (task 4)", () => {
     });
   });
 
-  it("a package brief is varied from its stored package, not re-read from the mirror, and re-sealed for the same product", async () => {
+  it("a package brief is varied from its stored package, re-sealed for the same product; the mirror is read again only for the buttons", async () => {
     const stored = storedPackage();
     mirror.stored.mockImplementation(async (sha: string) => (sha === stored.sha256 ? parseStoredPackage(stored.canonical) : null));
     campaigns.campaign = { id: CAMPAIGN_ID, product_name: PRODUCT, product_description: DESCRIPTION, product_price: "10000.00", campaign_goal: "Drive Website Sales" };
     campaigns.versions = [{ attempt_number: 1, evidence_package_sha256: stored.sha256, brief_data: { productName: PRODUCT, evidencePackage: { sha256: stored.sha256 }, merchantDescription: null } }];
+    // Today's catalogue text differs: none of it reaches the brief.
+    mirror.source.mockImplementation(() => ({ ...SOURCE, product: { ...SOURCE.product, title: "Renamed Pants", description_excerpt: "Now in pure silk." } }));
     const result = await generate([GOOD_COPY, TARGETING], variation());
     expect(result.status).toBe(200);
-    expect(mirror.lookups).toHaveLength(0);
+    expect(mirror.lookups).toEqual([[WORKSPACE, "user_test", PRODUCT_ID]]);
+    for (const call of model.calls) expect(promptOf(call)).not.toMatch(/Renamed Pants|pure silk/);
     const args = commit.mock.calls[0][0];
     const pkg = JSON.parse(args.p_evidence.canonical);
     expect(pkg.captured_at).toBe("2026-10-01T00:00:00.000Z");
@@ -553,6 +742,25 @@ describe("variations keep the kind of brief they vary (task 4)", () => {
     expect(pkg.facts).toEqual(JSON.parse(stored.canonical).facts);
     expect(pkg.versions.prompt.copy_system).toBe(records.rows[0].prompt_version);
     expect(args.p_campaign).toMatchObject({ product_name: PRODUCT, product_price: "10000.00" });
+  });
+
+  it("a variation's buttons follow the mirror as it is now, and an unreadable mirror leaves Learn More only", async () => {
+    const stored = storedPackage();
+    mirror.stored.mockImplementation(async () => parseStoredPackage(stored.canonical));
+    campaigns.campaign = { id: CAMPAIGN_ID, product_name: PRODUCT, product_description: DESCRIPTION, product_price: "10000.00", campaign_goal: "Drive Website Sales" };
+    campaigns.versions = [{ attempt_number: 1, evidence_package_sha256: stored.sha256, brief_data: { productName: PRODUCT, evidencePackage: { sha256: stored.sha256 }, merchantDescription: null } }];
+    for (const now of [
+      () => ({ ...SOURCE, product: { ...SOURCE.product, status: "ARCHIVED" } }),
+      () => null,
+      () => { throw new Error("mirror unavailable"); },
+    ]) {
+      model.calls = [];
+      commit.mockClear();
+      mirror.source.mockImplementation(now);
+      expect((await generate([copyWith({ cta: "Learn More" }), TARGETING], variation())).status).toBe(200);
+      expect(ctasOffered(model.calls[0])).toEqual(["Learn More"]);
+      expect(commit.mock.calls[0][0].p_context.creativeRules.eligibleCtas).toEqual(["Learn More"]);
+    }
   });
 
   it("a package brief whose package was erased is product_not_found (404), never varied by name", async () => {
@@ -647,7 +855,6 @@ describe("current performance metrics with snapshot provenance (task 4 decision,
 
     const result = await generate([GOOD_COPY, TARGETING], variation());
     expect(result.status).toBe(200);
-    expect(mirror.lookups).toHaveLength(0);
     const copyPrompt = promptOf(model.calls[0]);
     expect(copyPrompt).toContain("CONSIDERATION PRODUCT");
     expect(copyPrompt).not.toContain("GATEWAY PRODUCT");
@@ -682,24 +889,94 @@ describe("current performance metrics with snapshot provenance (task 4 decision,
     expect(committed.facts).toEqual(capturedPackage.facts);
     expect(args.p_evidence.canonical).not.toMatch(/Consideration|performanceMetrics/);
   });
+});
 
-  it("a variation that reuses its saved targeting makes only the copy call, and says so", async () => {
+describe("a variation that reuses its saved targeting and hooks (Task 5)", () => {
+  const TARGETING_SAVED = { locations: [], age_min: 30, age_max: 52, age_reasoning: "Saved buyers.", gender: "Women", interests: [] };
+  const OVER_LIMIT = hooksWith({ on_screen_text: "Room in every single step you take all day" });
+  /** One saved version with these hooks, from a package unless `legacy`. */
+  function save(creative_hooks: unknown, { legacy = false, ...briefData }: Record<string, unknown> = {}) {
     const captured = storedPackage();
     mirror.stored.mockImplementation(async (sha: string) => (sha === captured.sha256 ? parseStoredPackage(captured.canonical) : null));
     campaigns.campaign = { id: CAMPAIGN_ID, product_name: PRODUCT, product_description: DESCRIPTION, product_price: "10000.00", campaign_goal: "Drive Website Sales" };
     const aiInsights = {
-      creative_hooks: HOOKS,
-      targeting: { locations: [], age_min: 25, age_max: 44, age_reasoning: "Core buyers.", gender: "All", interests: [] },
-      budget: { recommended_duration_days: 14, reasoning: "Test budget.", currency: "NGN" },
-      advantage_plus_guidance: {},
+      creative_hooks, targeting: TARGETING_SAVED,
+      budget: { recommended_duration_days: 14, reasoning: "Test budget.", currency: "NGN" }, advantage_plus_guidance: {},
     };
     campaigns.versions = [{
-      attempt_number: 1, evidence_package_sha256: captured.sha256,
-      brief_data: { productName: PRODUCT, goal: "Drive Website Sales", evidencePackage: { sha256: captured.sha256 }, merchantDescription: null, aiInsights },
+      attempt_number: 1, evidence_package_sha256: legacy ? null : captured.sha256,
+      brief_data: {
+        productName: PRODUCT, goal: "Drive Website Sales", aiInsights,
+        ...(legacy ? {} : { evidencePackage: { sha256: captured.sha256 }, merchantDescription: null }), ...briefData,
+      },
     }];
+    return JSON.stringify(campaigns.versions);
+  }
+
+  it("makes only the copy call when the saved hooks meet today's rules, and says so", async () => {
+    save(HOOKS);
     const result = await generate([GOOD_COPY], variation());
     expect(result.status).toBe(200);
     expect(model.calls).toHaveLength(1);
-    expect(commit.mock.calls[0][0].p_context.performanceMetrics).toMatchObject({ kind: "package", targeting: "reused" });
+    const context = commit.mock.calls[0][0].p_context;
+    expect(context.performanceMetrics).toMatchObject({ kind: "package", targeting: "reused" });
+    // The saved hooks are kept as they are; the timing is written again, under the version this brief records.
+    expect(context.aiInsights.creative_hooks).toEqual(HOOKS);
+    expect(context.aiInsights.timing.peak_days).toEqual(["Friday"]);
+    expect(context.creativeRules.timingTemplate).toBe(1);
+  });
+
+  it.each<[string, unknown]>([
+    ["over the on-screen limit", OVER_LIMIT],
+    ["over the visual direction limit", hooksWith({ visual_cue: "The wide-leg cut in motion. ".padEnd(301, "x") })],
+    ["only two", HOOKS.slice(0, 2)],
+    ["four", [...HOOKS, { ...HOOKS[0], angle: "Contrarian / Curiosity" }]],
+    ["sharing an angle", hooksWith({ angle: HOOKS[1].angle })],
+    ["missing", []],
+  ])("saved hooks that are %s are generated once by the hooks recovery; the audience stays as saved", async (_label, hooks) => {
+    const before = save(hooks);
+    const result = await generate([GOOD_COPY, hooksOnly(HOOKS)], variation());
+    expect(result.status).toBe(200);
+    expect(trail()).toEqual([["copy", 1, "ok"], ["hooks_recovery", 1, "ok"]]);
+    const { p_context: context, p_response: response } = commit.mock.calls[0][0];
+    for (const saved of [context.aiInsights.creative_hooks, response.creative_hooks, response.aiInsights.creative_hooks]) expect(saved).toEqual(HOOKS);
+    expect(context.aiInsights).toMatchObject({ creative_hooks_status: "generated", targeting: TARGETING_SAVED });
+    expect(context.performanceMetrics.targeting).toBe("reused");
+    // The earlier version is history: it keeps the hooks it was saved with.
+    expect(JSON.stringify(campaigns.versions)).toBe(before);
+  });
+
+  it("fails closed when the one recovery fails too: coded, nothing saved or charged, no further attempt", async () => {
+    for (const [recovery, code, http] of [
+      [hooksOnly(OVER_LIMIT), "style_rules_failed", 422], [hooksOnly([]), "hooks_unusable", 502], [text("{}"), "output_invalid", 502],
+      [text("", "refusal"), "model_refused", 422], [new APIConnectionTimeoutError(), "model_timeout", 503],
+    ] as const) {
+      records.rows = [];
+      const before = save(OVER_LIMIT);
+      expectCoded(await generate([GOOD_COPY, recovery, hooksOnly(HOOKS)], variation()), code, http);
+      expect(trail()).toEqual([["copy", 1, "ok"], ["hooks_recovery", 1, code]]);
+      expect(JSON.stringify(campaigns.versions)).toBe(before);
+    }
+  });
+
+  it("uses the hooks the merchant already recovered for that version, without another call", async () => {
+    save([], { recovered_creative_hooks: HOOKS });
+    expect((await generate([GOOD_COPY], variation())).status).toBe(200);
+    expect(model.calls).toHaveLength(1);
+    expect(commit.mock.calls[0][0].p_context.aiInsights).toMatchObject({ creative_hooks: HOOKS, creative_hooks_status: "generated" });
+  });
+
+  it("holds a legacy brief's saved hooks to the same rules", async () => {
+    save(OVER_LIMIT, { legacy: true });
+    expect((await generate([copyWith({ cta: "Learn More" }), hooksOnly(HOOKS)], variation())).status).toBe(200);
+    expect(trail()).toEqual([["copy", 1, "ok"], ["hooks_recovery", 1, "ok"]]);
+    expect(commit.mock.calls[0][0].p_context.aiInsights.creative_hooks).toEqual(HOOKS);
+  });
+
+  it("never sends the recovery another product's title or the saved hooks", async () => {
+    save(OVER_LIMIT);
+    await generate([GOOD_COPY, hooksOnly(HOOKS)], variation());
+    expect(promptOf(model.calls[1])).not.toContain(SIBLING);
+    expect(promptOf(model.calls[1])).not.toContain("Room in every single step");
   });
 });

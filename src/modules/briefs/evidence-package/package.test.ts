@@ -4,6 +4,8 @@ import type { BriefEconomics } from "@/lib/brief-economics";
 import { buildCopyValidationEvidence } from "@/lib/campaigns/copy-evidence";
 import { validateCopy } from "@/lib/campaigns/validate-copy";
 import type { StoreData, StoreDiscountEvidence } from "@/lib/store-data";
+import { TEXT_COUNT_RULES_VERSION } from "@/modules/creative/counting";
+import { CTA_MAP_VERSION } from "@/modules/creative/cta";
 import {
   buildEvidencePackage,
   lowestPrice,
@@ -158,7 +160,7 @@ describe("the package (I1)", () => {
         published_at: "2026-01-01T00:00:00.000Z", shopify_updated_at: UPDATED, synced_at: SYNCED, catalogue_fields_version: 3,
       },
       versions: {
-        package_schema: 1, evidence_rules: 1, attestation_policy: null, text_counting: null, cta_mapping: null,
+        package_schema: 1, evidence_rules: 1, attestation_policy: null, text_counting: 1, cta_mapping: 1,
         prompt: { copy_system: VERSIONS.copySystemPrompt, renderer: 1 }, model_routing: VERSIONS.modelRouting,
         calculations: { gateway_rule: 2, new_launch_rule: 1, discount_applicability: 1, shop_context_fields: 2, snapshot_schema: 3 },
       },
@@ -369,6 +371,19 @@ describe("storage and reproducibility (task 4, E and F)", () => {
     expect(redraft.versions.prompt.copy_system).toBe("sha256:newer");
     expect(redraft.versions.model_routing).toBe("routing-new");
     expect(Object.isFrozen(redraft)).toBe(true);
+  });
+
+  it("still reads a package stored before the counting and button rules had versions, and a variation of it records today's (task 5)", () => {
+    const current = build();
+    const older = { ...current, versions: { ...current.versions, text_counting: null, cta_mapping: null } };
+    const canonical = canonicalJson(older);
+    const stored = parseStoredPackage(canonical);
+    expect(stored.schema_version).toBe(1);
+    expect(stored.versions).toMatchObject({ text_counting: null, cta_mapping: null });
+    expect(canonicalJson(stored)).toBe(canonical);
+    expect(revalidate(stored, { headline: "Wide-leg, made to move", primaryText: "In 100% linen.", description: "Wide-leg pants", cta: "Shop Now" }).errors).toEqual([]);
+    expect(redraftEvidencePackage(stored, VERSIONS).versions).toMatchObject({ package_schema: 1, text_counting: TEXT_COUNT_RULES_VERSION, cta_mapping: CTA_MAP_VERSION });
+    expect(stored.versions.text_counting).toBeNull();   // the stored package itself never changes
   });
 });
 

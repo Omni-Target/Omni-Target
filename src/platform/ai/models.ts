@@ -4,9 +4,10 @@
  * condition backed by Task 11's evidence and your approval, and none exists yet. There is no fallback to another model or
  * provider, and Anthropic's server-side refusal fallback stays disabled (D14): a refusal ends as `model_refused`.
  *
- * The request settings below are exactly those the calls used before this task (staging `bdbe130`), so routing them
- * through here changes no output: copy and its retry send no `thinking` (Sonnet 5's adaptive default), and the
- * forced-tool steps disable thinking, which forced tool choice requires.
+ * The request settings below are those the calls have used since before task 3 (staging `bdbe130`): copy and its retry
+ * send no `thinking` (Sonnet 5's adaptive default), and targeting and hooks recovery disable it. Task 5 replaced the
+ * forced tool calls that needed it disabled with structured output, and kept the settings, so its evaluation compares the
+ * contract alone.
  */
 
 /** Recorded on every generation attempt. Bump whenever a step's model or settings change. */

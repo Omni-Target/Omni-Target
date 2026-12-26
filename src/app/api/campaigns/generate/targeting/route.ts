@@ -3,7 +3,7 @@ import { requireUser } from "@/lib/api/require-user";
 import { enforceRateLimit } from "@/lib/api/rate-limit";
 import { loadStoreInsights } from "@/modules/insights/read";
 import { getBriefVersions, getCampaign, saveRecoveredCreativeHooks, tenantFor } from "@/modules/campaigns/repository";
-import { generateCreativeHooksOnly } from "@/lib/insights-engine";
+import { CreativeHookGenerationError, generateCreativeHooksOnly } from "@/lib/insights-engine";
 import type { StoreData, StoreProduct } from "@/lib/store-data";
 import { loadStoredEvidencePackage } from "@/modules/briefs/evidence-package/repository";
 import { targetingInputsFromPackage } from "@/modules/briefs/evidence-package/targeting";
@@ -24,6 +24,7 @@ function coded(code: FailureCode, requestId: string, message?: string) {
   return NextResponse.json(failureBody(code, requestId, message), { status: failureStatus(code) });
 }
 const HOOKS_RETRY_MESSAGE = "Creative hooks could not be generated. Your ad copy is safe; retry hooks only.";
+const HOOKS_STYLE_MESSAGE = "The creative hooks did not meet the writing rules. Your ad copy is safe; retry hooks only.";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -179,6 +180,9 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error("[/api/campaigns/generate/targeting] Error:", error);
     if (error instanceof ModelCallError) return coded(error.code, requestId);
+    if (error instanceof CreativeHookGenerationError && error.code === "style_rules_failed") {
+      return coded("style_rules_failed", requestId, HOOKS_STYLE_MESSAGE);
+    }
     return coded("hooks_unusable", requestId, HOOKS_RETRY_MESSAGE);
   }
 }

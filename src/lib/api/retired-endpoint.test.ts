@@ -26,6 +26,7 @@ vi.mock("@/modules/campaigns/repository", () => ({
   saveRecoveredCreativeHooks: m.saveRecoveredCreativeHooks,
 }));
 vi.mock("@/lib/insights-engine", () => ({
+  CreativeHookGenerationError: class extends Error {},
   generateCreativeHooksOnly: m.generateCreativeHooksOnly,
   generateRecommendations: m.generateRecommendations,
 }));

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { groundTargetingProfile } from "./recommendation-evidence";
+import { groundTargetingProfile, timingFromOrders, TIMING_TEMPLATE_VERSION } from "./recommendation-evidence";
 import type { StoreData } from "./store-data";
 import type { TargetingProfile } from "./insights-engine";
 
@@ -17,6 +17,12 @@ it("takes launch timing from the store's recorded peak days, never from the AI",
     reasoning: "Historical order days describe past purchases, not predicted ad performance. Keep a consistent test schedule." });
   expect(groundTargetingProfile(profile, { orders: { top_locations: [], peak_days: [] } } as unknown as StoreData).timing.launch_recommendation)
     .toBe("No historical peak day is available. Launch when your store and creative are ready.");
+});
+
+it("writes the same timing for a profile that is reused, under a recorded version (Phase 6, task 5)", () => {
+  const store = { orders: { top_locations: [], peak_days: ["Tuesday", "Friday"] } } as unknown as StoreData;
+  expect(TIMING_TEMPLATE_VERSION).toBe(1);
+  expect(timingFromOrders(store)).toEqual(groundTargetingProfile(profile, store).timing);
 });
 
 it("carries no AI locations or interests (Phase 5, task 8)", () => {

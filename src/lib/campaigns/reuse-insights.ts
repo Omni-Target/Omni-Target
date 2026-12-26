@@ -1,4 +1,6 @@
 import type { MetaRecommendations } from "@/lib/insights-engine";
+import { HOOKS_CONTRACT, type HookOutput } from "@/modules/creative/output-schema";
+import { hookSetErrors, ruleIds } from "@/modules/creative/structure";
 
 /** A voice change should reuse the product's saved audience, budget and hooks. */
 export function reusableRecommendationsFromVersions(
@@ -18,10 +20,29 @@ export function reusableRecommendationsFromVersions(
         candidate.targeting && typeof candidate.targeting === "object" &&
         candidate.budget && typeof candidate.budget === "object" &&
         candidate.advantage_plus_guidance && typeof candidate.advantage_plus_guidance === "object") {
-      return withoutAiTargeting(insights as MetaRecommendations);
+      return withoutAiTargeting(withRecoveredHooks(insights as MetaRecommendations, saved.recovered_creative_hooks));
     }
   }
   return null;
+}
+
+/** Hooks the merchant recovered for a saved version replace its own, as the brief page shows them. */
+function withRecoveredHooks(insights: MetaRecommendations, recovered: unknown): MetaRecommendations {
+  return Array.isArray(recovered) && recovered.length === 3
+    ? { ...insights, creative_hooks: recovered, creative_hooks_status: "generated" }
+    : insights;
+}
+
+/**
+ * Whether saved hooks may go into a new version (Phase 6, task 5). They may be older than today's rules, so they are held
+ * to them here: the contract's shape and angles, exactly three, distinct angles, the text limits. Hooks that break one are
+ * not repaired or cut; the result names what they break, never their text.
+ */
+export function checkReusedHooks(saved: unknown): { hooks: HookOutput[] } | { hooks: null; broken: string[] } {
+  const answer = HOOKS_CONTRACT.check({ creative_hooks: saved });
+  if (!answer.ok) return { hooks: null, broken: answer.issues };
+  const broken = hookSetErrors(answer.value.creative_hooks);
+  return broken.length ? { hooks: null, broken: ruleIds(broken) } : { hooks: answer.value.creative_hooks };
 }
 
 /**

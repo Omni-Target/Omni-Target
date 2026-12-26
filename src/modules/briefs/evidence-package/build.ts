@@ -1,6 +1,8 @@
 import type { BriefAssessment } from "@/lib/brief-assessment";
 import type { BriefEconomics } from "@/lib/brief-economics";
 import type { StoreData, StoreProduct } from "@/lib/store-data";
+import { TEXT_COUNT_RULES_VERSION } from "@/modules/creative/counting";
+import { CTA_MAP_VERSION } from "@/modules/creative/cta";
 import { metaobjectReferenceIds } from "@/modules/ingestion/mappers";
 import { canonicalJson, canonicalString, deepFreeze, sha256Hex } from "./canonical";
 import { discountFacts, iso } from "./discounts";
@@ -44,7 +46,10 @@ export interface EvidenceSource {
 
 /** The versions a package records that are not properties of the data: the prompt and the model routing in use. */
 export interface PackageVersionInputs {
-  /** promptVersion() of the copy step's system prompt, as the gateway records it. */
+  /**
+   * promptVersion() of the copy step. A brief passes the system prompt with its response schema, as the gateway records
+   * the call; a package captured outside a brief has no call, and passes the system prompt alone.
+   */
   copySystemPrompt: string;
   modelRouting: string;
 }
@@ -286,8 +291,8 @@ export function buildEvidencePackage(params: {
       package_schema: EVIDENCE_PACKAGE_SCHEMA_VERSION,
       evidence_rules: EVIDENCE_RULES_VERSION,
       attestation_policy: null,
-      text_counting: null,
-      cta_mapping: null,
+      text_counting: TEXT_COUNT_RULES_VERSION,
+      cta_mapping: CTA_MAP_VERSION,
       prompt: { copy_system: params.versions.copySystemPrompt, renderer: PROMPT_RENDERER_VERSION },
       model_routing: params.versions.modelRouting,
       calculations: {
@@ -360,7 +365,7 @@ export function sealEvidencePackage(draft: EvidencePackage, runs: { economics: B
 
 /**
  * A regeneration's draft from the original brief's stored package: the same facts, context and calculated values, as
- * captured, with this generation's prompt and routing versions; economics and assessment are recorded again when sealed.
+ * captured, with this generation's prompt, routing, counting and button-map versions; economics and assessment are recorded again when sealed.
  */
 export function redraftEvidencePackage(stored: EvidencePackage, versions: PackageVersionInputs): EvidencePackage {
   const pkg: EvidencePackage = {
@@ -369,6 +374,8 @@ export function redraftEvidencePackage(stored: EvidencePackage, versions: Packag
     versions: {
       ...stored.versions,
       evidence_rules: EVIDENCE_RULES_VERSION,
+      text_counting: TEXT_COUNT_RULES_VERSION,
+      cta_mapping: CTA_MAP_VERSION,
       prompt: { copy_system: versions.copySystemPrompt, renderer: PROMPT_RENDERER_VERSION },
       model_routing: versions.modelRouting,
     },

@@ -95,7 +95,11 @@ function failureCategory(status: number, error: string | null, context: CaseCont
   if (attempts.some((attempt) => attempt.stop_reason === "max_tokens")) return "output_truncated";
   if (attempts.some((attempt) => attempt.outcome === "error" && /timeout|timed out/i.test(attempt.error ?? ""))) return "model_timeout";
   if (attempts.some((attempt) => attempt.outcome === "error")) return "model_api_error";
+  if (code === "style_rules_failed") return "style_rules_failed";
   if (status === 422) return "copy_claims_failed_validation";
+  const lastStep = attempts.at(-1)?.step;
+  if (code === "output_invalid" && lastStep === "targeting") return "targeting_unusable";
+  if (code === "output_invalid" && lastStep === "hooks_recovery") return "hooks_unusable";
   if (code === "output_invalid" || (status === 500 && /Copy generation failed/.test(error ?? ""))) return "copy_invalid_output";
   if (status === 502 && /hooks/i.test(error ?? "")) return "hooks_unusable";
   if (status === 502 && /targeting/i.test(error ?? "")) return "targeting_unusable";

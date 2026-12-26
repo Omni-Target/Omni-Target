@@ -116,7 +116,7 @@ export function evidenceSourceFor(evalCase, { workspaceId, shopKey }) {
       shopify_id: id, title: product.name, handle: null, status: "ACTIVE", product_type: product.product_type || null, vendor: null,
       category: null, category_id: null, tags: product.tags ?? [], description_excerpt: product.description || null,
       description_truncated: false, is_gift_card: false, published_at: CATALOGUE_TIME, shopify_created_at: CATALOGUE_TIME,
-      ...times, fields_version: 3, online_store_url: null,
+      ...times, fields_version: 3, online_store_url: `https://eval.invalid/products/${id}`,
     },
     variants: variantNames.map((title, index) => ({
       shopify_id: id + index + 1, title, position: index + 1, selected_options: [], price, compare_at_price: null,

@@ -650,7 +650,7 @@ export async function buildBriefHTML(
   const cleanHeadline = fixPunctuationSpacing(copy.headline);
   const cleanPrimaryText = fixPunctuationSpacing(copy.primaryText);
   const cleanDescription = fixPunctuationSpacing(copy.description);
-  const cleanCopywriterNote = fixPunctuationSpacing(copy.copywriterNote);
+  const cleanCopywriterNote = fixPunctuationSpacing(copy.copywriterNote ?? "");
 
   const adCopyHTML = card(
     "Copy-paste ready ad assets",

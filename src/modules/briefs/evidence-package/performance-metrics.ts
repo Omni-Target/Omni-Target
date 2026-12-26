@@ -96,7 +96,7 @@ export interface PackagePerformanceMetrics {
   version: typeof PERFORMANCE_METRICS_VERSION;
   kind: "package";
   snapshot: SnapshotReference;
-  /** "reused": this generation reused an earlier version's targeting and hooks (no targeting call), so those were informed by that version's figures. */
+  /** "reused": this generation reused an earlier version's targeting (no targeting call), so it was informed by that version's figures. Its hooks are reused too, or, when they break a current rule, generated again from the product's facts alone. */
   targeting: "generated" | "reused";
   /** The snapshot's entry for the package's product (by Shopify ID), or null when the snapshot does not hold it. */
   product: ProductMetrics | null;
