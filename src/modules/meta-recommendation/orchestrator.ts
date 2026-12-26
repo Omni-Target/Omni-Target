@@ -17,7 +17,9 @@ import { createLogger } from "@/platform/logger";
  * the batch never stops at the first. Nothing here is stored: each stage records through its own module.
  *
  * Channel readiness comes first: with the Meta ruleset chain missing, invalid, unavailable or stale, the request is
- * refused at channel level before any Phase 4, Phase 5, capture or policy work. A policy-system failure later in the
+ * refused at channel level before any Phase 4, Phase 5, capture or policy work. Evidence capture comes second: Phase 4
+ * and Phase 5 record their work, and a product without a usable stored package needs capture after them, so a database
+ * that cannot capture (migration 0070) is refused here, before either runs. A policy-system failure later in the
  * batch refuses the whole request the same way: a channel problem is never shown as a product problem.
  *
  * Pure apart from its injected stages (deps.ts binds them to the session's workspace, user and shop) and the cursor's
@@ -42,6 +44,8 @@ export type PolicyConstraint = AssessedPolicy["result"]["assessment"]["constrain
 export interface MetaRecommendationDeps {
   /** PR B's precheck: the registry and the Meta ruleset chain only. Reads no product and writes nothing. */
   channelReadiness(): Promise<ChannelReadiness>;
+  /** Whether evidence capture can work now (0070). Read-only. Anything but true refuses the request. */
+  captureAvailable(): Promise<boolean>;
   /** Phase 4: one recorded economics run for the given products, trigger `portfolio`. */
   runEconomics(productIds: number[]): Promise<{ runId: string; recommendations: Array<{ product_id: number; output: { verdict: string; reasons: string[] } }> }>;
   /** Phase 5: the full recorded assessment for a product of that run, with interest research for GO and PILOT. */
@@ -123,7 +127,8 @@ export interface MetaRecommendationResponse {
   next_cursor: string | null;
 }
 
-export type MetaRecommendationRefusalCode = "invalid_request" | "cursor_incompatible" | "snapshot_changed" | "snapshot_ids_unsafe" | "policy_channel_unavailable";
+export type MetaRecommendationRefusalCode = "invalid_request" | "cursor_incompatible" | "snapshot_changed" | "snapshot_ids_unsafe" | "policy_channel_unavailable"
+  | "recommendation_unavailable";
 
 export type MetaRecommendationResult =
   | { ok: true; response: MetaRecommendationResponse }
@@ -135,6 +140,7 @@ const REFUSALS: Record<MetaRecommendationRefusalCode, { status: 400 | 409 | 503;
   snapshot_changed: { status: 409, message: "Your store snapshot changed since these checks began. Start again from the first candidate." },
   snapshot_ids_unsafe: { status: 409, message: "Gateway candidates cannot be checked: some product IDs in your store snapshot are not exact." },
   policy_channel_unavailable: { status: 503, message: "Meta policy checks are unavailable right now, so no recommendation can be made. Please retry later." },
+  recommendation_unavailable: { status: 503, message: "Meta recommendations are unavailable right now, so no product was checked. Please retry later." },
 };
 
 const refuse = (code: MetaRecommendationRefusalCode): MetaRecommendationResult => ({ ok: false, code, ...REFUSALS[code] });
@@ -344,6 +350,17 @@ export async function recommendMetaCandidates(request: MetaRecommendationRequest
   if (readiness.kind !== "ready") {
     log.warn("Meta channel not ready", { kind: readiness.kind, code: readiness.kind === "refused" ? readiness.code : null });
     return refuse("policy_channel_unavailable");
+  }
+  // Before the first stage that records anything. Whether this batch would need a capture is only known after Phase 5.
+  let captureAvailable = false;
+  try {
+    captureAvailable = await deps.captureAvailable();
+  } catch (error) {
+    log.error("Evidence capture check failed", {}, error);
+  }
+  if (captureAvailable !== true) {
+    log.warn("Meta recommendation refused: evidence capture is not available");
+    return refuse("recommendation_unavailable");
   }
 
   const batch = list.candidates.slice(nextRank - 1, nextRank - 1 + batchSize);

@@ -35,6 +35,8 @@ copy of staging's.
 | `PAYMENTS_STRIPE_ENABLED` | S2 (SEC-08) | Stripe checkout initiation | Leave unset (off) unless decided otherwise |
 | `PAYMENTS_PAYSTACK_ENABLED` | S2 (SEC-08) | Paystack initiation | Leave unset (off) unless decided otherwise |
 | `LEGACY_AI_ENDPOINTS_ENABLED` | S0 (SEC-08) | Legacy free AI routes | Leave unset (off) |
+| `POLICY_OWNER_API_ENABLED` | Phase 6.5 close-out | The six `/api/policy` owner endpoints | Leave unset (off) until the merchant screens are ready and the owner approves |
+| `META_RECOMMENDATION_ENABLED` | Phase 6.5 close-out | `POST /api/meta/recommendation` | Leave unset (off) until migration 0070 and its prerequisites are in place and the owner approves |
 | `SHOPIFY_TOKEN_REFRESH_DISABLED` | S1 | Stops token refresh on an environment sharing tokens | Unset in production |
 | `SHOPIFY_TEST_BILLING` | S0 (SEC-12) | Allows Shopify test charges to grant credits | Unset in production |
 | `LOG_LEVEL` | Phase 1 task 1 | Structured logger level | Unset (`info`) |

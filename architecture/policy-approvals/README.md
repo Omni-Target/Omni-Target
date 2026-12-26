@@ -6,12 +6,25 @@ Current state:
 
 - The trust root, `trusted-signers.json`, lists one key: the product owner's, as `rule_owner` (fingerprint `SHA256:g+chqUqyUxsDkcvd0Lpf0gMPB0bkFlKZJbqL6pL9teQ`). No other person or role has one.
 - This folder holds three records for v3: `meta-v3-register.json`, `meta-v3-approve.json` and `meta-v3-activate.json`. A record counts only with the rule owner's signature beside it (`<record>.sig`), and only until its `expires_at`.
-- No ruleset is registered, approved or activated (see `architecture/phase-6.5-coverage-report.md`).
-- The baseline to register is `meta/v3.json`, the Meta-only ruleset (owner decision `META-ONLY-2026-12-25`). `channels.json` still names `meta/v1.json`.
+- **v3 is active in the staging database.** The product owner registered, approved and activated `meta/v3.json`, the Meta-only ruleset (owner decision `META-ONLY-2026-12-25`), on 2026-12-26 with these three records. No other ruleset is registered.
+- `rulesets/activated.json` locks that activation, and `channels.json` names `meta/v3.json`.
+- No independent policy review of v3 took place, and v3 has no G2 sample result. The activation record says so.
 
 ## Operating v3 (the Meta-only ruleset)
 
-**The rule owner's key and the three records are in place. An operation is refused until its record is signed and on `staging`.** Nothing is missing in the ruleset, its corpus or its documents (`operator-core.test.ts`). No review, second reviewer or sample report is needed.
+**Steps 1 to 4 are done. Step 5 is the pull request from `phase6.5/runtime-v3-lock`.** The steps and commands stay here as the record, and for the next version.
+
+| Operation | Done at (UTC, 2026-12-26) | Record |
+|---|---|---|
+| Register | 09:50:33 | `meta-v3-register.json` |
+| Approve | 09:51:02 | `meta-v3-approve.json` |
+| Activate | 09:51:29 | `meta-v3-activate.json` |
+
+- **What is active:** Meta v3, database record ID 1, ruleset commit `fa6e73f7574a7f94d81ef1df96d690123bf3b225`, canonical SHA-256 `31e3d3661f728e8deb7cbef214323766852ad92cb4c7f4c5c2bb1a90a4ec2ddc`. The records were read at `e241f9afb016412df3c17b8e2e9857768e7856f4`.
+- **Activation and runtime wiring are separate.** Activation is a database state, made only by the rule owner's signed command. The wiring is code: the lock, the registry and `service.ts`. The service answers for Meta only when both agree, so between the two it refuses the channel.
+- **Neither opens an API.** The owner endpoints and the Meta recommendation are behind their own flags, off by default (`architecture/phase-6.5-policy.md`, "API exposure").
+- **`meta/v3.json` still says `"status": "draft"`, on purpose.** That text is part of the content that was hashed and signed. The lifecycle is recorded in the database, not in the file.
+- **No review, second reviewer or sample report was needed or made.**
 
 | Step | Who | What |
 |---|---|---|
@@ -20,6 +33,7 @@ Current state:
 | 3 | Owner | Read the three records, sign each with the command below, and add the three `.sig` files to the same pull request, unchanged otherwise. Then have it merged |
 | 4 | Owner | From a clean clone at the `staging` tip, with the staging database credential, run `register`, `approve` and `activate` in that order, first without `--execute` and then with it |
 | 5 | Principal agent | One pull request: the lock that `ruleset.ts lock` prints as `rulesets/activated.json`, `channels.json` naming `meta/v3.json`, and `service.ts` loading both. Until it is merged the service refuses the Meta channel |
+| 6 | Owner | Approve that merge. Then check the deployed `staging` tip with the read-only `verify` command below |
 
 Signing a record (step 3), once for each file:
 
@@ -30,13 +44,21 @@ ssh-keygen -Y sign -f ~/.ssh/omnitarget-rule-owner -n omnitarget-policy-authorit
 Running an operation (step 4). `<commit>` is the merge commit that holds the records:
 
 ```sh
-pnpm exec tsx --tsconfig scripts/ops/policy/tsconfig.json scripts/ops/policy/ruleset.ts register \
+node node_modules/.pnpm/node_modules/tsx/dist/cli.mjs --tsconfig scripts/ops/policy/tsconfig.json scripts/ops/policy/ruleset.ts register \
   --env-file .env.local --expect-ref eraycbxedmufsdvhtrvk --channel meta --version 3 --actor "product owner" \
   --record architecture/policy-approvals/meta-v3-register.json@<commit> \
   --confirm 31e3d3661f728e8deb7cbef214323766852ad92cb4c7f4c5c2bb1a90a4ec2ddc
 # read what it would do, then repeat with: --execute --signing-key ~/.ssh/omnitarget-rule-owner
 ```
 
+Checking the whole chain afterwards (step 6; read-only, needs no signature). It must print `"state": "ready"`:
+
+```sh
+node node_modules/.pnpm/node_modules/tsx/dist/cli.mjs --tsconfig scripts/ops/policy/tsconfig.json scripts/ops/policy/ruleset.ts verify \
+  --env-file .env.local --expect-ref eraycbxedmufsdvhtrvk --channel meta
+```
+
+- **Use the `node …/tsx/dist/cli.mjs` form.** `tsx` is not a direct dependency, so `pnpm exec tsx` is not found in a clean clone.
 - `ruleset_commit` in the records is the `staging` commit that merged v3. If v3 changes before it is registered, its SHA-256 changes, and so do the records.
 - A record is valid for at most 30 days after signing.
 - Merging into `staging` also deploys the staging site.
@@ -245,9 +267,9 @@ The validator checks that a report is consistent, not that its cells are true. T
 The G2 sample is made by `sample.ts freeze`, not `draw`: exactly the 150 approved development-store products. What the owner approved, and what it changes, is in `architecture/phase-6.5-policy.md` ("G2 method amendment G2-AM-1").
 
 ```sh
-pnpm exec tsx --tsconfig scripts/ops/policy/tsconfig.json scripts/ops/policy/sample.ts freeze --env-file .env.local --expect-ref eraycbxedmufsdvhtrvk \
+node node_modules/.pnpm/node_modules/tsx/dist/cli.mjs --tsconfig scripts/ops/policy/tsconfig.json scripts/ops/policy/sample.ts freeze --env-file .env.local --expect-ref eraycbxedmufsdvhtrvk \
   --cohort <the approved catalogue file> --expect-cohort-sha256 <its recorded SHA-256> --expect-stored <packages to reuse> --seed <seed>
-pnpm exec tsx --tsconfig scripts/ops/policy/tsconfig.json scripts/ops/policy/sample.ts verify-freeze --run evals/policy/.local/<run id>
+node node_modules/.pnpm/node_modules/tsx/dist/cli.mjs --tsconfig scripts/ops/policy/tsconfig.json scripts/ops/policy/sample.ts verify-freeze --run evals/policy/.local/<run id>
 ```
 
 - Everything after it is unchanged: review, `measure`, reconciliation, acceptance, `report`, `summary`, `limitations`, `archive`, `close`.

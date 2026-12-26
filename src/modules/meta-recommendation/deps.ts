@@ -2,6 +2,7 @@ import "server-only";
 import { COPY_SYSTEM } from "@/lib/campaigns/copy-prompt";
 import type { StoreData } from "@/lib/store-data";
 import { captureEvidencePackage } from "@/modules/briefs/evidence-package/capture";
+import { evidenceStoreAvailable } from "@/modules/briefs/evidence-package/repository";
 import { runAndRecordEconomics } from "@/modules/economics/service";
 import { assessAndRecordProduct } from "@/modules/intelligence/assessment-service";
 import { assessProductPolicy, defaultPolicyServiceDeps, policyChannelReadiness } from "@/modules/policy/service";
@@ -30,6 +31,7 @@ export function metaRecommendationDeps(session: MetaRecommendationSession): Meta
   const versions = { copySystemPrompt: promptVersion(COPY_SYSTEM, undefined), modelRouting: MODEL_ROUTING_VERSION };
   return {
     channelReadiness: () => policyChannelReadiness("meta", policy),
+    captureAvailable: evidenceStoreAvailable,
     runEconomics: async (productIds) => {
       const { runId, result } = await runAndRecordEconomics({ shopKey: session.shopKey, productIds, trigger: "portfolio", requestedBy: session.userId });
       return { runId, recommendations: result.recommendations };

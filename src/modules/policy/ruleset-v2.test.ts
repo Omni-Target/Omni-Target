@@ -26,7 +26,7 @@ const load = (purpose: "corpus_evaluation" | "guidance") =>
 const state = load("corpus_evaluation");
 if (state.kind !== "ready") throw new Error(`v2 did not load: ${JSON.stringify(state)}`);
 const ruleset = state.ruleset;
-// The committed registry points at v1. Only this test's copy points at the draft.
+// The committed registry points at v3. Only this test's copy points at the draft.
 const context: PolicyContext = { registry: registryAt(channels, 2), ruleset: state };
 
 const DEFAULTS: CorpusProduct = {

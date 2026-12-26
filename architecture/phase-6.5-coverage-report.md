@@ -5,15 +5,18 @@
 | Question | Answer |
 |---|---|
 | Is the Meta-only baseline implemented? | Yes: ruleset v3, its corpus, tests and source register |
-| Do its tests pass? | Yes, locally. CI is on the pull request |
+| Do its tests pass? | Yes, locally and in CI on `staging` (PR #117 and PR #118) |
 | Did G2 pass? | No. The sample was reviewed, and v1 did not meet the thresholds. That result stays on record against v1. There is no G2 result for v3 |
 | Is another external review planned? | No (owner, 2026-12-25 and 2026-12-26). Activating v3 no longer needs one |
 | Has anyone independent reviewed v3's policy content? | No. The owner decided the direction (`META-ONLY-2026-12-25`), and each rule quotes Meta's own page so that it can be checked. The signed lifecycle steps are administrative and are not a review |
-| Is any ruleset registered or activated? | No |
-| Is v3 in use on the staging site? | No. `channels.json` names v1, and with no active ruleset every Meta result is refused |
+| Is any ruleset registered or activated? | Yes, v3 only. The product owner registered, approved and activated it in the staging database on 2026-12-26, with three signed records |
+| Is v3 in use on the staging site? | Only once the runtime wiring is merged and deployed: the activation lock, the registry naming v3, and the service loading both (branch `phase6.5/runtime-v3-lock`). Until then the service refuses every Meta result |
+| Can a merchant reach it? | No, by the owner's decision. Both API families that use it are off by default, and stay off after the wiring is deployed ([the Phase 6.5 record](phase-6.5-policy.md), "API exposure") |
 | Production? | Not touched |
 
-What activation still needs is listed in [the Phase 6.5 record](phase-6.5-policy.md), "Meta-only baseline: ruleset v3".
+The activation, the wiring and the remaining close-out gate are in [the Phase 6.5 record](phase-6.5-policy.md), "Activation and runtime wiring".
+
+**This report after the activation.** The signed activation record names this file by its hash (`c5520b64…8b79`) as it stood at commit `e241f9a`. That version is the evidence and stays in git. Only status lines changed since: no figure, limitation or statement did.
 
 # Part 1: ruleset v3, the Meta-only baseline
 
@@ -101,7 +104,7 @@ v3 was run on the 150 frozen products of the first sample, as a comparison with 
 
 ### The limitations statement for the activation record
 
-The rule owner's activation record carries this text word for word. It is not signed here.
+The rule owner's signed activation record (2026-12-26) carries this text word for word.
 
 > Meta ruleset v3 follows Meta's published advertising rules only. It checks products, not ads, campaigns or accounts, and only for Meta. Meta's own review is final, and a cleared product can still be rejected. No independent policy review of v3 took place: the first sample was reviewed against v1, which did not meet its thresholds, and v3 has no sample result. The corpus of 862 synthetic cases was written by the author of the rules and is a technical regression check. Reviewed categories are 935 of 14,606 (6.4%); every other product is not assessed. The check reads text in English and the first 600 characters of a description, not photos. Merchants' answers are not verified, and neither are authorisations, licences or special ad categories, so products that need them stay pending. Unclear Meta text is left unresolved. Sources must be read again within 90 days of the oldest reading; the first limit is 2027-03-07.
 
@@ -117,7 +120,8 @@ The nine G2 gates applied to v1, and v1 did not pass them. They are kept for any
 | Coverage inventory with nothing left unreviewed, and the limitations | **Met:** this report |
 | Fresh sources | **Met on 2026-12-26;** hard limit 2027-03-07 |
 | Author and approver differ | **Met and enforced** by the command and the database |
-| Registration, approval and activation signed by the rule owner | **Not done:** no rule owner key is in the trust root |
+| Registration, approval and activation signed by the rule owner | **Met on 2026-12-26:** three signed records, [in the policy-approvals folder](policy-approvals/README.md) |
+| The runtime uses exactly the activated ruleset | **Open: the remaining close-out gate.** The lock, registry and service change must be merged, deployed and checked on `staging` |
 
 # Part 2: the v1 report of 2026-12-15, as written
 

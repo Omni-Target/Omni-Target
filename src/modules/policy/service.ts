@@ -46,9 +46,9 @@ const log = createLogger({ module: "policy" });
 
 /**
  * The lock of activated rulesets (spec "One chain from review to runtime": rulesets/activated.json records each activated
- * ruleset's channel, version, path, commit SHA and canonical content SHA-256). The lock is committed at activation (task
- * 6.5-6, G2); until then no lock file exists (the 6.5-1 tests assert its absence while the ruleset is a draft), nothing is
- * activated, and any active database ruleset is refused as policy_ruleset_invalid.
+ * ruleset's channel, version, path, commit SHA and canonical content SHA-256). It is what the operator command's `lock`
+ * printed after the rule owner activated Meta v3 (2026-12-26), committed unchanged. An active database ruleset the lock
+ * does not name exactly is refused as policy_ruleset_invalid.
  */
 const lockSchema = z.strictObject({
   schema_version: z.literal(1),
@@ -85,7 +85,7 @@ export interface PolicyGovernance {
   rulesetFile(path: string): unknown;
 }
 
-/** No lock file is committed: no ruleset is activated. Task 6.5-6 commits rulesets/activated.json and loads it here. */
+/** An empty lock: no ruleset is activated. The service loads rulesets/activated.json; the operator command uses this for a checkout without one. */
 export const NO_ACTIVATED_RULESETS: LockLoad = Object.freeze({ ok: true, entries: Object.freeze([]) as readonly LockEntry[] });
 
 let committed: Promise<PolicyGovernance> | null = null;
@@ -93,14 +93,16 @@ let committed: Promise<PolicyGovernance> | null = null;
 /** The governed files committed with this build, loaded once. */
 export function committedGovernance(): Promise<PolicyGovernance> {
   committed ??= (async () => {
-    const [channels, taxonomy, metaV1] = await Promise.all([
-      import("./rulesets/channels.json"), import("./taxonomy/2026-08.json"), import("./rulesets/meta/v1.json"),
+    const [channels, taxonomy, lock, metaV1, metaV3] = await Promise.all([
+      import("./rulesets/channels.json"), import("./taxonomy/2026-08.json"), import("./rulesets/activated.json"),
+      import("./rulesets/meta/v1.json"), import("./rulesets/meta/v3.json"),
     ]);
-    const files: Readonly<Record<string, unknown>> = Object.freeze({ "meta/v1.json": metaV1.default });
+    // v1 stays readable as a reviewed file. The registry and the lock name v3 only, so v1 is never selected.
+    const files: Readonly<Record<string, unknown>> = Object.freeze({ "meta/v1.json": metaV1.default, "meta/v3.json": metaV3.default });
     return {
       registry: prepareRegistry(channels.default),
       taxonomy: prepareTaxonomy(taxonomy.default),
-      lock: NO_ACTIVATED_RULESETS,
+      lock: prepareLock(lock.default),
       rulesetFile: (path: string) => (Object.prototype.hasOwnProperty.call(files, path) ? files[path] : undefined),
     };
   })().catch((error: unknown) => {

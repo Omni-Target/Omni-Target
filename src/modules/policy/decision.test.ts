@@ -17,7 +17,9 @@ import { prepareTaxonomy } from "./taxonomy";
 const root = process.cwd();
 const read = (path: string): unknown => JSON.parse(readFileSync(join(root, "src/modules/policy", path), "utf8"));
 const content = read("rulesets/meta/v1.json") as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-const registryRaw = read("rulesets/channels.json") as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+// The committed registry names v3. These tests run v1's file, so their copy of the registry names v1.
+const committedRegistry = read("rulesets/channels.json") as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+const registryRaw = { ...committedRegistry, channels: committedRegistry.channels.map((c: { channel: string }) => (c.channel === "meta" ? { ...c, ruleset: "meta/v1.json" } : c)) };
 const taxonomy = prepareTaxonomy(read("taxonomy/2026-08.json"));
 const registry = prepareRegistry(registryRaw);
 const state = loadRuleset({ kind: "loaded", path: "meta/v1.json", content, recorded_sha256: rulesetContentSha256(content), lifecycle: "draft", purpose: "corpus_evaluation" }, taxonomy);

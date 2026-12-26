@@ -211,6 +211,29 @@ describe("capture outside the commit (store_evidence_package, 0070; OT-ONEOFF-01
     expect(await packages("workspace_id = any($1)", [[s.workspace, other.workspace]])).toEqual([]);
   });
 
+  it("answers the application's readiness check with null in a read-only transaction; a real store there is refused", async () => {
+    // evidenceStoreAvailable (evidence-package/repository.ts) sends exactly these arguments over GET, which PostgREST
+    // runs READ ONLY. Product 0 returns before any table, so the check stores nothing and locks nothing.
+    const s = await install();
+    const before = await one("select count(*)::int as n from public.brief_evidence_packages where workspace_id = $1", [s.workspace]);
+    const readOnly = async (...args) => {
+      const client = await pool.connect();
+      try {
+        await client.query("begin read only");
+        await client.query("set local role service_role");
+        const { rows } = await client.query(invocation("store_evidence_package", args), args);
+        const locks = await client.query("select count(*)::int as n from pg_locks l join pg_class c on c.oid = l.relation join pg_namespace n on n.oid = c.relnamespace where l.pid = pg_backend_pid() and n.nspname = 'public'");
+        return { result: rows[0].result, locks: locks.rows[0].n };
+      } finally {
+        await client.query("rollback").catch(() => {});
+        client.release();
+      }
+    };
+    expect(await readOnly("00000000-0000-0000-0000-000000000000", "readiness-check", 0, "{}")).toEqual({ result: null, locks: 0 });
+    await expect(readOnly(s.workspace, s.actor, 1, pkg(s))).rejects.toMatchObject({ code: "25006" });
+    expect(await one("select count(*)::int as n from public.brief_evidence_packages where workspace_id = $1", [s.workspace])).toEqual(before);
+  });
+
   it("refuses a package that is not the named product's, workspace's or shop's, whose key is not its hash, or that is malformed", async () => {
     const s = await install();
     const other = await install();

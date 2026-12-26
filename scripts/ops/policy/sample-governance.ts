@@ -8,10 +8,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { PolicyProductEvidence } from "@/modules/policy/contract";
+import { registryAt } from "@/modules/policy/corpus/harness";
 import { decide, type PolicyContext } from "@/modules/policy/decision";
 import { categoryCoverage } from "@/modules/policy/engine";
 import { namedEvidenceFields } from "@/modules/policy/extension";
-import { prepareRegistry } from "@/modules/policy/registry";
 import { loadRuleset, rulesetContentSha256 } from "@/modules/policy/ruleset";
 import { prepareTaxonomy } from "@/modules/policy/taxonomy";
 import type { AssessedProduct, ProductFacts, ReviewReference, SampleDecision } from "./sample-core";
@@ -21,17 +21,19 @@ export const POLICY = join(ROOT, "src/modules/policy");
 /** The independent P22 reviewer, as the owner named them (2026-12-22) and as their finished review file names them. */
 export const SECOND_REVIEWER = "Dante";
 export const CHANNEL = "meta";
-const RULESET_PATH = "meta/v1.json";
+/** The version the G2 sample was drawn and reviewed against. The live registry has named v3 since 2026-12-26. */
+const RULESET_VERSION = 1;
+const RULESET_PATH = `${CHANNEL}/v${RULESET_VERSION}.json`;
 
 /** A refusal whose message is safe to print: it never holds product evidence, a decision, a pool or the seed. */
 export class Refused extends Error {}
 
-/** The reviewed draft ruleset, the pinned taxonomy and the channel registry, loaded in memory: nothing is registered. */
+/** The sample's ruleset (v1), the pinned taxonomy and a copy of the channel registry that names it, loaded in memory: nothing is registered. */
 export function draftGovernance() {
   const read = (path: string): unknown => JSON.parse(readFileSync(join(POLICY, path), "utf8"));
   const content = read(`rulesets/${RULESET_PATH}`) as Record<string, unknown>;
   const taxonomy = prepareTaxonomy(read("taxonomy/2026-08.json"));
-  const registry = prepareRegistry(read("rulesets/channels.json"));
+  const registry = registryAt(read("rulesets/channels.json"), RULESET_VERSION, CHANNEL);
   const state = loadRuleset({ kind: "loaded", path: RULESET_PATH, content, recorded_sha256: rulesetContentSha256(content), lifecycle: "draft", purpose: "corpus_evaluation" }, taxonomy);
   if (state.kind !== "ready") throw new Refused(`the draft ruleset does not load: ${JSON.stringify(state).slice(0, 500)}`);
   if (!registry.ok || registry.registry.lookup(CHANNEL)?.mode !== "required") throw new Refused("the channel registry does not require meta");

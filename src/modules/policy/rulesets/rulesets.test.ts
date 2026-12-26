@@ -5,12 +5,15 @@ import { canonicalJson, sha256Hex } from "@/modules/briefs/evidence-package/cano
 import { CHANNEL_LABELS } from "@/modules/intelligence/channels";
 
 /**
- * Phase 6.5, task 6.5-1: structural checks of the draft Meta ruleset (meta/v1.json) and the channel registry
- * (channels.json). These tests read the governed files as data; they do not evaluate any product.
+ * Phase 6.5, task 6.5-1: structural checks of the draft Meta ruleset v1 (meta/v1.json), the channel registry
+ * (channels.json) and the activation lock (activated.json). These tests read the governed files as data; they do not evaluate any product.
  */
 const root = process.cwd();
 const RULESET_PATH = "src/modules/policy/rulesets/meta/v1.json";
 const read = (path: string): unknown => JSON.parse(readFileSync(join(root, path), "utf8"));
+
+interface Lock { schema_version: number; note: string; activated: Array<{ channel: string; version: number; path: string; commit_sha: string; sha256: string }> }
+const lock = read("src/modules/policy/rulesets/activated.json") as Lock;
 
 interface Quote { source?: string; url?: string; retrieved_at?: string; quote?: string }
 interface Constraint { type: string; group?: string; reason?: string }
@@ -71,8 +74,8 @@ describe("Meta ruleset v1 header", () => {
     expect(ruleset.status).toBe("draft");
   });
 
-  it("has no activation record while the status is draft", () => {
-    if (ruleset.status === "draft") expect(existsSync(join(root, "src/modules/policy/rulesets/activated.json"))).toBe(false);
+  it("was never activated: the lock names no v1", () => {
+    expect(lock.activated.filter((e) => e.path === "meta/v1.json" || (e.channel === "meta" && e.version === 1))).toEqual([]);
   });
 });
 
@@ -269,7 +272,6 @@ describe("Meta ruleset v1 approval (G1, 2026-12-08)", () => {
   it("approves no future capability: activation, the engine, later tasks and coverage expansions stay outside G1", () => {
     const notApproved = ruleset.approval.g1.not_approved_by_g1.join("\n");
     for (const item of ["activation", "6.5-2", "P24", "Luggage & Bags coverage", "gambling services", "crypto trading-platform authorisations", "6.5-6"]) expect(notApproved).toContain(item);
-    expect(existsSync(join(root, "src/modules/policy/rulesets/activated.json"))).toBe(false);
   });
 
   it("approves all 14 register entries for 60 days, within the 90-day hard limit", () => {
@@ -478,7 +480,7 @@ describe("Meta ruleset v1 special ad categories", () => {
 });
 
 describe("channel registry (channels.json)", () => {
-  interface Channels { channels: Array<{ channel: string; mode: string; ruleset?: string }>; unknown: { mode: string; code: string } }
+  interface Channels { status: string; channels: Array<{ channel: string; mode: string; ruleset?: string }>; unknown: { mode: string; code: string } }
   const registry = read("src/modules/policy/rulesets/channels.json") as Channels;
 
   it("lists exactly the channels the application knows", () => {
@@ -487,25 +489,36 @@ describe("channel registry (channels.json)", () => {
     expect([...ids].sort()).toEqual(Object.keys(CHANNEL_LABELS).sort());
   });
 
-  it("requires the Meta ruleset, which exists, and refuses an unknown channel", () => {
+  it("is active, requires the Meta ruleset v3, which exists, and refuses an unknown channel", () => {
+    expect(registry.status).toBe("active");
     const meta = registry.channels.find((c) => c.channel === "meta");
     expect(meta?.mode).toBe("required");
-    expect(meta?.ruleset).toBe("meta/v1.json");
+    expect(meta?.ruleset).toBe("meta/v3.json");
     expect(existsSync(join(root, "src/modules/policy/rulesets", meta?.ruleset ?? "missing"))).toBe(true);
     expect(registry.unknown).toMatchObject({ mode: "refused", code: "policy_channel_unknown" });
   });
 });
 
 // Task 6.5-4: the lock of activated rulesets (spec "One chain from review to runtime"). The assessment service refuses a
-// database ruleset the lock does not name with the same hash, path and commit. The lock is committed only at activation
-// (task 6.5-6, G2), so none exists yet (asserted above); once it does, every locked file must still hash to its entry.
+// database ruleset the lock does not name with the same hash, path and commit. It holds what `ruleset.ts lock` printed
+// after the rule owner activated v3 on 2026-12-26. Every locked file must still hash to its entry.
 describe("activated rulesets lock (activated.json)", () => {
-  interface Lock { schema_version: number; activated: Array<{ channel: string; version: number; path: string; commit_sha: string; sha256: string }> }
-  const lockPath = "src/modules/policy/rulesets/activated.json";
+  it("is exactly the lock of the v3 activation, and agrees with the record the rule owner signed for it", () => {
+    expect(lock).toEqual({
+      schema_version: 1,
+      note: "Activated policy rulesets: written by the rule owner's operator command at activation (Phase 6.5, G2) and committed. Each entry's file must hash to its sha256.",
+      activated: [{
+        channel: "meta", version: 3, path: "meta/v3.json", commit_sha: "fa6e73f7574a7f94d81ef1df96d690123bf3b225",
+        sha256: "31e3d3661f728e8deb7cbef214323766852ad92cb4c7f4c5c2bb1a90a4ec2ddc",
+      }],
+    });
+    const [entry] = lock.activated;
+    expect(read("architecture/policy-approvals/meta-v3-activate.json")).toMatchObject({
+      operation: "activate", channel: entry.channel, version: entry.version, ruleset_path: entry.path, ruleset_commit: entry.commit_sha, content_sha256: entry.sha256,
+    });
+  });
 
-  it("names, for every entry of a committed lock, a file of that channel and version whose canonical SHA-256 is the entry's", () => {
-    const lock: Lock = existsSync(join(root, lockPath)) ? (read(lockPath) as Lock) : { schema_version: 1, activated: [] };
-    expect(lock.schema_version).toBe(1);
+  it("names, for every entry, a file of that channel and version whose canonical SHA-256 is the entry's", () => {
     for (const entry of lock.activated) {
       const file = read(join("src/modules/policy/rulesets", entry.path)) as { channel: string; version: number };
       expect(sha256Hex(canonicalJson(file)), entry.path).toBe(entry.sha256);

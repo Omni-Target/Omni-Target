@@ -238,6 +238,9 @@ describe("the brief's product comes from the server, and its package is sealed a
       .toEqual(["modules/briefs/evidence-package/repository.ts"]);
     expect(files.filter((file) => /\bstoreEvidencePackage\b/.test(withoutComments(file.text))).map((file) => file.path).sort())
       .toEqual(["modules/briefs/evidence-package/capture.ts", "modules/briefs/evidence-package/repository.ts"]);
+    // The read-only availability check (2026-12-26) is asked by the same flow alone.
+    expect(files.filter((file) => /\bevidenceStoreAvailable\b/.test(withoutComments(file.text))).map((file) => file.path).sort())
+      .toEqual(["modules/briefs/evidence-package/repository.ts", "modules/meta-recommendation/deps.ts"]);
     const capture = files.find((file) => file.path === "modules/briefs/evidence-package/capture.ts")!;
     expect(capture.text).toMatch(/^import ["']server-only["'];/m);
     expect([...capture.text.matchAll(/^import\s+(?:type\s+)?(?:[^"']*\sfrom\s+)?["']([^"']+)["']/gm)].map((m) => m[1]).sort())

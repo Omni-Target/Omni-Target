@@ -5,9 +5,9 @@ import { buildEvidencePackage, parseStoredPackage, type EvidenceSource } from "@
 import { canonicalJson, sha256Hex } from "@/modules/briefs/evidence-package/canonical";
 import type { Logger } from "@/platform/logger";
 import type { AssessmentRequest } from "./contract";
+import { registryAt } from "./corpus/harness";
 import { buildPolicyEvidenceExtension, engineEvidence, type MirrorProduct, type MirrorReads, type MirrorVariant } from "./extension";
 import { factFingerprint } from "./facts";
-import { prepareRegistry } from "./registry";
 import { PolicyDatabaseError, type ActiveRulesetRow, type AnswerRow, type AuthorisationRow, type PolicyRepository, type StoredPackage } from "./repository";
 import { loadRuleset, type PreparedRuleset } from "./ruleset";
 import {
@@ -19,15 +19,16 @@ import { prepareTaxonomy } from "./taxonomy";
 /**
  * Phase 6.5, task 6.5-4: the on-demand assessment service, with in-memory ports that keep the 0067/0068 functions'
  * rules (one row per shop and key; a repeated key must record the same inputs and result). The ruleset is the
- * committed v1 file as an in-memory "active" fixture: nothing is registered, approved or activated anywhere. Synthetic
- * products only (the reference corpus's).
+ * committed v1 file as an in-memory "active" fixture: v1 itself is not registered, approved or activated anywhere. The
+ * committed governance (Meta v3, activated 2026-12-26) has its own section. Synthetic products only (the reference corpus's).
  */
 const read = (path: string): unknown => JSON.parse(readFileSync(join(process.cwd(), "src/modules/policy", path), "utf8"));
 const CONTENT = read("rulesets/meta/v1.json") as Record<string, unknown>;
 const CANONICAL = canonicalJson(CONTENT);
 const SHA = sha256Hex(CANONICAL);
 const COMMIT = "a".repeat(40);
-const registry = prepareRegistry(read("rulesets/channels.json"));
+// The committed registry names v3. These tests run v1's file, so their copy of the registry names v1.
+const registry = registryAt(read("rulesets/channels.json"), 1);
 const taxonomy = prepareTaxonomy(read("taxonomy/2026-08.json"));
 if (!taxonomy.ok || !registry.ok) throw new Error("governed files do not load");
 const TAXONOMY_SHA = taxonomy.taxonomy.sha256;
@@ -311,7 +312,7 @@ describe("the ruleset chain (decision step 3)", () => {
   });
 
   const invalid: Array<[string, (world: World) => PolicyGovernance | void]> = [
-    ["no lock entry (no lock is committed)", () => governance({ lock: prepareLock({ ...LOCK, activated: [] }) })],
+    ["no lock entry", () => governance({ lock: prepareLock({ ...LOCK, activated: [] }) })],
     ["a lock SHA-256 that differs", () => governance({ lock: prepareLock({ ...LOCK, activated: [{ ...LOCK.activated[0], sha256: "e".repeat(64) }] }) })],
     ["a lock commit that differs", () => governance({ lock: prepareLock({ ...LOCK, activated: [{ ...LOCK.activated[0], commit_sha: "f".repeat(40) }] }) })],
     ["a lock path that differs", () => governance({ lock: prepareLock({ ...LOCK, activated: [{ ...LOCK.activated[0], path: "meta/v9.json" }] }) })],
@@ -378,16 +379,78 @@ describe("the ruleset chain (decision step 3)", () => {
     expect(world.extensions.size).toBe(0);
   });
 
-  it("commits no lock while nothing is activated: with the committed governance, an active Meta ruleset in the database is still refused", async () => {
+});
+
+// The files the service really loads (no fixture): the registry, the activation lock and the reviewed files. The row is
+// what staging's database holds since the rule owner activated v3 on 2026-12-26.
+describe("the committed governance: Meta v3", () => {
+  const V3 = read("rulesets/meta/v3.json") as Record<string, unknown>;
+  const V3_CANONICAL = canonicalJson(V3);
+  const V3_SHA = "31e3d3661f728e8deb7cbef214323766852ad92cb4c7f4c5c2bb1a90a4ec2ddc";
+  const V3_COMMIT = "fa6e73f7574a7f94d81ef1df96d690123bf3b225";
+  const v3Row = (over: Partial<ActiveRulesetRow> = {}): ActiveRulesetRow =>
+    activeRow({ version: 3, content: V3_CANONICAL, content_sha256: V3_SHA, commit_sha: V3_COMMIT, path: "meta/v3.json", ...over });
+  const committedSetup = async (row: ActiveRulesetRow) => {
+    const all = setup({ governance: await committedGovernance() });
+    all.world.now = Date.parse("2026-12-26T12:00:00.000Z");
+    all.world.rulesets = [row];
+    all.world.add(1001, WINE);
+    return all;
+  };
+
+  it("loads the activation lock, a registry that names v3, and the v3 file; v1 stays readable and unchanged, and v2 is not loaded", async () => {
     const committed = await committedGovernance();
-    expect(committed.lock).toEqual({ ok: true, entries: [] });
-    expect(committed.registry.ok && committed.registry.registry.sha256).toBe(registry.ok && registry.registry.sha256);
+    expect(committed.lock).toEqual({ ok: true, entries: [{ channel: "meta", version: 3, path: "meta/v3.json", commit_sha: V3_COMMIT, sha256: V3_SHA }] });
+    if (!committed.registry.ok) throw new Error("registry did not load");
+    expect(committed.registry.registry.status).toBe("active");
+    expect(committed.registry.registry.lookup("meta")).toMatchObject({ mode: "required", ruleset: "meta/v3.json" });
     expect(committed.taxonomy.ok && committed.taxonomy.taxonomy.sha256).toBe(TAXONOMY_SHA);
-    expect(committed.rulesetFile("meta/v1.json")).toEqual(CONTENT);
+    expect(sha256Hex(canonicalJson(committed.rulesetFile("meta/v3.json")))).toBe(V3_SHA);
+    expect(sha256Hex(canonicalJson(committed.rulesetFile("meta/v1.json")))).toBe("177f37a1278bfac2d4c1b6de0050d39f5d71615ad03fd1af2a042042aebf6144");
     expect(committed.rulesetFile("meta/v2.json")).toBeUndefined();
-    const { world, assess } = setup({ governance: committed });
-    world.add(1001, WINE);
-    expect(await assess(1001)).toMatchObject({ kind: "refused", code: "policy_ruleset_invalid", problems: ["the lock names no activated ruleset meta v1"] });
+  });
+
+  it("is ready with the matching active v3 row, reading the ruleset chain only: no product read and no write", async () => {
+    const { world, deps } = await committedSetup(v3Row());
+    expect(await policyChannelReadiness("meta", deps)).toEqual({
+      kind: "ready", channel: "meta", ruleset: { version: 3, sha256: V3_SHA },
+      freshness: { status: "fresh", review_warning_at: "2027-02-05T22:14:53.100Z", hard_limit_at: "2027-03-07T22:14:53.100Z" },
+    });
+    expect(world.calls).toEqual(["activeRulesets", "oldestSourceReview"]);
+    expect(world.mirrorCalls).toEqual([]);
+    expect(world.assessments).toEqual([]);
+    expect(world.extensions.size).toBe(0);
+  });
+
+  it("refuses an active v1 row, although v1's file is committed and its content is intact", async () => {
+    const { world, assess, deps } = await committedSetup(activeRow());
+    const refusal = {
+      kind: "refused", channel: "meta", code: "policy_ruleset_invalid",
+      problems: ["the active ruleset meta/v1.json is not the registry's meta/v3.json", "the lock names no activated ruleset meta v1"],
+    };
+    expect(await policyChannelReadiness("meta", deps)).toEqual(refusal);
+    expect(await assess(1001)).toEqual(refusal);
+    expect(world.assessments).toEqual([]);
+    expect(world.extensions.size).toBe(0);
+  });
+
+  const edited = canonicalJson({ ...V3, title: "edited" });
+  it.each<[string, Partial<ActiveRulesetRow>, string]>([
+    ["another commit", { commit_sha: COMMIT }, "the lock's commit is not the active ruleset's"],
+    ["another version under v3's path", { version: 4 }, "the lock names no activated ruleset meta v4"],
+    ["v1's content under v3's version and path", { content: CANONICAL, content_sha256: SHA }, "the lock's SHA-256 is not the active ruleset's"],
+    ["edited content under its own hash", { content: edited, content_sha256: sha256Hex(edited) }, "the committed ruleset file is not the active ruleset's content"],
+    ["edited content under v3's hash", { content: edited }, "the stored content does not hash to its recorded SHA-256"],
+  ])("refuses a v3 row with %s", async (_name, over, problem) => {
+    const { deps } = await committedSetup(v3Row(over));
+    expect(await policyChannelReadiness("meta", deps)).toMatchObject({ kind: "refused", code: "policy_ruleset_invalid", problems: expect.arrayContaining([problem]) });
+  });
+
+  it("assesses a product under v3 and records v3 as its provenance", async () => {
+    const { world, assess } = await committedSetup(v3Row());
+    const r = assessed(await assess(1001));
+    expect(r.assessment.provenance.ruleset).toEqual({ channel: "meta", version: 3, path: "meta/v3.json", sha256: V3_SHA, commit_sha: V3_COMMIT });
+    expect(world.assessments).toHaveLength(1);
   });
 });
 
