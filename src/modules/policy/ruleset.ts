@@ -91,6 +91,8 @@ export interface ResolutionDef {
   readonly grey_zone: string | null;
   readonly match: string | null;
   readonly requirements: readonly string[];
+  /** Requirements evaluated only when there is a reason to ask (engine.ts reasonToAsk). Empty in v1. */
+  readonly requirements_when_signalled: readonly string[];
 }
 
 export interface PreparedRuleset {
@@ -110,6 +112,8 @@ export interface PreparedRuleset {
   /** node -> area -> resolution. */
   readonly map: ReadonlyMap<string, ReadonlyMap<string, ResolutionDef>>;
   readonly signals: readonly AreaSignals[];
+  /** Each requirement's own `ask_when` words, by requirement ID: a reason to ask it, and nothing else. Empty in v1. */
+  readonly ask_words: readonly AreaSignals[];
   /** The earliest review date and hard limit across the sources and every interpretation-register entry. */
   readonly freshness: { readonly review_warning_at: string; readonly hard_limit_at: string };
   readonly not_assessed: readonly string[];
@@ -188,13 +192,15 @@ const rulesetSchema = z.looseObject({
     // The engine implements exactly these: a missing or unsure answer leaves the requirement unresolved.
     missing: z.literal("unresolved"),
     unsure: z.literal("unresolved"),
+    // The words that make a requirements_when_signalled requirement worth asking, matched as signals are.
+    ask_when: z.strictObject({ words: z.array(id).min(1), except: z.array(id) }).optional(),
   })),
   signals: z.looseObject({ areas: z.record(id, z.looseObject({ terms: z.array(id).min(1), exclusions: z.array(id) })) }),
   taxonomy_map: z.looseObject({
     entries: z.array(z.looseObject({
       node: id,
       // Strict: a component the engine does not know would otherwise be ignored.
-      areas: z.record(id, z.strictObject({ excluded: id.optional(), grey_zone: id.optional(), match: id.optional(), requirements: z.array(id).min(1).optional() })),
+      areas: z.record(id, z.strictObject({ excluded: id.optional(), grey_zone: id.optional(), match: id.optional(), requirements: z.array(id).min(1).optional(), requirements_when_signalled: z.array(id).min(1).optional() })),
     })).min(1),
   }),
   not_assessed: z.array(id),
@@ -366,7 +372,7 @@ function prepare(source: Extract<RulesetSource, { kind: "loaded" }>, taxonomyLoa
     for (const [area, resolution] of Object.entries(entry.areas)) {
       const at = `${where} ${area}`;
       knownArea(where, area);
-      if (resolution.excluded === undefined && resolution.grey_zone === undefined && resolution.match === undefined && resolution.requirements === undefined) {
+      if (resolution.excluded === undefined && resolution.grey_zone === undefined && resolution.match === undefined && resolution.requirements === undefined && resolution.requirements_when_signalled === undefined) {
         problems.push(`${at}: empty resolution`);
       }
       if (resolution.grey_zone !== undefined) {
@@ -379,7 +385,10 @@ function prepare(source: Extract<RulesetSource, { kind: "loaded" }>, taxonomyLoa
         if (!rule) problems.push(`${at}: unknown rule ${resolution.match}`);
         else if (rule.area !== area) problems.push(`${at}: rule ${resolution.match} belongs to ${rule.area}`);
       }
-      for (const requirementId of resolution.requirements ?? []) {
+      for (const requirementId of resolution.requirements_when_signalled ?? []) {
+        if (raw.evidence_requirements.some((r) => r.id === requirementId && r.ask_when === undefined)) problems.push(`${at}: requirement ${requirementId} has no ask_when words`);
+      }
+      for (const requirementId of [...(resolution.requirements ?? []), ...(resolution.requirements_when_signalled ?? [])]) {
         const requirement = requirements.get(requirementId);
         if (!requirement) problems.push(`${at}: unknown requirement ${requirementId}`);
         // A requirement with no outcome for the area would clear it on any valid answer.
@@ -390,6 +399,7 @@ function prepare(source: Extract<RulesetSource, { kind: "loaded" }>, taxonomyLoa
         grey_zone: resolution.grey_zone ?? null,
         match: resolution.match ?? null,
         requirements: Object.freeze([...(resolution.requirements ?? [])]),
+        requirements_when_signalled: Object.freeze([...(resolution.requirements_when_signalled ?? [])]),
       }));
     }
     map.set(entry.node, resolutions);
@@ -432,6 +442,7 @@ function prepare(source: Extract<RulesetSource, { kind: "loaded" }>, taxonomyLoa
     requirements,
     map,
     signals: prepareSignals(raw.signals.areas),
+    ask_words: prepareSignals(Object.fromEntries(raw.evidence_requirements.flatMap((r) => (r.ask_when ? [[r.id, { terms: r.ask_when.words, exclusions: r.ask_when.except }]] : [])))),
     freshness: Object.freeze({
       review_warning_at: new Date(Math.min(...warnings)).toISOString(),
       hard_limit_at: new Date(Math.min(...hardLimits)).toISOString(),

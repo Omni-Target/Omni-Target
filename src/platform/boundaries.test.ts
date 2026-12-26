@@ -579,18 +579,52 @@ describe("the private sample evidence stays private (Phase 6.5, task 6 close-out
 
   it("commits no sample report: no tracked JSON outside the tests carries the report schema", () => {
     const reports = walk(ROOT, (name) => name.endsWith(".json"))
-      .filter((path) => readFileSync(path, "utf8").includes('"omnitarget.policy.sample-report.v2"'))
+      .filter((path) => readFileSync(path, "utf8").includes('"omnitarget.policy.sample-report.v'))
       .map((path) => relative(ROOT, path));
     expect(reports).toEqual([]);
   });
 
-  it("prints no report content: what a reviewer reads goes to a private file, and the report to sample-report.json", () => {
+  it("prints no report content: the readable copy goes to a private file, and the report to sample-report.json", () => {
     const sample = readFileSync(join(ROOT, "scripts/ops/policy/sample.ts"), "utf8");
     expect(sample.match(/process\.stdout\.write\(/g)).toHaveLength(1);
-    for (const line of sample.split("\n").filter((l) => /renderReportBody\(/.test(l) && !/^import|^\s+labelAttestationProblems/.test(l))) {
+    for (const line of sample.split("\n").filter((l) => /renderReportBody\(/.test(l))) {
       expect(line).toMatch(/privately\(/);
     }
-    expect(sample).not.toMatch(/process\.stderr\.write\([^)]*(?:JSON\.stringify\(statement|renderReportBody)/);
+    expect(sample).not.toMatch(/process\.stderr\.write\([^)]*renderReportBody/);
     expect(sample).toMatch(/writeFileSync\(localPath\(path\), text, \{ mode: 0o600, flag: "wx" \}\)/);
+  });
+});
+
+describe("the G2 review stays in the reviewer's browser (G2-AM-1)", () => {
+  const review = files.filter(({ path }) => /^(modules|components)\/g2-review\/|^app\/g2\//.test(path) && !path.endsWith("/test-kit.ts"));
+  const browser = review.filter(({ path }) => !path.endsWith("/reviewers.ts") && !path.endsWith("/page.tsx"));
+
+  it("is a page and its modules, with no route handler or server action", () => {
+    expect(review.filter(({ path }) => path.startsWith("app/")).map(({ path }) => path).sort()).toEqual(["app/g2/review/not-found.tsx", "app/g2/review/page.tsx"]);
+    expect(files.filter(({ path, text }) => /^app\/.*\/route\.ts$/.test(path) && /g2-review|\/g2\//.test(text))).toEqual([]);
+    for (const { path, text } of review) expect(text, path).not.toMatch(/["']use server["']/);
+  });
+
+  it("sends nothing: no request, log, telemetry, other storage or address change in the browser code", () => {
+    expect(browser.length).toBeGreaterThan(8);
+    for (const { path, text } of browser) {
+      expect(text, path).not.toMatch(/\bfetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|postMessage|BroadcastChannel|\bconsole\.|sentry|posthog|localStorage|sessionStorage|document\.cookie|searchParams|pushState|replaceState|useRouter|location\.(?:href|assign|hash|search)/i);
+      expect(text, path).not.toMatch(/from\s+["']@\/(?:lib\/(?:db|observability|api)|platform|modules\/(?!g2-review))/);
+    }
+  });
+
+  it("resolves the reviewer on the server, in the page, from user_id alone: the browser gets one assignment", () => {
+    expect(files.find(({ path }) => path === "modules/g2-review/reviewers.ts")?.text).toMatch(/^import "server-only";/m);
+    expect(files.filter(({ text }) => /g2-review\/reviewers["']/.test(text)).map(({ path }) => path)).toEqual(["app/g2/review/page.tsx"]);
+    expect(files.find(({ path }) => path === "app/g2/review/page.tsx")?.text.match(/await searchParams\)[.\w]*/g)).toEqual(["await searchParams).user_id"]);
+  });
+
+  it("is public and has no sign-in of any kind: no Clerk, session, password, cookie or access setting", () => {
+    for (const { path, text } of review) expect(text, path).not.toMatch(/from\s+["']@clerk|\bauth\(|useAuth|useUser|signIn\b|signOut|password|next\/headers|process\.env/i);
+    expect(files.filter(({ text }) => /G2_REVIEW_ACCESS/.test(text)).map(({ path }) => path)).toEqual([]);
+  });
+
+  it("never names what a reviewer must not see: a pool, the seed, an engine result, or the private run's files", () => {
+    for (const { path, text } of browser) expect(text, path).not.toMatch(/\bpools?\b|\bseed\b|primary_reason\b(?<!expected_primary_reason)|sample\.json|evidence\.json|freeze-report/i);
   });
 });

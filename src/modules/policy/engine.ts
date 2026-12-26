@@ -1,7 +1,7 @@
 import type { AnswerSnapshot } from "./answers";
 import { authorisationStatus } from "./authorisations";
 import type {
-  AreaAssessment, AreaOutcome, EvidenceStatus, OutstandingRequirement, PolicyAssessment, PolicyAuthorisationRecord, PolicyProductEvidence,
+  AnswerUse, AreaAssessment, AreaOutcome, EvidenceStatus, OutstandingRequirement, PolicyAssessment, PolicyAuthorisationRecord, PolicyProductEvidence,
   RecordedConstraint,
 } from "./contract";
 import { factFingerprint, KNOWN_FACT_KEYS } from "./facts";
@@ -27,6 +27,9 @@ import { signalHits, signalTexts } from "./signals";
  *  - Variants: the category and answers cover every variant, and signals read every variant's text, so each area is
  *    the most restrictive across the product and its variants.
  *  - A flagged bundle or a combined-listing parent: every covered area that is not prohibited becomes unresolved.
+ *  - A requirement listed under `requirements_when_signalled` (ruleset v2) is evaluated only when there is a reason to
+ *    ask: a signal word for the area or one of the requirement's own words in the product's text, no description to
+ *    read, or an answer given before, valid or not (an answer that expired must not clear anything). Otherwise it adds nothing and its questions are not asked.
  *  - Known restrictions are kept: every applied restricted rule's constraints are recorded whatever the area's final
  *    outcome, and every special ad category candidate is recorded as a reason whatever the decision.
  */
@@ -88,7 +91,28 @@ function evaluateRequirement(ruleset: PreparedRuleset, requirementId: string, ar
   return { ...mostRestrictive(components), rules: components.flatMap((c) => c.rules) };
 }
 
-function evaluateResolution(ruleset: PreparedRuleset, resolution: ResolutionDef, area: string, answers: AnswerSnapshot): Component {
+type ReasonToAsk = (area: string, resolution: ResolutionDef, requirementId: string) => boolean;
+
+/**
+ * Whether to ask one of a resolution's `requirements_when_signalled`: the product has no description, so its silence says
+ * nothing; one of the requirement's questions was answered before, even if that answer no longer counts; its text has one
+ * of the requirement's own words; or it has a signal word for the area that the resolution's matched rule does not expect
+ * ('knife' on a culinary knife is no reason to ask).
+ */
+function reasonToAsk(ruleset: PreparedRuleset, evidence: PolicyProductEvidence, answers: readonly AnswerUse[]): ReasonToAsk {
+  if (!evidence.description_excerpt?.trim()) return () => true;
+  const texts = signalTexts(evidence);
+  const hits = signalHits(ruleset.signals, texts);
+  const words = signalHits(ruleset.ask_words, texts);
+  const answered = new Set(answers.map((use) => use.question_id));
+  return (area, resolution, requirementId) => {
+    if (words.has(requirementId) || ruleset.requirements.get(requirementId)?.questions.some((q) => answered.has(q))) return true;
+    const expected = resolution.match === null ? [] : rule(ruleset, resolution.match).consistent_signals;
+    return [...(hits.get(area) ?? [])].some((term) => !expected.includes(term));
+  };
+}
+
+function evaluateResolution(ruleset: PreparedRuleset, resolution: ResolutionDef, area: string, answers: AnswerSnapshot, ask: ReasonToAsk): Component {
   const components: Component[] = [];
   if (resolution.excluded) components.push({ outcome: "does_not_apply", evidence: "sufficient", rules: [] });
   if (resolution.grey_zone !== null) components.push({ outcome: "unresolved", evidence: "undefined_term", rules: [] });
@@ -97,6 +121,9 @@ function evaluateResolution(ruleset: PreparedRuleset, resolution: ResolutionDef,
     components.push({ outcome: matched.outcome, evidence: defaultEvidence(matched.outcome), rules: [matched.id] });
   }
   for (const requirementId of resolution.requirements) components.push(evaluateRequirement(ruleset, requirementId, area, answers));
+  for (const requirementId of resolution.requirements_when_signalled) {
+    components.push(ask(area, resolution, requirementId) ? evaluateRequirement(ruleset, requirementId, area, answers) : { outcome: "does_not_apply", evidence: "sufficient", rules: [] });
+  }
   return { ...mostRestrictive(components), rules: [...new Set(components.flatMap((c) => c.rules))] };
 }
 
@@ -132,30 +159,34 @@ export interface ApplicableQuestions {
  * uncategorised, not in the snapshot or archived (nothing resolves). None for a flagged bundle or a combined-listing
  * parent: their contents cannot be verified, so no answer about them could be reliably invalidated (spec "No bundle
  * questions in V1"), and evaluatePolicy leaves their covered areas unresolved, so no answer could clear them.
+ * `answers` is the assessment's record of the answers given: it matters only to `requirements_when_signalled`.
  */
-export function applicableQuestions(ruleset: PreparedRuleset, evidence: PolicyProductEvidence): ApplicableQuestions {
-  return questionsOf(ruleset, evidence, () => true);
+export function applicableQuestions(ruleset: PreparedRuleset, evidence: PolicyProductEvidence, answers: readonly AnswerUse[] = []): ApplicableQuestions {
+  return questionsOf(ruleset, evidence, answers, () => true);
 }
 
 /**
  * The questions to ask now (OT-ONEOFF-01, PR C; approval RA-6): those of applicableQuestions whose requirement is in
  * an area the assessment found unresolved, by the same resolution. A subset of applicableQuestions; it classifies nothing.
  */
-export function unresolvedAreaQuestions(ruleset: PreparedRuleset, evidence: PolicyProductEvidence, assessment: Pick<PolicyAssessment, "areas">): ApplicableQuestions {
-  return questionsOf(ruleset, evidence, (areaId) => assessment.areas[areaId]?.outcome === "unresolved");
+export function unresolvedAreaQuestions(ruleset: PreparedRuleset, evidence: PolicyProductEvidence, assessment: Pick<PolicyAssessment, "areas"> & Partial<Pick<PolicyAssessment, "answers">>): ApplicableQuestions {
+  return questionsOf(ruleset, evidence, assessment.answers ?? [], (areaId) => assessment.areas[areaId]?.outcome === "unresolved");
 }
 
-function questionsOf(ruleset: PreparedRuleset, evidence: PolicyProductEvidence, include: (areaId: string) => boolean): ApplicableQuestions {
+function questionsOf(ruleset: PreparedRuleset, evidence: PolicyProductEvidence, answers: readonly AnswerUse[], include: (areaId: string) => boolean): ApplicableQuestions {
   const { category, path } = categoryPath(ruleset, evidence.category_id);
   const notAsked: string[] = [];
   if (evidence.is_bundle || evidence.variants.some((variant) => variant.requires_components)) notAsked.push("bundle_contents_unverifiable");
   if (evidence.combined_listing_role === "parent") notAsked.push("combined_listing_composition_unverifiable");
   if (!path || notAsked.length > 0) return { category, not_asked: notAsked, questions: [] };
   const questions = new Set<string>();
+  const ask = reasonToAsk(ruleset, evidence, answers);
   for (const area of ruleset.areas) {
     if (!include(area.id)) continue;
     const found = resolve(ruleset, path, area.id);
-    for (const requirementId of found?.resolution.requirements ?? []) {
+    if (!found) continue;
+    const { resolution } = found;
+    for (const requirementId of [...resolution.requirements, ...resolution.requirements_when_signalled.filter((r) => ask(area.id, resolution, r))]) {
       for (const question of ruleset.requirements.get(requirementId)?.questions ?? []) questions.add(question);
     }
   }
@@ -186,7 +217,7 @@ export function categoryCoverage(ruleset: PreparedRuleset, categoryId: string | 
       if (!found) unmapped.push(area.id);
       else {
         const r = found.resolution;
-        if (!(r.excluded && r.grey_zone === null && r.match === null && r.requirements.length === 0)) engaged.push(area.id);
+        if (!(r.excluded && r.grey_zone === null && r.match === null && r.requirements.length === 0 && r.requirements_when_signalled.length === 0)) engaged.push(area.id);
       }
     }
   }
@@ -199,6 +230,7 @@ export function evaluatePolicy(ruleset: PreparedRuleset, input: EngineInput): Po
 
   const areas = new Map<string, AreaAssessment>();
   const unmapped: string[] = [];
+  const ask = reasonToAsk(ruleset, evidence, answers.uses);
   if (path) {
     for (const area of ruleset.areas) {
       const found = resolve(ruleset, path, area.id);
@@ -206,7 +238,7 @@ export function evaluatePolicy(ruleset: PreparedRuleset, input: EngineInput): Po
         unmapped.push(area.id);
         continue;
       }
-      const result = evaluateResolution(ruleset, found.resolution, area.id, answers);
+      const result = evaluateResolution(ruleset, found.resolution, area.id, answers, ask);
       areas.set(area.id, {
         outcome: result.outcome,
         evidence: result.evidence,

@@ -3,8 +3,9 @@ import {
   createRouteMatcher,
   clerkClient,
 } from "@clerk/nextjs/server";
-import { NextResponse } from "next/server";
+import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 import { isSignedShopifyAppEntry } from "@/lib/shopify-oauth";
+import { REVIEW_PATH } from "@/modules/g2-review/path";
 
 // Map old step values to new ones
 const STEP_MAP: Record<string, string> = {
@@ -58,7 +59,7 @@ interface CachedUserMetadata {
 const userMetadataCache = new Map<string, CachedUserMetadata>();
 const METADATA_CACHE_TTL_MS = 5 * 60_000; // 5 minutes
 
-export default clerkMiddleware(async (auth, request) => {
+const appProxy = clerkMiddleware(async (auth, request) => {
   const nextUrl = request.nextUrl;
   const planParam = nextUrl.searchParams.get("plan")?.toLowerCase();
   const validPlans = ["free", "starter", "growth", "scale"];
@@ -228,6 +229,16 @@ export default clerkMiddleware(async (auth, request) => {
     }
   }
 });
+
+/**
+ * The G2 review page is public, by the owner's decision (2026-12-22), and has no session. It skips Clerk altogether
+ * rather than joining isPublicRoute: on a development instance Clerk redirects a first-time visitor to its own site, even on
+ * a public route. Only this exact path does so; everything else, /g2 included, goes through the rules above.
+ */
+export default function proxy(request: NextRequest, event: NextFetchEvent) {
+  if (request.nextUrl.pathname === REVIEW_PATH) return NextResponse.next();
+  return appProxy(request, event);
+}
 
 export const config = {
   matcher: [

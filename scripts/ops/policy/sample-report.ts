@@ -8,19 +8,15 @@
  * selected counts by group (high-risk area, restricted area, vertical or withhold reason), the measurement as a
  * cross-tab (cells of pool x group x vertical x expected decision x engine decision x outcome class x primary-reason
  * mismatch, each with a count) and the pool, group, vertical and overall figures derived from it, the reconciliation and
- * acceptance counts, and the signatures. No product, merchant, customer, review ID, individual label or reason value: a
+ * acceptance counts, and the two review records. No product, merchant, customer, review ID, individual label or reason value: a
  * cell names categories, decisions and whether a correct withhold was for another reason, never a product. A small cell
  * still describes few products: see "Small counts" in architecture/policy-approvals/README.md before sharing a report.
  * The raw sample, the review files with their labels, the reconciliation and the acceptance stay in the gitignored local
  * folder and are removed at closure (sample.ts close); the report commits to them only by SHA-256.
  *
- * Who vouches for it, by signature against the trust root (authority.ts), never by a name in the file:
- *   - each reviewer's label attestation: made before the reconciliation exists (sample.ts refuses otherwise), binding the
- *     run, the seed, the ruleset, the sample population's digest, the sample record's digest and the digest of their own
- *     completed review file, so it cannot be replayed onto another run, ruleset or population, and their labels cannot
- *     change after it; the rule owner's under rule_owner, the second reviewer's under p22_second_reviewer (P22);
- *   - the report body: signed by both, after the reconciliation and the rule owner's acceptance, so no count can change
- *     without breaking both signatures.
+ * Who made it (G2-AM-2, the owner's decision): each review is attributed by the reviewer's own link and the name in their
+ * file. Nothing is signed. A record of each completed review (its SHA-256, run, ruleset and population) is written before
+ * the two are compared, so a review cannot change afterwards unnoticed.
  *
  * What the validator recomputes rather than trusts: the selection (every pool's selected count, spare slots, unmet
  * minimums and the group floors follow from the eligible counts); from the cross-tab, each pool's, each group's and each
@@ -29,25 +25,22 @@
  * per-product count); the thresholds; the reconciliation and acceptance accounting; and the gate. Each published figure
  * must equal the derived one exactly, key by key, and each group's cells must add up to its selected count. A report's
  * own `gate` is an outcome to compare, not evidence: a report whose gate disagrees with its counts is refused. The
- * validator checks that the report is consistent, not that its cells are true: the cells are bound by the two
- * reviewers' signatures over the body they read in full (sample.ts sign-report) before signing.
+ * validator checks that the report is consistent, not that its cells are true.
  */
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { canonicalJson } from "@/modules/briefs/evidence-package/canonical";
 import type { OutcomeClass } from "@/modules/policy/corpus/harness";
-import { ARMORED, NAMESPACES, samePerson, verifySigned, type Role, type TrustRoot, type Verifier } from "./authority";
+import { samePerson } from "./authority";
 import {
   DECISIONS, GROUP_MINIMUM, HIGH_RISK_AREAS, OUTCOME_TABLE, POOL_ENGINE_DECISIONS, POOLS, proportional, QUOTAS, SAMPLE_SIZE, SAMPLE_THRESHOLDS, SEED_PATTERN,
   bound95, cellKey, cellOrder, sampleGate, type Counted, type GroupCounts, type Pool, type ReviewerRole, type SampleCell, type SampleMeasurement, type SampleSelection,
 } from "./sample-core";
 
-export const SAMPLE_REPORT_SCHEMA = "omnitarget.policy.sample-report.v2";
-export const LABEL_ATTESTATION_SCHEMA = "omnitarget.policy.sample-label-attestation.v1";
+export const SAMPLE_REPORT_SCHEMA = "omnitarget.policy.sample-report.v3";
+export const REVIEW_RECORD_SCHEMA = "omnitarget.policy.sample-review-record.v1";
 /** Withhold reasons pool D may hold: never not_covered, and never a ruleset problem (stale withholds are excluded). */
 export const POOL_D_REASONS: readonly string[] = Object.freeze(["prohibited", "unresolved", "requirement_outstanding"]);
-/** The trust-root role whose key signs for each reviewer role. */
-export const REVIEWER_TRUST_ROLE: Readonly<Record<ReviewerRole, Role>> = Object.freeze({ rule_owner: "rule_owner", second_reviewer: "p22_second_reviewer" });
 
 const SHA = /^[0-9a-f]{64}$/;
 const RUN_ID = /^p656-\d{8}T\d{6}Z$/;
@@ -58,7 +51,7 @@ const EPSILON = 1e-12;
 
 export const sha256Hex = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
 
-/** The sample population's digest: the sorted review IDs. Both attestations and the report must name the same one. */
+/** The sample population's digest: the sorted review IDs. Both review records and the report must name the same one. */
 export function sampleDigest(reviewIds: Iterable<string>): string {
   const ids = [...reviewIds];
   if (new Set(ids).size !== ids.length) throw new Error("a review ID is repeated");
@@ -73,10 +66,9 @@ const instant = z.string().regex(INSTANT).refine((s) => !Number.isNaN(Date.parse
 const person = z.string().trim().min(1).max(200);
 const counted = z.strictObject({ n: count, count, rate: z.number().min(0).max(1).nullable() });
 const groupCounts = z.strictObject({ n: count, unsafe: count, over_restriction: count, excess_constraint: count });
-const armored = z.string().max(8000).regex(ARMORED);
 
-export const labelStatementSchema = z.strictObject({
-  schema: z.literal(LABEL_ATTESTATION_SCHEMA),
+const reviewRecordSchema = z.strictObject({
+  schema: z.literal(REVIEW_RECORD_SCHEMA),
   role: z.enum(["rule_owner", "second_reviewer"]),
   person,
   run_id: z.string().regex(RUN_ID),
@@ -88,9 +80,7 @@ export const labelStatementSchema = z.strictObject({
   labels: count,
   completed_at: instant,
 });
-export type LabelStatement = z.infer<typeof labelStatementSchema>;
-const labelAttestationSchema = z.strictObject({ statement: labelStatementSchema, signature: armored });
-export type LabelAttestation = z.infer<typeof labelAttestationSchema>;
+export type ReviewRecord = z.infer<typeof reviewRecordSchema>;
 
 const cellSchema = z.strictObject({
   pool: z.enum(POOLS), group: z.string().regex(GROUP), vertical: z.string().regex(GROUP),
@@ -109,7 +99,7 @@ export const reportBodySchema = z.strictObject({
   design: z.strictObject({ sample_size: count, quotas: perPool(count), group_minimum: count, high_risk_areas: z.array(z.string().regex(GROUP)).max(32) }),
   population: z.strictObject({ assessed: count, eligible: count, excluded: z.strictObject({ not_covered: count, ruleset_problem: count }) }),
   selection: z.strictObject({ size: count, shortfall: count, pools: perPool(poolSelectionSchema) }),
-  reviews: z.strictObject({ rule_owner: labelAttestationSchema, second_reviewer: labelAttestationSchema }),
+  reviews: z.strictObject({ rule_owner: reviewRecordSchema, second_reviewer: reviewRecordSchema }),
   reconciliation: z.strictObject({ disagreements: count, reconciled: count, file_sha256: sha.nullable() }),
   measurement: z.strictObject({
     sampled: count,
@@ -130,60 +120,33 @@ export type ReportBody = z.infer<typeof reportBodySchema>;
 export const sampleReportSchema = z.strictObject({
   schema: z.literal(SAMPLE_REPORT_SCHEMA),
   body: reportBodySchema,
-  signatures: z.strictObject({ rule_owner: armored, second_reviewer: armored }),
 });
 export type SampleReport = z.infer<typeof sampleReportSchema>;
 
 // ------------------------------------------------------------------------------------------------ building the report
 
-/** What a reviewer signs: their completed review, bound to this run, ruleset and population. */
-export function labelStatement(params: Omit<LabelStatement, "schema">): LabelStatement {
-  return labelStatementSchema.parse({ schema: LABEL_ATTESTATION_SCHEMA, ...params });
+/** A completed review, bound to this run, ruleset and population. */
+export function reviewRecord(params: Omit<ReviewRecord, "schema">): ReviewRecord {
+  return reviewRecordSchema.parse({ schema: REVIEW_RECORD_SCHEMA, ...params });
 }
 
-export interface AttestationExpectation {
-  role: ReviewerRole;
-  person: string;
-  run_id: string;
-  seed: string;
-  ruleset_sha256: string;
-  sample_digest: string;
-  sample_record_sha256: string;
-  /** Locally: the SHA-256 of the review file now, so labels changed after the attestation are refused. Unknown at activation. */
-  review_file_sha256?: string;
-  labels: number;
-}
-
-/**
- * A reviewer's label attestation: it parses, it is this role's and this person's, for this run, seed, ruleset and
- * population, over the stated number of labels (and, locally, the review file as it is now), and its signature verifies
- * under the trust root's key for that person in that role (rule_owner, or p22_second_reviewer for the second reviewer).
- */
-export function labelAttestationProblems(raw: unknown, expected: AttestationExpectation, trust: TrustRoot, verify: Verifier): string[] {
-  const parsed = labelAttestationSchema.safeParse(raw);
-  if (!parsed.success) return parsed.error.issues.slice(0, 10).map((issue) => `the ${expected.role} attestation: ${issue.path.join(".") || "(root)"}: ${issue.message}`);
-  const { statement, signature } = parsed.data;
+/** What is wrong with a review record: another role, person, run, ruleset or population, or not every product labelled. */
+function reviewRecordProblems(record: ReviewRecord, expected: Omit<ReviewRecord, "schema" | "review_file_sha256" | "completed_at">): string[] {
   const problems: string[] = [];
-  const p = (message: string) => problems.push(`the ${expected.role} attestation ${message}`);
-  if (statement.role !== expected.role) p(`is for ${statement.role}`);
-  if (statement.person !== expected.person) p(`is ${statement.person}'s, not ${expected.person}'s`);
-  if (statement.run_id !== expected.run_id || statement.seed !== expected.seed) p("is for another run");
-  if (statement.ruleset_sha256 !== expected.ruleset_sha256) p("is for another ruleset");
-  if (statement.sample_digest !== expected.sample_digest || statement.sample_record_sha256 !== expected.sample_record_sha256) p("covers another sample");
-  if (statement.labels !== expected.labels) p(`covers ${statement.labels} labels, not the ${expected.labels} sampled products`);
-  if (expected.review_file_sha256 !== undefined && statement.review_file_sha256 !== expected.review_file_sha256) p("does not match the review file: its labels changed after it was attested");
-  const verified = verifySigned({
-    root: trust, role: REVIEWER_TRUST_ROLE[expected.role], person: expected.person, namespace: NAMESPACES.sample_labels, message: canonicalJson(statement),
-    signature, verify, what: `the ${expected.role} label attestation`,
-  });
-  if (!verified.ok) problems.push(verified.problem);
+  const p = (message: string) => problems.push(`the ${expected.role} review ${message}`);
+  if (record.role !== expected.role) p(`is for ${record.role}`);
+  if (record.person !== expected.person) p(`is ${record.person}'s, not ${expected.person}'s`);
+  if (record.run_id !== expected.run_id || record.seed !== expected.seed) p("is for another run");
+  if (record.ruleset_sha256 !== expected.ruleset_sha256) p("is for another ruleset");
+  if (record.sample_digest !== expected.sample_digest || record.sample_record_sha256 !== expected.sample_record_sha256) p("covers another sample");
+  if (record.labels !== expected.labels) p(`covers ${record.labels} labels, not the ${expected.labels} sampled products`);
   return problems;
 }
 
 /** The selection as the report states it: everything but the selected review IDs. */
 export const selectionSummary = (s: Pick<SampleSelection, "size" | "shortfall" | "pools">) => ({ size: s.size, shortfall: s.shortfall, pools: s.pools });
 
-/** The report body, from the local measurement and the reviewers' attestations. Deterministic: no clock. */
+/** The report body, from the local measurement and the two review records. Deterministic: no clock. */
 export function reportBody(params: {
   run: ReportBody["run"]; ruleset: ReportBody["ruleset"];
   population: ReportBody["population"]; selection: Pick<SampleSelection, "size" | "shortfall" | "pools">;
@@ -202,7 +165,7 @@ export function reportBody(params: {
   });
 }
 
-/** The text both reviewers sign over the body. */
+/** The body's canonical text, which its SHA-256 is taken over. */
 export const reportBodyText = (body: ReportBody) => canonicalJson(body);
 
 // ------------------------------------------------------------------------------------------------ the sample design
@@ -266,15 +229,13 @@ export interface ReportContext {
   channel: string;
   version: number;
   contentSha256: string;
-  /** The rule owner and the P22 second reviewer the authority record names; the trust root must hold keys for both. */
+  /** The rule owner and the P22 second reviewer: the two reviews must carry exactly these names. */
   ruleOwner: string;
   secondReviewer: string;
-  trust: TrustRoot;
-  verify: Verifier;
 }
 
 export interface ReportValidation {
-  /** Integrity and authentication failures: any one refuses the report outright. */
+  /** Integrity failures: any one refuses the report outright. */
   problems: string[];
   /** The gate derived from the validated counts, never the report's own. */
   gate: { passed: boolean; failures: string[] };
@@ -343,7 +304,7 @@ export function measuresFromCells(cells: readonly SampleCell[]): CellMeasures {
 
 const showCounts = (g: GroupCounts | undefined) => (g ? `n ${g.n}, unsafe ${g.unsafe}, over-restriction ${g.over_restriction}, excess ${g.excess_constraint}` : "absent");
 
-/** Every problem with a report body, other than the two signatures over it; and the gate derived from its counts. */
+/** Every problem with a report body, and the gate derived from its counts. */
 function bodyProblems(b: ReportBody, ctx: ReportContext): ReportValidation {
   const problems: string[] = [];
   const p = (message: string) => problems.push(`sample report: ${message}`);
@@ -436,19 +397,17 @@ function bodyProblems(b: ReportBody, ctx: ReportContext): ReportValidation {
   if (a.accepted + a.rejected !== a.required) p("not every over-restriction and excess constraint has the rule owner's decision");
   if ((a.required > 0) !== (a.file_sha256 !== null)) p("the acceptance digest is missing, or present with nothing to accept");
 
-  // The reviewers: each attestation verified under the trust root, bound to this run, ruleset and population.
+  // The reviewers: each review bound to this run, ruleset and population.
   const names: Record<ReviewerRole, string> = { rule_owner: ctx.ruleOwner, second_reviewer: ctx.secondReviewer };
   if (samePerson(ctx.ruleOwner, ctx.secondReviewer)) p("the rule owner and the second reviewer are the same person");
   for (const role of ["rule_owner", "second_reviewer"] as const) {
-    const found = labelAttestationProblems(b.reviews[role], {
+    const found = reviewRecordProblems(b.reviews[role], {
       role, person: names[role], run_id: b.run.run_id, seed: b.run.seed, ruleset_sha256: b.ruleset.sha256, sample_digest: b.run.sample_digest,
       sample_record_sha256: b.run.sample_record_sha256, labels: sel.size,
-    }, ctx.trust, ctx.verify);
+    });
     for (const problem of found) p(problem);
   }
-  // The two attestations verify under two different people's keys: the trust root lists no key twice, and the rule
-  // owner holds no other role (authority.ts parseTrustRoot), so one key can never attest both reviews.
-  if (b.reviews.rule_owner.statement.review_file_sha256 === b.reviews.second_reviewer.statement.review_file_sha256) p("both attestations name the same review file");
+  if (b.reviews.rule_owner.review_file_sha256 === b.reviews.second_reviewer.review_file_sha256) p("both reviews are the same file");
 
   // The gate, derived from the cells; the report's own must agree with it.
   const gate = sampleGate({ sampled: derived.sampled, unsafe: derived.unsafe, over_restriction: derived.over_restriction }, { required: a.required, accepted: a.accepted, rejected: a.rejected });
@@ -459,10 +418,7 @@ function bodyProblems(b: ReportBody, ctx: ReportContext): ReportValidation {
 const invalid = (problems: string[], gate: ReportValidation["gate"]): ReportValidation =>
   ({ problems, gate: problems.length > 0 ? { passed: false, failures: [...gate.failures, "the sample report is not valid"] } : gate });
 
-/**
- * A report body, before either reviewer signs it: every check validateSampleReport makes except the two signatures over
- * the body. sample.ts sign-report refuses to ask for a signature over a body that fails it.
- */
+/** A report body on its own, before `report` writes the file: every check validateSampleReport makes. */
 export function validateReportBody(json: unknown, ctx: ReportContext): ReportValidation {
   const parsed = reportBodySchema.safeParse(json);
   if (!parsed.success) {
@@ -477,31 +433,21 @@ export function validateReportBody(json: unknown, ctx: ReportContext): ReportVal
  * counts. Activation needs no problem and a passed derived gate. Nothing in the report is trusted for being there: a
  * zero-sized sample, a missing denominator, an impossible or misplaced cell, a pool, group or vertical figure other than
  * its cells give, a rate that is not its count over its denominator, a threshold or design other than P15 and P26, a
- * missing or unverifiable attestation or signature, an attestation of another run, ruleset or population, an
- * unreconciled disagreement or an unexplained over-restriction is refused.
+ * missing review, a review of another run, ruleset or population, an unreconciled disagreement or an unexplained over-restriction is refused.
  */
 export function validateSampleReport(json: unknown, ctx: ReportContext): ReportValidation {
   const parsed = sampleReportSchema.safeParse(json);
   if (!parsed.success) {
     return invalid(parsed.error.issues.slice(0, 25).map((issue) => `sample report: ${issue.path.join(".") || "(root)"}: ${issue.message}`), { passed: false, failures: [] });
   }
-  const report = parsed.data;
-  const { problems, gate } = bodyProblems(report.body, ctx);
-  const names: Record<ReviewerRole, string> = { rule_owner: ctx.ruleOwner, second_reviewer: ctx.secondReviewer };
-  for (const role of ["rule_owner", "second_reviewer"] as const) {
-    const verified = verifySigned({
-      root: ctx.trust, role: REVIEWER_TRUST_ROLE[role], person: names[role], namespace: NAMESPACES.sample_report, message: reportBodyText(report.body),
-      signature: report.signatures[role], verify: ctx.verify, what: `the ${role} signature over the report`,
-    });
-    if (!verified.ok) problems.push(`sample report: ${verified.problem}`);
-  }
+  const { problems, gate } = bodyProblems(parsed.data.body, ctx);
   return invalid(problems, gate);
 }
 
 // ------------------------------------------------------------------------------------------------------- the display
 
-const share = (c: Counted) => `${c.count}/${c.n}${c.rate === null ? " (no denominator)" : ` = ${(c.rate * 100).toFixed(1)}%`}`;
-const bound = (b: number | null) => (b === null ? "none (nothing measured)" : `${(b * 100).toFixed(1)}%`);
+const share = (c: Counted) => `${c.count}/${c.n}${c.rate === null ? " (not measurable: no member)" : ` = ${(c.rate * 100).toFixed(1)}%`}`;
+const bound = (b: number | null) => (b === null ? "not measurable (no member)" : `${(b * 100).toFixed(1)}%`);
 const byKey = <T>(entries: Iterable<[string, T]>) => [...entries].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 /** A count below this is small: it describes few enough products that the reviewers and the owner should see it. */
 const SMALL_COUNT = 5;
@@ -529,10 +475,10 @@ function smallCounts(m: ReportBody["measurement"]) {
 }
 
 /**
- * The report body as a reviewer reads it before signing (sample.ts sign-report): its digest, the run and ruleset, the
+ * The report body as people read it (sample.ts report): its digest, the run and ruleset, the
  * population and selection, every pool, group and vertical figure, the cross-tab, the measures with their denominators
  * and rates (withheld for another reason with its correctly withheld denominator, by group), the bounds, the small
- * counts, the reconciliation and acceptance, both attestations, and `gate`, the gate derived by the validator. Aggregates
+ * counts, the reconciliation and acceptance, both reviews, and `gate`, the gate derived by the validator. Aggregates
  * only: the body holds no product, label, reason value or review ID, so neither does this.
  */
 export function renderReportBody(body: ReportBody, gate: ReportValidation["gate"]): string {
@@ -559,7 +505,7 @@ export function renderReportBody(body: ReportBody, gate: ReportValidation["gate"
   ];
   for (const pool of POOLS) {
     const s = body.selection.pools[pool];
-    lines.push(`  pool ${pool}: ${s.selected} of ${s.eligible} (quota ${s.quota}, ${s.from_spare} from spare${s.minimums_unmet.length > 0 ? `; minimums unmet: ${s.minimums_unmet.join(", ")}` : ""}); ${showCounts(m.by_pool[pool])}`);
+    lines.push(`  pool ${pool}: ${s.selected} of ${s.eligible} (quota ${s.quota}, ${s.from_spare} from spare${s.minimums_unmet.length > 0 ? `; minimums unmet: ${s.minimums_unmet.join(", ")}` : ""}); ${m.by_pool[pool].n === 0 ? "not measurable: no member" : showCounts(m.by_pool[pool])}`);
     for (const [group, g] of Object.entries(s.groups).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
       lines.push(`    ${group}: ${g.selected} of ${g.eligible}; ${showCounts(m.by_group[`${pool}:${group}`])}`);
     }
@@ -583,8 +529,8 @@ export function renderReportBody(body: ReportBody, gate: ReportValidation["gate"
     `Acceptance: ${a.required} required, ${a.explained} explained, ${a.accepted} accepted, ${a.rejected} rejected${a.file_sha256 ? `; file ${a.file_sha256}` : ""}`,
   );
   for (const role of ["rule_owner", "second_reviewer"] as const) {
-    const st = body.reviews[role].statement;
-    lines.push(`Review attested: ${role}, ${st.person}: ${st.labels} labels, completed ${st.completed_at}, review file ${st.review_file_sha256}`);
+    const st = body.reviews[role];
+    lines.push(`Review: ${role}, ${st.person}: ${st.labels} labels, completed ${st.completed_at}, review file ${st.review_file_sha256}`);
   }
   lines.push("", `Gate, derived by the validator from the counts: ${gate.passed ? "PASSED" : `FAILED: ${gate.failures.join("; ")}`}`);
   return lines.join("\n");

@@ -18,7 +18,7 @@ import { canonicalJson, sha256Hex } from "@/modules/briefs/evidence-package/cano
 import { prepareRegistry } from "@/modules/policy/registry";
 import { NO_ACTIVATED_RULESETS, prepareLock, resolveRuleset, type PolicyGovernance } from "@/modules/policy/service";
 import { prepareTaxonomy } from "@/modules/policy/taxonomy";
-import { NAMESPACES, parseTrustRoot, sshKeygenVerifier, type Namespace } from "./authority";
+import { NAMESPACES, sshKeygenVerifier } from "./authority";
 import { evidenceKey } from "./evidence-store";
 import {
   AUTHORITY_SCHEMA, FUNCTION_SQL, G2_GATES, grantProblems, lockContent, OPERATOR_FUNCTIONS, planOperation, sha256Text,
@@ -27,7 +27,7 @@ import {
 import { chainRepository, executePlan, hashTaken, readActive, readGrants, readRulesetRow } from "./ruleset";
 import { sampleSummary } from "./sample-summary";
 import type { Query } from "./staging";
-import { signedReport, signerEntry, syntheticBody, testKeys, trustRootJson } from "./test-kit";
+import { sampleReport, signerEntry, syntheticBody, testKeys, trustRootJson } from "./test-kit";
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url) throw new Error("TEST_DATABASE_URL is required. Provision a throwaway database with supabase/provision.mjs first.");
@@ -82,7 +82,6 @@ const TRUST = trustRootJson([
   signerEntry(SECOND, "p22-reviewer", ["p22_second_reviewer"], kit.keys.ceo.publicKey),
   signerEntry(REVIEWER, "source-reviewer", ["source_reviewer"], kit.keys.reviewer.publicKey),
 ]);
-const signAs = (role: "rule_owner" | "second_reviewer", namespace: Namespace, message: string) => kit.sign(role === "rule_owner" ? "owner" : "ceo", namespace, message);
 
 let counter = 0;
 const tag = () => `${Date.now().toString(36)}${(counter++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -103,12 +102,10 @@ function testRuleset(sourcesAgeDays = 5) {
   }
   const canonical = canonicalJson(content);
   const sha256 = sha256Hex(canonical);
-  /** A complete sample report on this ruleset, signed by both reviewers' test keys: its canonical bytes and public summary. */
-  const report = signedReport(syntheticBody({ contentSha256: sha256, channel, people: { ruleOwner: OWNER, secondReviewer: SECOND }, signAs }), signAs);
+  /** A complete sample report on this ruleset, with both reviews: its canonical bytes and public summary. */
+  const report = sampleReport(syntheticBody({ contentSha256: sha256, channel, people: { ruleOwner: OWNER, secondReviewer: SECOND } }));
   const reportText = canonicalJson(report);
-  const trust = parseTrustRoot(TRUST);
-  if (!trust.ok) throw new Error(trust.problems.join("; "));
-  const summary = sampleSummary(report, { channel, version: 1, contentSha256: sha256, ruleOwner: OWNER, secondReviewer: SECOND, trust: trust.root, verify: sshKeygenVerifier });
+  const summary = sampleSummary(report, { channel, version: 1, contentSha256: sha256, ruleOwner: OWNER, secondReviewer: SECOND });
   if (!summary.ok) throw new Error(summary.problems.join("; "));
   return { channel, path: `${channel}/v1.json`, content, canonical, sha256, reportText, reportSha256: sha256Text(reportText), summary: summary.summary };
 }
@@ -128,7 +125,7 @@ function record(t: TestRuleset, operation: Operation, extra: Json = {}): Json {
       evidence: {
         coverage_report: { path: "architecture/test-coverage.md", sha256: "a".repeat(64) },
         sample_report: {
-          schema: "omnitarget.policy.sample-report.v2", sha256: t.reportSha256, size: Buffer.byteLength(t.reportText, "utf8"),
+          schema: "omnitarget.policy.sample-report.v3", sha256: t.reportSha256, size: Buffer.byteLength(t.reportText, "utf8"),
           archive: { store: "r2", bucket: "omnitarget-policy-evidence", key: evidenceKey(t.reportSha256), envelope_schema: "omnitarget.policy.evidence-envelope.v1", envelope_sha256: "e".repeat(64), envelope_size: 9000 },
         },
         sample_summary: t.summary,

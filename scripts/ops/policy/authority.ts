@@ -1,5 +1,6 @@
 /**
- * Phase 6.5, task 6.5-6 (PR #104 remediation): who may authorise a ruleset operation or attest a staging-sample review.
+ * Phase 6.5, task 6.5-6 (PR #104 remediation): who may authorise a ruleset operation. (The
+ * staging-sample reviews are not signed: G2-AM-2.)
  *
  * Identity is proven by OpenSSH signatures (`ssh-keygen -Y sign` / `-Y verify`, the mechanism git itself uses for SSH
  * commit signing), checked against a committed trust root: architecture/policy-approvals/trusted-signers.json, read from
@@ -8,9 +9,9 @@
  *
  *   - The trust root maps each role (rule_owner, p22_second_reviewer, source_reviewer) to a person, a principal and
  *     public keys. It ships with no keys: until the owner provisions them, every signature check fails closed, so no
- *     lifecycle operation can run and no review attestation verifies. Nothing here invents a key or an identity.
+ *     lifecycle operation can run. Nothing here invents a key or an identity.
  *   - Each kind of signature has its own namespace (NAMESPACES), so a signature made for one purpose (an operator's
- *     execution challenge, a review attestation) never verifies as another (an authority record).
+ *     execution challenge) never verifies as another (an authority record).
  *   - Verification shells out to ssh-keygen with a temporary allowed-signers file holding only the candidate keys of the
  *     required role and person, and never reads a private key. Signing is done by ssh-keygen on the key the operator names
  *     (a private key file, or a public key whose private half is in ssh-agent or on a security key); this code never sees
@@ -28,7 +29,7 @@ export const TRUST_ROOT_PATH = "architecture/policy-approvals/trusted-signers.js
 export const TRUST_ROOT_SCHEMA = "omnitarget.policy.trusted-signers.v1";
 
 /** rule_owner: approves and runs every lifecycle operation. p22_second_reviewer: the P22 second reviewer of the staging
- * sample (the CEO). source_reviewer: re-reads the ruleset's sources for a freshness review (never the rule owner). */
+ * sample (nothing needs a key for it since G2-AM-2). source_reviewer: re-reads the ruleset's sources for a freshness review (never the rule owner). */
 export const ROLES = ["rule_owner", "p22_second_reviewer", "source_reviewer"] as const;
 export type Role = (typeof ROLES)[number];
 
@@ -40,10 +41,6 @@ export const NAMESPACES = Object.freeze({
   source_review: "omnitarget-policy-source-review-v1",
   /** The operator's signature over the execution challenge the command builds immediately before --execute. */
   operator: "omnitarget-policy-operator-v1",
-  /** A sample reviewer's attestation of their own completed, blind labels. */
-  sample_labels: "omnitarget-policy-sample-labels-v1",
-  /** Both reviewers' signatures over the sample report's body (the report is private: PR 2, D2). */
-  sample_report: "omnitarget-policy-sample-report-v1",
 });
 export type Namespace = (typeof NAMESPACES)[keyof typeof NAMESPACES];
 

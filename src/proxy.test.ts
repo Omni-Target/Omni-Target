@@ -3,12 +3,15 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const auth = vi.hoisted(() => vi.fn());
+const clerkRan = vi.hoisted(() => vi.fn());
 
 vi.mock("@clerk/nextjs/server", () => ({
   clerkMiddleware:
     (handler: (authFn: typeof auth, req: NextRequest) => unknown) =>
-    (req: NextRequest) =>
-      handler(auth, req),
+    (req: NextRequest) => {
+      clerkRan();
+      return handler(auth, req);
+    },
   createRouteMatcher: (patterns: string[]) => {
     const compiled = patterns.map((p) => new RegExp(`^${p}$`));
     return (req: NextRequest) => compiled.some((re) => re.test(req.nextUrl.pathname));
@@ -78,5 +81,26 @@ describe("Shopify billing return", () => {
     const res = await run(billingReturn);
     expect(res?.headers.get("location") ?? "").not.toContain("/login");
     expect(auth).not.toHaveBeenCalled();
+  });
+});
+
+describe("the public G2 review page", () => {
+  beforeEach(() => clerkRan.mockClear());
+
+  it("opens without a session, a redirect or Clerk, whatever the identifier", async () => {
+    for (const query of ["?user_id=Michael", "?user_id=Dante", "?user_id=Someone", ""]) {
+      const res = await run(`/g2/review${query}`);
+      expect(res?.headers.get("location") ?? null).toBeNull();
+      expect(res?.headers.get("x-middleware-next")).toBe("1");
+    }
+    expect(clerkRan).not.toHaveBeenCalled();
+    expect(auth).not.toHaveBeenCalled();
+  });
+
+  it("opens no other page: each still asks for a session", async () => {
+    for (const path of ["/dashboard?user_id=Michael", "/g2", "/g2/review/x", "/g2/reviews", "/g2/review.json", "/G2/review", "/x/g2/review", "/api/g2/review", "/campaigns"]) {
+      const location = (await run(path))?.headers.get("location");
+      expect(location && new URL(location).pathname, path).toBe("/login");
+    }
   });
 });

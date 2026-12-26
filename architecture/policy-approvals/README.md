@@ -52,7 +52,7 @@ The trust root is the only place a key is tied to a person and a role. The comma
 **Roles:**
 
 - `rule_owner`: signs authority records, runs the command, and is the first sample reviewer.
-- `p22_second_reviewer`: the second sample reviewer (P22): the independent reviewer the owner appoints (D7), never the rule owner.
+- `p22_second_reviewer`: the second sample reviewer (P22). Nothing needs a key for this role since G2-AM-2: the sample reviews are not signed.
 - `source_reviewer`: co-signs freshness reviews.
 
 **Rules the command enforces:**
@@ -82,8 +82,6 @@ The signatures are OpenSSH signatures: `ssh-keygen -Y sign` and `ssh-keygen -Y v
 | `omnitarget-policy-authority-v1` | the record file's exact committed bytes | the rule owner | `<record>.sig`, beside the record |
 | `omnitarget-policy-source-review-v1` | the same bytes, for a freshness review | the source reviewer the record names | `<record>.reviewer.sig` |
 | `omnitarget-policy-operator-v1` | the execution challenge (canonical JSON) | the rule owner, at `--execute` | not stored; verified before the call |
-| `omnitarget-policy-sample-labels-v1` | a reviewer's label attestation | each sample reviewer, with their own key | in the private sample report |
-| `omnitarget-policy-sample-report-v1` | the sample report body (canonical JSON) | both sample reviewers | in the private sample report |
 
 ## The record
 
@@ -105,12 +103,12 @@ Every record has:
 Each operation adds fields:
 
 - **`activate`** (the G2 sign-off) adds:
-  - `second_reviewer`: the trust root's one P22 second reviewer, who is neither the rule owner nor the author;
+  - `second_reviewer`: the P22 second reviewer the sample report names, who is neither the rule owner nor the author;
   - `limitations_statement` and its `limitations_statement_sha256`;
   - `gates`: all nine G2 gates, each `true`;
   - `evidence`:
     - `coverage_report`: a path (`evals/policy/` or `architecture/`) and SHA-256, committed at the record's commit;
-    - `sample_report`: the private report's `schema` (`omnitarget.policy.sample-report.v2`), the `sha256` and `size` of its canonical plaintext, and its `archive`: `store` (`r2`), `bucket`, `key` (which must be `sample-reports/<sha256>.envelope.json`), `envelope_schema`, `envelope_sha256` and `envelope_size`;
+    - `sample_report`: the private report's `schema` (`omnitarget.policy.sample-report.v3`), the `sha256` and `size` of its canonical plaintext, and its `archive`: `store` (`r2`), `bucket`, `key` (which must be `sample-reports/<sha256>.envelope.json`), `envelope_schema`, `envelope_sha256` and `envelope_size`;
     - `sample_summary`: the report's exact public summary (`omnitarget.policy.sample-summary.v1`).
 - **`retire`** adds `reason`.
 - **`review`** adds:
@@ -121,7 +119,7 @@ Each operation adds fields:
 The nine `gates` are the rule owner's signed statement. The command derives every gate it can and refuses on a derived failure, whatever the record states. It derives:
 
 - G1 and the coverage inventory, from the reviewed file: G1 is approved by the file's approver, and no area is left unreviewed;
-- P22, from the trust root;
+- P22, from the sample report: a complete second review, by someone other than the rule owner and the author;
 - the corpus result, evaluated at the ruleset commit;
 - the sample result (see "G2: the sample report"), from the private report's verified local copy, given as `--sample-report`. Its bytes must be the SHA-256 and size the record signs, in canonical form; it must validate in full, with a passing derived gate; and the summary computed from it must equal the record's `sample_summary` exactly, as canonical JSON;
 - the sources' freshness.
@@ -137,11 +135,11 @@ Corpus over-restrictions and excess constraints: each must be explained and acce
 - **Limited and revocable.** A record is valid for at most 30 days. Withdrawing or changing it on `staging` revokes it.
 - **One-shot transitions.** The database's transitions refuse a second registration, approval, activation or retirement of the same ruleset.
 - **The execution challenge.** The challenge binds the operator, the operation and function, the channel, version, content hash and ruleset commit, the record reference and the record's SHA-256, the staging head, the database reference, the time and a fresh random nonce. Its signature is accepted only within 10 minutes. A signature from an earlier execution cannot be replayed, because each run makes a new nonce.
-- **Label attestations.** Each one binds the run, the seed, the ruleset, the digest of the sampled population, the digest of the sample record, the digest of the reviewer's own completed review file, and the label count. It cannot be moved to another run, ruleset or population.
+- **Review records.** Before the two reviews are compared, `sample.ts measure` records each one: the run, the seed, the ruleset, the digests of the sampled population and the sample record, the SHA-256 of the finished review file, and the label count. A review changed after that is refused. The record is not a signature.
 
 ## G2: the sample report
 
-**What the private report holds:** aggregate counts, the reviewers' attestations and their signatures (schema `omnitarget.policy.sample-report.v2`). It is never committed: it is encrypted and archived (see "The private sample evidence"), and only its public summary is committed, inside the activation record. It holds:
+**What the private report holds:** aggregate counts and a record of each review (schema `omnitarget.policy.sample-report.v3`). It is never committed: it is encrypted and archived (see "The private sample evidence"), and only its public summary is committed, inside the activation record. It holds:
 
 - the run's identity and digests;
 - the P26 design and the P15 thresholds;
@@ -149,7 +147,7 @@ Corpus over-restrictions and excess constraints: each must be explained and acce
 - the measurement, as one cross-tab of cells: pool × group × vertical × expected decision × engine decision × outcome × primary-reason mismatch, with a count. A cell carries no product, review ID, label or reason value. The mismatch flag is `true` only for a correctly withheld product whose reviewers gave another primary reason than the engine's, and `false` for every other product;
 - per-pool, per-group and per-vertical results (sample size, unsafe, over-restriction and excess constraint), and the count withheld for another reason;
 - the reconciliation and acceptance counts with their files' digests;
-- the two reviewers' attestations and their two signatures over the body.
+- the two review records: who, when, and the SHA-256 of each finished file.
 
 **What stays local:** in the gitignored `evals/policy/.local/<run id>/`, removed by `sample.ts close` once the archive is verified:
 
@@ -160,15 +158,12 @@ Corpus over-restrictions and excess constraints: each must be explained and acce
 
 No product, merchant, customer, review ID, individual label or reason value is in the report. A small cell can still describe one product's reviewed outcome: see "Small counts" below.
 
-**How the reviewers are authenticated:**
+**How the reviews are attributed (G2-AM-2, the owner's decision of 2026-12-22):**
 
-- The rule owner reviews with their `rule_owner` key. The second reviewer reviews with their `p22_second_reviewer` key, and is the trust root's one P22 person.
-- Each reviewer completes their own blind review file, then runs `sample.ts attest --role <role> --signing-key <own key>`.
-- That command refuses once the reconciliation has begun, and refuses a second attestation of the same review.
-- Labels changed after an attestation no longer match its digest, and are refused.
-- Both reviewers then sign the final report body, so neither can change a count without breaking the other's signature.
-- Each runs `sample.ts sign-report --run <folder> --role <role>` first. It writes the whole aggregate report as validated (every pool, group and vertical, the cross-tab, the measures, rates, denominators and bounds, the count withheld for another reason with its correctly withheld denominator by pool D group, the small counts, reconciliation, acceptance and the derived gate), with the role, person and trusted key that are to sign, to `report-view-<role>.txt` in the run's folder (mode 0600), and prints only that path and the body's SHA-256. It refuses a report that does not validate.
-- The reviewer reads that file, then signs with `--signing-key <own key> --confirm <that SHA-256>`. A different body is refused, and `report` validates the same body and writes it, with both signatures, to `sample-report.json` (canonical JSON, mode 0600).
+- Each review is attributed by the reviewer's own link and the name in their finished file. Reviewers sign nothing and need no key. Nothing here proves who did a review.
+- Each finished file replaces the blank one in the run's folder. `sample.ts measure` compares nothing until both are complete, then records both (see "Review records" above).
+- `sample.ts report` validates the measured body and writes it to `sample-report.json` (canonical JSON, mode 0600), with a readable copy in `report-view.txt`: every pool, group and vertical, the cross-tab, the measures, rates, denominators and bounds, the small counts, reconciliation, acceptance and the derived gate. It refuses a report that does not validate.
+- The rule owner's signature is still needed to register, approve and activate a ruleset. That is a separate step, and an ordinary free SSH key is enough for it.
 
 **What the activation validator recomputes** (`scripts/ops/policy/sample-report.ts`). The report's own `gate` is an outcome to compare, not evidence. The validator recomputes:
 
@@ -188,11 +183,27 @@ No product, merchant, customer, review ID, individual label or reason value is i
   - every pool's, group's and vertical's sample size and outcome counts, which must equal the published ones exactly, key for key. Matching grand totals are not enough.
 - **Reconciliation:** every disagreement is reconciled.
 - **Acceptance:** every over-restriction and excess constraint is explained and decided by the rule owner. A rejected one fails the gate.
-- **Signatures:** both attestations, and both signatures over the body.
+- **Reviews:** both records, each complete, for this run, ruleset and population, by two different people and from two different files.
 
 A zero-sized sample, an empty pool D, or no reviewed positive product fails the gate.
 
-The validator checks that a report is consistent, not that its cells are true. The cells are the evidence, bound by both reviewers' signatures over the body each has read in full before signing.
+The validator checks that a report is consistent, not that its cells are true. The cells come from the two reviews, which are attributed but not signed.
+
+### The fixed cohort (G2 method amendment G2-AM-1, 2026-12-22)
+
+The G2 sample is made by `sample.ts freeze`, not `draw`: exactly the 150 approved development-store products. What the owner approved, and what it changes, is in `architecture/phase-6.5-policy.md` ("G2 method amendment G2-AM-1").
+
+```sh
+pnpm exec tsx --tsconfig scripts/ops/policy/tsconfig.json scripts/ops/policy/sample.ts freeze --env-file .env.local --expect-ref eraycbxedmufsdvhtrvk \
+  --cohort <the approved catalogue file> --expect-cohort-sha256 <its recorded SHA-256> --expect-stored <packages to reuse> --seed <seed>
+pnpm exec tsx --tsconfig scripts/ops/policy/tsconfig.json scripts/ops/policy/sample.ts verify-freeze --run evals/policy/.local/<run id>
+```
+
+- Everything after it is unchanged: review, `measure`, reconciliation, acceptance, `report`, `summary`, `limitations`, `archive`, `close`.
+- `evidence.json` and `freeze-report.json` are private like `sample.json`, and `close` removes them with it. Neither reviewer opens the three before both reviews are finished and recorded.
+- Each reviewer can fill in their own file at `/g2/review` instead of by hand (`scripts/ops/runbooks/g2-review.md`). The page is public and its reviewer identifiers (`Michael`, `Dante`) are self-declared. The file it exports replaces the blank one in the run folder.
+- A measure with no member reads `not measurable` in the reviewers' view, never zero or passed.
+- `limitations` also writes the fixed cohort's required disclosures to `limitations-fixed-cohort.txt`. The limitations statement must carry them, including that the cohort is synthetic, not a random sample, and that the `3/n` bounds do not estimate real merchants' error rates.
 
 ### Small counts: why the report is private
 
@@ -212,7 +223,7 @@ The validator checks that a report is consistent, not that its cells are true. T
   - pool C takes one product per vertical first, so with many verticals most pool C groups hold one or two products, and their published group results already disclose them;
   - pool D's cells are split by vertical, and the mismatch flag can split a pool D cell in two, leaving a cell of one where there was a cell of two or more. Its added disclosure is one bit per correctly withheld product.
 - **Why the counts are not suppressed.** Suppressing, rounding or adding noise to small cells would stop the published figures being derivable from the cells, which is what the validator relies on. Coarsening the dimensions would drop the group and vertical consistency the review required. The spec's per-group and per-vertical results disclose small groups in any case. No method found reduces this while keeping every figure exactly derivable.
-- **What the tooling does.** `sample.ts sign-report` shows, in the reviewer's private view, how many cells, groups and verticals hold one product and how many hold two to four. Nothing prints the report, the seed, a group or vertical figure, an attestation or a signature to the console.
+- **What the tooling does.** `sample.ts report` shows, in its private readable copy, how many cells, groups and verticals hold one product and how many hold two to four. Nothing prints the report, the seed, a group or vertical figure or a review to the console.
 - **The rule:** never post a real report, a reviewer's view, the seed, the cross-tab, a signature or a detailed validation message in pull requests, issues, chat or shared logs. The public summary is the only part that is published.
 - **Per-area P15 results.** Over-restriction within one covered area, and excess constraints by area, are "Reported" for the staging sample by being in the signed private report, validated exactly, with its hash in the public record (owner decision D4). They are not published as small counts.
 - **The limitations statement** names the covered areas and the verticals with no eligible staging product, without counts. `sample.ts limitations --run <folder>` lists them from the run (D4).
@@ -295,7 +306,7 @@ Nothing has been provisioned. The principal agent must not create, supply or cha
    - or, without a security key: `ssh-keygen -t ed25519 -C "" -f ~/.ssh/omnitarget-rule-owner`
 
    The private key never leaves that machine and is never committed.
-2. **The P22 second reviewer** (appointed under D7, once confirmed to be a different person from the rule owner) does the same with their own key. So does each source reviewer, before a freshness review is needed.
+2. **The P22 second reviewer** needs no key (G2-AM-2). Each source reviewer creates their own key the same way, before a freshness review is needed.
 3. **Add the entries through a pull request.** Add each person to `signers` with:
    - `person`, spelt exactly as the ruleset and the records will name them;
    - a `principal`;
