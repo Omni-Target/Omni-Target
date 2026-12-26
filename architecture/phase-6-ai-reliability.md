@@ -1528,9 +1528,9 @@ An independent audit of PR #96 found four issues. This records what was changed 
 ### Task 5: structured output, counting, CTA mapping and deterministic fields (2026-12-26; no migration)
 
 **Status:**
-- Implemented on branch `phase6/task5-structured-output`, from `staging` at `ab6faf4`. Not merged and not deployed.
+- Merged into `staging` as `6a43de2` (PR #121), which deployed it to the staging site.
 - No migration. The evidence package keeps schema 1, and the pinned Meta API version stays v25.0.
-- No live model call, no Anthropic spending and no database access. **The API has not yet been shown to accept these schemas:** the live structure check ($5 in the budget table) is still to run, with its own approval.
+- No live model call, no Anthropic spending and no database access. **The API has not yet been shown to accept these schemas:** the live structure check ($5 in the budget table) is still to run, with its own approval. No signed-in brief may be generated on staging before it passes.
 - No Task 6 work: no claim, offer or wording rule changed.
 
 **Where things are:**
@@ -1599,10 +1599,10 @@ An independent audit of PR #96 found four issues. This records what was changed 
   - Hooks that break a rule are not used or cut. They get the single `hooks_recovery` attempt a new brief already gets, inside the same time budget. The saved audience and budget stay. If that attempt fails, the request ends with its code: nothing is saved or charged.
   - In the Task 2 baseline, 4.6% of accepted briefs had an on-screen text over the limit, so a few older briefs will use this. The attempt cost about $0.007 there.
   - Hooks the merchant already recovered for a version are the ones reused, as on the brief page.
-  - The earlier version is never changed. Claims in saved hooks are not checked again here; that is Task 6.
+  - The earlier version is never changed. Claims in saved hooks were not checked again here; Task 6 does.
 - **The merchant's own button picker is unchanged:** the review step still offers all seven. The rule covers what the model may choose.
 - **The first call with a new schema is slower** while the provider compiles it, and each set of buttons is its own schema.
-- **`buildVerifiedFallbackHooks`** (`validate-brief.ts`) is left with only its tests using it.
+- **`buildVerifiedFallbackHooks`** (`validate-brief.ts`; `buildRecordedFactHooks` since Task 6) is left with only its tests using it.
 
 **Verification (local, on the final tree):**
 
@@ -1615,6 +1615,94 @@ An independent audit of PR #96 found four issues. This records what was changed 
 | `eval.sh ci` (scorer, no network) | 39 probes, 6 fixtures, 0 failures |
 | `pnpm build` (CI placeholders) | succeeds |
 | Full unit suite and DB suite | not run locally: no SQL, configuration or dependency changed; CI runs both |
+
+### Task 6: claim validators, evidence mapping, offer and policy checks, and wording (2026-12-26; no migration)
+
+**Status:**
+- Implemented on branch `phase6/task6-claim-validators`, from `staging` at `6a43de2`. Not merged and not deployed.
+- No migration, no change to the evidence package's schema or facts, no database access, no model call and no spending.
+- **Not in this task:** the Meta gate before generation, its database record and its wording constraints (A1–A3), attestations and documents (Tasks 7 and 8), and free-shipping thresholds (T3).
+
+**Where things are:**
+
+| Part | Where |
+|---|---|
+| The rule table, detectors and prompt guidance, `CREATIVE_RULES_VERSION = 1` | `src/modules/creative/claim-rules.ts` |
+| Reading text: statements, negation, figures and units | `src/modules/creative/claim-text.ts` |
+| Checking claims and mapping each to its facts | `src/modules/creative/claims.ts` |
+| The evidence: package facts, current offers and policies, and the saved record | `src/modules/briefs/evidence-package/claim-evidence.ts` |
+| Meta's five word-checkable wording rules, **not wired** | `src/modules/creative/meta-wording.ts` |
+| "Offer valid until" | `src/lib/offer-validity.ts` |
+
+**Categories and what can support them.** One route per category. The strictest category wins when a phrase fits several.
+
+| Route | Categories |
+|---|---|
+| Catalogue: the Shopify description and catalogue claims in the package | Materials, construction, dimensions and capacity, model numbers, compatibility, durability, performance, origin, patents (the number must be stated), awards (the body and year must be stated) |
+| The current Shopify discount | Promotional offers |
+| The current synced policy text | Standing store policies |
+| None: always refused | Safety-critical, health, certification, environmental and ethical, demand and scarcity, price, and factual claims that fit no category |
+
+- **The title supports nothing** (T1), and neither do tags, product type, category, the merchant's notes, the product image or another product's name. The category only decides how a word is read: "waterproof" is a quality on a coat and an ingress rating on a watch.
+- **Figures** must match after an exact conversion, with the same unit and measuring the same thing. "Up to 12 hours" in the source does not support "12 hours".
+- **Negation** is read on both sides: "not solid oak" supports nothing, and "no polyester" claims nothing.
+- **Origin** is labelled "From your Shopify product data", never as verified.
+
+**What is checked:** the headline, primary text, description, writer's note, and each hook's on-screen text, primary text and visual direction. Visual directions and the note are held to the claim categories; the rules about prices and vague offer words cover only text customers read. Saved hooks are checked before a variation reuses them.
+
+**When it is checked:**
+1. After the copy call. The one existing retry is told each problem.
+2. After the hooks. The one existing recovery is told each problem.
+3. Once more on the finished brief, after the last model call and before the credit is taken, because an offer can end while the brief is written.
+4. In the hooks-recovery route, before it saves.
+
+**A refusal** is `claims_unsupported` (422), uncharged. It names the claims, and lists each with its place, category, reason and what would support it. `failed_rule_ids` holds `claim_<category>`. Banned wording alone is now `style_rules_failed`, with the rule `copy_wording`; it was reported as `claims_unsupported`.
+
+**Offers.** Read from the mirror as it is now, for a variation too. The discount must be active, automatic, for every buyer, with no minimum, on the whole product, with an end date still to come, and read less than 24 hours ago. The value, type and currency must match exactly. The brief page, the PDF and the copied text show "Offer valid until" with the earliest end date. The Get Offer button keeps its Task 5 rule (T2).
+
+**Standing policies.** Read from the policy text as it is now, synced less than seven days ago. The number, unit and kind of promise must match, and a denial or a condition is respected: "free shipping over $50" does not support "free shipping".
+
+**What a version records** (`brief_data.evidence`; for hooks recovered later, `brief_data.recovered_hooks_evidence`):
+- `claimRulesVersion`, and `mapping`: each claim, where it is, its category, route, fact IDs and source label;
+- `currentSources`: the offers and policies used, as they were at the check, a policy by its fingerprint;
+- `offerValidUntil`.
+
+**Older briefs.** Nothing saved is changed. The rules they were checked under (`validateCopy`, `factual-claims.ts`, `revalidate.ts`; evidence rules 1) stay, unchanged in what they accept, to re-validate them. A new variation of an older brief is checked under the current rules. One without a package rests on the snapshot's description and catalogue claims, and can state no offer or policy.
+
+**Wording (F12).**
+- "Verified" is gone from everything that describes catalogue data, calculations or generated text, on the pages, in the PDF, the prompts and the error messages. It stays for interests Meta confirmed and for sign-in, payment, webhook and store-transfer checks. A test scans for it.
+- The prompts lost "Risk-free with guaranteed hassle-free returns", "Limited inaugural batch", "Superior durability", "High customer demand" and similar examples, and the lines that let the image or the title act as proof. They now carry the claim rules. The hooks prompt lists the offers that may be stated, by value; the copy prompt lists none, as before, so copy states an offer only when the model takes it from the merchant's notes, and it is then checked. `PROMPT_RENDERER_VERSION` is 2.
+- Merchant text and product names are never rewritten.
+
+**Meta's wording rules (A3-b).** `meta-wording.ts` checks five by words: cure claims, weight loss from a wearable alone, health claims for cannabis products, weapons offered for sale, and alcohol. It takes the rule IDs of the v3 ruleset. Nothing calls it yet: which rules apply to a product is the Meta gate's answer. The other three (inferiority, sexual pleasure, pinching fat) turn on meaning and are reported as unchecked, never as passed.
+
+**Limits to know:**
+- **It reads words, not meaning, in English only.** The rules cover general groups of claims. An unusual phrasing can pass, or be refused though it is harmless. A merchant who writes in another language is not protected by them.
+- **More briefs will need their retry, and more will be refused.** Of the 53 synthetic baseline briefs of Task 2, written under the old prompts, 15 pass the new rules unchanged. The new prompts should do better; that is not measured until the approved Task 6 evaluation ($10) runs.
+- **A true claim is refused when Shopify does not state it.** The merchant adds it to the description or a metafield, or waits for Tasks 7 and 8.
+- **Refused though real:** discount codes, "up to" values, buy X get Y, gifts, app, shipping and collection discounts, discounts with no end date, and "ends Sunday" wording.
+- **Policy text is mirrored up to 2,000 characters.** A longer policy can support a period it states, never an unconditional "free returns" or "free shipping".
+- **The model is not given the policy text,** only its name, and is told not to state terms. A policy claim it makes anyway is checked.
+- **Brand names** that hold a claim word ("Pure Silk Co") are not exempt.
+- **`angleUsed` and the audience explanations** are not checked: they are not among the outputs named above.
+
+**Findings for later decisions (nothing changed here):**
+- **Free-shipping thresholds (T3) need new data.** `delivery_summary` is in `shop_context`, but `brief_evidence_source` does not return it, and it records whether rates exist, not their thresholds. Supporting them needs a new Shopify read, a migration and a change to the evidence source. Until then "free shipping over $50" is refused with its own reason.
+- **Older variations (P2).** The mirror sets a product's `synced_at` on every write, and Shopify's `updated_at` moves with any change, stock included. Neither says that a claim-relevant field changed. Comparing the package's own description, catalogue claims, type and category with the mirror's would. That needs no schema change, and is left for the gate's task.
+
+**Verification (local, on the final tree):**
+
+| Check | Result |
+|---|---|
+| `tsc --noEmit` | clean |
+| ESLint on the changed files | 0 errors, 3 warnings, all there before |
+| Affected unit tests: `src/lib`, `src/components`, `src/modules/{creative,briefs,campaigns,intelligence,meta-recommendation}`, `src/platform`, `src/app/api`, `evals/brief` | 122 files, 1,842 tests passed |
+| `src/modules/policy`, `scripts/ops/policy` (they build evidence packages, whose recorded prompt version changed) | 26 files, 675 tests passed |
+| `eval.sh ci` (scorer, no network) | 39 probes, 6 fixtures, 0 failures |
+| `pnpm build` (CI placeholders) | succeeds |
+| Full unit suite and DB suite | not run locally: no SQL, configuration or dependency changed; CI runs both |
+
+Three tests timed out at 5 seconds when the groups ran at the same time on one machine, and passed when their files were run again alone.
 
 ## Approval record
 
@@ -1629,6 +1717,15 @@ An independent audit of PR #96 found four issues. This records what was changed 
 - **2026-12-06:** the product owner decided the evidence-drift policy: current product-performance metrics, with source-snapshot provenance on every version. The original package's facts stay immutable (see "Audit remediation"). Its implementation is Task 4 work on the Task 4 branch. Merging PR #96 and applying 0066 still each need separate approval.
 - **2026-12-26:** Task 5 authorised: implementation and one PR into `staging`, with no live model call, paid evaluation, database access, migration or deployment. Merging needs separate approval. Task 6 is not authorised.
 - **2026-12-26:** independent review of PR #121: commas no longer join numbers, and saved hooks are checked before a variation reuses them. `TEXT_COUNT_RULES_VERSION` stays 1, because no brief has been counted with the earlier reading.
+- **2026-12-26:** Task 5 merged (`6a43de2`). Task 6 authorised: implementation and one PR into `staging`, with no migration, schema change, database access, paid model call or deployment. Merging needs separate approval. Decisions recorded for it and the gate work:
+  - **A1-b:** claim validators first; the Meta gate before generation comes separately.
+  - **A2-a:** a protected database record of the policy assessment, in the later gate and migration work.
+  - **A3-b:** the five word-checkable Meta wording rules; no claim to check the other three.
+  - **P1-a:** a draft package may be stored before assessment, with no model call, credit or brief.
+  - **P2-a:** rebuild once after a sync mismatch, then fail closed. Older variations are treated separately.
+  - **P3-b:** a stale ruleset is the main refusal reason; product-level reasons stay in diagnostics.
+  - **T1:** a title identifies the product and proves no claim. **T2-a:** offer validity for copy; the Get Offer rule is kept. **T3-a:** free-shipping thresholds only from synced delivery settings, deferred until that data is approved.
+  - **Rules cover general groups of claims.** One-off edge cases are left out (product owner).
 - **The first approval (2026-12-03) covers Task 1, the audit and plan, only.** Implementation tasks 2–12 each need their own authorisation. The staging-only and production restrictions remain binding.
 
 ## Possible future extension: other model providers (not Phase 6)
