@@ -119,11 +119,8 @@ export function checkedEvidenceTerms(copyText: string, factualEvidence?: Product
   return terms;
 }
 
-/**
- * The wording rules for text customers read: nothing missing, no other product named, and none of the phrases the system
- * prompt bans. What the text claims is checked apart, by modules/creative/claims.ts (Phase 6, task 6).
- */
-export function copyWordingErrors(copy: CopyOutput, forbiddenProductNames: readonly string[] = []): string[] {
+/** Nothing missing, and the wording rules over the copy as one text: how `validateCopy` below read it. */
+function copyWordingErrors(copy: CopyOutput, forbiddenProductNames: readonly string[] = []): string[] {
   const errors: string[] = [];
   for (const field of ["headline", "primaryText", "description", "cta"] as const) {
     if (typeof copy[field] !== "string" || !copy[field]?.trim()) errors.push(`Missing ${field}`);
@@ -131,7 +128,15 @@ export function copyWordingErrors(copy: CopyOutput, forbiddenProductNames: reado
   const allText = [copy.headline, copy.primaryText, copy.description]
     .filter((value) => typeof value === "string")
     .join(" ");
+  return [...errors, ...wordingErrors(allText, forbiddenProductNames)];
+}
 
+/**
+ * The wording rules for a text customers read: no other product named, and none of the phrases the system prompt bans.
+ * What the text claims is checked apart, by modules/creative/claims.ts (Phase 6, task 6).
+ */
+export function wordingErrors(allText: string, forbiddenProductNames: readonly string[] = []): string[] {
+  const errors: string[] = [];
   for (const productName of forbiddenProductNames) {
     const normalized = productName.trim();
     if (normalized.length < 4) continue;
@@ -173,7 +178,7 @@ export function copyWordingErrors(copy: CopyOutput, forbiddenProductNames: reado
 
 /**
  * The copy checks as they were before the claim rules of task 6: the wording rules, then the material, closure, factual
- * and offer phrases that had to appear in the product evidence. No new brief is checked with these. They stay so that a
+ * and offer phrases that had to appear in the product evidence. No new brief is checked with this function. They stay so that a
  * brief saved under them can be checked again exactly as it was (briefs/evidence-package/revalidate.ts).
  */
 export function validateCopy(

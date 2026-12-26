@@ -47,18 +47,34 @@ const packageOf = (source: EvidenceSource) => buildEvidencePackage({
   versions: { copySystemPrompt: "sha256:0", modelRouting: "routing" },
 });
 const PKG = packageOf(mirror());
-const now = (changes: Changes) => claimEvidenceFromPackage(PKG, mirror(changes), NOW);
+const TYPED = { brandName: "Kasa", notes: "Hand-carved, and patented." };
+const now = (changes: Changes, typed = TYPED) => claimEvidenceFromPackage(PKG, mirror(changes), NOW, typed);
 /** Which of these texts the evidence refuses. */
 const refused = (evidence: ClaimEvidence, ...texts: string[]) => texts.filter((text) => checkClaims([{ surface: "primary_text", text }], evidence).unsupported.length);
 
-describe("catalogue facts", () => {
-  it("come only from the description and the catalogue claims: not the title, type, tags, notes or another product's name", () => {
+describe("what the merchant said", () => {
+  it("is the description, the catalogue claims, the title, the options and the notes, each with where it came from", () => {
+    const variants = [
+      { shopify_id: 11, title: "Walnut stain", available_for_sale: true }, { shopify_id: 12, title: "Teak", available_for_sale: false }, { shopify_id: 13, title: "Default Title", available_for_sale: true },
+    ];
+    const pkg = packageOf(mirror({ over: { variants, metafields: [{ owner_type: "product", owner_shopify_id: 1001, namespace: "custom", key: "finish", type: "single_line_text_field", value: "Oiled by hand" }] } as never }));
+    const evidence = claimEvidenceFromPackage(pkg, null, NOW, TYPED);
+    expect(evidence.merchant.map(({ id, source }) => [id, source]).sort()).toEqual([
+      ["merchant_notes", "notes"], ["metafield:product:custom.finish", "catalogue"], ["product.description", "catalogue"], ["product.title", "title"], ["variant:11", "title"],
+    ]);
+    expect(evidence).toMatchObject({ title: "Oak Ridge Organic Table", brand: "Kasa" });
+    expect(refused(evidence, "Made of oak.", "Seats four.", "Hand-carved.", "Finished in walnut.")).toEqual([]);
+  });
+
+  it("is never the type, the tags or another product's name, and restricted claims stay restricted", () => {
     const evidence = now({});
-    expect(evidence.catalogue.map((fact) => fact.id)).toEqual(["product.description"]);
-    expect(evidence.catalogue[0].text).not.toMatch(/silk/i);
+    expect(JSON.stringify(evidence.merchant)).not.toMatch(/silk/i);
     const claims = ["Made of solid oak.", "An organic table.", "A recyclable table.", "Stainless steel legs.", "A patented joint.", "A silk finish, in real silk."];
     expect(refused(evidence, ...claims)).toEqual(claims);
-    expect(refused(evidence, "Seats four.")).toEqual([]);
+  });
+
+  it("without notes or a brand is the store's data alone", () => {
+    expect(now({}, { brandName: null as never, notes: "  " }).merchant.map((said) => said.source).sort()).toEqual(["catalogue", "title"]);
   });
 
   it("are the package's as captured, not the mirror's as it is now", () => {
@@ -71,6 +87,7 @@ describe("catalogue facts", () => {
       title: "Oak table", description: "Made of solid oak. Pair it with the Silk Runner.", catalogClaims: [{ key: "origin", value: "Made in Portugal" }] as never, siblingTitles: ["Silk Runner"],
     });
     expect(refused(evidence, "Solid oak.", "Made in Portugal.")).toEqual([]);
+    expect(evidence.merchant.at(-1)).toEqual({ id: "snapshot.title", source: "title", key: null, text: "Oak table" });
     expect(refused(evidence, "Real silk.", "Take 20% off.", "30-day returns.")).toEqual(["Real silk.", "Take 20% off.", "30-day returns."]);
   });
 });
@@ -141,7 +158,7 @@ describe("a mirror that is not this product's", () => {
     ["is another shop's", mirror({ discounts: [{}], policies: [RETURNS], over: { shop: { shop_key: 8, shopify_shop_id: "9", myshopify_domain: "x.myshopify.com" } } as never })],
     ["is another product's", mirror({ discounts: [{}], policies: [RETURNS], product: { shopify_id: 1002 } })],
   ])("supports no offer and no policy when it %s", (_label, source) => {
-    const evidence = claimEvidenceFromPackage(PKG, source, NOW);
+    const evidence = claimEvidenceFromPackage(PKG, source, NOW, TYPED);
     expect([evidence.offers, evidence.policies]).toEqual([{ facts: [], unavailable: "source_unavailable" }, { facts: [], unavailable: "source_unavailable" }]);
   });
 });
@@ -149,7 +166,7 @@ describe("a mirror that is not this product's", () => {
 describe("what the brief records", () => {
   const record = (changes: Changes, ...texts: string[]) => {
     const source = mirror(changes);
-    const evidence = claimEvidenceFromPackage(PKG, source, NOW);
+    const evidence = claimEvidenceFromPackage(PKG, source, NOW, TYPED);
     const review = checkClaims(texts.map((text) => ({ surface: "primary_text" as const, text })), evidence);
     expect(review.unsupported).toEqual([]);
     return claimRecord(review, evidence, source, NOW);
@@ -159,6 +176,7 @@ describe("what the brief records", () => {
     expect(record({ discounts: [{}] }, "Seats four.")).toMatchObject({
       claimRulesVersion: 1, currentSources: null, offerValidUntil: null, mapping: [{ route: "catalogue", fact_ids: ["product.description"] }],
     });
+    expect(record({}, "Hand-carved.")).toMatchObject({ currentSources: null, mapping: [{ route: "notes", fact_ids: ["merchant_notes"], source_label: "From your notes for this brief" }] });
   });
 
   it("keeps the offer and the policy as they were, and the earliest end date", () => {

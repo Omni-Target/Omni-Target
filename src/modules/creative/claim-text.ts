@@ -40,8 +40,10 @@ export function sameWords(phrase: string): RegExp {
 
 // ── Negation ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Words that turn what follows into a denial, a contrast or an imitation. "Not only" and "not just" do not. */
-const DENIED_BEFORE = /(?:\b(?:not(?! (?:only|just)\b)|no|never|without|cannot|neither|nor|non|lacks?|excludes?|excluding|except|unlike|instead of|rather than|free (?:of|from)|faux|fake|imitation|artificial|synthetic|simulated|mock|vegan|less|removed)|\b\w+n't)(?:[\s-]+(?!(?:but|just|only|instead)\b)[\w%'&/,-]+){0,4}[\s:-]*$/i;
+/** Words that turn what follows into a denial or a contrast. "Not only" and "not just" do not. */
+const DENIED_BEFORE = /(?:\b(?:not(?! (?:only|just)\b)|no|never|without|cannot|neither|nor|non|lacks?|excludes?|excluding|except|unlike|instead of|rather than|free (?:of|from)|less|removed)|\b\w+n't)(?:[\s-]+(?!(?:but|just|only|instead)\b)[\w%'&/,-]+){0,4}[\s:-]*$/i;
+/** An imitation of what follows. It reaches the material it names, not what comes with it: "faux leather bag with a zip". */
+const IMITATED = /\b(?:faux|fake|imitation|artificial|synthetic|simulated|mock|vegan)(?:[\s-]+(?!(?:with|featuring|has|have|plus)\b)[\w%'&/-]+){0,4}[\s:-]*$/i;
 const DENIED_AFTER = /^(?:[\s:="'-]*(?:false|no|none|not|n\/a|0|0 ?%)(?![\w.])|[\s-]*(?:free|look|like|effect|style|substitute|alternative)\b|\s+(?:is|are|was|were|has|have)(?: not\b|n't\b))/i;
 
 /** Every place `pattern` is stated positively in the statement. */
@@ -50,7 +52,20 @@ export function positiveMatches(statement: string, pattern: RegExp): RegExpMatch
 }
 
 export function isDenied(statement: string, index: number, length: number): boolean {
+  return IMITATED.test(statement.slice(0, index)) || isFigureDenied(statement, index, length);
+}
+
+/** A figure is denied, never imitated: "faux leather, four card slots" states four slots. */
+export function isFigureDenied(statement: string, index: number, length: number): boolean {
   return DENIED_BEFORE.test(statement.slice(0, index)) || DENIED_AFTER.test(statement.slice(index + length));
+}
+
+/** Words straight before a statement that deny it, unlike "never settle for less than leather". */
+const DENIED_CLOSE = /(?:\b(?:not|no|non|without|free (?:of|from)|faux|fake|imitation|artificial|synthetic|simulated|mock|vegan|isn't|aren't|doesn't|don't)(?:[\s-]+(?:a|an|any|the|real|genuine|fully|completely|made of|contain))*[\s-]*)$/i;
+
+/** Whether the statement speaks of `pattern` only to deny it. */
+export function isContradicted(statement: string, pattern: RegExp): boolean {
+  return matches(statement, pattern).some((match) => DENIED_CLOSE.test(statement.slice(0, match.index)) || DENIED_AFTER.test(statement.slice(match.index! + match[0].length)));
 }
 
 export const matches = (text: string, pattern: RegExp): RegExpMatchArray[] =>
@@ -204,13 +219,26 @@ export const POLICY_MEASURES: readonly string[] = ["return", "refund", "exchange
 
 export interface Measure { name: string; start: number; end: number }
 
+const LENGTHS: readonly string[] = ["height", "width", "depth", "length", "thickness", "diameter", "heel", "inseam", "strap drop", "screen", "waist", "chest"];
+const PERIODS: readonly string[] = [...POLICY_MEASURES, "charging", "battery", "lasting"];
+
+/** Whether a figure of this dimension can say that much: "straps carry the weight, two front pockets" gives no weight. */
+function canMeasure(name: string, dimension: string): boolean {
+  if (dimension.startsWith("count of ")) return false;
+  if (dimension === "time" || dimension === "calendar") return PERIODS.includes(name);
+  if (dimension === "length") return LENGTHS.includes(name);
+  if (dimension === "mass") return !LENGTHS.includes(name) && !PERIODS.includes(name);
+  return name === "battery" || name === "charging";
+}
+
 /** What the quantity at `index` measures: the word straight after it, else the nearest before it, else the nearest after. */
 export function measureOf(text: string, all: readonly Quantity[], index: number): Measure | null {
   const quantity = all[index];
   const from = all[index - 1]?.end ?? 0;
   const to = all[index + 1]?.start ?? text.length;
-  const before = named(text.slice(from, quantity.start), from);
-  const after = named(text.slice(quantity.end, to), quantity.end);
+  const fits = (measure: Measure) => canMeasure(measure.name, quantity.dimension);
+  const before = named(text.slice(from, quantity.start), from).filter(fits);
+  const after = named(text.slice(quantity.end, to), quantity.end).filter(fits);
   const gap = (a: number, b: number) => text.slice(a, b).split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
   if (after[0] && /^[\s-]*$/.test(text.slice(quantity.end, after[0].start))) return after[0];
   const previous = before.at(-1);

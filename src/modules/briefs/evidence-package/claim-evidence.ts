@@ -1,48 +1,66 @@
 import type { StoreCatalogClaim } from "@/lib/store-data";
 import { withoutSiblingTitles } from "@/lib/validate-brief";
 import { OFFER_MAX_AGE_HOURS, POLICY_MAX_AGE_DAYS } from "@/modules/creative/claim-rules";
-import type { CatalogueFact, ClaimEvidence, ClaimReview, OfferFact, PolicyFact } from "@/modules/creative/claims";
+import type { ClaimEvidence, ClaimReview, MerchantStatement, OfferFact, PolicyFact } from "@/modules/creative/claims";
 import type { EvidenceSource } from "./build";
 import { canonicalString, sha256Hex } from "./canonical";
 import { discountFacts, iso } from "./discounts";
 import type { DiscountFactData, EvidencePackage, Fact } from "./types";
 
 /**
- * The evidence a brief's claims are checked against (Phase 6, task 6), taken from its package and the store's mirror.
+ * What a brief's claims are checked against (Phase 6, task 6), taken from its package and the store's mirror.
  *
- *  - Catalogue claims rest on the package: the Shopify description and catalogue claims as they were captured, for a
- *    variation too. The title, variants, tags, product type and the merchant's notes are never evidence.
+ *  - What the merchant said about the product: the package's Shopify description, catalogue claims, title and options, as
+ *    they were captured (for a variation too), and the merchant's own notes for this brief. Each keeps where it came from,
+ *    and none is called verified. Tags, product type, category and pictures are context and state nothing.
  *  - Offers and store policies change without the product, so they are read from the mirror as it is now, never from the
  *    package, and only while that reading is recent enough. A mirror that could not be read, or is of another product or
  *    shop, supports neither.
  */
-export function claimEvidenceFromPackage(pkg: EvidencePackage, current: EvidenceSource | null, now: Date): ClaimEvidence {
+export function claimEvidenceFromPackage(pkg: EvidencePackage, current: EvidenceSource | null, now: Date, typed: TypedByMerchant): ClaimEvidence {
   const source = current && isSameProduct(current, pkg) ? current : null;
+  const aboutThisProduct = (text: string) => withoutSiblingTitles(text, pkg.product.title, pkg.code_only.sibling_titles);
   return {
     title: pkg.product.title,
+    brand: typed.brandName,
     category: pkg.context.category.value,
-    catalogue: pkg.facts.filter((fact) => fact.kind === "description" || fact.kind === "catalogue_claim").map((fact): CatalogueFact => (
-      fact.kind === "description"
-        ? { id: fact.id, key: null, text: withoutSiblingTitles(fact.text, pkg.product.title, pkg.code_only.sibling_titles) }
-        : { id: fact.id, key: fact.key ?? null, text: fact.text })),
+    merchant: [
+      ...pkg.facts.flatMap((fact): MerchantStatement[] => {
+        if (fact.kind === "description") return [{ id: fact.id, source: "catalogue", key: null, text: aboutThisProduct(fact.text) }];
+        if (fact.kind === "catalogue_claim") return [{ id: fact.id, source: "catalogue", key: fact.key ?? null, text: fact.text }];
+        if (fact.kind === "title") return [{ id: fact.id, source: "title", key: null, text: fact.text }];
+        // An option no one can buy now is not advertised.
+        const named = fact.kind === "variant" && fact.text !== "Default Title" && fact.data?.available_for_sale !== false;
+        return named ? [{ id: fact.id, source: "title", key: null, text: fact.text }] : [];
+      }),
+      ...notesOf(typed, aboutThisProduct),
+    ],
     offers: offersNow(source, now),
     policies: policiesNow(source, now),
   };
 }
+
+/** What the merchant typed for this brief. The notes are saved with the brief, and the package holds their fingerprint. */
+export interface TypedByMerchant { brandName: string | null; notes: string | null }
+
+const notesOf = ({ notes }: TypedByMerchant, clean: (text: string) => string): MerchantStatement[] =>
+  (notes?.trim() ? [{ id: "merchant_notes", source: "notes", key: null, text: clean(notes) }] : []);
 
 /**
  * The evidence for a brief saved before packages: the server's snapshot of the product. The saved description is not used,
  * because the merchant may have typed it. No current offer or policy can be tied to such a brief, so it may state none.
  */
 export function claimEvidenceFromSnapshot(product: {
-  title: string; description?: string | null; catalogClaims?: readonly StoreCatalogClaim[]; siblingTitles: readonly string[];
+  title: string; brandName?: string | null; description?: string | null; catalogClaims?: readonly StoreCatalogClaim[]; siblingTitles: readonly string[];
 }): ClaimEvidence {
   return {
     title: product.title,
+    brand: product.brandName ?? null,
     category: null,
-    catalogue: [
-      ...(product.description ? [{ id: "snapshot.description", key: null, text: withoutSiblingTitles(product.description, product.title, product.siblingTitles) }] : []),
-      ...(product.catalogClaims ?? []).map((claim, index) => ({ id: `snapshot.claim:${index}:${claim.key}`, key: claim.key, text: claim.value })),
+    merchant: [
+      ...(product.description ? [{ id: "snapshot.description", source: "catalogue" as const, key: null, text: withoutSiblingTitles(product.description, product.title, product.siblingTitles) }] : []),
+      ...(product.catalogClaims ?? []).map((claim, index) => ({ id: `snapshot.claim:${index}:${claim.key}`, source: "catalogue" as const, key: claim.key, text: claim.value })),
+      { id: "snapshot.title", source: "title", key: null, text: product.title },
     ],
     offers: { facts: [], unavailable: "source_unavailable" },
     policies: { facts: [], unavailable: "source_unavailable" },
@@ -115,7 +133,8 @@ function policiesNow(source: EvidenceSource | null, now: Date): ClaimEvidence["p
 
 /**
  * What a brief keeps about its claims: the rules' version, each claim with the facts it rests on, and until when every
- * offer it states is still on (the earliest end). Catalogue facts are in its package. Offers and policies are the
+ * offer it states is still on (the earliest end). The merchant's statements are in its package, and their notes are saved
+ * with the brief. Offers and policies are the
  * mirror's of the moment they were checked, so what they said then is kept here, a policy by its fingerprint.
  */
 export function claimRecord(review: ClaimReview, evidence: ClaimEvidence, source: EvidenceSource | null, checkedAt: Date) {
@@ -128,7 +147,7 @@ export function claimRecord(review: ClaimReview, evidence: ClaimEvidence, source
 }
 
 function currentSourcesUsed(review: ClaimReview, evidence: ClaimEvidence, source: EvidenceSource | null, checkedAt: Date) {
-  const used = new Set(review.supported.filter((claim) => claim.route !== "catalogue").flatMap((claim) => claim.fact_ids));
+  const used = new Set(review.supported.filter((claim) => claim.route === "discount" || claim.route === "store_policy").flatMap((claim) => claim.fact_ids));
   if (!used.size) return null;
   return {
     checked_at: checkedAt.toISOString(),

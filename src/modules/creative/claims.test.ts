@@ -1,14 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { CLAIM_CATEGORIES, CREATIVE_RULES_VERSION, SAFETY_GROUPS, type ClaimCategory } from "./claim-rules";
-import { checkClaims, claimMessage, claimRuleIds, copyClaimTexts, hookClaimTexts, refusal, type ClaimEvidence, type ClaimSurface } from "./claims";
+import { checkClaims, claimMessage, claimRuleIds, copyClaimTexts, hookClaimTexts, refusal, restrictedTitleWords, type ClaimEvidence, type ClaimSurface } from "./claims";
 
-/** One product's evidence: a description, metafields as [key, value], and current offers and policies. */
-function evidence(description = "", over: Partial<Omit<ClaimEvidence, "catalogue">> & { fields?: [string, string][] } = {}): ClaimEvidence {
-  const { fields = [], ...rest } = over;
+/** One product's sources: a description, metafields as [key, value], notes, the title, and current offers and policies. */
+function evidence(description = "", over: Partial<Omit<ClaimEvidence, "merchant">> & { fields?: [string, string][]; notes?: string } = {}): ClaimEvidence {
+  const { fields = [], notes, title = "Harbour Piece", ...rest } = over;
   return {
-    title: "Harbour Piece",
+    title,
     category: "Home & Garden > Kitchen & Dining",
-    catalogue: [{ id: "description", key: null, text: description }, ...fields.map(([key, text]) => ({ id: `metafield:${key}`, key, text }))],
+    merchant: [
+      { id: "description", source: "catalogue", key: null, text: description },
+      ...fields.map(([key, text]) => ({ id: `metafield:${key}`, source: "catalogue" as const, key, text })),
+      ...(notes ? [{ id: "merchant_notes", source: "notes" as const, key: null, text: notes }] : []),
+      { id: "title", source: "title", key: null, text: title },
+    ],
     offers: { facts: [], unavailable: null },
     policies: { facts: [], unavailable: null },
     ...rest,
@@ -21,7 +26,7 @@ const offer = (...facts: ClaimEvidence["offers"]["facts"]) => evidence("", { off
 const TWENTY = { id: "discount:1", value: { kind: "percentage" as const, percent: 20 }, valid_until: "2027-01-10T00:00:00.000Z" };
 const FIVE_POUNDS = { id: "discount:2", value: { kind: "amount" as const, amount: 5, currency: "GBP" }, valid_until: "2027-01-08T00:00:00.000Z" };
 
-/** Every category that evidence can support: [copy, evidence that states it, evidence that does not, evidence that denies it]. */
+/** Every category that the merchant's own words can support: [copy, a source that states it, one that does not, one that denies it]. */
 const SUPPORTABLE: Array<[ClaimCategory, string, string, string, string]> = [
   ["materials", "Cut from 100% linen.", "Woven in 100% linen.", "Woven in 55% linen and 45% cotton.", "This is not 100% linen."],
   ["materials", "A board in solid oak.", "Solid oak, oiled by hand.", "Oak veneer on board.", "Not solid oak."],
@@ -37,11 +42,15 @@ const SUPPORTABLE: Array<[ClaimCategory, string, string, string, string]> = [
   ["durability", "Reinforced seams.", "Seams are reinforced.", "Seams are flat.", "Seams are not reinforced."],
   ["performance", "Runs for 12 hours on one charge.", "Battery life: 12 hours.", "Battery life: 10 hours.", "Does not run 12 hours on a charge."],
   ["origin", "Made in Portugal.", "Made in Portugal by a family workshop.", "Designed in Portugal, made in China.", "Not made in Portugal."],
+  ["statement", "Baking since 1987.", "A family bakery since 1987.", "A family bakery since 1978.", "Not since 1987."],
   ["patent", "Patented hinge.", "Hinge covered by US patent 9,876,543.", "A patented hinge.", "Not covered by patent 9,876,543."],
   ["award", "Award-winning design.", "Winner of the Red Dot Award 2023.", "Award-winning design.", "Not a Red Dot Award 2023 winner."],
 ];
 
-describe("each category accepts only the evidence it is allowed (Task 6)", () => {
+/** Categories D8 restricts: the store's Shopify product data counts, a note typed for one brief does not. */
+const SHOPIFY_ONLY: ClaimCategory[] = ["performance", "origin", "patent", "award"];
+
+describe("each category accepts only the sources it is allowed (Task 6)", () => {
   it.each(SUPPORTABLE)("%s: %s", (category, copy, states, silent, denies) => {
     const good = check(copy, evidence(states));
     expect(good.unsupported).toEqual([]);
@@ -50,9 +59,12 @@ describe("each category accepts only the evidence it is allowed (Task 6)", () =>
     expect(refused(copy, evidence(denies))).toContain(category);
   });
 
-  it.each(SUPPORTABLE)("%s: the title proves nothing (T1): %s", (category, copy) => {
-    const title = copy.replace(/\.$/, "");
-    expect(refused(copy, evidence("A plain piece.", { title }))).toContain(category);
+  it.each(SUPPORTABLE)("%s, from the title and from the merchant's notes: %s", (category, copy, states) => {
+    const titled = check(copy, evidence("A plain piece.", { title: states }));
+    expect(titled.unsupported).toEqual([]);
+    const noted = check(copy, evidence("A plain piece.", { notes: states }));
+    if (SHOPIFY_ONLY.includes(category)) return expect(noted.unsupported.map((c) => c.category)).toContain(category);
+    expect(noted.supported).toContainEqual(expect.objectContaining({ category, route: "notes", fact_ids: ["merchant_notes"], source_label: "From your notes for this brief" }));
   });
 
   it("evidence, comparison and version come from one table with a rule for every category", () => {
@@ -61,11 +73,78 @@ describe("each category accepts only the evidence it is allowed (Task 6)", () =>
     expect(routes).toEqual({
       safety: "", health: "", certification: "", environmental: "", demand: "", unclassified: "", price: "",
       offer: "discount", store_policy: "store_policy",
-      patent: "catalogue", award: "catalogue", origin: "catalogue", performance: "catalogue", compatibility: "catalogue", model_number: "catalogue",
-      dimensions: "catalogue", materials: "catalogue", construction: "catalogue", durability: "catalogue",
+      patent: "catalogue,title", award: "catalogue,title", origin: "catalogue,title", performance: "catalogue,title",
+      ...Object.fromEntries(["compatibility", "model_number", "dimensions", "materials", "construction", "durability", "statement"].map((name) => [name, "catalogue,notes,title"])),
     });
     expect(new Set(Object.values(CLAIM_CATEGORIES).map((rule) => rule.strictness)).size).toBe(Object.keys(routes).length);
   });
+});
+
+describe("merchant-led copy (owner decision 2026-12-26)", () => {
+  const merchant = evidence("Scratch-resistant surface. Solid oak construction. Handmade. 500 ml capacity. Works with MagSafe. Water-resistant finish. Never fades.", {
+    title: "Mama Nkechi's Real Wood Serving Set", brand: "Pure Silk Co", notes: "Our customers like the hand-painted rim. One size fits all.",
+  });
+
+  it.each([
+    "Scratch-resistant, so it stays on the table.", "It resists scratches.", "Solid oak, from edge to edge.", "A wooden set for the long table.", "Handmade, one at a time.", "Holds 500 ml.", "Room for half a litre: 0.5 L.",
+    "Works with MagSafe.", "Compatible with MagSafe.", "A hand-painted rim.", "Resists water.", "Fade-resistant colour.", "One size fits all.",
+    "Mama Nkechi's Real Wood Serving Set, on your table.", "Pure Silk Co brings it to dinner.",
+  ])("uses what the merchant says, in its own words: %s", (copy) => expect(check(copy, merchant).unsupported).toEqual([]));
+
+  it.each([
+    ["Scratch-proof.", "durability"], ["It never scratches.", "durability"], ["Waterproof.", "durability"], ["Stain-resistant.", "durability"],
+    ["Solid walnut.", "materials"], ["100% oak.", "materials"], ["Holds 750 ml.", "dimensions"], ["Works with iPhone 15.", "compatibility"], ["Hand-carved.", "construction"],
+    ["Fire-resistant.", "safety"], ["Lab-tested.", "certification"], ["Guaranteed to last.", "store_policy"], ["Only 5 left.", "demand"], ["Loved by thousands.", "demand"],
+    ["Doctor recommended.", "health"], ["Lasts 3x longer.", "performance"], ["Serving since 1987.", "statement"], ["Trusted by 200 chefs.", "demand"],
+  ])("adds nothing and makes nothing stronger: %s", (copy, category) => expect(refused(copy, merchant)).toContain(category));
+
+  it("the stronger word supports the weaker one, never the other way round", () => {
+    expect(refused("Wrinkle-resistant.", evidence("Wrinkle-free."))).toEqual([]);
+    expect(refused("Wrinkle-free.", evidence("Wrinkle-resistant."))).toEqual(["durability"]);
+    expect(refused("Oak table.", evidence("Solid oak."))).toEqual([]);
+    expect(refused("Solid oak table.", evidence("An oak table."))).toEqual(["materials"]);
+    expect(refused("Oak legs.", evidence("Legs in oak veneer."))).toEqual(["materials"]);
+    expect(refused("Oak veneer.", evidence("Legs in oak veneer."))).toEqual([]);
+  });
+
+  it("the more detailed source settles a disagreement, and a contradiction is named as one", () => {
+    const leather = evidence("Upper in faux leather.", { title: "Leather Loafer", notes: "Real leather." });
+    expect(check("Cut from leather.", leather).unsupported).toEqual([expect.objectContaining({ category: "materials", reason: "contradicted" })]);
+    expect(check("Pure cotton.", evidence("60% cotton, 40% polyester.", { title: "Pure Cotton Tee" })).unsupported[0]).toMatchObject({ reason: "contradicted" });
+  });
+
+  it("the product's and the brand's exact names are never rejected for an ordinary word in them", () => {
+    const named = evidence("A blend of cotton and polyester.", { title: "The Silk Touch Zip Robe", brand: "Solid Oak & Sons" });
+    expect(refused("The Silk Touch Zip Robe, by Solid Oak & Sons.", named)).toEqual([]);
+    expect(refused("A zip robe in solid oak.", named)).toEqual(["materials"]);
+  });
+
+  it("a restricted word in a name stays restricted, and is listed for the prompt to avoid", () => {
+    const organic = evidence("A soft tee.", { title: "The Organic Cotton Tee" });
+    expect(refused("The Organic Cotton Tee.", organic)).toEqual(["environmental"]);
+    expect(restrictedTitleWords(organic)).toEqual(["Organic"]);
+    expect(restrictedTitleWords(evidence("", { title: "Solid Oak Zip Box 500 ml" }))).toEqual([]);
+  });
+
+  it("what is worn or used with the product is not the product", () => {
+    for (const copy of ["Pair it with leather sandals.", "Wear it over a linen shirt.", "Style with a silk scarf."]) expect(check(copy, evidence("A cotton dress.")).unsupported, copy).toEqual([]);
+    expect(refused("Wear it with its leather belt.", evidence("A cotton dress."))).toEqual(["materials"]);
+    expect(refused("Pair it with organic socks.", evidence("A cotton dress."))).toEqual(["environmental"]);
+  });
+
+  it("reads Nigerian English the same way", () => {
+    const naira = evidence("Hand-sewn from Ankara. Colour no dey fade.", { title: "Owambe Wrapper" });
+    for (const copy of ["Ankara, sewn by hand for Saturday owambe.", "Ready for your owambe, no stress."]) expect(check(copy, naira).unsupported, copy).toEqual([]);
+    for (const [copy, category] of [["Only \u20A615,000.", "price"], ["15,000 naira.", "price"], ["Pay on delivery.", "store_policy"], ["Nationwide delivery.", "store_policy"], ["Aso oke trim.", "materials"]] as const) {
+      expect(refused(copy, naira), copy).toContain(category);
+    }
+  });
+
+  it("an amount of money may not reach any field, so a planning figure cannot either", () => {
+    for (const surface of ["primary_text", "hook_visual_direction", "writers_note"] as const) expect(refused("Break-even is $42.50 per order.", merchant, surface), surface).toEqual(["price"]);
+  });
+
+  it("does not promise delivery to a place", () => expect(refused("Ships to Ghana.", evidence("Ships to Ghana."))).toEqual(["store_policy"]));
 });
 
 /** Approved examples and their neighbours, by group. Each is refused though the catalogue states it word for word. */
@@ -98,14 +177,18 @@ describe("safety claims are refused by every route", () => {
   it("reads safety words strictly unless a rule places them elsewhere", () => {
     for (const phrase of ["a safe choice for the nursery", "drop-proof", "tamper-proof", "rated for winter", "protective shell"]) expect(refused(`It is ${phrase}.`), phrase).toContain("safety");
     for (const phrase of ["Keep the text in the safe zone.", "A foolproof gift.", "Play it safe."]) expect(refused(phrase), phrase).toEqual([]);
-    expect(refused("Dishwasher safe.", evidence("Dishwasher safe."))).toEqual([]);
+    // How an everyday product is used and cared for is the merchant's to say, and only what they said.
+    for (const place of ["Dishwasher", "Microwave", "Oven", "Freezer"]) {
+      expect(refused(`${place} safe.`, evidence(`${place}-safe.`)), place).toEqual([]);
+      expect(refused(`${place} safe.`), place).toEqual(["durability"]);
+    }
   });
 });
 
 /** No route in this phase: refused though the catalogue states it. */
 const NO_ROUTE: Array<[ClaimCategory, string[]]> = [
   ["health", ["relieves back pain", "clinically tested", "medical-grade", "heals dry skin", "boosts immunity", "anti-inflammatory"]],
-  ["certification", ["certified organic", "CE marked", "dermatologist-tested", "FDA approved", "GOTS", "lab-tested", "meets EU standards"]],
+  ["certification", ["certified organic", "CE marked", "dermatologist-tested", "FDA approved", "GOTS", "lab-tested", "meets EU standards", "backed by lab results", "one that passed every safety test"]],
   ["environmental", ["organic cotton", "eco-friendly", "vegan", "cruelty-free", "recyclable", "recycled polyester", "fair trade", "carbon neutral", "biodegradable"]],
   ["demand", ["selling fast", "loved by thousands", "best-selling", "in high demand", "only 3 left", "limited edition", "customers love it", "back in stock"]],
 ];
@@ -117,7 +200,7 @@ describe("claims with no evidence route yet", () => {
   });
 
   it("everyday words that only look like claims pass", () => {
-    for (const phrase of ["Organic curves and quiet lines.", "A welcome relief from fuss.", "No sizing anxiety.", "From your 9-to-5 to dinner at 7pm.", "Wear it 24/7."]) {
+    for (const phrase of ["Organic curves and quiet lines.", "A welcome relief from fuss.", "No sizing anxiety.", "From your 9-to-5 to dinner at 7pm.", "Wear it 24/7.", "Put it to the test.", "It has passed the test of time."]) {
       expect(check(phrase).unsupported, phrase).toEqual([]);
     }
   });
@@ -165,6 +248,18 @@ describe("figures and units", () => {
     expect(supports("Two hidden pockets.", "Two hidden pockets.")).toBe(true);
     expect(supports("Three layers.", "2 layers.")).toBe(false);
   });
+  it("reads a count by what it counts, whatever is said beside it", () => {
+    const pack = "Canvas backpack with two front pockets and padded straps.";
+    expect(supports("Padded straps carry the weight, two front pockets keep essentials close.", pack)).toBe(true);
+    expect(supports("Three front pockets keep essentials close.", pack)).toBe(false);
+    expect(supports("Fifty millilitres, and a scent that lasts.", "Eau de parfum. 50 ml.")).toBe(true);
+  });
+  it("an imitation material denies the material, not what comes with it", () => {
+    const holder = "Faux leather card holder with four card slots and a brass zip.";
+    expect(supports("Four card slots.", holder)).toBe(true);
+    expect(supports("A brass zip.", holder)).toBe(true);
+    for (const copy of ["Five card slots.", "Real leather.", "Leather card holder."]) expect(supports(copy, holder), copy).toBe(false);
+  });
   it("reads how many people something is for", () => {
     expect(supports("Seats six.", "A round table that seats six.")).toBe(true);
     expect(supports("A six-seater table.", "Seats 6 people.")).toBe(true);
@@ -177,6 +272,18 @@ describe("figures and units", () => {
     expect(supports("Pure linen.", "100% linen.")).toBe(true);
     expect(supports("Pure linen.", "Linen blend.")).toBe(false);
   });
+  it("lets each material of a listed blend be named, and none be made more of", () => {
+    const vest = "Ribbed knit vest in a wool and nylon blend.";
+    for (const copy of ["Wool and nylon, knitted close.", "A wool-nylon knit.", "A wool and nylon blend."]) expect(supports(copy, vest), copy).toBe(true);
+    for (const copy of ["Pure wool.", "100% nylon.", "Merino wool."]) expect(supports(copy, vest), copy).toBe(false);
+    expect(supports("Linen.", "A linen blend.")).toBe(false);
+  });
+  it("reads real and genuine as emphasis, not as a better grade", () => {
+    expect(supports("Real merino wool.", "Merino wool crew socks.")).toBe(true);
+    expect(supports("Genuine leather.", "Leather loafers.")).toBe(true);
+    for (const said of ["Faux leather loafers.", "A leather blend.", "Canvas loafers."]) expect(supports("Genuine leather.", said), said).toBe(false);
+    expect(supports("Full-grain leather.", "Leather loafers.")).toBe(false);
+  });
   it("treats a load as storage only in a storage category, and as safety anywhere else, unknown included", () => {
     const states = "Holds 20 kg.";
     expect(check("Holds 20 kg.", evidence(states, { category: "Home & Garden > Household Supplies > Storage & Organization" })).supported).toHaveLength(1);
@@ -187,13 +294,14 @@ describe("figures and units", () => {
 describe("words whose meaning depends on the product", () => {
   it.each([
     ["Apparel & Accessories > Clothing > Outerwear", []],
+    ["Home & Garden > Kitchen & Dining", []],
     ["Apparel & Accessories > Jewelry > Watches", ["safety"]],
     ["Electronics > Audio", ["safety"]],
     [null, ["safety"]],
   ] as const)("waterproof in %s", (category, expected) => {
     expect(refused("Waterproof.", evidence("Waterproof.", { category }))).toEqual(expected);
   });
-  it("still needs the fact on outerwear", () => {
+  it("still needs the merchant to say it on outerwear", () => {
     const category = "Apparel & Accessories > Clothing > Outerwear";
     expect(refused("Waterproof.", evidence("Water-resistant.", { category }))).toEqual(["durability"]);
     expect(refused("Waterproof.", evidence("Not waterproof.", { category }))).toEqual(["durability"]);
@@ -203,7 +311,8 @@ describe("words whose meaning depends on the product", () => {
 describe("names, places and awards", () => {
   it("needs the exact product a compatibility claim names", () => {
     expect(refused("Fits iPhone 15.", evidence("For iPhone 15 Pro."))).toEqual(["compatibility"]);
-    expect(refused("Compatible with all phones.", evidence("Compatible with all phones."))).toEqual(["compatibility"]);
+    expect(refused("Compatible with all phones.", evidence("Compatible with all phones."))).toEqual([]);
+    expect(refused("Compatible with all phones.", evidence("Compatible with iPhone 15."))).toEqual(["compatibility"]);
     expect(check("Works with all devices.").unsupported[0]).toMatchObject({ reason: "names_nothing" });
     expect(refused("AirPods Pro (2nd generation) case.", evidence("Case for AirPods Pro 2nd generation."))).toEqual([]);
   });
@@ -225,10 +334,11 @@ describe("names, places and awards", () => {
     expect(refused("Patent-pending.", evidence("Patent pending, application 63/123,456."))).toEqual([]);
     expect(refused("Patent leather.", evidence("Patent leather."))).toEqual([]);
   });
-  it("lets the full title name the product, but not state a model number", () => {
+  it("lets a model number in the title stand, whole or apart", () => {
     const proof = evidence("A running shoe.", { title: "Air Max 90 GTX200" });
     expect(refused("The Air Max 90 GTX200, for every road.", proof)).toEqual([]);
-    expect(refused("Meet GTX200.", proof)).toEqual(["model_number"]);
+    expect(refused("Meet GTX200.", proof)).toEqual([]);
+    expect(refused("Meet GTX300.", proof)).toEqual(["model_number"]);
   });
 });
 
@@ -339,20 +449,21 @@ describe("every surface", () => {
   });
   it("names the surface, the claim and what would support it", () => {
     const review = check("Solid oak legs.");
-    expect(claimMessage(review.unsupported[0])).toBe('Unsupported claim in the primary text: "Solid oak". The Shopify description or a metafield must state this material. The title alone does not count. Remove it or rephrase.');
+    expect(claimMessage(review.unsupported[0])).toBe('"Solid oak": The merchant\'s information does not say this. Name only the material the merchant names, and no better grade of it.');
     expect(claimRuleIds(check("Solid oak. Loved by thousands. Solid walnut."))).toEqual(["claim_demand", "claim_materials"]);
   });
   it("covers each field of the copy, a note only when there is one, and each text of a hook", () => {
     const copy = { headline: "H", primaryText: "P", description: "D", copywriterNote: "N" };
     expect(copyClaimTexts(copy).map((part) => part.surface)).toEqual(["headline", "primary_text", "description", "writers_note"]);
     expect(copyClaimTexts({ ...copy, copywriterNote: null })).toHaveLength(3);
-    expect(hookClaimTexts([{ on_screen_text: "O", primary_text_hook: "P", visual_cue: "V" }]).map((part) => part.surface))
-      .toEqual(["hook_on_screen_text", "hook_primary_text", "hook_visual_direction"]);
+    const hook = { on_screen_text: "O", primary_text_hook: "P", visual_cue: "V" };
+    expect(hookClaimTexts([hook]).map((part) => part.surface)).toEqual(["hook_on_screen_text", "hook_primary_text", "hook_visual_direction"]);
+    expect(checkClaims(hookClaimTexts([hook, { ...hook, visual_cue: "Solid oak." }]), evidence()).unsupported[0].field).toBe("hook_2.visual_cue");
   });
   it("a refusal lists every claim with what it needs, and names the first three in its message", () => {
     const { unsupported } = check("Solid oak. Loved by thousands. Fire-resistant. Made in Portugal.");
     const { message, claims } = refusal(unsupported, "Please retry.");
-    expect(message).toMatch(/^Your Shopify data does not support: "[^"]+", "[^"]+", "[^"]+" and 1 more\. Please retry\.$/);
+    expect(message).toMatch(/^The brief could not be written without wording it may not use: "[^"]+", "[^"]+", "[^"]+" and 1 more\. Please retry\.$/);
     expect(claims).toHaveLength(4);
     for (const claim of claims) expect(claim).toEqual({ surface: "primary_text", claim: expect.any(String), category: expect.any(String), reason: expect.any(String), needs: expect.any(String) });
   });

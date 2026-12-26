@@ -1,34 +1,47 @@
 /**
- * The claim rules (Phase 6, task 6; D8): one versioned table of what counts as a claim, which evidence may support it and
- * how the two are compared. It implements the approved categories table of architecture/phase-6-ai-reliability.md. Pure
- * data; claims.ts applies it. Raise the version on any change to a result: each brief records the version it was checked
- * under (`brief_data.evidence.claimRulesVersion`), and a brief without one was checked under the earlier rules, which
- * briefs/evidence-package/revalidate.ts keeps.
+ * The claim rules (Phase 6, task 6; D1 as amended 2026-12-26, D8): one versioned table of what counts as a claim, which
+ * sources may state it and how the two are compared. It implements the categories table of
+ * architecture/phase-6-ai-reliability.md. Pure data; claims.ts applies it. Raise the version on any change to a result:
+ * each brief records the version it was checked under (`brief_data.evidence.claimRulesVersion`), and a brief without one
+ * was checked under the earlier rules, which briefs/evidence-package/revalidate.ts keeps.
  *
- * What supports a claim here: the product's Shopify description and its catalogue claims, a current Shopify discount, or
- * the store's current policy text. The title names the product and proves nothing. Neither do tags, product type,
- * category, the merchant's own notes or a picture. Owner attestations and documents do not exist yet (tasks 7 and 8), so a
- * claim that needs one is unsupported.
+ * The merchant owns how their product is described. An ordinary statement (what it is made of, how, its size, what it
+ * works with, an everyday quality) may rest on anything the merchant said about the product: its Shopify description and
+ * catalogue claims, its title and options, and their notes for the brief. The rules check that the copy stays faithful to
+ * it. They do not check whether it is true, and nothing here is ever called verified.
+ *
+ * The categories D8 restricts keep their restriction: some accept only the store's Shopify product data, not a note typed
+ * for a brief, and some accept nothing yet, because the documents and attestations of tasks 7 and 8 do not exist. Offers
+ * and store policies rest on Shopify alone. Tags, product type, category and a picture state nothing.
  */
 export const CREATIVE_RULES_VERSION = 1 as const;
 
-export type EvidenceRoute = "catalogue" | "discount" | "store_policy";
+/**
+ * Where a claim may rest. The first three are the merchant's own statements, most detailed first: when two disagree, the
+ * earlier one holds.
+ */
+export const MERCHANT_SOURCES = ["catalogue", "notes", "title"] as const;
+export type MerchantSource = (typeof MERCHANT_SOURCES)[number];
+export type EvidenceRoute = MerchantSource | "discount" | "store_policy";
 
 export type ClaimCategory =
-  | "materials" | "construction" | "dimensions" | "model_number" | "compatibility" | "durability" | "performance" | "origin"
-  | "patent" | "award" | "offer" | "store_policy"
+  | "materials" | "construction" | "dimensions" | "model_number" | "compatibility" | "durability" | "statement"
+  | "performance" | "origin" | "patent" | "award" | "offer" | "store_policy"
   | "health" | "certification" | "environmental" | "safety" | "price" | "demand" | "unclassified";
 
 export interface CategoryRule {
-  /** The only evidence accepted. None: no evidence available in this phase supports the claim. */
+  /** The only sources accepted. None: nothing available in this phase supports the claim. */
   routes: readonly EvidenceRoute[];
   /** Strictest first, for a phrase that fits several categories. */
   strictness: number;
-  /** What would support the claim, for the merchant and for the retry. */
+  /** What would support the claim, for the merchant and for the correction. */
   needs: string;
 }
 
-const CATALOGUE: readonly EvidenceRoute[] = ["catalogue"];
+/** An ordinary product statement: the merchant's word is enough, wherever they gave it. */
+const MERCHANT: readonly EvidenceRoute[] = MERCHANT_SOURCES;
+/** D8: the published Shopify product data is enough; a note typed for this brief is not. */
+const SHOPIFY: readonly EvidenceRoute[] = ["catalogue", "title"];
 const NONE: readonly EvidenceRoute[] = [];
 
 export const CLAIM_CATEGORIES: Readonly<Record<ClaimCategory, CategoryRule>> = Object.freeze({
@@ -37,20 +50,21 @@ export const CLAIM_CATEGORIES: Readonly<Record<ClaimCategory, CategoryRule>> = O
   certification: { routes: NONE, strictness: 2, needs: "Certifications and approvals need the certificate, which Omnitarget cannot accept yet." },
   environmental: { routes: NONE, strictness: 3, needs: "Environmental and ethical claims need a supporting document, which Omnitarget cannot accept yet." },
   demand: { routes: NONE, strictness: 4, needs: "Demand, scarcity and customer-opinion claims are never allowed." },
-  unclassified: { routes: NONE, strictness: 5, needs: "This reads as a factual claim that no rule covers, so it is not allowed." },
-  price: { routes: NONE, strictness: 6, needs: "Prices are not allowed in copy: they change after the ad is published." },
+  unclassified: { routes: NONE, strictness: 5, needs: "Claims of proof, universal fit or being the best are not allowed." },
+  price: { routes: NONE, strictness: 6, needs: "Amounts of money are not allowed here: prices change after the ad is published, and planning figures are internal." },
   offer: { routes: ["discount"], strictness: 7, needs: "An offer needs an active Shopify discount with exactly this value, for this product and every buyer, with an end date, read in the last 24 hours." },
   store_policy: { routes: ["store_policy"], strictness: 8, needs: "A store policy claim needs the same term in the store's published Shopify policy, read in the last 7 days." },
-  patent: { routes: CATALOGUE, strictness: 9, needs: "The Shopify description or a metafield must state the patent or application number." },
-  award: { routes: CATALOGUE, strictness: 10, needs: "The Shopify description or a metafield must name the awarding body and the year." },
-  origin: { routes: CATALOGUE, strictness: 11, needs: "The Shopify description or a metafield must state this origin." },
-  performance: { routes: CATALOGUE, strictness: 12, needs: "The Shopify description or a metafield must state exactly this figure and unit." },
-  compatibility: { routes: CATALOGUE, strictness: 13, needs: "The Shopify description or a metafield must name the exact compatible product or standard." },
-  model_number: { routes: CATALOGUE, strictness: 14, needs: "The Shopify description or a metafield must state this model number." },
-  dimensions: { routes: CATALOGUE, strictness: 15, needs: "The Shopify description or a metafield must state exactly this measurement and unit." },
-  materials: { routes: CATALOGUE, strictness: 16, needs: "The Shopify description or a metafield must state this material. The title alone does not count." },
-  construction: { routes: CATALOGUE, strictness: 17, needs: "The Shopify description or a metafield must state this construction detail. The title alone does not count." },
-  durability: { routes: CATALOGUE, strictness: 18, needs: "The Shopify description or a metafield must state this quality. The title alone does not count." },
+  patent: { routes: SHOPIFY, strictness: 9, needs: "The product's Shopify data must state the patent or application number." },
+  award: { routes: SHOPIFY, strictness: 10, needs: "The product's Shopify data must name the awarding body and the year." },
+  origin: { routes: SHOPIFY, strictness: 11, needs: "The product's Shopify data must state this origin." },
+  performance: { routes: SHOPIFY, strictness: 12, needs: "The product's Shopify data must state exactly this figure and unit." },
+  compatibility: { routes: MERCHANT, strictness: 13, needs: "Name only what the merchant says it works with." },
+  model_number: { routes: MERCHANT, strictness: 14, needs: "Use only the model number the merchant gives." },
+  dimensions: { routes: MERCHANT, strictness: 15, needs: "Use only the merchant's own figure, with its unit." },
+  materials: { routes: MERCHANT, strictness: 16, needs: "Name only the material the merchant names, and no better grade of it." },
+  construction: { routes: MERCHANT, strictness: 17, needs: "State only the construction details the merchant gives." },
+  durability: { routes: MERCHANT, strictness: 18, needs: "State only the qualities the merchant gives, and no more strongly." },
+  statement: { routes: MERCHANT, strictness: 19, needs: "Use only the figures and statements the merchant gives." },
 });
 
 /** How old the store's data may be when a claim rests on it. Catalogue facts are the captured package's. */
@@ -79,18 +93,18 @@ export const SAFETY_GROUPS: Readonly<Record<string, RegExp>> = Object.freeze({
   child: claim(`${PEOPLE}[\\s-]*(?:safe|proof(?:ed)?)|child[\\s-]*resistant|chok(?:e|ing)[\\s-]*(?:safe|proof|free)|(?:safe|suitable) for (?:\\w+ ){0,2}${PEOPLE}|toy[\\s-]*safety|safety standards?`),
   protective: claim("(?:impact|cut|slash|stab|puncture|crash|ballistic|bullet)[\\s-]*(?:rated|resistant|resistance|proof|tested)|protective(?: \\w+)?|protection (?:against|from) (?:\\w+ ){0,2}(?:impact|injury|falls?|cuts?|heat)|shatter[\\s-]*(?:proof|resistant)"),
   electrical: claim("shock[\\s-]*proof|(?:overheat(?:ing)?|over[\\s-]*charg(?:e|ing)|surge|short[\\s-]*circuit|over[\\s-]*voltage)[\\s-]*protect(?:ion|ed)|(?:ul|etl|csa)[\\s-]*(?:listed|certified|approved|recogni[sz]ed)|safe to (?:charge|leave|use)|charge[sd]? safely"),
-  chemical: claim("food[\\s-]*(?:safe|grade)|(?:bpa|lead|phthalates?|parabens?|sul(?:f|ph)ates?|pfas|pfoa|ptfe|toxins?|chemicals?|formaldehyde|nickel|latex|gluten|nuts?|dairy|lactose|allergens?|cadmium|mercury|fragrance)[\\s-]*free|(?:free (?:of|from)|no|without) (?:any |harmful |harsh |added )?(?:bpa|lead|phthalates?|parabens?|sul(?:f|ph)ates?|pfas|toxins?|chemicals?|formaldehyde|gluten|allergens?)|non[\\s-]*toxic|toxin[\\s-]*free|(?:microwave|oven|freezer)[\\s-]*safe"),
+  chemical: claim("food[\\s-]*(?:safe|grade)|(?:bpa|lead|phthalates?|parabens?|sul(?:f|ph)ates?|pfas|pfoa|ptfe|toxins?|chemicals?|formaldehyde|nickel|latex|gluten|nuts?|dairy|lactose|allergens?|cadmium|mercury|fragrance)[\\s-]*free|(?:free (?:of|from)|no|without) (?:any |harmful |harsh |added )?(?:bpa|lead|phthalates?|parabens?|sul(?:f|ph)ates?|pfas|toxins?|chemicals?|formaldehyde|gluten|allergens?)|non[\\s-]*toxic|toxin[\\s-]*free"),
   skin: claim("spf(?:[\\s-]*\\d+\\+?)?|upf(?:[\\s-]*\\d+\\+?)?|uv[ab]?(?:/uv[ab])?[\\s-]*(?:protect(?:ion|ive|ed|s)|block(?:ing|s|er)?|filter(?:ing|s)?|resistant|rated|400)|(?:blocks|protects? (?:you |skin )?(?:from|against)) (?:\\w+ ){0,3}(?:uv|sun|rays)|sun[\\s-]*protect(?:ion|ive)|hypo[\\s-]*allergenic|allergy[\\s-]*(?:tested|friendly|safe)|non[\\s-]*irritating"),
   ingress: claim("ipx?\\d{1,2}k?|\\d+ ?(?:atm|bar)|(?:water|splash|swim|dive|shower|dust|weather)[\\s-]*(?:proof|resistant|resistance)?[\\s-]*(?:down |up )?(?:to|at) (?:a depth of )?\\d+ ?(?:m|met(?:er|re)s?|ft|feet)"),
   load: claim("anti[\\s-]*tip(?:ping)?|tip[\\s-]*(?:resistant|proof)|(?:load|weight)[\\s-]*(?:bearing|rated|tested)|won't (?:tip|topple|collapse)"),
   vehicle: claim("(?:dot|ece|nhtsa)[\\s-]*(?:approved|certified|compliant|rated)|e[\\s-]*mark(?:ed)?|road[\\s-]*(?:legal|worthy)|street[\\s-]*legal|car seat (?:approved|certified)"),
 });
 /** The everyday qualities a merchant can state ("scratch-resistant"), and the water words that depend on the product. */
-const QUALITIES = "scratch|scuff|stain|wrinkle|crease|fade|tear|abrasion|rust|corrosion|tarnish|odou?r|wind|heat|smudge|chip|dent|slip|sweat|mou?ld|moisture|pill(?:ing)?|leak|spill|shrink|sound";
-const WATER = "water|splash|shower|weather|rain|dust|snow";
+export const QUALITIES = "scratch|scuff|stain|wrinkle|crease|fade|tear|abrasion|rust|corrosion|tarnish|odou?r|wind|heat|smudge|chip|dent|slip|sweat|mou?ld|moisture|pill(?:ing)?|leak|spill|shrink|sound";
+export const WATER = "water|splash|shower|weather|rain|dust|snow";
 /** "Safe", "-proof", "rated" and "protective" are safety words unless a rule places them elsewhere. */
 const SAFETY_WORDS = claim(
-  "(?:\\w+[\\s-]+)?(?<!(?:dishwasher|play it)[\\s-]*)safe(?:ly|ty)?(?![\\s-]+(?:zones?|areas?|margins?))"
+  "(?:\\w+[\\s-]+)?(?<!(?:dishwasher|microwave|oven|freezer|play it)[\\s-]*)safe(?:ly|ty)?(?![\\s-]+(?:zones?|areas?|margins?))"
   + `|(?!(?:fool|future|${QUALITIES}|${WATER})-?proof)\\w+-?proof(?:ed)?`
   + "|(?:\\w+[\\s-]+)?(?<!(?:top|highest)[\\s-]+)rated",
 );
@@ -101,7 +115,7 @@ const SAFETY_WORDS = claim(
 const MATERIALS = [
   "linen", "cotton", "wool", "cashmere", "merino", "mohair", "alpaca", "angora", "leather", "suede", "nubuck", "denim", "nylon", "polyester", "rayon", "viscose", "elastane", "spandex",
   "lycra", "lyocell", "tencel", "chiffon", "tweed", "organza", "tulle", "crepe", "georgette", "brocade", "twill", "poplin", "corduroy", "fleece", "sherpa", "microfib(?:er|re)", "hemp", "jute", "rattan",
-  "wicker", "mahogany", "teak", "beechwood", "birch", "acacia", "plywood", "mdf", "bamboo", "stainless steel", "steel", "alumini?um", "titanium", "brass", "pewter", "sterling silver", "platinum",
+  "ankara", "adire", "aso oke", "wicker", "mahogany", "teak", "beechwood", "birch", "acacia", "plywood", "mdf", "bamboo", "stainless steel", "steel", "alumini?um", "titanium", "brass", "pewter", "sterling silver", "platinum",
   "zinc alloy", "carbon fib(?:er|re)", "ceramic", "porcelain", "stoneware", "earthenware", "terracotta", "borosilicate", "granite", "silicone", "neoprene", "memory foam", "acrylic", "polycarbonate", "pvc",
   "abs plastic", "polyurethane", "cubic zirconia", "moissanite", "diamonds?", "sapphires?", "rub(?:y|ies)", "emeralds?", "shea butter", "cocoa butter", "aloe vera", "hyaluronic acid", "retinol", "niacinamide",
   "salicylic acid", "glycolic acid", "argan oil", "jojoba oil", "coconut oil", "rosehip oil", "tea tree oil", "castor oil", "beeswax", "soy wax", "arabica", "robusta", "keratin",
@@ -112,16 +126,23 @@ const MATERIALS_IN_CONTEXT = [
   "ash", "cedar", "beech", "wood", "wooden", "rubber", "latex", "foam", "plastic", "resin", "wax", "pearls?", "feathers?", "down", "fur", "collagen", "caffeine", "charcoal", "vitamin [a-e]\\d*",
 ];
 const MADE_OF = "(?:made|cut|crafted|handcrafted|handmade|woven|tailored|stitched|spun|built|carved|cast|forged|knitted|knit|sewn|constructed|fashioned|milled|lined|trimmed|filled|upholstered|infused|wrapped|enriched|formulated|blended)";
-const GRADE = "(?:\\d+(?:\\.\\d+)? ?(?:%|percent)|pure|genuine|real|solid|full[\\s-]grain|top[\\s-]grain|mulberry|egyptian|pima|supima|turkish|belgian|harris|virgin|tempered|hand[\\s-]?blown|cast|wrought|freshwater|1\\d ?k(?:t|arat)?|2\\d ?k(?:t|arat)?|goose|duck)";
+const GRADE = "(?:\\d+(?:\\.\\d+)? ?(?:%|percent)|pure|genuine|real|original|authentic|solid|full[\\s-]grain|top[\\s-]grain|mulberry|egyptian|pima|supima|turkish|belgian|harris|virgin|tempered|hand[\\s-]?blown|cast|wrought|freshwater|1\\d ?k(?:t|arat)?|2\\d ?k(?:t|arat)?|goose|duck)";
 const PART = "(?:fabric|textile|shell|body|frame|top|base|lining|blend|weave|construction|build|handles?|legs?|hardware|chain|case|casing|upper|sole|fill|filled|filling|plated|plating|vermeil|buttons?|beads?|beading|dress|shirt|skirt|pants?|trousers|jacket|blazer|coat|robe|scarf|garment|piece|layer|wrap|set|suit|item|apparel|outfit|pillowcases?|sheets?|cushions?|ring|necklace|bracelet|earrings|pendant|bottle|jar|mug|cup|bowl|vase|table|desk|shelf|chair|lamp|tray|board|veneer|material)";
 const LOOK_ALIKE = "(?![\\s-]*(?:look|like|feel|finish|effect|touch|tones?|hues?|shades?|soft|smooth|sheen|colou?r(?:ed)?|inspired|sensation|dream))";
 const COMPARED = "(?<!\\b(?:like|than|as soft as|as smooth as|feels like)\\s+(?:a |fine |pure |real )?)";
 
 const listed = MATERIALS.map((word) => word.replaceAll(" ", "[\\s-]+")).join("|");
 const inContext = MATERIALS_IN_CONTEXT.map((word) => word.replaceAll(" ", "[\\s-]+")).join("|");
+/** After a material, these say the product is only partly made of it: "oak veneer", "gold-plated", "linen blend". */
+export const PARTLY = "(?:veneer(?:ed|s)?|plat(?:ed|ing)|coat(?:ed|ing)|blend(?:ed|s)?|mix|effect|print(?:ed)?|laminate[ds]?)";
+/** A general word for a material, and the materials that are one. */
+export const KINDS: ReadonlyArray<readonly [general: RegExp, kinds: string]> = [
+  [/^wood(?:en)?$/i, "wood(?:en)?|timber|oak|walnut|maple|pine|cherry|ash|cedar|beech(?:wood)?|mahogany|teak|birch|acacia"],
+  [/^stone$/i, "stone|marble|slate|granite|quartz"],
+];
 const IMITATION = "(?:faux|vegan|imitation|synthetic|artificial|pu)[\\s-]+(?:leather|suede|fur|silk|pearls?)";
 
-/** `grade` and `material` are compared apart: a percentage must match exactly, and "solid" or "genuine" must be stated. */
+/** `grade` and `material` are compared apart: a percentage must match exactly, and "solid" or "full-grain" must be stated. */
 export const MATERIAL_CLAIM = claim(
   `${IMITATION}|${COMPARED}(?:(?<grade>${GRADE})[\\s-]+(?:\\w+[\\s-]+)?)?(?<material>${listed})${LOOK_ALIKE}`
   + `|(?<grade2>${GRADE})[\\s-]+(?<material2>${inContext})${LOOK_ALIKE}`
@@ -152,22 +173,32 @@ const CONSTRUCTION: ReadonlyArray<readonly [pattern: string, evidence?: string]>
   ["precision[\\s-]*(?:milled|machined|cut)"], ["cnc[\\s-]*(?:milled|machined)"],
 ];
 
-/** Everyday qualities a merchant can state. Water words are here too: claims.ts moves them to safety by product category. */
+/** Everyday qualities a merchant can state. Those that say what a product withstands are in RESISTS. */
 const DURABILITY: ReadonlyArray<readonly [pattern: string, evidence?: string]> = [
-  ...QUALITIES.split("|").map((what) => `${what}[\\s-]*(?:resist(?:ant|ance)|proof(?:ed|ing)?|free|repell[ea]nt)|resist(?:s|ant to)? ${what}(?:s|es|ing)?`).map((form) => [form, form] as const),
   ["(?:anti|non)[\\s-]*(?:slip|skid|stick|pill(?:ing)?|static|fade)"], ["fade[\\s-]*less"],
   ["durable|hard[\\s-]*wearing|heavy[\\s-]*duty|long[\\s-]*lasting|built to last|made to last", "durab(?:le|ility)|hard[\\s-]*wearing|heavy[\\s-]*duty|long[\\s-]*lasting|(?:built|made) to last"],
   ["indestructible|unbreakable|virtually unbreakable", "indestructible|unbreakable"], ["(?:lasts?|lasting) (?:for )?(?:years|decades|generations|a lifetime|forever|all day|all night|longer)"],
   ["reinforced", "reinforced|reinforcement"], ["breathab(?:le|ility)", "breathab(?:le|ility)"], ["moisture[\\s-]*wicking|sweat[\\s-]*wicking|wicks (?:away )?(?:moisture|sweat)", "wick(?:s|ing)"],
   ["quick[\\s-]*dry(?:ing)?|fast[\\s-]*drying|dries (?:quickly|fast)", "(?:quick|fast)[\\s-]*dry(?:ing)?|dries (?:quickly|fast)"], ["(?:well[\\s-]*|vacuum[\\s-]*)?insulated", "insulated|insulation"],
   ["noise[\\s-]*cancell?(?:ing|ation)", "noise[\\s-]*cancell?(?:ing|ation)"], ["shape[\\s-]*retain(?:ing)?|(?:holds|keeps|retains) its shape", "shape[\\s-]*retain\\w*|(?:hold|keep|retain)s? its shape"],
-  ["machine[\\s-]*wash(?:able)?|washable", "machine[\\s-]*wash(?:able)?|washable"], ["dishwasher[\\s-]*(?:safe|friendly)", "dishwasher[\\s-]*(?:safe|friendly)"], ["colou?r[\\s-]*(?:fast|safe)"],
+  ["machine[\\s-]*wash(?:able)?|washable", "machine[\\s-]*wash(?:able)?|washable"], ["colou?r[\\s-]*(?:fast|safe)"],
+  // Everyday use and care, not a safety rating (D8's list has none of them).
+  ...["dishwasher", "microwave", "oven", "freezer"].map((place) => `${place}[\\s-]*(?:safe|friendly)`).map((said) => [said, said] as const),
   ["wireless(?:ly)?", "wireless(?:ly)?|bluetooth"], ["cordless"], ["rechargeable", "rechargeable|recharges?"], ["thermal", "thermal"], ["stretch(?:y|able)|(?:two|four|2|4)[\\s-]*way stretch", "stretch(?:y|able)?"],
 ];
-/** Outerwear can be waterproof; on electronics or a watch the same word is an ingress rating. */
-export const WATER_CLAIM = claim(`(?:${WATER})[\\s-]*(?:proof|resist(?:ant|ance)|repell[ea]nt|tight)|(?:resists?|repels?) (?:${WATER})`);
-/** Shopify categories in which a water word describes the fabric. Watches sit under "Apparel & Accessories > Jewelry". */
-export const WATER_IS_A_QUALITY = /^(?:Apparel & Accessories|Luggage & Bags)(?! > Jewelry)(?!.*\b(?:Watch|Smart|Protective|Electronic|Heated))/i;
+/**
+ * What a product withstands, in two strengths: "scratch-proof" and "wrinkle-free" say more than "scratch-resistant" and
+ * "resists wrinkles". The stronger statement supports the weaker, never the other way round (claims.ts).
+ */
+export const RESISTS = claim(
+  `(?<what>${QUALITIES})[\\s-]*(?:(?<full>proof(?:ed|ing)?|free)|resist(?:ant|ance)|repell[ea]nt)|(?<what2>${WATER})[\\s-]*(?:(?<full2>proof(?:ed|ing)?|tight)|resist(?:ant|ance)|repell[ea]nt)`
+  + `|(?:resist(?:s|ant to)?|repels?) (?<what3>${QUALITIES}|${WATER})(?:s|es|ing)?|(?<never>never|won't|will not|doesn't|does not|can't|cannot|no dey) (?<what4>${QUALITIES})(?:s|es)?`,
+);
+/**
+ * Known Shopify categories in which a water word is an ingress rating, not a quality of the material: electronics, and
+ * watches, which sit under "Apparel & Accessories > Jewelry". A product whose category is unknown gets this reading too (D8).
+ */
+export const WATER_IS_A_RATING = /^(?:Electronics|Cameras & Optics)\b|^Apparel & Accessories > Jewelry\b|\b(?:Watch|Smart|Protective|Electronic|Heated|Lighting)/i;
 /** Shopify categories in which "holds 20 kg" describes storage. Anywhere else, unknown included, it is a load rating. */
 export const LOAD_IS_A_CAPACITY = /^(?:Luggage & Bags|Office Supplies)(?: >|$)|\b(?:Household Storage|Storage & Organization)\b/i;
 
@@ -236,6 +267,8 @@ const SUPERLATIVES = claim("world(?:'s|s)?[\\s-]+(?:best|finest|first|only|leadi
 const MONEY_SIGN = "(?:(?:us|ca|au|nz|hk|sg|a|c)?\\$|\u00A3|\u20AC|\u20A6|\u20B9|\u00A5|usd|gbp|eur|ngn|cad|aud|nzd|inr|jpy|zar|kes|ghs|aed|sar|chf|sek|nok|dkk)";
 const FIGURE = "\\d[\\d,]*(?:\\.\\d+)?";
 const MONEY = `(?:${MONEY_SIGN} ?${FIGURE}|${FIGURE} ?(?:${MONEY_SIGN}|dollars?|pounds?|euros?|naira))`;
+/** An amount standing alone. "5 pounds" may be a weight, so it is left to the rules for figures. */
+const AMOUNT = `(?:${MONEY_SIGN} ?${FIGURE}|${FIGURE} ?(?:${MONEY_SIGN}|dollars?|euros?|naira))`;
 /** An offer with a value: `percent`, `money` or half. "Up to" and "over" never equal one discount, so they are refused. */
 export const OFFER_VALUE = claim(
   `(?<hedge>up to |over |at least |more than )?(?:(?<percent>\\d+(?:\\.\\d+)?) ?(?:%|percent)(?: (?:off|discount|savings?|reduction|less|cheaper|sale)|-off)|(?<money>${MONEY})(?: (?:off|discount|savings?|reduction|less)|-off))`
@@ -261,7 +294,8 @@ export const UNCONDITIONAL_SCOPE = /\b(?:on|for|with) (?:all|every|any) (?:order
 const POLICY_PHRASES: readonly string[] = [
   "money[\\s-]*back(?:[\\s-]+guarantee)?", "life[\\s-]*time (?:guarantee|warranty|replacement)", "satisfaction[\\s-]+guaranteed?|guaranteed satisfaction", "risk[\\s-]*free(?: \\w+)?", "(?:hassle|worry|stress)[\\s-]*free (?:returns?|exchanges?|refunds?|shipping|delivery)",
   "(?:easy|simple|instant|unlimited|extended) (?:returns?|exchanges?|refunds?)", "no[\\s-]+questions[\\s-]+asked", "full refunds?", "free trials?", "try (?:it|them) (?:free|risk[\\s-]*free|at home)",
-  "(?:next|same|two|2)[\\s-]*day (?:shipping|delivery|dispatch)", "(?:fast|express|priority|worldwide|international|quick|rapid|discreet) (?:shipping|delivery|dispatch)", "ships (?:today|tomorrow|same day|next day|immediately|worldwide|internationally)", "(?:in[\\s-]*store|curbside|store) pick[\\s-]*up", "cash on delivery|pay (?:on delivery|later|in \\d)",
+  "(?:next|same|two|2)[\\s-]*day (?:shipping|delivery|dispatch)", "(?:fast|express|priority|worldwide|nationwide|international|quick|rapid|discreet) (?:shipping|delivery|dispatch)", "ships (?:today|tomorrow|same day|next day|immediately|worldwide|internationally)", "(?:in[\\s-]*store|curbside|store) pick[\\s-]*up", "cash on delivery|pay(?:ment)? on delivery|pay (?:later|in \\d)",
+  `(?:ships?|delivers?|shipping|delivery) (?:to|across|throughout|within|anywhere in) (?:${COUNTRIES}|${CITIES})`,
 ];
 /** Policy types that may state each term. Shopify's contact, legal and privacy pages state none. */
 export const POLICY_TYPES: Readonly<Record<string, RegExp>> = {
@@ -286,7 +320,8 @@ export const HEALTH_CLAIM = claim(
 const CERTIFICATION = claim(
   "certif(?:ied|ication|ications|icates?)(?:[\\s-]+\\w+)?|(?:\\w+[\\s-]+)?(?<!client |award )accredited|ce[\\s-]*(?:mark(?:ed|ing)?|certified|approved)|fda(?:[\\s-]*(?:approved|cleared|registered|compliant))?|(?:dermatologist|dermatologically|ophthalmologist|gyn(?:a)?ecologist|laboratory|lab|independently|third[\\s-]*party)[\\s-]*(?:tested|approved|recommended|verified|proven)"
   + "|gots|oeko[\\s-]*tex(?:[\\s-]*standard)?(?: \\d+)?|fsc|b[\\s-]*corp|energy star|leed|usda(?: \\w+)?|nsf|rohs|reach compliant|iso ?\\d{3,5}(?:[:-]\\d+)?|(?:en|astm|bs|ansi|iec|ukca)[\\s-]*[a-z]?\\d{2,6}(?:[:.-]\\d+)*|gmp|kosher|halal|non[\\s-]*gmo|(?:meets|exceeds|complies with|compliant with|conforms to)(?: \\w+){0,4} (?:standards?|regulations?|requirements?)"
-  + "|(?<!time[\\s-]*)(?<!road[\\s-]*)(?:rigorously |thoroughly |fully |safety |quality |stress |wear )?tested(?! by time)|(?<!pre)(?:\\w+[\\s-]+)?approved",
+  + "|(?<!time[\\s-]*)(?<!road[\\s-]*)(?:rigorously |thoroughly |fully |safety |quality |stress |wear )?tested(?! by time)|(?<!pre)(?:\\w+[\\s-]+)?approved"
+  + "|lab(?:oratory)?[\\s-]*(?:tests?|testing|results?|reports?)|(?:independent|third[\\s-]*party|safety|quality|stress)[\\s-]*(?:tests?|testing)|pass(?:ed|es) (?:\\w+ ){0,3}tests?(?! of time)",
 );
 const ENVIRONMENTAL = claim(
   "eco(?:[\\s-]*(?:friendly|conscious|logical|logically))?|environment(?:ally)?[\\s-]*(?:friendly|conscious|responsible|safe)|sustainab(?:le|ly|ility)|vegan|cruelty[\\s-]*free|not tested on animals|recycl(?:able|ed)|up[\\s-]*cycled|biodegradable|compostable|fair[\\s-]*trade"
@@ -297,9 +332,9 @@ const DEMAND = claim(
   "best[\\s-]*sell(?:er|ers|ing)|(?:top|fastest|hot)[\\s-]*sell(?:er|ers|ing)|sell(?:s|ing)?(?: out)? (?:out|fast|quickly)|(?:keeps?|always|nearly|almost|already) (?:selling|sold) out|sold out|going fast|(?:in )?(?:high|huge|popular|overwhelming) demand|in[\\s-]*demand|by popular (?:demand|request)"
   + "|(?:loved|adored|trusted|chosen|worn|used|recommended|raved about|approved) by (?:\\w+[\\s-]+){0,3}(?:thousands|millions|hundreds|customers|women|men|people|everyone|experts|professionals|celebrities|influencers|stylists|athletes|editors|chefs)|(?:thousands|millions|hundreds) of (?:\\w+[\\s-]+){0,2}(?:customers|buyers|women|men|people|reviews|fans|homes|orders)"
   + "|customers? (?:say|love|rave|adore|swear|keep coming back|agree|can't)|everyone(?:'s| is)? (?:talking|asking|wearing|obsessed)|(?:rave|glowing|five[\\s-]*star|5[\\s-]*star) reviews?|(?:five|5|4\\.\\d)[\\s-]*stars?|\\d[\\d,.]*\\+? (?:reviews?|happy customers|customers|sold)|(?:fan|crowd|cult|customer|staff|editor(?:'s|s)?)[\\s-]*(?:favou?rites?|picks?|classic)|most[\\s-]*(?:loved|wanted|wished|popular|gifted)|(?:as )?seen (?:on|in) (?:tv|tiktok|vogue|instagram|\\w+ magazine)|as featured in|gone viral|viral|trending|sell-out"
-  + "|only (?:\\d+|a few|a handful)(?: \\w+){0,2} (?:left|remaining|available|made)|(?:few|limited)[\\s-]*(?:left|remaining|stock|quantit(?:y|ies)|supply|supplies|availability|run|edition|batch(?:es)?|release|numbers?|inventory|drop)|(?:while|until) (?:stocks?|supplies|they) lasts?|(?:almost|nearly) gone|won't last|don't miss(?: out)?|hurry|act (?:fast|now|quickly)|before (?:it's|they're|it is) gone|last (?:chance|few|pieces|units)|running (?:low|out)|(?:final|ending) (?:stock|hours|days)|back in stock|once (?:it's|they're) gone",
+  + "|join (?:over |more than )?\\d[\\d,.]*\\+?(?: \\w+)?|only (?:\\d+|a few|a handful)(?: \\w+){0,2} (?:left|remaining|available|made)|(?:few|limited)[\\s-]*(?:left|remaining|stock|quantit(?:y|ies)|supply|supplies|availability|run|edition|batch(?:es)?|release|numbers?|inventory|drop)|(?:while|until) (?:stocks?|supplies|they) lasts?|(?:almost|nearly) gone|won't last|don't miss(?: out)?|hurry|act (?:fast|now|quickly)|before (?:it's|they're|it is) gone|last (?:chance|few|pieces|units)|running (?:low|out)|(?:final|ending) (?:stock|hours|days)|back in stock|once (?:it's|they're) gone",
 );
-const PRICE = claim(`(?:(?:only|just|now|from|for|under|below|at|was|were|starting at|priced at)\\s+)?${MONEY}|(?:lowest|best|unbeatable|cheapest|incredible|wholesale|factory) prices?|cheapest|price match(?:ed|ing)?`);
+const PRICE = claim(`(?:(?:only|just|now|from|for|under|below|at|was|were|starting at|priced at)\\s+)?${AMOUNT}|(?:lowest|best|unbeatable|cheapest|incredible|wholesale|factory) prices?|cheapest|price match(?:ed|ing)?`);
 
 /** Scanned in this order. A phrase inside a stricter claim that is refused outright is reported once, as the stricter. */
 export const DETECTORS: readonly ClaimDetector[] = Object.freeze([
@@ -310,8 +345,11 @@ export const DETECTORS: readonly ClaimDetector[] = Object.freeze([
   { category: "demand", pattern: DEMAND },
   { category: "safety", pattern: SAFETY_WORDS },
   { category: "unclassified", pattern: SUPERLATIVES },
-  { category: "unclassified", pattern: claim("(?:scientifically |clinically )?proven(?! seller)|science[\\s-]*backed|backed by science|scientific(?:ally)?|stud(?:y|ies) (?:shows?|prove[sd]?)|research (?:shows?|proves?)|statistically|fits (?:every|all|any) (?:body|bodies)|one size fits all|works for everyone|(?:flatters|made for) (?:every|all) (?:body|bodies)"), },
+  { category: "unclassified", pattern: claim("(?:scientifically |clinically )?proven(?! seller)|science[\\s-]*backed|backed by science|scientific(?:ally)?|stud(?:y|ies) (?:shows?|prove[sd]?)|research (?:shows?|proves?)|statistically|fits (?:every|all|any) (?:body|bodies)|works for everyone|(?:flatters|made for) (?:every|all) (?:body|bodies)") },
+  { category: "statement", pattern: claim("one size fits (?:all|most)") },
   { category: "price", pattern: PRICE, customerCopyOnly: true, bare: true },
+  // Nor may the writer's note or a visual direction repeat a price or a planning figure.
+  { category: "price", pattern: claim(AMOUNT), bare: true },
   // The writer's note may discuss durability as an angle; "durable" is a claim anywhere.
   { category: "durability", pattern: claim("durability"), evidence: claim("durab(?:le|ility)|hard[\\s-]*wearing|heavy[\\s-]*duty|long[\\s-]*lasting"), customerCopyOnly: true },
   ...POLICY_PHRASES.map((phrase) => ({ category: "store_policy" as const, pattern: claim(phrase) })),
@@ -324,15 +362,27 @@ export const DETECTORS: readonly ClaimDetector[] = Object.freeze([
 export const IDIOMS = claim("24/7|9[\\s-]*to[\\s-]*5|\\d{1,2}(?::\\d{2})? ?(?:am|pm)");
 
 /**
- * What the model is told, so that a brief rarely needs its retry. The code decides: this text only states the rules above,
- * and changes with them. Used by the copy, targeting and hooks prompts.
+ * What a sentence says about something worn or used with the product: "pair it with a leather belt", "over a linen shirt".
+ * It describes that thing, not the product, so its material, construction, size or quality is no claim here.
  */
-export const CLAIM_GUIDANCE = `Every claim is checked by code against the store's Shopify data, in every field you write, including visual directions and the writer's note. One unsupported claim refuses the whole answer.
-- The Shopify description and the catalogue claims are the only proof of a product fact. The title names the product but proves nothing: a material, feature or size that appears only in the title, the tags, the category or the image must not be stated.
-- Repeat a recorded fact at its recorded strength. If the data says "oak", do not write "solid oak"; do not add "100%", "pure", "real" or "genuine". Give a figure exactly, with its unit, or leave it out.
-- State how it is made, and any quality such as durable, long-lasting, breathable, reinforced, water-resistant or keeps its shape, only when the data says so.
-- State where it is made, what it works with, a patent or an award only when the data names the place, the exact product, the patent number, or the awarding body and year.
-- Never make a claim about safety, health, certification or testing, the environment or ethics, demand, popularity, scarcity, customer opinion, or price, even if the data does.
-- State a discount only when it is listed for you as an offer you may state, with exactly that value. Never add a code, a deadline or a condition. Do not state store policies: no returns, shipping, warranty or guarantee terms.
-- In a visual direction, describe the action, light and framing. Do not name the material of the product unless the data does.
-When nothing recorded supports a point, write about the moment of use, the look or the feeling instead.`;
+export const STYLED_WITH = /\b(?:pair(?:s|ed|ing)?|wear|worn|goes|match(?:es|ed)?|styl(?:e|es|ed|ing)|team(?:s|ed)?|layer(?:s|ed)?|tuck(?:s|ed)?)\b[^.,;:!?\n]{0,30}?\b(?:with|over|under|into|alongside|beside)\s+(?!(?:its|this|the same)\b)[^.,;:!?\n]*/gi;
+export const STYLED_CATEGORIES: readonly ClaimCategory[] = ["materials", "construction", "durability", "dimensions"];
+
+/**
+ * What the model is told, so that a brief rarely needs a correction. The code decides: this text only states the rules
+ * above, and changes with them. Used by the copy, targeting, hooks and correction prompts.
+ */
+export const CLAIM_GUIDANCE = `The merchant is your source for this product. Use what they tell you with confidence: the title, the Shopify description, the catalogue claims, the options and their notes for this brief. You do not need outside proof of an ordinary statement: "scratch-resistant", "handmade", "solid oak" or "500 ml" is yours to use when the merchant says it. These are the merchant's own statements, so never write that anything is verified, certified, tested or guaranteed.
+Paraphrase freely, and stay faithful. Code compares every field you write with what the merchant said:
+- Add no fact they did not give: no material, feature, size, figure, use or result.
+- Make nothing stronger. "Scratch-resistant" is not "scratch-proof", "oak" is not "solid oak", and "linen blend" is not "linen". Do not add "100%", "pure" or "solid".
+- Give a figure exactly, with its unit. Never contradict what they said.
+- Write the product's title and the brand's name exactly as given.
+Some statements stay out even when the merchant makes them, because an advertising rule or a missing document stands in the way:
+- safety, health, certification or testing, and the environment or ethics ("organic", "vegan" and "recycled" included);
+- demand, popularity, scarcity and customer opinion;
+- prices and other amounts of money.
+State where it is made, a figure for performance, a patent or an award only when the Shopify title, description or catalogue claims give it, with the place, the figure and unit, the patent number, or the awarding body and year. For these the notes are not enough.
+State a discount only when it is listed for you as an offer you may state, with exactly that value. Never add a code, a deadline or a condition. Do not state store policies: no returns, shipping, warranty or guarantee terms.
+The tags, the category and the picture are not statements: write no fact from them alone. In a visual direction, describe the action, light and framing.
+When the merchant says little, write about the moment of use, the look or the feeling. Do not fill the gap with facts.`;
