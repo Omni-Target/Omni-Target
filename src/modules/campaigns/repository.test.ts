@@ -91,14 +91,18 @@ describe("tenant guard (Phase 1 task 7)", () => {
     expect(m.rpc).not.toHaveBeenCalled();
   });
 
-  it("saves recovered hooks only on this creator's version in this workspace, keeping its generation context", async () => {
-    const read = query({ data: { brief_data: { generatedCopy: { headline: "Saved" } } }, error: null });
-    const write = query({ data: { id: "v-1" }, error: null });
-    m.from.mockReturnValueOnce(read).mockReturnValueOnce(write);
+  it("saves recovered hooks through the database function, for this creator and workspace, with the policy assessment (0072)", async () => {
     const hooks = [{ angle: "Craft", visual_cue: "Seams", on_screen_text: "Hand sewn", primary_text_hook: "See the stitches." }];
-    await saveRecoveredCreativeHooks(ctx, "c-1", "v-1", hooks);
-    guarded(read);
-    guarded(write);
-    expect(write.update).toHaveBeenCalledWith({ brief_data: { generatedCopy: { headline: "Saved" }, recovered_creative_hooks: hooks } });
+    const policy = { assessment_id: "a-1", assessment_key: "e".repeat(64), constraints: [], answer_ids: [], authorisation_ids: [] };
+    m.rpc.mockResolvedValue({ data: null, error: null });
+    await saveRecoveredCreativeHooks(ctx, "c-1", "v-1", hooks, policy);
+    expect(m.rpc).toHaveBeenCalledWith("save_recovered_hooks", {
+      p_workspace: ctx.workspaceId, p_user_id: ctx.userId, p_campaign_id: "c-1", p_version_id: "v-1", p_hooks: hooks, p_policy: policy,
+    });
+    expect(m.from).not.toHaveBeenCalled();
+    m.rpc.mockResolvedValue({ data: null, error: { message: "policy_gate_changed", code: "P0001" } });
+    await expect(saveRecoveredCreativeHooks(ctx, "c-1", "v-1", hooks, policy)).rejects.toThrow(/^policy_gate_changed$/);
+    m.rpc.mockResolvedValue({ data: null, error: { message: "canceling statement due to lock timeout", code: "55P03" } });
+    await expect(saveRecoveredCreativeHooks(ctx, "c-1", "v-1", hooks, policy)).rejects.toThrow(/^policy_gate_busy$/);
   });
 });

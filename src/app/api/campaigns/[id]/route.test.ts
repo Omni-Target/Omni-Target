@@ -14,6 +14,7 @@ vi.mock("@/modules/campaigns/repository", () => ({ tenantFor, getCampaign, getBr
 vi.mock("@/modules/economics/brief-run", () => ({ economicsForBrief }));
 vi.mock("@/modules/intelligence/assessment-service", () => ({ assessmentForBrief }));
 
+import { assessmentIn, excluded } from "@/modules/meta-gate/__fixtures__/policy";
 import { PUT } from "./route";
 
 const params = { params: Promise.resolve({ id: "campaign-1" }) };
@@ -127,6 +128,16 @@ describe("PUT /api/campaigns/[id] — Phase 4 economics", () => {
     expect(context).not.toHaveProperty("budget_plan");
     expect(context).not.toHaveProperty("maxTestBudget");
     expect(await response.json()).toMatchObject({ ok: true, economics: ENGINE, assessment: ASSESSED });
+  });
+
+  it("keeps the brief's recorded policy limits on the assessment it makes again, never the client's (OT-ONEOFF-01, PR F)", async () => {
+    getCampaign.mockReset().mockResolvedValue({ id: "campaign-1", brief_data: { productShopifyId: 42 } });
+    getBriefVersions.mockResolvedValue([{ id: "version-1", is_selected: true, brief_data: { policy: { constraints: [excluded("NO")] } } }]);
+    assessmentForBrief.mockResolvedValue(assessmentIn("GB", ["Oslo:NO", "Leeds:GB"]));
+    const response = await put({ versionId: "version-1", briefData: { selectedDuration: 14, policy: { constraints: [] } } });
+    const { assessment } = await response.json();
+    expect(assessment.guidance.geography.cities.map((c: { name: string }) => c.name)).toEqual(["Leeds"]);
+    expect(assessment.location_scope).toEqual({ mode: "all_except", countries: ["NO"] });
   });
 
   it("leaves the product's limit unchanged when none is sent, and clears it when emptied", async () => {

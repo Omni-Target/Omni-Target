@@ -23,6 +23,9 @@ export interface BriefInterest {
   found_by: "search" | "suggestion"; seed_term: string; seed_source: string; api_version: string; verified_at: string;
 }
 
+/** Where advertising policy lets the product be advertised: everywhere but these countries, or in these only (OT-ONEOFF-01). */
+export interface BriefLocationScope { mode: "all_except" | "allowed_only"; countries: string[] }
+
 export interface BriefAssessment {
   version: typeof BRIEF_ASSESSMENT_VERSION;
   status: "assessed" | "unavailable";
@@ -50,6 +53,8 @@ export interface BriefAssessment {
       token_kind: "merchant" | "app" | null; interests: BriefInterest[]; not_found: string[]; unchecked: string[];
     } | null;
   };
+  /** Set when the brief's policy assessment limits its countries; the places above are already within it. */
+  location_scope?: BriefLocationScope;
 }
 
 // ── Strict reading: anything malformed is dropped rather than rendered ────────────────────────────────────────────────
@@ -126,11 +131,19 @@ function parseInterests(v: unknown): NonNullable<BriefAssessment["guidance"]>["i
   };
 }
 
+function parseLocationScope(v: unknown): { location_scope?: BriefLocationScope } {
+  const s = obj(v);
+  if (!s || (s.mode !== "all_except" && s.mode !== "allowed_only")) return {};
+  return { location_scope: { mode: s.mode, countries: arr(s.countries, 676).map(country).filter(nonNull) } };
+}
+
 /** Reads a stored snapshot strictly. */
 export function parseBriefAssessment(value: unknown): BriefAssessment | null {
   const v = obj(value);
   if (!v || v.version !== BRIEF_ASSESSMENT_VERSION) return null;
-  if (v.status === "unavailable") return { version: 1, status: "unavailable", unavailable_reason: oneOf(v.unavailable_reason, UNAVAILABLE, "assessment_error") };
+  if (v.status === "unavailable") {
+    return { version: 1, status: "unavailable", unavailable_reason: oneOf(v.unavailable_reason, UNAVAILABLE, "assessment_error"), ...parseLocationScope(v.location_scope) };
+  }
   if (v.status !== "assessed" || !VERDICTS.includes(v.verdict as BriefVerdict)) return null;
   const r = obj(v.readiness);
   const status = oneOf(r?.status, ["READY", "NEEDS_ATTENTION", "NOT_READY"] as const, "NOT_READY");
@@ -154,6 +167,7 @@ export function parseBriefAssessment(value: unknown): BriefAssessment | null {
       given: g?.given === true && (v.verdict === "GO" || v.verdict === "PILOT"), reason: optText(g?.reason, 400),
       geography: parseGeography(g?.geography), channels: parseChannels(g?.channels), interests: parseInterests(g?.interests),
     },
+    ...parseLocationScope(v.location_scope),
   };
 }
 
@@ -194,10 +208,18 @@ export interface BriefAssessmentText {
   interests: { names: string[]; lines: string[]; explanation: string; not_found: string[] } | null;
 }
 
+/** The location limit, said wherever a brief says where to advertise, and where it says no place. */
+export function locationScopeText(scope: BriefLocationScope): string {
+  const names = scope.countries.map(countryName).sort((a, b) => a.localeCompare(b, "en")).join(", ");
+  return scope.mode === "allowed_only" ? `Location limit: advertise this product only in ${names}.` : `Location limit: do not advertise this product in ${names}.`;
+}
+
 /** The only wording for a brief's assessment. */
 export function describeBriefAssessment(a: BriefAssessment): BriefAssessmentText {
+  const limit = a.location_scope ? locationScopeText(a.location_scope) : null;
+  const withLimit = (text: string | null) => [text, limit].filter(Boolean).join(" ") || null;
   if (a.status === "unavailable" || !a.readiness) {
-    return { available: false, note: UNAVAILABLE_TEXT[a.unavailable_reason ?? "assessment_error"], readiness: null, market: null, locations: null,
+    return { available: false, note: withLimit(UNAVAILABLE_TEXT[a.unavailable_reason ?? "assessment_error"]), readiness: null, market: null, locations: null,
       cross_border: [], channels: null, interests: null };
   }
   const r = a.readiness;
@@ -208,15 +230,15 @@ export function describeBriefAssessment(a: BriefAssessment): BriefAssessmentText
   const it = g?.given ? g.interests : null;
   return {
     available: true,
-    note: g?.given ? null : g?.reason ?? null,
+    note: g?.given ? null : withLimit(g?.reason ?? null),
     readiness: { status: r.status, label: READINESS_LABELS[r.status], explanation: r.explanation,
       checks: r.checks.map((c) => ({ label: c.label, status: c.status, status_label: CHECK_LABELS[c.status], evidence: c.evidence, fix: c.fix, blocking: c.blocking })) },
     market: a.market?.explanation || null,
     locations: geo ? {
       heading: `Where buyers are in ${countryName(geo.target_country)}`,
       places: places.map((p) => `${p.name} · ${p.orders} orders (${pct(p.share)})`),
-      explanation: geo.explanation,
-    } : null,
+      explanation: withLimit(geo.explanation) ?? "",
+    } : g?.given && limit ? { heading: "Where to advertise", places: [], explanation: limit } : null,
     cross_border: geo ? geo.cross_border.map((c) => `${countryName(c.country)}: ${c.orders} paid orders (${pct(c.share)}). `
       + (c.recommended ? "Shopify can sell and deliver there; test it as a separate campaign with its own budget, apart from the home market."
         : c.serviceability === "not_serviced" ? "Shopify cannot sell or deliver there yet, so it is not recommended."

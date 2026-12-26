@@ -8,14 +8,15 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import pg from "pg";
+import { activeRuleset, briefInputs, retireActiveRuleset } from "./policy-fixture.mjs";
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url) throw new Error("TEST_DATABASE_URL is required. Provision a throwaway database with supabase/provision.mjs first.");
 if (!/@(127\.0\.0\.1|localhost)[:/]/.test(url)) throw new Error("Database tests run only against a local or CI database.");
 
 const pool = new pg.Pool({ connectionString: url, max: 10 });
-afterAll(() => pool.end());
 const q = async (sql, params) => (await pool.query(sql, params)).rows;
+afterAll(async () => { await retireActiveRuleset(q); await pool.end(); });
 const one = async (sql, params) => (await q(sql, params))[0];
 
 let counter = 0;
@@ -185,9 +186,11 @@ describe("a migrated legacy owner reconnecting their shop (acceptance)", () => {
     expect((await one("select public.grant_workspace_free_credit($1, $2) as r", [legacyWs, a.user])).r.outcome).toBe("legacy_free_credit_used");
 
     // The migrated balance pays for a new brief through the ledger.
+    const { shop_key: key } = await one("select shop_key from public.shops where shopify_shop_id = $1", [shopifyId]);
+    const { evidence, policy } = await briefInputs(q, { key, workspace: legacyWs, actor: a.user }, await activeRuleset(q));
     const brief = (await one(
-      `select public.commit_brief_generation($1, $2, $3, 'h', null, '{"product_name":"Lamp"}'::jsonb, '{}'::jsonb, '{}'::jsonb, '{}'::jsonb) as r`,
-      [legacyWs, a.user, randomUUID()])).r;
+      `select public.commit_brief_generation($1, $2, $3, 'h', null, '{"product_name":"Lamp"}'::jsonb, '{}'::jsonb, '{}'::jsonb, '{}'::jsonb, $4, $5) as r`,
+      [legacyWs, a.user, randomUUID(), JSON.stringify(evidence), JSON.stringify(policy)])).r;
     expect(brief.credits_balance).toBe(4);
     expect((await q("select entry_type from public.credit_ledger where workspace_id = $1 order by id", [legacyWs])).map((r) => r.entry_type))
       .toEqual(["opening_balance", "consumption"]);

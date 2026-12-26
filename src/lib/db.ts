@@ -1,6 +1,7 @@
 import "server-only";
 import { supabaseAdmin } from "@/platform/supabase";
 import type { UserIntegration } from "@/lib/types/integration";
+import type { CommitPolicy } from "@/modules/meta-gate/gate";
 
 // The legacy user_integrations repository until Phase 2 replaces the snapshot.
 // The client lives in src/platform/supabase.ts and is never re-exported: only
@@ -555,10 +556,11 @@ export async function commitBriefGeneration(params: {
   p_workspace: string; p_user_id: string; p_request_id: string; p_request_hash: string; p_campaign_id: string | null;
   p_campaign: Record<string, unknown>; p_copy: Record<string, unknown>;
   p_context: Record<string, unknown>; p_response: Record<string, unknown>;
-  /** The sealed evidence package (Phase 6, task 4; migration 0066); null for a legacy brief's regeneration. */
-  p_evidence: { sha256: string; canonical: string } | null;
+  /** The sealed evidence package (Phase 6, task 4; migration 0066). */
+  p_evidence: { sha256: string; canonical: string };
+  /** The policy assessment the brief was generated under (OT-ONEOFF-01): checked again under the commit's locks (0071, 0072). */
+  p_policy: CommitPolicy;
 }) {
-  // 0071 also takes p_policy, the assessment the brief was generated under. PR F sends it and makes it mandatory.
   const { data, error } = await supabaseAdmin.rpc("commit_brief_generation", params);
   if (!error && data && typeof data === "object" && "campaignId" in data && "versionId" in data) {
     return data;
@@ -579,8 +581,11 @@ export async function commitBriefGeneration(params: {
     "workspace_access_denied",
     // 0066: the package is not this workspace's bound shop's (the binding changed during the generation).
     "evidence_package_scope",
+    // 0071: the assessment no longer holds: the product, an answer, an authorisation or the ruleset changed.
+    "policy_gate_changed",
   ];
   if (knownBusinessErrors.includes(error.message)) {
+    if (error.message === "policy_gate_changed") console.warn("[policy_gate_changed] the commit refused the brief", { check: error.details ?? null });
     throw new Error(error.message);
   }
   // 0071: a lock wait in the commit passed 2 s (55P03), and the transaction rolled back. A deadlock (40P01) is not this.

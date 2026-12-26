@@ -2533,13 +2533,71 @@ A brief rests on a policy assessment, and the assessment on the shop's catalogue
   | C5 answers | the product's answer rows differ, or an answer that counted has expired |
   | C6 authorisations | the shop's authorisation rows differ, or one that counted has expired |
 
-**Known limitation until PR F.** No caller sends `p_policy` yet. The commit takes the locks but compares nothing, so a new brief generated before a redaction that names no workspace can still be saved after it, as before 0071. PR F (0072) sends `p_policy` and makes it mandatory.
+**Known limitation until PR F.** No caller sends `p_policy` yet. The commit takes the locks but compares nothing, so a new brief generated before a redaction that names no workspace can still be saved after it, as before 0071. PR F (0072) sends `p_policy` and makes it mandatory (next section).
 
 **Not in PR E, each a separate follow-up:**
 - a late catalogue page can bring back a product that was deleted (a defect that predates PR E; page retries stay off until it is fixed);
 - retry and resume of a bulk import, and the operator's recovery tool;
 - a 5 s timeout for writers, which needs that recovery first;
-- mandatory `p_policy` and the generation gate (PR F), and the UI (PR G).
+- mandatory `p_policy` and the generation gate (PR F, next section), and the UI (PR G).
+
+#### PR F: the brief gate (amendments A1, A2 and part of A3)
+
+No Meta brief is written unless a recorded policy assessment of that brief's own evidence package allows it, within limits the code can apply. **Until a Meta ruleset is active, every brief is refused with `policy_ruleset_missing`**, in every environment this is deployed to. So PR F merges only when the G2 evidence is complete, close to activation, and with its approvals recorded.
+
+**Where it is**
+
+| Path | Gate |
+|---|---|
+| New brief and variation (`/api/campaigns/generate`) | `passMetaGate`, after the credit precheck and the package draft, before any model call |
+| Hooks recovery (`/api/campaigns/generate/targeting`) | `passMetaGateForVersion`, on the version's own package |
+| `/api/generate-brief`, `/api/store/insights` | Closed: the session check, then 410. `LEGACY_AI_ENDPOINTS_ENABLED` is gone |
+
+`boundaries.test.ts` fails if any other file reaches a model, or if one of these reaches it before its gate.
+
+**A new brief**
+
+1. The request's platform: none, `meta`, `facebook` and `instagram` are Meta, saved as `meta`. The registry's other channels are `channel_generation_unsupported`. Anything else is an invalid request.
+2. The ruleset must be ready. If it is not, nothing is stored.
+3. The draft package is stored (0070) and exactly that package is assessed. If the product synced meanwhile, the draft is built again once (E1).
+4. Only `allow`, or `allow_with_constraints` with supported limits and a permitted home market, goes on to the models.
+5. After the models and the Phase 4 and 5 runs, the limits are applied to what is saved, and the package is assessed again. The decision and the limits must be the same.
+6. The saved objects are checked against the limits, then committed with the assessment. The commit checks it once more under its locks (0071).
+
+**A variation** goes through the same gate with the original's package, never a new one, and today's limits are applied to the audience it reuses. A brief with no package cannot be varied, and nor can one whose product changed.
+
+**Hooks recovery** needs a version that records its assessment, and the same limits now as then.
+
+**Limits** (`meta-gate/constraints.ts`, pure; they only narrow)
+- **Age.** The lower end rises to the highest minimum among the target market and the places the brief names, in both ranges a brief shows. The upper end never changes. If it is below the minimum, the brief is refused (`policy_age_range_incompatible`). If the market or a place's country is not known, the highest minimum of every permitted country applies.
+- **Countries.** Places outside the limits, or with no known country, are removed. None is added. The assessment records the limit, and every rendering says it, also when no place is left. An assessment made again later (a changed budget) keeps the brief's recorded limits.
+- **`text_rule`** and unknown limits are refused before any model call.
+
+**The record** (migration `0072_brief_policy_gate.sql`)
+- `commit_brief_generation` has no default for the package or the assessment.
+- A version names its assessment, key and decision, and `brief_data.policy` keeps the limits and what they changed. A trigger fixes all of it. Only compliance erasure can clear the assessment's ID; the key and decision stay.
+- `save_recovered_hooks` replaces a direct table update, with the commit's locks and checks.
+
+**Refusals** all return `charged: false` and save nothing.
+
+| Status | Codes |
+|---|---|
+| 409 | `policy_ruleset_stale`, `policy_withheld` (with its reasons), `policy_constraint_unsupported`, `product_changed_since_brief`, `policy_brief_predates_checks`, `policy_changed_during_generation`, `policy_gate_changed` |
+| 422 | `channel_generation_unsupported`, `policy_target_market_excluded`, `policy_no_permitted_country`, `policy_age_range_incompatible`, `policy_constraint_violation` |
+| 503 | `policy_ruleset_missing`, `policy_ruleset_invalid`, `policy_unavailable`, `policy_gate_busy` (with `Retry-After`) |
+
+- **Before the models:** no model call, no generation record, no version.
+- **After the models:** nothing is saved, and the log has the code with the model usage it wasted. These are `policy_changed_during_generation`, `policy_constraint_violation`, `policy_gate_changed`, `policy_gate_busy`, a new brief's `policy_age_range_incompatible`, and `policy_unavailable` if the second assessment cannot be made.
+
+**Order of release.** 0072 and the application go together: after 0072 the previous application cannot save a brief, and this one cannot save without 0070 to 0072. To roll back, revert the application first, then run the down migration. It refuses once a version records an assessment.
+
+**Interpretations for review**
+1. An outage during the second assessment is reported as `policy_unavailable`, not as a change.
+2. A brief is charged as usual when the limits leave no place to suggest (D17, as recommended).
+3. A refusal carries no Phase 5 channel guidance, which Revision 2 dropped.
+4. A brief that has a package but was saved before 0072 can be varied, because the variation is assessed. Its hooks cannot be recovered, because the version records no assessment.
+
+**Not in PR F:** the UI (PR G, Phase 7). The brief page shows each refusal's message as it does today. The functions for legacy briefs that only their own tests still use are left for a later cleanup.
 
 ## Approval record
 
@@ -2743,6 +2801,11 @@ A brief rests on a policy assessment, and the assessment on the shop's catalogue
   - PR E (`0071`) was authorised to start at once, as described under "PR E: the policy-input lock".
 
   Still separately gated: merging PR E; applying 0070, 0070a and 0071 to staging; PR F and PR G; G2, registration and activation.
+- **2026-12-22 (OT-ONEOFF-01 PR F):** PR E, PR #112 (`0071`), was merged into `staging` on the owner's instruction as `4a2c439`. Post-merge CI run 51012730468 is green. The owner authorised implementing PR F (`0072`), as described under "PR F: the brief gate".
+
+  Not yet recorded, and needed before PR F merges: RA-2 (A1), RA-4 (A2), RA-5 (A3 in part), RA-7 (historical briefs) and OA-4 (the retired endpoints).
+
+  Still separately gated: merging PR F; applying 0070 to 0072 to staging; PR G; G2, registration and activation.
 - **2026-12-24 (Meta ruleset v2 and G2-AM-3):** The owner, for the rule owner and the second reviewer, approved the content of ruleset v2 (V2-1, V2-2 and V2-3), Meta's exemption for ordinary skin care and teeth whitening, and answering the system's questions in the next G2 sample. See "Meta ruleset v2 and G2 method amendment G2-AM-3". It amends P7 and G1-15 as described there.
 
   Still separately gated: merging the pull request; pointing the channel registry at v2; the new sample; registration, lifecycle approval, freshness review and activation. G2 is held.

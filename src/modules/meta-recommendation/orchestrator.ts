@@ -6,6 +6,7 @@ import {
 import { signRecommendationCursor, verifyRecommendationCursor } from "@/lib/shopify-oauth";
 import type { StoreData, StoreProduct } from "@/lib/store-data";
 import type { ChannelReadiness, PolicyServiceResult } from "@/modules/policy/service";
+import { limitsSupport, type PolicyConstraint } from "@/modules/meta-gate/constraints";
 import { createLogger } from "@/platform/logger";
 
 /**
@@ -36,7 +37,6 @@ export type MetaState =
   | "needs_information" | "requirement_outstanding" | "not_covered" | "prohibited";
 
 type AssessedPolicy = Extract<PolicyServiceResult, { kind: "assessed" }>;
-export type PolicyConstraint = AssessedPolicy["result"]["assessment"]["constraints"][number];
 
 /** The stages, bound to the session's workspace, user and shop by deps.ts. Nothing else does I/O. */
 export interface MetaRecommendationDeps {
@@ -174,42 +174,6 @@ function checkCursor(token: string, current: { shopKey: number; computedAt: stri
   if (cursor.snapshot.computed_at !== current.computedAt || cursor.snapshot.candidates_sha256 !== current.digest) return refuse("snapshot_changed");
   if (cursor.next_rank < 1 || cursor.next_rank > current.total + 1) return refuse("invalid_request");
   return { ok: true, nextRank: cursor.next_rank };
-}
-
-const SUPPORTED_LIMITS = new Set(["min_age", "excluded_countries", "allowed_countries_only"]);
-const countriesOf = (constraint: PolicyConstraint): string[] | null => {
-  const countries = constraint.constraint.countries;
-  return Array.isArray(countries) && countries.every((c) => typeof c === "string") ? (countries as string[]) : null;
-};
-
-/**
- * Whether an allow_with_constraints result can be honoured (R3-5): every constraint is a supported type, the permitted
- * set P (every country, minus every excluded one, within every allowed-only list) is established to be non-empty, and
- * a known Phase 5 target market is in P. An unknown target market is absent evidence, never an exclusion.
- *
- * P is established non-empty only from evidence (review finding D-1). With an allowed-only list, P is that list's
- * intersection with the others minus the exclusions: finite, so computed exactly. With exclusions only, P is "every
- * country" minus them, and no authoritative country domain exists to subtract from (the ruleset schema admits any two
- * capital letters, ruleset.ts; nothing bounds an exclusion list), so P is known to be non-empty only when a known
- * target market lies outside every exclusion. Otherwise it fails closed: `permitted_geography_unknown`.
- */
-export function limitsSupport(constraints: readonly PolicyConstraint[], targetCountry: string | null): { ok: true } | { ok: false; reason: "constraint_unsupported" | "no_permitted_country" | "permitted_geography_unknown" | "target_market_excluded" } {
-  const excluded = new Set<string>();
-  const allowLists: Array<Set<string>> = [];
-  for (const constraint of constraints) {
-    if (!SUPPORTED_LIMITS.has(constraint.constraint.type)) return { ok: false, reason: "constraint_unsupported" };
-    if (constraint.constraint.type === "min_age") continue;
-    const countries = countriesOf(constraint);
-    if (!countries) return { ok: false, reason: "constraint_unsupported" };
-    if (constraint.constraint.type === "excluded_countries") countries.forEach((c) => excluded.add(c));
-    else allowLists.push(new Set(countries));
-  }
-  const permitted = (country: string) => !excluded.has(country) && allowLists.every((list) => list.has(country));
-  const target = targetCountry?.trim().toUpperCase() || null;
-  if (allowLists.length > 0 && ![...allowLists[0]].some(permitted)) return { ok: false, reason: "no_permitted_country" };
-  if (target && !permitted(target)) return { ok: false, reason: "target_market_excluded" };
-  if (allowLists.length === 0 && excluded.size > 0 && !target) return { ok: false, reason: "permitted_geography_unknown" };
-  return { ok: true };
 }
 
 const WITHHELD: Partial<Record<AssessedPolicy["result"]["primary_reason"], MetaState>> = {

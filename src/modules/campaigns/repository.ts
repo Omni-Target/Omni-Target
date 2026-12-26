@@ -2,6 +2,7 @@ import "server-only";
 import { supabaseAdmin } from "@/platform/supabase";
 import { currentWorkspaceFor } from "@/modules/workspaces/current";
 import type { CreativeHook } from "@/lib/brief-pdf-types";
+import type { CommitPolicy } from "@/modules/meta-gate/gate";
 
 /**
  * Campaign and brief data access (Phase 1, task 7). Campaigns stay
@@ -92,13 +93,13 @@ export async function finalizeBriefVersion(ctx: TenantContext, campaignId: strin
   if (error) throw new Error(error.message);
 }
 
-/** Attaches later, verified hooks without rewriting the generation evidence. */
-export async function saveRecoveredCreativeHooks(ctx: TenantContext, campaignId: string, versionId: string, hooks: CreativeHook[]) {
-  const { data: version, error: readError } = await supabaseAdmin.from("campaign_brief_versions").select("brief_data").eq("id", versionId).eq("campaign_id", campaignId).eq("workspace_id", ctx.workspaceId).eq("clerk_user_id", ctx.userId).single();
-  if (readError || !version) throw new Error("Brief version not found.");
-  const existing = version.brief_data && typeof version.brief_data === "object" && !Array.isArray(version.brief_data)
-    ? (version.brief_data as Record<string, unknown>)
-    : {};
-  const { data: updated, error: writeError } = await supabaseAdmin.from("campaign_brief_versions").update({ brief_data: { ...existing, recovered_creative_hooks: hooks } }).eq("id", versionId).eq("campaign_id", campaignId).eq("workspace_id", ctx.workspaceId).eq("clerk_user_id", ctx.userId).select("id").single();
-  if (writeError || !updated) throw new Error("Recovered hooks could not be saved.");
+/**
+ * Attaches later, verified hooks to a version, under the commit's locks and its check of the policy assessment
+ * (save_recovered_hooks, 0072). The generation evidence is not rewritten. A refusal's code is the error's message.
+ */
+export async function saveRecoveredCreativeHooks(ctx: TenantContext, campaignId: string, versionId: string, hooks: CreativeHook[], policy: CommitPolicy) {
+  const { error } = await supabaseAdmin.rpc("save_recovered_hooks", {
+    p_workspace: ctx.workspaceId, p_user_id: ctx.userId, p_campaign_id: campaignId, p_version_id: versionId, p_hooks: hooks, p_policy: policy,
+  });
+  if (error) throw new Error(error.code === "55P03" ? "policy_gate_busy" : error.message);
 }

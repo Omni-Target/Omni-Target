@@ -1,7 +1,7 @@
 // @vitest-environment node
 // Phase 6 Task 2, run stage: drive the brief route exactly as it is on staging (POST /api/campaigns/generate, unmodified)
 // over the common dataset. Only its I/O is substituted: auth, credits, the stored snapshot, the product's mirror rows
-// (Phase 6, task 4), economics, the assessment, the commit and the generation records (Phase 6, task 3) are captured locally; exchange rates use the app's own
+// (Phase 6, task 4), the policy service, economics, the assessment, the commit and the generation records (Phase 6, task 3) are captured locally; exchange rates use the app's own
 // fallback table; and the SDK client is the guarded subclass, so every model attempt is counted, reserved and settled. Runs only inside the
 // contained run container (bin/eval.sh run), whose only reachable destination is api.anthropic.com:443.
 import { randomUUID } from "node:crypto";
@@ -26,7 +26,14 @@ vi.mock("@/lib/api/rate-limit", () => ({ enforceRateLimit: async () => ({ ok: tr
 vi.mock("@/modules/credits/ledger", () => ({ creditStatusFor: async () => ({ workspaceId: "eval-workspace", isUnlimited: true, balance: 1 }) }));
 vi.mock("@/modules/campaigns/repository", () => ({ getGenerationReceipt: async () => null, getCampaign: async () => null, getBriefVersions: async () => [] }));
 vi.mock("@/modules/economics/brief-run", () => ({ economicsForBrief: async () => null }));
-vi.mock("@/modules/intelligence/assessment-service", () => ({ assessmentForBrief: async () => null }));
+vi.mock("@/modules/intelligence/assessment-service", () => ({ assessmentForBrief: async () => ({ version: 1, status: "unavailable", unavailable_reason: "assessment_error" }) }));
+// The advertising policy gate (OT-ONEOFF-01, PR F) runs over a policy service that allows every case without limits: this
+// evaluation measures the writing, not the policy decision, and the dataset's products have no policy record.
+vi.mock("@/modules/policy/service", async () => {
+  const { assessed } = await import("@/modules/meta-gate/__fixtures__/policy");
+  return { defaultPolicyServiceDeps: () => ({}), policyChannelReadiness: async () => ({ kind: "ready" }), assessProductPolicy: async () => assessed() };
+});
+vi.mock("@/modules/intelligence/repository", () => ({ shopAssessmentContext: async () => ({ context: null }) }));
 vi.mock("@/modules/insights/read", async () => {
   const { currentCase: active } = await import("./run-context");
   return {
@@ -45,6 +52,7 @@ vi.mock("@/modules/briefs/evidence-package/repository", async () => {
       return source && source.workspace_id === workspaceId && source.product.shopify_id === productId ? source : null;
     },
     loadStoredEvidencePackage: async () => null,
+    storeEvidencePackage: async (_workspaceId: string, _userId: string, _productId: number, sealed: { sha256: string }) => ({ sha256: sealed.sha256, created: true }),
   };
 });
 // The app's own generation records, one per attempt, kept beside the guard's attempts instead of in the database.
