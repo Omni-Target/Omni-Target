@@ -424,7 +424,8 @@ Every result states its scope and the number of orders it rests on, as verified 
   - the assessment quotes the run the economics just recorded;
   - the brief stores a bounded snapshot (`src/lib/brief-assessment.ts`).
 - **Recalculation:** `POST /api/economics/brief` and saving the brief (`PUT /api/campaigns/[id]`) make the assessment again on the server, because readiness quotes the verdict and stock. A client-sent assessment is never stored.
-- **Never blocks:** when a brief has no product, no economics or an error, the snapshot says why and carries no guidance.
+- **Changed 2026-12-27 (Phase 6, Task 6):** a new brief or variation is written only when the readiness is READY or NEEDS_ATTENTION. A `NOT_READY` product, and one that could not be assessed, end the request before a model call or a charge. The readiness is reported before the guidance (`onReadiness`), so a slow Meta answer does not delay the decision. The guidance itself still never blocks a brief.
+- **In a saved brief:** when it has no product, no economics or an error, the snapshot says why and carries no guidance.
 - **Rendering:** the brief view, PDF and plain text render it through one wording function, `describeBriefAssessment`:
   - the brief view has a targeting panel and a readiness card;
   - the PDF has an audience card, a readiness block and the summary sheet's cities;
