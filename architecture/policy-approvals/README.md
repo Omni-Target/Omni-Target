@@ -4,14 +4,14 @@ Every ruleset lifecycle operation needs an authority record in this folder, sign
 
 Current state:
 
-- This folder holds no record.
-- The trust root, `trusted-signers.json`, lists no key. Every operation is therefore refused until the owner provisions one (see "Provisioning the trust root").
+- The trust root, `trusted-signers.json`, lists one key: the product owner's, as `rule_owner` (fingerprint `SHA256:g+chqUqyUxsDkcvd0Lpf0gMPB0bkFlKZJbqL6pL9teQ`). No other person or role has one.
+- This folder holds three records for v3: `meta-v3-register.json`, `meta-v3-approve.json` and `meta-v3-activate.json`. A record counts only with the rule owner's signature beside it (`<record>.sig`), and only until its `expires_at`.
 - No ruleset is registered, approved or activated (see `architecture/phase-6.5-coverage-report.md`).
 - The baseline to register is `meta/v3.json`, the Meta-only ruleset (owner decision `META-ONLY-2026-12-25`). `channels.json` still names `meta/v1.json`.
 
 ## Operating v3 (the Meta-only ruleset)
 
-**Today every step is refused, for one reason: the trust root lists no key.** Nothing else is missing in the ruleset, its corpus or its documents (`operator-core.test.ts`). No review, second reviewer or sample report is needed.
+**The rule owner's key and the three records are in place. An operation is refused until its record is signed and on `staging`.** Nothing is missing in the ruleset, its corpus or its documents (`operator-core.test.ts`). No review, second reviewer or sample report is needed.
 
 | Step | Who | What |
 |---|---|---|
@@ -348,9 +348,9 @@ The application, Vercel, Trigger.dev, GitHub Actions, CI, Claude and its subagen
 - If every recipient's identity is lost, the archive can't be decrypted. Each person's spare key, proved with `recipient-proof`, is the only mitigation; the rule owner and the P22 reviewer decide their own spares.
 - These risks are accepted by D3 and reported, not mitigated further.
 
-## Provisioning the trust root (outstanding: owner action)
+## Provisioning the trust root
 
-Nothing has been provisioned. The principal agent must not create, supply or change a key, identity or signature: each person makes their own key on their own machine, and the owner confirms each one.
+The rule owner's public key, supplied by the owner, was added on 2026-12-26. No source reviewer has one. The principal agent must not create, supply or change a key, identity or signature: each person makes their own key on their own machine, and the owner confirms each one.
 
 1. **The rule owner** (the person the ruleset names as `approval.approver`: today `product owner`) creates a key, preferably on a security key:
    - `ssh-keygen -t ed25519-sk -O verify-required -C "" -f ~/.ssh/omnitarget-rule-owner`

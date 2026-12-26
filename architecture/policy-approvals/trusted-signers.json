@@ -1,5 +1,12 @@
 {
  "schema": "omnitarget.policy.trusted-signers.v1",
- "note": "The trust root for policy ruleset authority (Phase 6.5, task 6.5-6). It lists no key: no person has been provisioned, so every ruleset lifecycle operation and every staging-sample attestation fails closed. Only the owner adds entries, through a reviewed PR into staging; see architecture/policy-approvals/README.md (Provisioning the trust root). Each entry: person (exactly as the ruleset's approval block or P22 names them), principal, roles (rule_owner, p22_second_reviewer or source_reviewer) and public_key ('<type> <base64>', no comment).",
- "signers": []
+ "note": "The trust root for policy ruleset authority (Phase 6.5, task 6.5-6). It lists the rule owner's key only; an operation by anyone else fails closed. Only the owner adds entries, through a reviewed PR into staging; see architecture/policy-approvals/README.md (Provisioning the trust root). Each entry: person (exactly as the ruleset's approval block or P22 names them), principal, roles (rule_owner, p22_second_reviewer or source_reviewer) and public_key ('<type> <base64>', no comment).",
+ "signers": [
+  {
+   "person": "product owner",
+   "principal": "rule-owner",
+   "roles": ["rule_owner"],
+   "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAa5a02v4HkSj2/SA1lOTpG17+rq0scRo+dHlZBd5/Vj"
+  }
+ ]
 }

@@ -239,10 +239,12 @@ describe("each operation makes exactly one fixed call", () => {
 });
 
 describe("authority: the rule owner's signature over the exact record, never a name, a merge or a credential", () => {
-  it("refuses every operation while the committed trust root lists no key (fails closed until the owner provisions one)", () => {
+  it("refuses every operation under a trust root that lists no key, and under the committed one when another key signed", () => {
     const committed = JSON.parse(readFileSync(join(process.cwd(), TRUST_ROOT_PATH), "utf8"));
-    expect(committed.signers).toEqual([]);
-    for (const operation of OPERATIONS) refusedWith(input(operation, { trustRoot: committed }), /the trust root names no key for rule_owner product owner; the owner must provision it/);
+    for (const operation of OPERATIONS) {
+      refusedWith(input(operation, { trustRoot: { ...committed, signers: [] } }), /the trust root names no key for rule_owner product owner; the owner must provision it/);
+      refusedWith(input(operation, { trustRoot: committed }), /rule owner signature: the signature is not rule_owner product owner's/);
+    }
     refusedWith(input("approve", { trustRoot: undefined }), /no trust root at architecture\/policy-approvals\/trusted-signers.json on origin\/staging/);
     refusedWith(input("approve", { trustRoot: { ...TRUST_JSON, signers: [...TRUST_JSON.signers, TRUST_JSON.signers[0]] } }), /trust root:/);
   });
@@ -644,7 +646,7 @@ describe("activating a Meta-only ruleset (owner decision META-ONLY-2026-12-25): 
   });
 
   it("keeps every other control: the trust root, the rule owner's signature, author and approver apart, the approved state, the commit and fresh sources", () => {
-    refusedWith(v3Input({ trustRoot: read("../../../architecture/policy-approvals/trusted-signers.json") }), /names no key for rule_owner/);
+    refusedWith(v3Input({ trustRoot: trustRootJson([]) }), /names no key for rule_owner/);
     refusedWith(v3Input({ ownerKey: null }), /rule owner signature: no signature/);
     refusedWith(v3Input({ ownerKey: "intruder" }), /rule owner signature: the signature is not/);
     refusedWith(v3Input({ recordExtra: { author: v3.approval.approver } }), /self-approval/);
