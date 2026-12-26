@@ -420,7 +420,7 @@ Every result states its scope and the number of orders it rests on, as verified 
 
 **Briefs:**
 - **Generation** (`POST /api/campaigns/generate`):
-  - the economics and then the assessment run after every model call;
+  - the economics and then the assessment run after every model call (since Phase 6 Task 6, 2026-12-26: before the first one, so that the models can read the result);
   - the assessment quotes the run the economics just recorded;
   - the brief stores a bounded snapshot (`src/lib/brief-assessment.ts`).
 - **Recalculation:** `POST /api/economics/brief` and saving the brief (`PUT /api/campaigns/[id]`) make the assessment again on the server, because readiness quotes the verdict and stock. A client-sent assessment is never stored.
@@ -454,7 +454,7 @@ Every result states its scope and the number of orders it rests on, as verified 
 **Boundary tests** (3 new):
 - the targeting tool has no location or interest field, and the prompts ask for none;
 - no source supplies a default interest, and the resolver is gone;
-- the only file that both calls a model and uses the intelligence module is the brief route, which assesses after every model call and after the economics run it quotes.
+- the only file that both calls a model and uses the intelligence module is the brief route, which assesses after every model call and after the economics run it quotes. (Since Phase 6 Task 6 it assesses before the first model call, still after that economics run.)
 
 **Live on staging** (2026-11-30; 0064 applied: 64 migrations, 0 pending; one active product per product type; nothing published, created or spent):
 

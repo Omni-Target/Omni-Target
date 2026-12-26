@@ -46,7 +46,7 @@ The scope is the Phase 0 plan (rev. 2), recovered verbatim. It is the authority 
 
 | # | Date | Decision |
 |---|---|---|
-| D1 | 2026-12-03 | A merchant's own description is merchant-stated context, not independently verified evidence. An objective claim needs supporting facts, or an explicit merchant attestation where one is allowed |
+| D1 | 2026-12-03 | A merchant's own description is merchant-stated context, not independently verified evidence. An objective claim needs supporting facts, or an explicit merchant attestation where one is allowed.<br>**Amended 2026-12-26 (merchant-led generation):** an ordinary product statement the merchant makes may be used in the brief, faithfully, as the merchant's own statement. That covers the title, the options, the Shopify description and catalogue claims, and the notes typed for the brief. It needs no independent evidence and no attestation. It stays merchant-asserted and is never described as verified. The high-consequence categories in D8 keep their requirements |
 | D2 | 2026-12-03 | Every brief refers to an existing product in the signed-in workspace. The browser sends an identifier; the server resolves the record |
 | D3 | 2026-12-03 | Three workspace-scoped brand-voice fields: em-dashes allowed (off by default), words to avoid, and default tone |
 | D4 | 2026-12-03 | Hard limits of $25 per complete live-evaluation run and $150 in total, covering every model, retry and evaluation call |
@@ -79,7 +79,7 @@ The scope is the Phase 0 plan (rev. 2), recovered verbatim. It is the authority 
   - The economics engine is the financial authority.
   - The assessment decides readiness, geography, channels and interests.
   - The AI writes no figure, location, channel or interest.
-  - Economics and the assessment run after the last model call.
+  - Economics and the assessment run after the last model call. **Changed 2026-12-26 (Task 6):** they now run once, before the first model call, so that the models can read the finished decisions. The models still calculate and change nothing.
   - The boundary tests stay green.
 - No Meta publishing, campaign creation or spend.
 - Anthropic is the only model provider.
@@ -238,7 +238,7 @@ The scope is the Phase 0 plan (rev. 2), recovered verbatim. It is the authority 
 | Class | Origin | Records | Supports a claim? | Shown to the merchant as |
 |---|---|---|---|---|
 | `catalogue` | The merchant's Shopify records, from the mirror | Field, or metafield namespace and key, or metaobject reference; Shopify `updated_at`; our `synced_at`. App-owned metafield namespaces (`app--…`) are marked as written by an app | Yes, within each category's rules below | "From your Shopify product data", "From your Shopify store policies", or "Set by a Shopify app (namespace.key)". Never "verified" |
-| `merchant_stated` | Text typed into Omnitarget for this brief | Text, user, time | No; context only | "You described the product as…" |
+| `merchant_stated` | Text typed into Omnitarget for this brief | Text, user, time | Yes, for ordinary product statements (D1 as amended 2026-12-26). No for the categories D8 restricts | "From your notes for this brief" |
 | `merchant_attested` | The owner's explicit confirmation of one claim for one product | Attestation record | Only in categories where attestation is allowed | "Confirmed by the workspace owner on {date}" |
 | `merchant_documented` | An identifiable supporting document supplied by the owner | Document record (type, issuer, identifier, dates, file hash) | Yes, in the categories that accept documents | "Supported by a {type} from {issuer} ({identifier}), provided by the workspace owner on {date}. Omnitarget has not verified this document." |
 | `externally_confirmed` | A named outside source, through its API | Source, API version, response ID, time | For that fact only. In Phase 6 only Meta-confirmed interests carry this class; no product fact does | "Confirmed by Meta on {date}" |
@@ -305,6 +305,8 @@ Catalogue facts, including origin statements, are labelled catalogue-sourced, ne
 - **Document:** an identifiable supporting document.
 
 Externally confirmed product facts do not exist in Phase 6.
+
+**Amended 2026-12-26 (D1, merchant-led generation).** For the ordinary categories (materials, construction, dimensions, model numbers, compatibility and qualitative durability) anything the merchant said about the product is enough: the title, the options, the catalogue or the notes for the brief. They need no attestation, so the attestation columns of those rows no longer apply. Every other row stands as approved. In those rows "catalogue" means the store's Shopify product data, the product title included.
 
 | Category | Examples | Catalogue fact enough? | Attestation alone? | Document | Attestation expiry | Notes |
 |---|---|---|---|---|---|---|
@@ -1335,7 +1337,7 @@ The full aggregate is in `evals/brief/results/baseline-task2-20261204.json`.
   - Rebuilding from the same rows, in any order, with the same `captured_at` gives the same hash.
   - Re-validating the saved copy against the stored package gives the same results and the same claim-to-evidence mapping. The mapping is saved with the brief (`evidence.mapping`, for headline, primary text and description).
 - **The prompt** is rendered from the package's catalogue facts, with the product's and the store's current performance figures (see "Implementation of the decision" under the audit remediation). The merchant's notes are shown apart, as context that supports no claim. Sibling titles never appear. The store country is shown by name ("Nigeria"); the package keeps Shopify's code ("NG").
-- **Ordering.** The package is sealed after the economics and the assessment, which still follow the last model call (Phase 4/5). The boundary tests enforce this.
+- **Ordering.** The package is sealed after the economics and the assessment, which still follow the last model call (Phase 4/5). The boundary tests enforce this. (Since Task 6 both run before the first model call; the package is still sealed after the last one.)
 - **Legacy briefs** (no package) stay readable. Their variations regenerate by name from what the brief saved, with the server's snapshot for store context. A variation of a package brief reuses the original package. The commit refuses a variation that changes the product or its kind (`regeneration_product_changed`, now a 409 with `charged: false`).
 
 **Acceptance criteria:**
@@ -1616,12 +1618,15 @@ An independent audit of PR #96 found four issues. This records what was changed 
 | `pnpm build` (CI placeholders) | succeeds |
 | Full unit suite and DB suite | not run locally: no SQL, configuration or dependency changed; CI runs both |
 
-### Task 6: claim validators, evidence mapping, offer and policy checks, and wording (2026-12-26; no migration)
+### Task 6: merchant-led generation with targeted safeguards (2026-12-26; no migration)
 
 **Status:**
-- Implemented on branch `phase6/task6-claim-validators`, from `staging` at `6a43de2`. Not merged and not deployed.
+- Implemented on branch `phase6/task6-claim-validators` (PR #122), from `staging` at `6a43de2`. Not merged and not deployed.
+- The first version of this PR required evidence for every product claim and refused the whole brief when one failed twice. The product owner replaced that direction the same day. This section describes the revised version.
 - No migration, no change to the evidence package's schema or facts, no database access, no model call and no spending.
 - **Not in this task:** the Meta gate before generation, its database record and its wording constraints (A1–A3), attestations and documents (Tasks 7 and 8), and free-shipping thresholds (T3).
+
+**The principle.** The merchant owns how their product is represented. Omnitarget checks two things: that the brief is faithful to what the merchant said, and that it respects explicit eligibility and policy limits. It does not judge whether an ordinary statement is true, and it never calls one verified.
 
 **Where things are:**
 
@@ -1629,66 +1634,148 @@ An independent audit of PR #96 found four issues. This records what was changed 
 |---|---|
 | The rule table, detectors and prompt guidance, `CREATIVE_RULES_VERSION = 1` | `src/modules/creative/claim-rules.ts` |
 | Reading text: statements, negation, figures and units | `src/modules/creative/claim-text.ts` |
-| Checking claims and mapping each to its facts | `src/modules/creative/claims.ts` |
-| The evidence: package facts, current offers and policies, and the saved record | `src/modules/briefs/evidence-package/claim-evidence.ts` |
+| Checking claims and mapping each to what it rests on | `src/modules/creative/claims.ts` |
+| What the merchant said, current offers and policies, and the saved record | `src/modules/briefs/evidence-package/claim-evidence.ts` |
+| Finding, correcting and leaving out wrong text, field by field (pure) | `src/lib/campaigns/brief-repair.ts` |
+| The one correction call | `finishBrief` in `src/lib/insights-engine.ts` |
+| The campaign and Omnitarget's decisions, as context for the models | `src/lib/campaigns/brief-context.ts` |
 | Meta's five word-checkable wording rules, **not wired** | `src/modules/creative/meta-wording.ts` |
 | "Offer valid until" | `src/lib/offer-validity.ts` |
 
-**Categories and what can support them.** One route per category. The strictest category wins when a phrase fits several.
+#### What a brief may say
 
-| Route | Categories |
+| What the brief says | May rest on | Categories |
+|---|---|---|
+| Ordinary product statements | Anything the merchant said: the Shopify description and catalogue claims, the notes for this brief, the title and options | Materials, construction, dimensions and capacity, model numbers, compatibility, everyday qualities ("scratch-resistant", "waterproof" on a coat, "dishwasher safe"), other figures and statements |
+| Restricted, with a source available now (D8) | The store's Shopify product data only, never the notes | Quantified performance, origin, patents (with the number), awards (with the body and year) |
+| Offers | The current Shopify discount | Promotional offers |
+| Store policies | The current synced policy text | Returns, shipping, warranty |
+| Restricted, with no source yet (D8) | Nothing in this phase | Safety-critical, health, certification and testing, environmental and ethical |
+| Never | Nothing | Demand, scarcity and customer opinion; proof and "best"; amounts of money |
+
+- **Faithful, not identical.** A paraphrase passes. The brief may not add a fact, a figure or a better grade, or make a statement stronger: "scratch-resistant" does not support "scratch-proof", and "oak" does not support "solid oak". The weaker form of what the merchant said is always allowed.
+- **When the merchant's own statements disagree,** the most detailed source holds: the catalogue, then the notes, then the title.
+- **Names are written exactly.** An ordinary word inside the product's title or the brand's name is part of the name and claims nothing.
+- **Tags, product type, category, the picture and other products' names** state nothing. The category only decides how a word is read: "waterproof" is a quality on a coat and an ingress rating on a watch.
+- **Figures** must match after an exact conversion, with the same unit. "Up to 12 hours" in the source does not support "12 hours".
+- **Provenance is kept.** Each claim is saved with its source: "From your Shopify product data", "From your product's title or options in Shopify" or "From your notes for this brief". None says verified.
+
+**Where the new direction meets D8.** These restrictions conflict with "the merchant's word is enough". Each stays until it gets its own decision:
+
+| The merchant says | What happens now | The restriction |
+|---|---|---|
+| "Organic cotton", "vegan leather", "recycled polyester", even in the title | The word is left out of the brief, and the model is told so before it writes | D8: environmental and ethical claims need a document, and Task 8 builds that |
+| "BPA-free", "food-safe", "fire-resistant", "SPF 50", "hypoallergenic" | Left out | D8 safeguard: safety-critical claims are unavailable in Phase 6 |
+| "Clinically tested", "certified", "lab-tested" | Left out | D8: they need an identifiable document |
+| "Waterproof", with no Shopify category on the product | Read as an ingress rating and left out | D8: an unknown category takes the stricter reading |
+| Origin, a performance figure, a patent or an award, typed only in the notes | Left out. In the Shopify description it is allowed | D8: these need the catalogue or a document |
+
+"Microwave safe", "oven safe" and "freezer safe" are read like "dishwasher safe", as everyday care the merchant may state. D8's list of safety-critical claims does not name them. The first version of this PR had added them to it.
+
+#### Targeted correction
+
+1. **Review.** Every text field is checked by code: the headline, primary text, description, writer's note, and each hook's on-screen text, primary text and visual direction. Each problem names its field, its rule and what to do.
+2. **One correction call, at most**, for the copy and the hooks together. It lists only the wrong fields, with what is wrong and the limits each must meet, and shows the rest as text to leave alone. Its answer can change only the fields it was asked for. A missing hook, or one that repeats another, is written again whole.
+3. **Review again.**
+4. **Leave out what is still wrong, and only that:** the sentence, else the description or the note, else that one hook. A headline that cannot stay becomes the product's exact title. Nothing is cut inside a sentence.
+5. **Check once more before the commit,** because an offer can end while the brief is being written.
+
+**The whole brief is refused only when:**
+- the request or the product does not qualify (unknown product, another workspace's product, no credits);
+- the model declines, times out or returns nothing usable, and what is left is not a usable brief;
+- the audience has no usable age and gender, or an age under 18;
+- nothing compliant is left for the headline, the primary text or any hook;
+- the commit's own checks fail (the package's scope, the lock, the credit).
+
+Length alone never refuses a brief. A refusal is coded and uncharged: the only debit is inside the commit.
+
+**What this changes for a brief:** it may have one or two hooks, and no link description. The brief page, the PDF and the copied text show what there is. `brief_data.corrections` records the fields corrected and what was left out, with the rules and claims. No page shows that record yet.
+
+**Records.** The correction uses the existing `copy_retry` step, because the table's constraint (0065) allows only the four known steps. `hooks_recovery` is now only the merchant's own "Retry hooks" action, which follows the same rules with its own single correction. `failed_rule_ids` holds each broken rule for the first answer and for the correction, so first-pass acceptance and repair success can both be measured.
+
+#### What the models are told
+
+Before this change the economics and the assessment ran after every model call, so no model saw them. They now run once, before the first call, and the finished results are given to the copy and targeting steps as text.
+
+| Context | Source | Label in the prompt |
+|---|---|---|
+| Title, description, catalogue claims, options | The evidence package | The merchant's statements in Shopify |
+| Notes for this brief | The request | The merchant's notes |
+| Brand, goal, audience, tone | The request | The merchant's campaign |
+| Commercial verdict and reasons, contribution per order, break-even and target cost per sale, advertising budget | Phase 4's recorded run | Calculated by Omnitarget |
+| Readiness and what holds it back, market, where buyers are, other countries, channels | Phase 5's recorded assessment | Calculated by Omnitarget |
+| Interests | Phase 5, through Meta's API | Confirmed by Meta |
+| Offers that may be stated | The current Shopify discounts | Listed by value, to the targeting and correction steps. The copy step is given none, as before |
+| Role, new-launch status, top locations, order value | The current store snapshot | As in Task 4 |
+
+- **The decisions are for judgement only.** The prompt says they are final and must not be recalculated, questioned or repeated. No engine is duplicated. The price rule removes any amount that reaches the text.
+- **They come from `describeBriefEconomics` and `describeBriefAssessment`,** the same wording the brief shows, limited to 500 characters each. A product that is not ready to advertise carries no budget amounts.
+- **Bounded wait.** If they are not ready within 15 seconds, the models are told they are missing and must not guess. The brief still saves them. `brief_data.decisionsGiven` records which happened.
+- **Still not available before generation:** a Meta eligibility decision (A1–A3), measured customer age or gender (Shopify holds none), and results of ads the merchant ran elsewhere, beyond the marketing summary already stored.
+- **Age and gender stay the model's suggestions.** The prompt, the brief page, the PDF and the copied text now say that they are not customer data.
+- **A failed generation now leaves its economics and assessment runs behind.** They are audit rows, linked to no brief.
+
+**Prompts.** The examples that invited guarantees, scarcity, demand, social proof or policy promises are gone, and so are the lines that let the picture act as proof. A sparse description is met with the moment of use, the look and the feeling, not with invented facts. The angle "Risk-Free Confidence" is now shown as "Offer & Terms". `PROMPT_RENDERER_VERSION` is 2.
+
+#### Offers, policies and wording
+
+- **Offers.** Read from the mirror as it is now, for a variation too. The discount must be active, automatic, for every buyer, with no minimum, on the whole product, with an end date still to come, and read less than 24 hours ago. The value, type and currency must match exactly. The brief shows "Offer valid until" with the earliest end date. The Get Offer button keeps its Task 5 rule (T2).
+- **Standing policies.** Read from the policy text as it is now, synced less than seven days ago. The number, unit and kind of promise must match, and a denial or a condition is respected: "free shipping over $50" does not support "free shipping".
+- **"Verified"** is used only for interests Meta confirmed and for sign-in, payment, webhook and store-transfer checks. A test scans for it.
+- **Meta's wording rules (A3-b).** `meta-wording.ts` checks five by words. Nothing calls it yet, because which rules apply to a product is the Meta gate's answer. The other three turn on meaning and are reported as unchecked, never as passed.
+
+**What a version records** (`brief_data.evidence`; for hooks recovered later, `brief_data.recovered_hooks_evidence`): the rules version; each claim with its place, category, source, fact IDs and label; the offers and policies used, as they were at the check; and `offerValidUntil`.
+
+**Older briefs.** Nothing saved is changed. The rules they were checked under stay, to re-validate them. A new variation of an older brief follows the current rules. One without a package rests on the snapshot's title, description and catalogue claims, and can state no offer or policy.
+
+#### Eligibility: what is connected, and what is not
+
+**No Meta advertising-eligibility decision is made or read when a brief is generated.** PR #122 does not add one, and the claim rules do not stand in for one. Checked in the route on 2026-12-26:
+
+| Check | Connected to generation? |
 |---|---|
-| Catalogue: the Shopify description and catalogue claims in the package | Materials, construction, dimensions and capacity, model numbers, compatibility, durability, performance, origin, patents (the number must be stated), awards (the body and year must be stated) |
-| The current Shopify discount | Promotional offers |
-| The current synced policy text | Standing store policies |
-| None: always refused | Safety-critical, health, certification, environmental and ethical, demand and scarcity, price, and factual claims that fit no category |
+| The product exists, in this workspace's connected shop | Yes, before any model call |
+| Buttons limited to what the product and its offers allow | Yes, before the copy call |
+| The suggested audience is at least 18 | Yes, before the commit |
+| Restricted claims stay out of the text | Yes, by the claim rules |
+| Phase 4's verdict and Phase 5's readiness | Shown in the brief and given to the models. A "do not launch" verdict does not stop a brief, as before |
+| Meta category eligibility, minimum age by category, permitted countries | **No.** This needs A1–A3 |
 
-- **The title supports nothing** (T1), and neither do tags, product type, category, the merchant's notes, the product image or another product's name. The category only decides how a word is read: "waterproof" is a quality on a coat and an ingress rating on a watch.
-- **Figures** must match after an exact conversion, with the same unit and measuring the same thing. "Up to 12 hours" in the source does not support "12 hours".
-- **Negation** is read on both sides: "not solid oak" supports nothing, and "no polyester" claims nothing.
-- **Origin** is labelled "From your Shopify product data", never as verified.
+Until A1–A3, a product Meta prohibits can still get a brief, and a category's minimum age above 18 is not enforced.
 
-**What is checked:** the headline, primary text, description, writer's note, and each hook's on-screen text, primary text and visual direction. Visual directions and the note are held to the claim categories; the rules about prices and vague offer words cover only text customers read. Saved hooks are checked before a variation reuses them.
+#### Limits to know
 
-**When it is checked:**
-1. After the copy call. The one existing retry is told each problem.
-2. After the hooks. The one existing recovery is told each problem.
-3. Once more on the finished brief, after the last model call and before the credit is taken, because an offer can end while the brief is written.
-4. In the hooks-recovery route, before it saves.
-
-**A refusal** is `claims_unsupported` (422), uncharged. It names the claims, and lists each with its place, category, reason and what would support it. `failed_rule_ids` holds `claim_<category>`. Banned wording alone is now `style_rules_failed`, with the rule `copy_wording`; it was reported as `claims_unsupported`.
-
-**Offers.** Read from the mirror as it is now, for a variation too. The discount must be active, automatic, for every buyer, with no minimum, on the whole product, with an end date still to come, and read less than 24 hours ago. The value, type and currency must match exactly. The brief page, the PDF and the copied text show "Offer valid until" with the earliest end date. The Get Offer button keeps its Task 5 rule (T2).
-
-**Standing policies.** Read from the policy text as it is now, synced less than seven days ago. The number, unit and kind of promise must match, and a denial or a condition is respected: "free shipping over $50" does not support "free shipping".
-
-**What a version records** (`brief_data.evidence`; for hooks recovered later, `brief_data.recovered_hooks_evidence`):
-- `claimRulesVersion`, and `mapping`: each claim, where it is, its category, route, fact IDs and source label;
-- `currentSources`: the offers and policies used, as they were at the check, a policy by its fingerprint;
-- `offerValidUntil`.
-
-**Older briefs.** Nothing saved is changed. The rules they were checked under (`validateCopy`, `factual-claims.ts`, `revalidate.ts`; evidence rules 1) stay, unchanged in what they accept, to re-validate them. A new variation of an older brief is checked under the current rules. One without a package rests on the snapshot's description and catalogue claims, and can state no offer or policy.
-
-**Wording (F12).**
-- "Verified" is gone from everything that describes catalogue data, calculations or generated text, on the pages, in the PDF, the prompts and the error messages. It stays for interests Meta confirmed and for sign-in, payment, webhook and store-transfer checks. A test scans for it.
-- The prompts lost "Risk-free with guaranteed hassle-free returns", "Limited inaugural batch", "Superior durability", "High customer demand" and similar examples, and the lines that let the image or the title act as proof. They now carry the claim rules. The hooks prompt lists the offers that may be stated, by value; the copy prompt lists none, as before, so copy states an offer only when the model takes it from the merchant's notes, and it is then checked. `PROMPT_RENDERER_VERSION` is 2.
-- Merchant text and product names are never rewritten.
-
-**Meta's wording rules (A3-b).** `meta-wording.ts` checks five by words: cure claims, weight loss from a wearable alone, health claims for cannabis products, weapons offered for sale, and alcohol. It takes the rule IDs of the v3 ruleset. Nothing calls it yet: which rules apply to a product is the Meta gate's answer. The other three (inferiority, sexual pleasure, pinching fat) turn on meaning and are reported as unchecked, never as passed.
-
-**Limits to know:**
-- **It reads words, not meaning, in English only.** The rules cover general groups of claims. An unusual phrasing can pass, or be refused though it is harmless. A merchant who writes in another language is not protected by them.
-- **More briefs will need their retry, and more will be refused.** Of the 53 synthetic baseline briefs of Task 2, written under the old prompts, 15 pass the new rules unchanged. The new prompts should do better; that is not measured until the approved Task 6 evaluation ($10) runs.
-- **A true claim is refused when Shopify does not state it.** The merchant adds it to the description or a metafield, or waits for Tasks 7 and 8.
+- **It reads words, not meaning, in English only.** The rules cover general groups of statements. An unusual phrasing can pass, or be corrected though it is harmless. The cost of a mistake is now one correction, or one line left out.
 - **Refused though real:** discount codes, "up to" values, buy X get Y, gifts, app, shipping and collection discounts, discounts with no end date, and "ends Sunday" wording.
-- **Policy text is mirrored up to 2,000 characters.** A longer policy can support a period it states, never an unconditional "free returns" or "free shipping".
-- **The model is not given the policy text,** only its name, and is told not to state terms. A policy claim it makes anyway is checked.
-- **Brand names** that hold a claim word ("Pure Silk Co") are not exempt.
-- **`angleUsed` and the audience explanations** are not checked: they are not among the outputs named above.
+- **The model is not given the policy text** and is told not to state terms. A policy statement it makes anyway is checked. The text is mirrored up to 2,000 characters.
+- **`angleUsed` and the audience explanations** are not checked.
+- **Free-shipping thresholds (T3)** need a new Shopify read, a migration and a change to the evidence source.
+- **Older variations (P2).** Neither the mirror's `synced_at` nor Shopify's `updated_at` says that a claim-relevant field changed. Comparing the package's description, claims, type and category with the mirror's would, with no schema change. That is left for the gate's task.
 
-**Findings for later decisions (nothing changed here):**
-- **Free-shipping thresholds (T3) need new data.** `delivery_summary` is in `shop_context`, but `brief_evidence_source` does not return it, and it records whether rates exist, not their thresholds. Supporting them needs a new Shopify read, a migration and a change to the evidence source. Until then "free shipping over $50" is refused with its own reason.
-- **Older variations (P2).** The mirror sets a product's `synced_at` on every write, and Shopify's `updated_at` moves with any change, stock included. Neither says that a claim-relevant field changed. Comparing the package's own description, catalogue claims, type and category with the mirror's would. That needs no schema change, and is left for the gate's task.
+#### Measuring it
+
+**Offline replay, no model call.** The 53 synthetic briefs of the Task 2 baseline, written by the old prompts, were put through the new rules as if the correction had failed every time:
+
+| Result | Briefs |
+|---|---|
+| Nothing to correct | 16 |
+| Usable, with only the affected text left out | 35 |
+| Refused | 2, both "Organic Cotton Tee", where every sentence and the title say "organic" (D8) |
+
+Under the first version of this PR, 15 passed unchanged and the other 38 depended on a retry or were refused. The replay also exposed false refusals of the merchant's own words ("four card slots", "two front pockets", "real merino wool", "microwave safe", a wool and nylon blend), now fixed as general rules with tests. This measures the rules, on old text. It says nothing about the quality of what the new prompts write.
+
+**The approved live evaluation has not run.** When it is authorised, measure these separately:
+
+| Measure | How |
+|---|---|
+| First-pass acceptance | `first_attempt_acceptance_rate`: accepted with no `copy_retry` call |
+| Fidelity to the merchant | `claims_among_accepted`, on the cases' known facts |
+| Repair success | `targeted_correction.fully_repaired_rate`, and `accepted_without_some_text_rate` for what had to go |
+| Refusal rate | `failure_categories`, and `refused_after_correction_rate` |
+| False positives | A person reads the text of each corrected field and marks the ones that were faithful. Offline, the claim tests hold the known cases |
+| Creative quality | Blinded human rating (I6, D13). No model as judge |
+| Merchant manual-edit rate | Not measurable yet: the app has no copy editor and records no edits. It needs a decision on what to record |
+| Cost per accepted brief | `cost.per_accepted_output_usd` |
 
 **Verification (local, on the final tree):**
 
@@ -1696,13 +1783,13 @@ An independent audit of PR #96 found four issues. This records what was changed 
 |---|---|
 | `tsc --noEmit` | clean |
 | ESLint on the changed files | 0 errors, 3 warnings, all there before |
-| Affected unit tests: `src/lib`, `src/components`, `src/modules/{creative,briefs,campaigns,intelligence,meta-recommendation}`, `src/platform`, `src/app/api`, `evals/brief` | 122 files, 1,842 tests passed |
-| `src/modules/policy`, `scripts/ops/policy` (they build evidence packages, whose recorded prompt version changed) | 26 files, 675 tests passed |
+| Affected unit tests: `src/lib`, `src/components`, `src/app`, `src/modules/{creative,briefs,campaigns,intelligence,meta-recommendation}`, `src/platform`, `evals/brief` | 125 files, 1,921 tests passed |
+| `src/modules/policy`, `scripts/ops/policy` (they build evidence packages) | 26 files, 675 tests passed |
 | `eval.sh ci` (scorer, no network) | 39 probes, 6 fixtures, 0 failures |
 | `pnpm build` (CI placeholders) | succeeds |
 | Full unit suite and DB suite | not run locally: no SQL, configuration or dependency changed; CI runs both |
 
-Three tests timed out at 5 seconds when the groups ran at the same time on one machine, and passed when their files were run again alone.
+Passing tests show that the rules and the flow do what this section says. They do not show that the briefs are better: that needs the live evaluation.
 
 ## Approval record
 
@@ -1726,6 +1813,12 @@ Three tests timed out at 5 seconds when the groups ran at the same time on one m
   - **P3-b:** a stale ruleset is the main refusal reason; product-level reasons stay in diagnostics.
   - **T1:** a title identifies the product and proves no claim. **T2-a:** offer validity for copy; the Get Offer rule is kept. **T3-a:** free-shipping thresholds only from synced delivery settings, deferred until that data is approved.
   - **Rules cover general groups of claims.** One-off edge cases are left out (product owner).
+- **2026-12-26:** the product owner changed Task 6's direction to **merchant-led generation with targeted safeguards**, implemented on the same PR (#122):
+  - The merchant owns how their product is represented. Omnitarget owns its recommendations, the fidelity of the brief to what the merchant said, and the enforcement of eligibility decisions and constraints. It is not a product-truth verification service.
+  - **D1 is amended** (see the decisions table). **T1 is superseded:** a title is now one of the merchant's statements.
+  - A problem is corrected in the field that has it, once, and then only that text is left out. The whole brief is refused only when no usable brief is left.
+  - The models receive the Phase 4 and 5 decisions as read-only context.
+  - Existing high-consequence restrictions stay until each gets its own decision. No migration, model call, database access, merge or deployment is authorised by this change, and A1 to A3 stay separate.
 - **The first approval (2026-12-03) covers Task 1, the audit and plan, only.** Implementation tasks 2–12 each need their own authorisation. The staging-only and production restrictions remain binding.
 
 ## Possible future extension: other model providers (not Phase 6)
