@@ -59,7 +59,7 @@ const hooks = z.array(z.strictObject({
   primary_text_hook: z.string(),
 }));
 
-/** The copy and its retry. The model can only answer with a button this product is eligible for. */
+/** The copy. The model can only answer with a button this product is eligible for. */
 export function copyContract(eligible: readonly CtaLabel[]): ResponseContract<CopyOutput> {
   if (!eligible.length) throw new Error("no eligible call to action");
   return responseContract<CopyOutput>(z.strictObject({
@@ -85,4 +85,9 @@ export const TARGETING_CONTRACT: ResponseContract<TargetingOutput> = responseCon
 
 export const HOOKS_CONTRACT: ResponseContract<{ creative_hooks: HookOutput[] }> = responseContract<{ creative_hooks: HookOutput[] }>(
   z.strictObject({ creative_hooks: hooks }),
+);
+
+/** The one correction of a brief: the new text of each field it was asked to correct, by the field's ID, and nothing else. */
+export const CORRECTIONS_CONTRACT: ResponseContract<{ corrections: Array<{ id: string; text: string }> }> = responseContract<{ corrections: Array<{ id: string; text: string }> }>(
+  z.strictObject({ corrections: z.array(z.strictObject({ id: z.string(), text: z.string() })) }),
 );

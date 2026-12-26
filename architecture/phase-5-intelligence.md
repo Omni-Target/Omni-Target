@@ -420,11 +420,12 @@ Every result states its scope and the number of orders it rests on, as verified 
 
 **Briefs:**
 - **Generation** (`POST /api/campaigns/generate`):
-  - the economics and then the assessment run after every model call;
+  - the economics and then the assessment run after every model call (since Phase 6 Task 6, 2026-12-26: before the first one, so that the models can read the result);
   - the assessment quotes the run the economics just recorded;
   - the brief stores a bounded snapshot (`src/lib/brief-assessment.ts`).
 - **Recalculation:** `POST /api/economics/brief` and saving the brief (`PUT /api/campaigns/[id]`) make the assessment again on the server, because readiness quotes the verdict and stock. A client-sent assessment is never stored.
-- **Never blocks:** when a brief has no product, no economics or an error, the snapshot says why and carries no guidance.
+- **Changed 2026-12-27 (Phase 6, Task 6):** a new brief or variation is written only when the readiness is READY or NEEDS_ATTENTION. A `NOT_READY` product, and one that could not be assessed, end the request before a model call or a charge. The readiness is reported before the guidance (`onReadiness`), so a slow Meta answer does not delay the decision. The guidance itself still never blocks a brief.
+- **In a saved brief:** when it has no product, no economics or an error, the snapshot says why and carries no guidance.
 - **Rendering:** the brief view, PDF and plain text render it through one wording function, `describeBriefAssessment`:
   - the brief view has a targeting panel and a readiness card;
   - the PDF has an audience card, a readiness block and the summary sheet's cities;
@@ -454,7 +455,7 @@ Every result states its scope and the number of orders it rests on, as verified 
 **Boundary tests** (3 new):
 - the targeting tool has no location or interest field, and the prompts ask for none;
 - no source supplies a default interest, and the resolver is gone;
-- the only file that both calls a model and uses the intelligence module is the brief route, which assesses after every model call and after the economics run it quotes.
+- the only file that both calls a model and uses the intelligence module is the brief route, which assesses after every model call and after the economics run it quotes. (Since Phase 6 Task 6 it assesses before the first model call, still after that economics run.)
 
 **Live on staging** (2026-11-30; 0064 applied: 64 migrations, 0 pending; one active product per product type; nothing published, created or spent):
 

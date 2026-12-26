@@ -34,7 +34,7 @@ export type { GenerationRun } from "./attempts";
 export { generationSummary, startGenerationRun } from "./attempts";
 export type { ModelContentBlockParam, ModelMessage, ModelMessageParam, ModelRequest } from "./client";
 export { modelAccessConfigured } from "./client";
-export { FAILURE_MESSAGES, failureBody, failureStatus, ModelCallError, type FailureCode } from "./failures";
+export { FAILURE_MESSAGES, failureBody, failureStatus, ModelCallError, type FailureCode, type RefusedClaim } from "./failures";
 export { MODEL_BUDGET_MS, MODEL_ROUTING_VERSION, PRICE_VERSION, STEP_CONFIG } from "./models";
 
 export interface GatewayDeps {

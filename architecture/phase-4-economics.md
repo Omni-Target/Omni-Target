@@ -848,7 +848,7 @@ In ties the portfolio is named as binding only when it actually cut the budget.
 - **Briefs saved before Phase 4** keep their S0.6 plan unchanged.
 
 **Brief flow:**
-- **Generation** runs and records the engine for the matched product **after every AI call**, stores `productShopifyId` and the snapshot, and never blocks or fabricates if the economics fail.
+- **Generation** runs and records the engine for the matched product **after every AI call** (since Phase 6 Task 6, 2026-12-26: once, before the first one, so that the models can read the result), stores `productShopifyId` and the snapshot, and never fabricates if the economics fail. **Changed 2026-12-27 (Phase 6, Task 6):** the verdict now decides whether a brief is written. Only GO and PILOT go on; any other verdict, and economics that could not be read, end the request before a model call or a charge.
 - **Recalculation** (`POST /api/economics/brief`, rate-limited) runs when the merchant changes the maximum for this test (saved as the product's own `ad_test_limit`) or the test length, so the planner shows the engine's new answer.
 - **Saving the brief** (`PUT /api/campaigns/[id]`) recalculates on the server again. The product comes from the saved brief, never the request, and client-sent figures are never stored.
 
@@ -863,7 +863,7 @@ In ties the portfolio is named as binding only when it actually cut the budget.
 **Boundary tests** (`src/platform/boundaries.test.ts`):
 - No page, component, route or library imports the computing modules; only `src/modules/economics/` does.
 - The economics module never imports the AI SDK.
-- The only AI-calling file that imports the engine is the brief route, and there the engine call comes after the last model call.
+- The only AI-calling file that imports the engine is the brief route, and there the engine call comes after the last model call. (Since Phase 6 Task 6 it comes before the first one. The models receive the result as text and cannot reach the engine.)
 
 **Tests:**
 - **Snapshot and wording (6):** engine figures copied and round-tripped; strict parsing (tampered numbers and codes dropped); GO, insufficient data, do not launch, awaiting authority and unavailable wording; plain text; floor-only money.

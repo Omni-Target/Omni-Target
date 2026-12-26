@@ -8,6 +8,8 @@ import { AdPreview } from "../ad-preview";
 import { CopyField } from "../copy-field";
 import { CtaSelector } from "../cta-selector";
 import { CreativeHooksCard } from "../creative-hooks-card";
+import { OmissionsNotice } from "../omissions-notice";
+import type { SavedOmissions } from "@/lib/brief-omissions";
 import type { GeneratedCopy, AiInsights, CreativeHook } from "../types";
 
 export interface BriefVariation {
@@ -15,6 +17,8 @@ export interface BriefVariation {
   copy: GeneratedCopy;
   tone: string;
   aiInsights?: AiInsights | null;
+  /** What this attempt's brief records as left out (Phase 6, task 6). */
+  saved?: SavedOmissions | null;
 }
 
 const COCKPIT_TONES = [
@@ -49,6 +53,7 @@ export interface ReviewStepProps {
   onGenerateBrief: () => void;
   isFinalizing?: boolean;
   errorMsg?: string;
+  leftOut?: readonly string[];
   hooks?: CreativeHook[];
   hooksLoading?: boolean;
   hooksGenerationStatus?: "generated" | "fallback";
@@ -82,6 +87,7 @@ export function ReviewStep({
   onGenerateBrief,
   isFinalizing = false,
   errorMsg,
+  leftOut = [],
   hooks,
   hooksLoading = false,
   hooksGenerationStatus,
@@ -218,6 +224,8 @@ export function ReviewStep({
         </div>
       )}
 
+      <OmissionsNotice lines={leftOut} className="mb-6" />
+
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <div className="space-y-6 xl:col-span-8">
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -252,14 +260,16 @@ export function ReviewStep({
                   onCopy={onCopy}
                   emphasis="strong"
                 />
-                <CopyField
-                  label="Link description"
-                  value={generatedCopy.description}
-                  fieldKey="description"
-                  copiedField={copiedField}
-                  onCopy={onCopy}
-                  emphasis="muted"
-                />
+                {generatedCopy.description && (
+                  <CopyField
+                    label="Link description"
+                    value={generatedCopy.description}
+                    fieldKey="description"
+                    copiedField={copiedField}
+                    onCopy={onCopy}
+                    emphasis="muted"
+                  />
+                )}
               </div>
               <div className="mt-5">
                 <CtaSelector selectedCta={selectedCta} onSelect={onSelectCta} />
@@ -346,7 +356,7 @@ export function ReviewStep({
             </>
           ) : hooksLoading ? (
             <>
-              <Loader2 className="size-4 animate-spin" /> Adding your 3 creative angles…
+              <Loader2 className="size-4 animate-spin" /> Adding your creative angles…
             </>
           ) : (
             <>

@@ -1,5 +1,5 @@
-import { validateCopy } from "./campaigns/validate-copy";
-export { validateFactualClaims } from "./campaigns/factual-claims";
+import { wordingErrors } from "./campaigns/validate-copy";
+
 export interface TargetProductContext {
   id: string;
   title: string;
@@ -79,6 +79,11 @@ export function getForbiddenSiblingProducts(
     const siblingTokens = Array.from(tokenize(sibling.title));
     return siblingTokens.length > 0 && !siblingTokens.every((token) => targetTokens.has(token));
   });
+}
+
+/** A description without the names of the store's other products, which say nothing about this one. */
+export function withoutSiblingTitles(description: string, title: string, siblingTitles: readonly string[]): string {
+  return productEvidenceDescription({ id: "", title, description }, siblingTitles.map((sibling, index) => ({ id: `sibling-${index}`, title: sibling })));
 }
 
 function productEvidenceDescription(
@@ -167,8 +172,26 @@ export function areTitlesEquivalent(a?: string | null, b?: string | null): boole
 }
 
 /**
+ * The pairs of hooks that make the same point in the text customers read. Director notes describe camera treatment, so
+ * they do not count, and neither do the product's own words (its title, tags and description).
+ */
+export function repeatedHooks(
+  hooks: ReadonlyArray<Pick<CreativeHookResponse, "on_screen_text" | "primary_text_hook">>,
+  targetProduct: TargetProductContext,
+  catalog: CatalogItem[],
+): Array<{ earlier: number; later: number; shared: string[] }> {
+  const productTokens = tokenize(`${targetProduct.title} ${targetProduct.tags?.join(" ") || ""} ${productEvidenceDescription(targetProduct, catalog)}`);
+  const salient = hooks.map((hook) => extractSalientTokens(`${hook.on_screen_text || ""} ${hook.primary_text_hook || ""}`, productTokens));
+  return salient.flatMap((tokens, later) => salient.slice(0, later).flatMap((before, earlier) => {
+    const shared = [...before].filter((token) => tokens.has(token));
+    return shared.length >= 2 ? [{ earlier, later, shared }] : [];
+  }));
+}
+
+/**
  * Validates a generated Advantage+ single-SKU brief response against
- * angle uniqueness, target product title drift, and sibling SKU leaks.
+ * angle uniqueness, target product title drift, banned wording and sibling
+ * SKU leaks. What the hooks claim is checked apart (modules/creative/claims.ts).
  */
 export function validateBrief(
   response: GeneratedBriefResponse,
@@ -187,8 +210,6 @@ export function validateBrief(
   if (typeof response.target_product_title !== "string" || !response.target_product_title.trim()) {
     errors.push("Target product title is missing");
   }
-  const evidenceDescription = productEvidenceDescription(targetProduct, catalog);
-
   // Normalize exclamation marks on hooks into calm, premium punctuation
   for (const hook of response.creative_hooks || []) {
     if (hook.on_screen_text) {
@@ -199,30 +220,11 @@ export function validateBrief(
     }
   }
 
-  const factualEvidence = {
-    title: targetProduct.title,
-    description: evidenceDescription,
-    tags: targetProduct.tags || [],
-    product_type: targetProduct.product_type || "",
-  };
-  const hookEvidence = [
-    factualEvidence.title,
-    factualEvidence.description,
-    factualEvidence.product_type,
-  ].join(" ");
   for (const hook of response.creative_hooks || []) {
+    // The visual direction is not text a customer reads, so the wording rules skip it.
     errors.push(
-      ...validateCopy(
-        {
-          headline: hook.on_screen_text,
-          primaryText: hook.primary_text_hook,
-          description: "Elevated staple.", // Neutral placeholder so visual_cue is not judged as consumer ad copy
-          cta: "Shop Now",
-        },
-        hookEvidence,
-        [],
-        factualEvidence,
-      ).map((error) => `Hook ${hook.angle}: ${error}`)
+      ...wordingErrors(`${hook.on_screen_text} ${hook.primary_text_hook}`)
+        .map((error) => `Hook ${hook.angle}: ${error}`)
     );
   }
 
@@ -235,35 +237,11 @@ export function validateBrief(
     errors.push(`Duplicate angle detected: ${angles.join(", ")}`);
   }
 
-  const allProductTokens = tokenize(
-    `${targetProduct.title} ${targetProduct.tags?.join(" ") || ""} ${evidenceDescription}`
-  );
   // 2. Cross-hook customer-facing claim overlap detection.
-  // Director notes describe camera treatment rather than ad claims.
-  // Uses allProductTokens (including description) so legitimate product attributes
-  // (e.g. linen, cowrie, breathable) don't trigger false overlap errors between hooks.
-  if ((response.creative_hooks?.length || 0) >= 2) {
-    const hookProfiles = (response.creative_hooks || []).map((hook) => ({
-      angle: hook.angle,
-      salient: extractSalientTokens(
-        `${hook.on_screen_text || ""} ${hook.primary_text_hook || ""}`,
-        allProductTokens
-      ),
-    }));
-
-    for (let i = 0; i < hookProfiles.length; i++) {
-      for (let j = i + 1; j < hookProfiles.length; j++) {
-        const shared: string[] = [];
-        for (const token of hookProfiles[i].salient) {
-          if (hookProfiles[j].salient.has(token)) shared.push(token);
-        }
-        if (shared.length >= 2) {
-          errors.push(
-            `Hooks "${hookProfiles[i].angle}" and "${hookProfiles[j].angle}" share overlapping claims [${shared.slice(0, 4).join(", ")}]. Regenerate one using a genuinely distinct angle that does not centre on these terms.`
-          );
-        }
-      }
-    }
+  for (const { earlier, later, shared } of repeatedHooks(response.creative_hooks, targetProduct, catalog)) {
+    errors.push(
+      `Hooks "${angles[earlier]}" and "${angles[later]}" share overlapping claims [${shared.slice(0, 4).join(", ")}]. Regenerate one using a genuinely distinct angle that does not centre on these terms.`
+    );
   }
 
   // 3. Filter sibling products dynamically (Token-Subset Exclusion & Description Reference Exclusion)
@@ -350,43 +328,7 @@ export function sanitizeLeakedTokens(
   };
 }
 
-/** A final gate shared by every hook generation route. */
-export function finalizeCreativeHooks(
-  response: GeneratedBriefResponse,
-  targetProduct: TargetProductContext,
-  catalog: CatalogItem[],
-): GeneratedBriefResponse | null {
-  if (!response || !Array.isArray(response.creative_hooks) ||
-      response.creative_hooks.some((hook) =>
-        !hook || typeof hook !== "object" ||
-        [hook.angle, hook.visual_cue, hook.on_screen_text, hook.primary_text_hook]
-          .some((field) => typeof field !== "string")
-      ) || typeof response.target_product_title !== "string" ||
-      !areTitlesEquivalent(response.target_product_title, targetProduct.title)) return null;
-
-  // Canonicalize to target product's official catalog title
-  const canonicalResponse: GeneratedBriefResponse = {
-    ...response,
-    target_product_title: targetProduct.title,
-  };
-
-  // Replacing a sibling inside public copy can turn "Pair with X" into a
-  // nonsensical self-reference. Use the verified fallback for that case.
-  const forbiddenSiblings = getForbiddenSiblingProducts(targetProduct, catalog);
-  const customerCopyHasSibling = canonicalResponse.creative_hooks.some((hook) =>
-    forbiddenSiblings.some((sibling) => {
-      const pattern = siblingTitlePattern(sibling.title);
-      return pattern?.test(`${hook.on_screen_text} ${hook.primary_text_hook}`) || false;
-    })
-  );
-  if (customerCopyHasSibling) return null;
-  const sanitized = sanitizeLeakedTokens(canonicalResponse, targetProduct, catalog);
-  return validateBrief(sanitized, targetProduct, catalog).length === 0
-    ? sanitized
-    : null;
-}
-
-const VERIFIED_FEATURES = [
+const RECORDED_FEATURES = [
   { pattern: /\bcowrie\b/i, label: "cowrie details" },
   { pattern: /\bhand[- ]beaded\b/i, label: "hand-beaded details" },
   { pattern: /\bembroider(?:y|ed)\b/i, label: "embroidered details" },
@@ -404,12 +346,12 @@ const VERIFIED_FEATURES = [
 ];
 
 /** Construct conservative hooks only when the merchant supplied a usable product fact. */
-export function buildVerifiedFallbackHooks(
+export function buildRecordedFactHooks(
   targetProduct: TargetProductContext,
   catalog: CatalogItem[],
 ): CreativeHookResponse[] | null {
   const description = productEvidenceDescription(targetProduct, catalog).replace(/<[^>]*>/g, " ");
-  const feature = VERIFIED_FEATURES.find(({ pattern }) => {
+  const feature = RECORDED_FEATURES.find(({ pattern }) => {
     const match = pattern.exec(description);
     if (!match) return false;
     const precedingWords = description.slice(Math.max(0, match.index - 35), match.index);

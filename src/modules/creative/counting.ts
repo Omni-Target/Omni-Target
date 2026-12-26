@@ -39,13 +39,23 @@ export function countWords(text: string): number {
   return prepare(text.replace(/\s+/gu, " ")).match(WORD)?.length ?? 0;
 }
 
-export function countSentences(text: string): number {
-  return prepare(text)
-    .split(LINE_BREAK)
-    .flatMap((line) => line.split(SENTENCE_BREAK))
-    .filter((part) => HAS_WORD.test(part))
-    .length;
+/** The text's sentences, whole and in order, by the rules that count them. */
+export function sentences(text: string): string[] {
+  const whole = text.normalize("NFC");
+  // A full stop that ends no sentence is covered, at the same length, so the pieces are cut from the text itself.
+  const cover = (fill: string) => (part: string) => fill.repeat(part.length);
+  const covered = whole.replace(KEYCAP, cover(" ")).replace(URL_OR_DOMAIN, cover("x")).replace(ABBREVIATION, cover("x")).replace(INITIALS, cover("x"));
+  const parts: string[] = [];
+  let start = 0;
+  for (const match of [...covered.matchAll(new RegExp(`${LINE_BREAK.source}|${SENTENCE_BREAK.source}`, "gu")), null]) {
+    const end = match ? match.index : whole.length;
+    if (HAS_WORD.test(covered.slice(start, end))) parts.push(whole.slice(start, end).trim());
+    start = match ? match.index + match[0].length : end;
+  }
+  return parts;
 }
+
+export const countSentences = (text: string): number => sentences(text).length;
 
 /** Unicode code points after NFC, so an emoji outside the basic plane is one, not two. */
 export function countCharacters(text: string): number {

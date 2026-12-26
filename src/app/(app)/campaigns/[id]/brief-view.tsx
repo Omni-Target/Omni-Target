@@ -21,6 +21,8 @@ import type {
 } from "@/lib/brief-pdf-types";
 import { buildBriefPdfPayload, buildBriefText } from "@/lib/campaigns/brief";
 import { savedMaxTestBudget } from "@/lib/budget-plan";
+import { savedOfferValidUntil } from "@/lib/offer-validity";
+import { omissionLines } from "@/lib/brief-omissions";
 import { parseBriefEconomics, type BriefEconomics } from "@/lib/brief-economics";
 import { parseBriefAssessment, type BriefAssessment } from "@/lib/brief-assessment";
 
@@ -41,6 +43,11 @@ interface BriefData {
   economics?: unknown;
   /** Phase 5: the product's recorded assessment snapshot. */
   assessment?: unknown;
+  /** Phase 6, task 6: what the version's claims rest on, and the record for hooks recovered later. */
+  evidence?: unknown;
+  recovered_hooks_evidence?: unknown;
+  /** Phase 6, task 6: what was corrected or left out. */
+  corrections?: unknown;
   generatedAt?: string;
   brandName?: string;
   productName?: string;
@@ -147,7 +154,7 @@ export function BriefView({
       return {
         ...bd.aiInsights,
         creative_hooks: recoveredHooks ?? bd.creative_hooks ?? bd.aiInsights.creative_hooks,
-        creative_hooks_status: recoveredHooks?.length === 3
+        creative_hooks_status: recoveredHooks?.length
           ? "generated"
           : bd.aiInsights.creative_hooks_status,
         advantage_plus_guidance:
@@ -157,7 +164,7 @@ export function BriefView({
     if (recoveredHooks || bd.creative_hooks || bd.advantage_plus_guidance) {
       return {
         creative_hooks: recoveredHooks ?? bd.creative_hooks,
-        creative_hooks_status: recoveredHooks?.length === 3 ? "generated" : undefined,
+        creative_hooks_status: recoveredHooks?.length ? "generated" : undefined,
         advantage_plus_guidance: bd.advantage_plus_guidance,
       } as AiInsights;
     }
@@ -166,6 +173,12 @@ export function BriefView({
   const storeInsights = bd.storeInsights ?? null;
   const gatewayInsight = bd.gatewayInsight ?? null;
   const isNewLaunch = bd.isNewLaunch ?? false;
+  const offerValidUntil = savedOfferValidUntil(bd);
+  const { corrections, recovered_hooks_evidence, recovered_creative_hooks } = bd;
+  const leftOut = useMemo(
+    () => omissionLines({ corrections, recovered_hooks_evidence, recovered_creative_hooks }, productName, aiInsights?.creative_hooks),
+    [corrections, recovered_hooks_evidence, recovered_creative_hooks, productName, aiInsights],
+  );
   const productPrice = bd.productPrice ?? (campaign.product_price ? Number(campaign.product_price) : undefined);
 
   // The copy shown + exported is whichever variation is being viewed.
@@ -256,6 +269,8 @@ export function BriefView({
         maxTestBudget,
         economics,
         assessment,
+        offerValidUntil,
+        leftOut,
       }),
     [
       maxTestBudget,
@@ -276,6 +291,8 @@ export function BriefView({
       selectedIntlStrategyIndex,
       gatewayInsight,
       isNewLaunch,
+      offerValidUntil,
+      leftOut,
     ],
   );
 
@@ -300,6 +317,8 @@ export function BriefView({
       maxTestBudget,
       economics,
       assessment,
+      offerValidUntil,
+      leftOut,
     });
     navigator.clipboard.writeText(briefText);
     setCopiedField("full-brief");
@@ -323,8 +342,8 @@ export function BriefView({
         }),
       });
       const result = await response.json();
-      if (!response.ok || !Array.isArray(result.creative_hooks) || result.creative_hooks.length !== 3) {
-        throw new Error(result.error || "Could not generate verified hooks. Please try again.");
+      if (!response.ok || !Array.isArray(result.creative_hooks) || result.creative_hooks.length === 0) {
+        throw new Error(result.error || "Could not generate usable hooks. Please try again.");
       }
       setLocalRecoveredHooks((current) => ({ ...current, [activeVersionId]: result.creative_hooks }));
       queryClient.invalidateQueries({ queryKey: BRIEFS_QUERY_KEY });
@@ -451,6 +470,8 @@ export function BriefView({
             setMaxTestBudget={hasEconomics ? changeMaxTestBudget : setMaxTestBudget}
             economics={economics}
             assessment={assessment}
+            offerValidUntil={offerValidUntil}
+            leftOut={leftOut}
             recalculating={recalculating}
             onConfirmZeroCost={hasEconomics ? () => void recalculate(undefined, selectedDuration, true) : undefined}
           />

@@ -5,6 +5,7 @@ import {
   rescaleDailyBudgetForDuration,
 } from "@/lib/campaigns/brief";
 import { buildBriefHTML } from "@/lib/brief-html-template";
+import { parseBriefPdfParams } from "@/lib/brief-pdf-schema";
 import { formatCurrency } from "@/lib/currency";
 import type {
   AiInsights,
@@ -309,8 +310,8 @@ describe("buildBriefText", () => {
     expect(text).toContain("Campaign Type: Manual Sales with Advantage+ Audience");
     expect(text).toContain("Optimization Event: Purchase");
     expect(text).toContain("confirm the Purchase event is active");
-    expect(text).toContain("Suggested Age: 25 — 45");
-    expect(text).toContain("Suggested Gender: Women");
+    expect(text).toContain("AI-Suggested Age (not customer data): 25 — 45");
+    expect(text).toContain("AI-Suggested Gender (not customer data): Women");
     expect(text).toContain("Suggested Interests (AI Starting Hints): Fashion, Shopping");
     // S0.6: no revenue-derived budget; the merchant has not set a cap yet.
     expect(text).toContain("No budget recommendation yet");
@@ -718,13 +719,28 @@ describe("buildBriefHTML tests", () => {
     }
     expect(html).toContain("No budget recommendation yet");
     expect(html).toContain("3 Creative angles to test");
-    expect(html).toContain("Suggested starting age");
+    expect(html).toContain("AI-suggested starting age");
+    expect(html).toContain("not measured from your customers");
     expect(html).toContain("Strong interest: shoppers adding to cart, but drop-offs before checkout");
     // BIZ-05: no unit cost in this fixture, so no cost-per-sale number is invented.
     expect(html).toContain("No unit cost is recorded in Shopify");
     expect(html).not.toContain("Target ad spend per sale");
     expect(html).toContain("Founder Profit Check: Money Made − Ad Spend − Product Cost − Delivery − Payment Fees = Real Cash in Pocket");
     expect(html).not.toContain("TikTok");
+  });
+
+  it("shows a brief that kept one hook and no description, naming only what it has (Phase 6, task 6)", async () => {
+    const insights = baseInsights(1);
+    insights.creative_hooks = insights.creative_hooks!.slice(0, 1);
+    const shared = { goal: "Drive Website Sales", generatedCopy: { ...copy, description: "" }, selectedCta: "Shop Now", aiInsights: insights, storeInsights: null, selectedDuration: 14, selectedStrategyIndex: 1 };
+    const payload = buildBriefPdfPayload({ ...shared, brandName: "Acme", productName: "Tee", gatewayInsight: null, isNewLaunch: false });
+    expect(payload.creative_hooks).toHaveLength(1);
+    const html = await buildBriefHTML(payload);
+    expect(html).toContain("1 Creative angle to test");
+    expect(html).not.toMatch(/LINK DESCRIPTION|Angle 2|Angle 3|and Description from Page 2/);
+    const text = buildBriefText(shared);
+    expect(text).toContain("Hook 1 [");
+    expect(text).not.toMatch(/Hook 2|DESCRIPTION:/);
   });
 
   it("does not render budget currency-conversion tips derived from withdrawn amounts (S0.6)", async () => {
@@ -1125,5 +1141,28 @@ describe("BIZ-05: no profitability promises in the brief", () => {
     expect(html).toContain("No unit cost is recorded in Shopify");
     expect(html).not.toContain(formatCurrency(18, "USD")); // 35% of 50 rounded
     expect(html).not.toMatch(PROFIT_CLAIMS);
+  });
+});
+
+describe("when an offer the copy states ends (Phase 6, task 6)", () => {
+  const input = (offerValidUntil?: string | null) => ({
+    brandName: "Kasa", productName: "Tee", goal: "Drive Website Sales", generatedCopy: copy, selectedCta: "Shop Now", aiInsights: baseInsights(),
+    storeInsights: null, selectedDuration: 14, selectedStrategyIndex: 1, gatewayInsight: null, isNewLaunch: false, offerValidUntil,
+  });
+  const LINE = "Offer valid until January 31, 2027 at 11:00 PM UTC";
+  /** The PDF route's check, on the payload as the browser sends it. */
+  const sent = (payload: unknown) => parseBriefPdfParams(JSON.parse(JSON.stringify(payload)));
+
+  it("is shown in the copied text and the PDF, and nothing is shown without an offer", async () => {
+    const until = "2027-01-31T23:00:00.000Z";
+    expect(buildBriefText(input(until))).toContain(LINE);
+    const payload = buildBriefPdfPayload(input(until));
+    expect(sent(payload)).toEqual({ ok: true, params: expect.objectContaining({ offerValidUntil: until }) });
+    expect(await buildBriefHTML(payload)).toContain(LINE);
+    for (const none of [undefined, null]) {
+      expect(buildBriefText(input(none))).not.toContain("Offer valid until");
+      expect(sent(buildBriefPdfPayload(input(none)))).toMatchObject({ ok: true });
+      expect(await buildBriefHTML(buildBriefPdfPayload(input(none)))).not.toContain("Offer valid until");
+    }
   });
 });

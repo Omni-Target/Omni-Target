@@ -29,9 +29,14 @@ async function metaTracking(shopDomain: string): Promise<AssessmentInputs["readi
   }
 }
 
-/** Gathers the product's evidence, assesses it, and records the assessment with its inputs (0064). */
+/**
+ * Gathers the product's evidence, assesses it, and records the assessment with its inputs (0064). `onReadiness` receives
+ * the assessment as soon as the verdict and the readiness are settled, before the guidance, which asks Meta and can be
+ * slow. The guidance changes neither.
+ */
 export async function assessAndRecordProduct(params: {
   shopKey: number; shopDomain: string; productId: number; economicsRunId: string; requestedBy: string; now?: Date;
+  onReadiness?: (assessment: ProductAssessment) => void;
 }): Promise<{ id: string; inputs: AssessmentInputs; assessment: ProductAssessment }> {
   const { shopKey, productId } = params;
   const now = params.now ?? new Date();
@@ -45,6 +50,11 @@ export async function assessAndRecordProduct(params: {
   ]);
   if (!page) throw new Error("the product is not in the synced store data");
   const quality = (insights?.data.products.find((p) => String(p.id) === String(productId))?.quality ?? null) as ProductQuality | null;
+  const settled: AssessmentInputs = {
+    version: ASSESSMENT_VERSION, product_id: productId, assessed_at: now.toISOString(), recommendation,
+    readiness: { product: page.product, quality, policies: shop.policies, tracking }, geography: null, channels: null, interests: null,
+  };
+  params.onReadiness?.(assessProduct(settled));
   const guide = guidanceAllowed(recommendation.verdict);
   const [geography, channels, interests] = guide
     ? await Promise.all([
@@ -54,8 +64,7 @@ export async function assessAndRecordProduct(params: {
     ])
     : [null, null, null];
   const inputs: AssessmentInputs = {
-    version: ASSESSMENT_VERSION, product_id: productId, assessed_at: now.toISOString(), recommendation,
-    readiness: { product: page.product, quality, policies: shop.policies, tracking },
+    ...settled,
     geography: geography ? { evidence: geography, context: shop.context, requires_shipping: page.requires_shipping } : null,
     channels,
     interests: interests ? { inputs: interests.inputs, research: interests.research, unavailable: interests.unavailable } : null,
@@ -71,8 +80,13 @@ export async function assessAndRecordProduct(params: {
   return { id, inputs, assessment };
 }
 
-/** The brief's assessment snapshot for its product, from the economics run the brief just recorded. */
-export async function assessmentForBrief(params: { userId: string; productId: unknown; economics: BriefEconomics | null | undefined }): Promise<BriefAssessment> {
+/**
+ * The brief's assessment snapshot for its product, from the economics run the brief just recorded. `onReadiness` receives
+ * it early, with the readiness and no guidance; it is not called when the product cannot be assessed.
+ */
+export async function assessmentForBrief(params: {
+  userId: string; productId: unknown; economics: BriefEconomics | null | undefined; onReadiness?: (assessment: BriefAssessment) => void;
+}): Promise<BriefAssessment> {
   const workspace = await currentWorkspaceFor(params.userId);
   if (!workspace || workspace.status !== "active" || !workspace.shop_domain) return unavailableAssessment("shop_not_connected");
   const productId = Number(params.productId);
@@ -85,7 +99,7 @@ export async function assessmentForBrief(params: { userId: string; productId: un
     const shopKey = await shopKeyFor(workspace.shop_domain);
     if (shopKey === null) return unavailableAssessment("shop_not_connected");
     const { id, assessment } = await assessAndRecordProduct({ shopKey, shopDomain: workspace.shop_domain, productId, economicsRunId: runId,
-      requestedBy: params.userId });
+      requestedBy: params.userId, onReadiness: (early) => params.onReadiness?.(toBriefAssessment(early, "")) });
     return toBriefAssessment(assessment, id);
   } catch (error) {
     log.error("Product assessment failed", { productId }, error);

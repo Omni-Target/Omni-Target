@@ -38,6 +38,7 @@ import {
 } from "@/components/campaigns/use-campaign-form";
 import { buildGenerationContext, productIdForName } from "@/lib/campaigns/insights";
 import { buildBriefPdfPayload, buildBriefText } from "@/lib/campaigns/brief";
+import { omissionLines } from "@/lib/brief-omissions";
 import { parseBriefEconomics, type BriefEconomics } from "@/lib/brief-economics";
 import { parseBriefAssessment, type BriefAssessment } from "@/lib/brief-assessment";
 import {
@@ -582,6 +583,7 @@ function CampaignsContent() {
           copy: generatedCopyData,
           tone: activeTone,
           aiInsights: data.aiInsights,
+          saved: { corrections: data.briefData?.corrections },
         };
         const next = isRegeneration ? [...prev, entry] : [entry];
         setSelectedVariationIndex(next.length - 1);
@@ -690,8 +692,8 @@ function CampaignsContent() {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Could not generate hooks. Please try again.");
       const hooks = result.creative_hooks as AiInsights["creative_hooks"];
-      if (hooks?.length !== 3) {
-        throw new Error("Could not generate three verified hooks. Please try again.");
+      if (!hooks?.length) {
+        throw new Error("Could not generate usable hooks. Please try again.");
       }
       const updateInsights = (current: AiInsights | null | undefined): AiInsights => ({
         ...(current ?? {}),
@@ -701,7 +703,7 @@ function CampaignsContent() {
       setProductAiInsights((current) => updateInsights(current));
       setVariations((current) => current.map((variation, index) =>
         index === selectedVariationIndex
-          ? { ...variation, aiInsights: updateInsights(variation.aiInsights) }
+          ? { ...variation, aiInsights: updateInsights(variation.aiInsights), saved: { ...variation.saved, recovered_creative_hooks: hooks, recovered_hooks_evidence: { omitted: result.omitted } } }
           : variation
       ));
     } catch (error) {
@@ -1056,6 +1058,7 @@ function CampaignsContent() {
               onGenerateBrief={handleGenerateBrief}
               isFinalizing={isFinalizingBrief}
               errorMsg={errorMsg}
+              leftOut={omissionLines(variations[selectedVariationIndex]?.saved, productName, variations[selectedVariationIndex]?.aiInsights?.creative_hooks)}
               hooks={
                 variations[selectedVariationIndex]?.aiInsights?.creative_hooks ??
                 effectiveAiInsights?.creative_hooks

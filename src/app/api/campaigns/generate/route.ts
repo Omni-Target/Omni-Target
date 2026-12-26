@@ -1,8 +1,11 @@
 import { fetchSafeImage } from "@/lib/safe-image-fetch";
 import { createHash, randomUUID } from "node:crypto";
 import { buildGenerationContext } from "@/lib/campaigns/insights";
-import { normalizeCopyPunctuation, validateCopy } from "@/lib/campaigns/validate-copy";
-import { buildCopyValidationEvidence } from "@/lib/campaigns/copy-evidence";
+import { normalizeCopyPunctuation } from "@/lib/campaigns/validate-copy";
+import { pruneBrief, type BriefRules } from "@/lib/campaigns/brief-repair";
+import { decisionsFor, renderNameRule, type BriefContext } from "@/lib/campaigns/brief-context";
+import { paidEligibility } from "@/lib/campaigns/paid-eligibility";
+import type { BriefAssessment } from "@/lib/brief-assessment";
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/api/require-user";
 import { enforceRateLimit } from "@/lib/api/rate-limit";
@@ -17,10 +20,10 @@ import {
   ModelCallError,
   modelAccessConfigured,
   PRICE_VERSION,
-  settleModelAttempt,
   startGenerationRun,
   type FailureCode,
   type ModelContentBlockParam,
+  type RefusedClaim,
 } from "@/platform/ai/gateway";
 import { promptVersion } from "@/platform/ai/attempts";
 import { COPY_SYSTEM } from "@/lib/campaigns/copy-prompt";
@@ -30,14 +33,17 @@ import { getBriefVersions, getCampaign, getGenerationReceipt } from "@/modules/c
 import { boundBriefEvidence } from "@/modules/briefs/evidence";
 import sharp from "sharp";
 import {
-  CreativeHookGenerationError,
-  generateCreativeHooksOnly,
+  BriefContentError,
+  briefTarget,
+  finishBrief,
   generateRecommendations,
+  recordReview,
+  siblingCatalog,
 } from "@/lib/insights-engine";
-import type { MetaRecommendations } from "@/lib/insights-engine";
-import { TargetingGenerationError, assertUsableRecommendations } from "@/lib/campaigns/generation-guard";
+import type { BriefWriting, MetaRecommendations } from "@/lib/insights-engine";
+import { TargetingGenerationError, assertUsableTargeting } from "@/lib/campaigns/generation-guard";
 import { assessmentForBrief } from "@/modules/intelligence/assessment-service";
-import { checkReusedHooks, reusableRecommendationsFromVersions } from "@/lib/campaigns/reuse-insights";
+import { reusableRecommendationsFromVersions, wellFormedHooks } from "@/lib/campaigns/reuse-insights";
 import { canonicalRegenerationProduct } from "@/lib/campaigns/regeneration-product";
 import type { StoreData, StoreProduct, TargetProduct } from "@/lib/store-data";
 
@@ -48,6 +54,7 @@ import {
   merchantDescriptionFor,
   redraftEvidencePackage,
   sealEvidencePackage,
+  type EvidenceSource,
 } from "@/modules/briefs/evidence-package/build";
 import { canonicalString, sha256Hex } from "@/modules/briefs/evidence-package/canonical";
 import {
@@ -64,14 +71,14 @@ import {
 } from "@/modules/briefs/evidence-package/prompt";
 import { parseGenerateRequest } from "@/modules/briefs/evidence-package/request";
 import { loadEvidenceSource, loadStoredEvidencePackage } from "@/modules/briefs/evidence-package/repository";
-import { revalidate, type ClaimMapping } from "@/modules/briefs/evidence-package/revalidate";
+import { claimEvidenceFromPackage, claimEvidenceFromSnapshot, claimRecord } from "@/modules/briefs/evidence-package/claim-evidence";
 import { targetingInputsFromPackage } from "@/modules/briefs/evidence-package/targeting";
 import { EVIDENCE_RULES_VERSION, type EvidencePackage } from "@/modules/briefs/evidence-package/types";
 import { eligibleCtas, LEGACY_CTAS } from "@/modules/briefs/evidence-package/cta-eligibility";
 import { TEXT_COUNT_RULES_VERSION } from "@/modules/creative/counting";
 import { CTA_MAP_VERSION } from "@/modules/creative/cta";
-import { copyContract, type CopyOutput } from "@/modules/creative/output-schema";
-import { copyLimitErrors, ruleIds } from "@/modules/creative/structure";
+import { copyContract } from "@/modules/creative/output-schema";
+import { refusal, restrictedTitleClaims, type ClaimEvidence, type UnsupportedClaim } from "@/modules/creative/claims";
 import { META_API_VERSION } from "@/lib/meta-api";
 import { TIMING_TEMPLATE_VERSION, timingFromOrders } from "@/lib/recommendation-evidence";
 
@@ -101,11 +108,35 @@ interface SavedProduct {
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const SAME_PRODUCT_REQUIRED = "Voice variations require the same saved product details. Start a new brief if the product changed.";
 
-const HOOKS_STYLE_MESSAGE = "The creative hooks did not meet the writing rules. Please retry. No credit was charged.";
+/**
+ * How long the brief waits for the product's verdict and readiness, which are database reads. They decide whether it may be
+ * written at all, so a brief never goes on without them: past this, the request ends uncharged.
+ */
+const ELIGIBILITY_WAIT_MS = 20_000;
+/**
+ * How long the first model call waits for the guidance (places, channels, interests), from the same start. Meta confirms the
+ * interests one request at a time, so it can be slow. A brief is then written without it, and still saved with it.
+ */
+const GUIDANCE_WAIT_MS = 15_000;
+/** How long a refusal waits for the assessment it rests on to be recorded. */
+const REFUSAL_RECORD_WAIT_MS = 3_000;
+
+/** The result, or null when it takes longer than this. The work itself goes on. */
+async function within<T>(work: Promise<T>, ms: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), ms); });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
 
 /** A coded failure before the commit: nothing was saved or charged, so the browser stops waiting (task 3). */
-function coded(code: FailureCode, requestId: string | null, message?: string) {
-  return NextResponse.json(failureBody(code, requestId, message), { status: failureStatus(code) });
+function coded(code: FailureCode, requestId: string | null, message?: string, claims?: readonly RefusedClaim[]) {
+  return NextResponse.json(failureBody(code, requestId, message, claims), { status: failureStatus(code) });
+}
+
+/** Nothing usable was left without wording the brief may not use (task 6): which wording, and what it would need. */
+function claimsRefused(unsupported: readonly UnsupportedClaim[], requestId: string | null) {
+  const { message, claims } = refusal(unsupported, "Please retry, or add the missing detail to the product. No credit was charged.");
+  return coded("claims_unsupported", requestId, message, claims);
 }
 
 /**
@@ -284,10 +315,12 @@ export async function POST(request: Request) {
     // Task 5 (I4): the buttons this product qualifies for now, decided before the model is called. The model can answer
     // with no other. A variation keeps its package's facts, so the mirror is read again for this alone: what was on sale,
     // published or discounted when the package was captured says nothing about today.
+    // Offers and store policies are checked against the same reading (task 6): without it, the brief may state neither.
     let ctas = LEGACY_CTAS;
+    let current: EvidenceSource | null = source;
     if (plan.kind === "package") {
-      const current = source ?? await loadEvidenceSource(workspaceId, userId!, plan.draft.product.shopify_id).catch((error) => {
-        console.warn("[Call to action] The current mirror could not be read; offering Learn More only:", error);
+      current ??= await loadEvidenceSource(workspaceId, userId!, plan.draft.product.shopify_id).catch((error) => {
+        console.warn("[Current mirror] It could not be read; offering Learn More only, and no offer or policy claim:", error);
         return null;
       });
       ctas = eligibleCtas({ pkg: plan.draft, source: current, now: new Date() });
@@ -312,31 +345,96 @@ export async function POST(request: Request) {
       hasUploadPath: imageUrl?.includes("/upload/")
     });
 
-    // Task 4 (G): the catalogue facts in the prompt are the package's, as captured (a legacy variation's: the saved
-    // brief's and the server snapshot's). The merchant's own notes are shown apart, as context. Sibling products stay in code.
-    const settings = {
-      brandName,
-      audience: targetAudience,
-      goal: campaignGoal,
-      tone: tonePreference,
-      media: isVideo ? "video" as const : imageUrl ? "image" as const : "none" as const,
-    };
-    // Task 4, the 2026-12-06 decision: catalogue facts stay as the package captured them, while the product's and the
-    // store's performance figures (role, new-launch status, order value, top locations and channel, unit cost) are this
-    // snapshot's. They are recorded with the version, with the snapshot's identity and time, because shop_insights is
-    // overwritten on each recompute. They are never written into the package or its hash.
-    const reference = { shopKey: snapshotShopKey, computedAt: insights.computedAt };
-    const targeting = reusableRecommendations ? "reused" : "generated";
-    let packageMetrics: PackagePerformanceMetrics | null = null;
-    let copyInput: CopyPromptInput;
+    // The product the brief is written for, and what its text is held to (task 6): what the merchant says about the product,
+    // judged anew at each check because an offer can end while the brief is being written. A package-backed brief: the
+    // package's product, facts and siblings, the merchant's notes and brand, with offers and policies from the mirror as read
+    // above. A legacy variation: the saved product, matched by name in the snapshot.
+    const productName = plan.kind === "package" ? plan.draft.product.title : plan.productName;
+    let targetProductOverride: TargetProduct;
+    let targetingSnapshot: StoreData;
+    let productShopifyId: string | null;
+    let evidenceAt: (now: Date) => ClaimEvidence;
     if (plan.kind === "package") {
-      packageMetrics = packagePerformanceMetrics({ pkg: plan.draft, snapshot, reference, targeting });
-      copyInput = copyPromptInputFromPackage(plan.draft, settings, plan.merchantDescription, packageMetrics);
+      const { draft, merchantDescription } = plan;
+      const inputs = targetingInputsFromPackage(draft, snapshot, imageUrl);
+      targetProductOverride = inputs.product;
+      targetingSnapshot = inputs.snapshot;
+      productShopifyId = String(draft.product.shopify_id);
+      evidenceAt = (now) => claimEvidenceFromPackage(draft, current, now, { brandName, notes: merchantDescription });
     } else {
-      copyInput = copyPromptInputFromLegacyBrief({ snapshot, saved: plan, settings });
+      const storeProducts = (snapshot.products || []) as StoreProduct[];
+      const matchedProduct = storeProducts.find(
+        (p) =>
+          p.name.trim().toLowerCase() === productName.trim().toLowerCase() ||
+          (p.id && String(p.id) === String(productName))
+      );
+      const parsedPrice =
+        parseFloat(String(plan.productPrice || "0").replace(/[^0-9.]/g, "")) ||
+        matchedProduct?.price ||
+        Math.round(snapshot.orders?.average_order_value || 50);
+      targetProductOverride = {
+        ...(matchedProduct || {}),
+        id: matchedProduct?.id || "selected-product",
+        name: productName,
+        description: plan.productDescription || matchedProduct?.description || "",
+        price: parsedPrice,
+        units_sold: matchedProduct?.units_sold || 0,
+        revenue: matchedProduct?.revenue || 0,
+        in_stock: matchedProduct?.in_stock ?? true,
+        collection: matchedProduct?.collection || matchedProduct?.product_type || "",
+        image_url: imageUrl || matchedProduct?.image_url || "",
+        should_advertise: true,
+        tags: matchedProduct?.tags && matchedProduct.tags.length > 0 ? matchedProduct.tags : [],
+        product_type: matchedProduct?.product_type || matchedProduct?.collection || "",
+        has_partial_stock: matchedProduct?.has_partial_stock ?? false,
+        in_stock_variant_count: matchedProduct?.in_stock_variant_count || 1,
+        total_variant_count: matchedProduct?.total_variant_count || 1,
+      };
+      targetingSnapshot = snapshot;
+      productShopifyId = matchedProduct?.id ?? null;
+      const evidence = claimEvidenceFromSnapshot({
+        title: productName,
+        brandName,
+        description: matchedProduct?.description,
+        catalogClaims: matchedProduct?.catalog_claims,
+        siblingTitles: storeProducts.filter((product) => product !== matchedProduct).map((product) => product.name),
+      });
+      evidenceAt = () => evidence;
     }
-    const performanceMetrics: PerformanceMetrics = packageMetrics ?? legacyPerformanceMetrics({ snapshot, reference, targeting });
-    const textContent = renderCopyPrompt(copyInput);
+    // The other products' names stay in code: no brief may use one, and no prompt carries one (task 4).
+    const target = briefTarget(targetProductOverride);
+    const siblings = siblingCatalog(targetingSnapshot, plan.kind === "package" ? plan.draft.code_only.sibling_titles : undefined);
+    const rulesAt = (now: Date): BriefRules => ({ evidence: evidenceAt(now), target, catalog: siblings });
+
+    // Phase 4: the product's economics and budget, from the deterministic engine. Phase 5: then its recorded assessment
+    // (readiness; for GO and PILOT, where buyers are, which channels sell it and the interests Meta confirmed). Both are
+    // decided and recorded here, once, before any model is called.
+    const decidedFrom = Date.now();
+    let decidedAfterMs = 0;
+    let settle: (assessment: BriefAssessment) => void = () => undefined;
+    const readiness = new Promise<BriefAssessment>((resolve) => { settle = resolve; });
+    const economicsRun = economicsForBrief({ userId: userId!, productId: productShopifyId, testDays: 14 });
+    const decided = economicsRun.then(async (economics) => {
+      const assessment = await assessmentForBrief({ userId: userId!, productId: productShopifyId, economics, onReadiness: settle });
+      decidedAfterMs = Date.now() - decidedFrom;
+      return { economics, assessment };
+    });
+    const settled = Promise.all([economicsRun, Promise.race([readiness, decided.then(({ assessment }) => assessment)])]);
+    const decidedInTime = within(decided, GUIDANCE_WAIT_MS);
+    for (const work of [decided, settled, decidedInTime]) work.catch(() => undefined); // each is awaited below
+
+    // Every brief is for a paid ad, so the product must be one Phases 4 and 5 allow to be advertised (owner decision
+    // 2026-12-27). It is checked here, before any model, image or debit, and a verdict that is missing allows nothing.
+    const [economicsNow, readinessNow] = (await within(settled, ELIGIBILITY_WAIT_MS).catch((error) => {
+      console.error("[Eligibility] The product's economics or readiness could not be read:", error);
+      return null;
+    })) ?? [null, null];
+    const eligibility = paidEligibility(economicsNow, readinessNow);
+    if (!eligibility.eligible) {
+      console.warn("[Eligibility] No brief written", { requestId, code: eligibility.code, verdict: economicsNow?.verdict ?? null, readiness: readinessNow?.readiness?.status ?? null });
+      await within(decided, REFUSAL_RECORD_WAIT_MS).catch(() => undefined);
+      return coded(eligibility.code, requestId, eligibility.message);
+    }
 
     const messageContent: ModelContentBlockParam[] = [];
 
@@ -511,82 +609,47 @@ export async function POST(request: Request) {
       lastVisualBlock.cache_control = { type: "ephemeral" };
     }
 
-    messageContent.push({
-      type: "text",
-      text: textContent,
-      // Write the image/storyboard and prompt prefix on the first request so a
-      // validator retry can read it from cache rather than paying to reprocess it.
-      cache_control: { type: "ephemeral" },
-    });
-
-    // The product the targeting step writes for, and how the copy is checked. A package-backed brief: the package's
-    // product, facts and siblings, and the discounts it confirms apply. A legacy variation: the saved product, matched
-    // by name in the snapshot, checked as such briefs always were.
-    const productName = plan.kind === "package" ? plan.draft.product.title : plan.productName;
-    let targetProductOverride: TargetProduct;
-    let targetingSnapshot: StoreData;
-    let productShopifyId: string | null;
-    let checkCopy: (copy: CopyOutput) => { errors: string[]; mapping: ClaimMapping[] | null };
+    // Task 4 (G): the catalogue facts in the prompt are the package's, as captured (a legacy variation's: the saved
+    // brief's and the server snapshot's). The merchant's own notes are shown under their own label.
+    // The models read the decisions as finished, in words, to judge what to write about (task 6, owner decisions 2026-12-26
+    // and 2026-12-27). No model calculates or changes one. Without the guidance they are told that it is missing.
+    const inTime = await decidedInTime;
+    const complete = inTime?.assessment.status === "assessed";
+    const decisions = decisionsFor(economicsNow!, complete ? inTime!.assessment : readinessNow!, complete);
+    const writing: BriefWriting = {
+      rulesAt,
+      context: {
+        campaign: { brandName, goal: campaignGoal, audience: targetAudience, tone: tonePreference, notes: plan.kind === "package" ? plan.merchantDescription : null },
+        decisions,
+      } satisfies BriefContext,
+    };
+    const settings = {
+      brandName,
+      audience: targetAudience,
+      goal: campaignGoal,
+      tone: tonePreference,
+      decisions,
+      nameRule: renderNameRule(evidenceAt(new Date())),
+      media: isVideo ? "video" as const : imageUrl ? "image" as const : "none" as const,
+    };
+    // Task 4, the 2026-12-06 decision: catalogue facts stay as the package captured them, while the product's and the
+    // store's performance figures (role, new-launch status, order value, top locations and channel, unit cost) are this
+    // snapshot's. They are recorded with the version, with the snapshot's identity and time, because shop_insights is
+    // overwritten on each recompute. They are never written into the package or its hash.
+    const reference = { shopKey: snapshotShopKey, computedAt: insights.computedAt };
+    const targeting = reusableRecommendations ? "reused" : "generated";
+    let packageMetrics: PackagePerformanceMetrics | null = null;
+    let copyInput: CopyPromptInput;
     if (plan.kind === "package") {
-      const draft = plan.draft;
-      const inputs = targetingInputsFromPackage(draft, snapshot, imageUrl);
-      targetProductOverride = inputs.product;
-      targetingSnapshot = inputs.snapshot;
-      productShopifyId = String(draft.product.shopify_id);
-      checkCopy = (copy) => {
-        const result = revalidate(draft, copy);
-        return { errors: result.errors, mapping: result.mapping };
-      };
+      packageMetrics = packagePerformanceMetrics({ pkg: plan.draft, snapshot, reference, targeting });
+      copyInput = copyPromptInputFromPackage(plan.draft, settings, plan.merchantDescription, packageMetrics);
     } else {
-      const storeProducts = (snapshot.products || []) as StoreProduct[];
-      const matchedProduct = storeProducts.find(
-        (p) =>
-          p.name.trim().toLowerCase() === productName.trim().toLowerCase() ||
-          (p.id && String(p.id) === String(productName))
-      );
-      const parsedPrice =
-        parseFloat(String(plan.productPrice || "0").replace(/[^0-9.]/g, "")) ||
-        matchedProduct?.price ||
-        Math.round(snapshot.orders?.average_order_value || 50);
-      targetProductOverride = {
-        ...(matchedProduct || {}),
-        id: matchedProduct?.id || "selected-product",
-        name: productName,
-        description: plan.productDescription || matchedProduct?.description || "",
-        price: parsedPrice,
-        units_sold: matchedProduct?.units_sold || 0,
-        revenue: matchedProduct?.revenue || 0,
-        in_stock: matchedProduct?.in_stock ?? true,
-        collection: matchedProduct?.collection || matchedProduct?.product_type || "",
-        image_url: imageUrl || matchedProduct?.image_url || "",
-        should_advertise: true,
-        tags: matchedProduct?.tags && matchedProduct.tags.length > 0 ? matchedProduct.tags : [],
-        product_type: matchedProduct?.product_type || matchedProduct?.collection || "",
-        has_partial_stock: matchedProduct?.has_partial_stock ?? false,
-        in_stock_variant_count: matchedProduct?.in_stock_variant_count || 1,
-        total_variant_count: matchedProduct?.total_variant_count || 1,
-      };
-      targetingSnapshot = snapshot;
-      productShopifyId = matchedProduct?.id ?? null;
-      const catalogClaimEvidence = (matchedProduct?.catalog_claims || [])
-        .map((claim) => `${claim.key}: ${claim.value}`)
-        .join("; ");
-      const { groundedProductEvidence, forbiddenProductNames, factualEvidence } = buildCopyValidationEvidence(
-        {
-          id: String(targetProductOverride.id),
-          name: productName,
-          description: plan.productDescription || matchedProduct?.description || "",
-          tags: matchedProduct?.tags || [],
-          product_type: matchedProduct?.product_type || "",
-        },
-        storeProducts.map((product) => ({ id: String(product.id), name: product.name })),
-        catalogClaimEvidence,
-      );
-      checkCopy = (copy) => ({
-        errors: validateCopy(copy, groundedProductEvidence, forbiddenProductNames, factualEvidence),
-        mapping: null,
-      });
+      copyInput = copyPromptInputFromLegacyBrief({ snapshot, saved: plan, settings });
     }
+    const performanceMetrics: PerformanceMetrics = packageMetrics ?? legacyPerformanceMetrics({ snapshot, reference, targeting });
+    const textContent = renderCopyPrompt(copyInput);
+
+    messageContent.push({ type: "text", text: textContent });
 
     // ── Step 1: Generate ad copy first ──────────────────────────────────────
     // The copywriter runs alone. Its output includes `angleUsed` — a one-sentence
@@ -613,97 +676,41 @@ export async function POST(request: Request) {
           .cache_read_input_tokens ?? 0,
     });
 
-    // ─── Code-Side Copy Validator ────────────────────────────────────────────
-    // The gateway has checked the answer's shape. Code checks its claims, then the approved text limits (task 5, I3). On
-    // failure one retry names every problem; if the copy still fails, the request ends before the credit is deducted, so a
-    // failed generation never costs the founder a credit. Text is never cut to fit, and a missing note stays missing.
-    // A package-backed brief is checked against its package (task 4), and each claim is mapped to its facts.
-    const review = (answer: CopyOutput) => {
-      const copy = normalizeCopyPunctuation(answer);
-      const claims = checkCopy(copy);
-      const limits = copyLimitErrors(copy);
-      return {
-        copy,
-        mapping: claims.mapping,
-        errors: [...claims.errors, ...limits.map((rule) => rule.message)],
-        outcome: claims.errors.length ? "claims_unsupported" as const : limits.length ? "style_rules_failed" as const : null,
-        failedRuleIds: limits.length ? ruleIds(limits) : null,
-      };
-    };
-    let reviewed = review(copyCall.output);
-
-    if (reviewed.outcome) {
-      console.warn("[Copy Validator] Initial copy failed validation:", reviewed.errors);
-      await settleModelAttempt(run, copyCall, reviewed.outcome, reviewed.failedRuleIds);
-
-      // A model failure on the retry (timeout, unavailable, refusal, truncation, unusable answer) propagates and ends the
-      // request with its own code, below (task 3).
-      const retryCall = await callModel("copy_retry", {
-        system: COPY_SYSTEM,
-        messages: [
-          { role: "user", content: messageContent },
-          { role: "assistant", content: JSON.stringify(copyCall.output) },
-          {
-            role: "user",
-            content: `The generated copy failed quality validation with the following issues:\n${reviewed.errors.map((e) => `- ${e}`).join("\n")}\n\nPlease regenerate the copy strictly fixing each issue. Maintain the same product, same strategic angle — only correct the specific violations listed above.`,
-          },
-        ],
-        output: copyOutput,
-      }, run);
-
-      reviewed = review(retryCall.output);
-      if (reviewed.outcome) {
-        // Reject; never deliver copy known to be unsupported or over a limit.
-        console.error("[Copy Validator Alert] Copy still failed after retry:", reviewed.errors);
-        await settleModelAttempt(run, retryCall, reviewed.outcome, reviewed.failedRuleIds);
-        return coded(reviewed.outcome, requestId);
-      }
-      console.log("[Copy Validator] Retry passed validation.");
-    }
-    const finalCopy = reviewed.copy;
+    // The gateway has checked the answer's shape. What the rules find in it is recorded now, so first-pass acceptance stays
+    // measurable; it is corrected below, together with the hooks.
+    await recordReview(run, copyCall, { copy: normalizeCopyPunctuation(copyCall.output), hooks: [] }, rulesAt(new Date()));
 
     // ── Step 2: Generate targeting profile with copy angle as exclusion ──────
-    // angleUsed is extracted from the now-validated copy. The hooks engine
-    // receives it as an explicit exclusion so its 3 hooks are forced to cover
+    // The hooks engine receives the copy's angle as an explicit exclusion so its 3 hooks are forced to cover
     // psychological territory the copy has not already claimed.
-    const angleUsed = finalCopy.angleUsed.trim();
+    const angleUsed = copyCall.output.angleUsed.trim();
 
-    // A voice change keeps the product and campaign settings. Reuse the saved
-    // audience, budget and usable hooks instead of regenerating the full profile.
-    // A package-backed brief checks targeting and hooks against the package's sibling titles (task 4).
-    // Launch timing is code's (task 5), so a reused profile gets today's, from the version recorded with this brief.
-    const siblingTitles = plan.kind === "package" ? plan.draft.code_only.sibling_titles : undefined;
+    // A voice change keeps the product and campaign settings. Reuse the saved audience, budget and hooks instead of
+    // regenerating the full profile. Launch timing is code's (task 5), so a reused profile gets today's, from the version
+    // recorded with this brief. The saved hooks are held to today's rules like new ones; the saved version never changes.
     let recommendations: MetaRecommendations;
     if (reusableRecommendations) {
       recommendations = { ...reusableRecommendations, timing: timingFromOrders(targetingSnapshot) };
-      // Saved hooks may be older than the rules this version records, so they are held to them first (task 5). Hooks that
-      // break one get the one hooks recovery a new brief gets, and the audience and budget stay as saved. If that fails
-      // too it throws, and the request ends before the commit. The saved version itself is never changed.
-      const reused = checkReusedHooks(reusableRecommendations.creative_hooks);
-      if (reused.hooks) {
-        recommendations.creative_hooks = reused.hooks;
-      } else {
-        console.warn("[Creative Hooks] Saved hooks do not meet the current rules; generating them once:", reused.broken);
-        recommendations.creative_hooks = await generateCreativeHooksOnly(
-          targetingSnapshot, targetProductOverride, angleUsed, userId, run, siblingTitles,
-        );
-        recommendations.creative_hooks_status = "generated";
-      }
     } else {
-      recommendations = await generateRecommendations(
-        targetingSnapshot, undefined, userId, targetProductOverride, angleUsed, run, siblingTitles,
-      );
+      recommendations = await generateRecommendations(targetingSnapshot, undefined, userId, targetProductOverride, angleUsed, run, writing);
+      // AI-03: never charge for a brief whose AI targeting fell back to generic defaults. Throws before the commit (the
+      // only credit debit).
+      assertUsableTargeting(recommendations);
     }
-    // AI-03: never charge for a brief whose AI targeting or hooks fell back to
-    // generic defaults. Throws before the commit (the only credit debit).
-    if (!reusableRecommendations) assertUsableRecommendations(recommendations);
-    // Phase 4: the product's economics and budget, from the deterministic engine, run and recorded after every AI call
-    // above, so no model ever sees or writes a financial figure. Phase 5: then the product's recorded assessment
-    // (readiness; for GO and PILOT, where buyers are, which channels sell it and the Meta interests Meta confirmed), so
-    // no model chooses a location, a channel or an interest. Neither blocks the brief: when they cannot be made, the
-    // snapshot says why and carries no amounts or guidance.
-    const economics = await economicsForBrief({ userId: userId!, productId: productShopifyId, testDays: 14 });
-    const assessment = await assessmentForBrief({ userId: userId!, productId: productShopifyId, economics });
+
+    // ── Step 3: Correct what breaks a rule, and only that (task 6) ───────────
+    // One call at most, for the copy and the hooks together. What is still wrong after it is left out; without a usable
+    // headline, primary text or hook it throws, and the request ends before the commit. Text is never cut inside a sentence.
+    const finished = await finishBrief({ copy: copyCall.output, hooks: wellFormedHooks(recommendations.creative_hooks) }, writing, run);
+
+    const { economics, assessment } = await decided;
+    // The last check, on everything the brief will show, against the evidence as it is now: an offer may have ended since.
+    // What it returns is what the brief records: each claim, and the facts it rests on.
+    const checkedAt = new Date();
+    const final = pruneBrief(finished.draft, rulesAt(checkedAt));
+    if (!final.usable) throw BriefContentError.from(final.problems);
+    const finalCopy = final.draft.copy!;
+    recommendations = { ...recommendations, creative_hooks: final.draft.hooks, creative_hooks_status: "generated" };
     // Task 4 (E): the package is sealed with the runs just recorded (by ID, never their amounts), after every model call.
     const sealed = plan.kind === "package" ? sealEvidencePackage(plan.draft, { economics, assessment }) : null;
     const packageProductId = plan.kind === "package" ? plan.draft.product.shopify_id : null;
@@ -737,11 +744,24 @@ export async function POST(request: Request) {
       productShopifyId,
       economics,
       assessment,
-      // Task 4: the package this brief was made from, the facts each claim rests on, and the merchant's own notes
-      // (kept with the brief, not in the package, which records only their fingerprint).
+      // Task 6: the claim rules this version was checked under, and what each claim rests on.
+      evidence: { ...(plan.kind === "package" ? { rulesVersion: EVIDENCE_RULES_VERSION } : {}), ...claimRecord(final.claims, evidenceAt(checkedAt), current, checkedAt) },
+      // Task 6: the fields the one correction was asked for, what had to be left out and why, and the words of the product's own
+      // title that no ad states. The brief shows the last two in plain words (lib/brief-omissions.ts).
+      corrections: { corrected: finished.corrected, omitted: [...finished.omitted, ...final.omitted], titleWords: restrictedTitleClaims(evidenceAt(checkedAt)).map(({ claim, category }) => ({ claim, category })) },
+      // Task 6: which of the decisions above the models were given, by topic, and which this brief shows although they came
+      // too late for the models. A reused audience and its hooks were written earlier, without them.
+      decisionContext: {
+        status: complete ? "complete" : "partial",
+        given: decisions.filter(({ topic }) => topic !== "Still being worked out").map(({ topic }) => topic),
+        arrivedLater: complete ? [] : decisionsFor(economics, assessment).map(({ topic }) => topic).filter((topic) => !decisions.some((given) => given.topic === topic)),
+        steps: ["copy", ...(targeting === "generated" ? ["targeting"] : [])],
+        waitLimitMs: GUIDANCE_WAIT_MS, decidedAfterMs,
+      },
+      // Task 4: the package this brief was made from, and the merchant's own notes (kept with the brief, not in the
+      // package, which records only their fingerprint).
       ...(sealed && plan.kind === "package" ? {
         evidencePackage: { sha256: sealed.sha256, schemaVersion: sealed.pkg.schema_version, capturedAt: sealed.pkg.captured_at },
-        evidence: { rulesVersion: EVIDENCE_RULES_VERSION, mapping: reviewed.mapping ?? [] },
         merchantDescription: plan.merchantDescription,
       } : {}),
     };
@@ -824,8 +844,8 @@ export async function POST(request: Request) {
       return coded(error.code, failureRequestId, imageMessage);
     }
 
-    if (error instanceof CreativeHookGenerationError) {
-      return coded(error.code, failureRequestId, error.code === "style_rules_failed" ? HOOKS_STYLE_MESSAGE : undefined);
+    if (error instanceof BriefContentError) {
+      return error.claims.length ? claimsRefused(error.claims, failureRequestId) : coded(error.code, failureRequestId);
     }
 
     if (error instanceof TargetingGenerationError) {
