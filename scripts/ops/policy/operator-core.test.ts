@@ -590,7 +590,9 @@ describe("activating a Meta-only ruleset (owner decision META-ONLY-2026-12-25): 
     expect(plan.call.sql).toBe(FUNCTION_SQL.activate.sql);
     expect(plan.call.params).toEqual(["meta", 3, V3_SHA, RULESET_COMMIT, v3.approval.approver, LIMITATIONS]);
     expect(plan.call.summary).toMatchObject({ basis: META_ONLY_BASIS, decision: META_ONLY_DECISION, independent_policy_review: "none", corpus: CORPUS_STATEMENT });
-    expect(JSON.stringify(plan.call.summary)).not.toMatch(/second_reviewer|sample|g2/i);
+    // Everything but the signing key's fingerprint: the key is new in every run, and its random text can contain "G2".
+    expect(plan.call.summary).toMatchObject({ authorised_by: { key: OWNER_KEY } });
+    expect(JSON.stringify(plan.call.summary).replaceAll(OWNER_KEY!, "")).not.toMatch(/second_reviewer|sample|g2/i);
   });
 
   it("passes its own corpus only on a registry that names it", () => {
