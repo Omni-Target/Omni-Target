@@ -132,7 +132,7 @@ export function CreativeHooksCard({
       <Card className="border-amber-200 bg-amber-50/50 p-6">
         <h3 className="text-sm font-semibold text-foreground">Creative hooks need another try</h3>
         <p className="mt-2 text-sm text-muted-foreground">
-          We saved your ad copy, but could not verify three product-specific hooks. Retry just this step while your copy and campaign settings stay in place.
+          We saved your ad copy, but could not write three hooks that pass our checks. Retry just this step while your copy and campaign settings stay in place.
         </p>
         {retryError && <p role="alert" className="mt-3 text-sm text-red-600">{retryError}</p>}
         {onRetry && (

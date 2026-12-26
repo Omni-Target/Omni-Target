@@ -23,11 +23,14 @@ import type {
 import {
   validateBrief,
   finalizeCreativeHooks,
+  withoutSiblingTitles,
   type TargetProductContext,
   type CatalogItem,
 } from "./validate-brief";
 import { HOOKS_CONTRACT, TARGETING_CONTRACT, type HookOutput } from "@/modules/creative/output-schema";
 import { hookLimitErrors, ruleIds, TEXT_LIMITS } from "@/modules/creative/structure";
+import { CLAIM_GUIDANCE } from "@/modules/creative/claim-rules";
+import { checkClaims, claimMessage, claimRuleIds, hookClaimTexts, type ClaimEvidence, type UnsupportedClaim } from "@/modules/creative/claims";
 
 // Model access goes through @/platform/ai/gateway (Phase 6, task 3). Both steps here answer in structured JSON, checked by
 // the gateway against the contracts in modules/creative (task 5).
@@ -91,14 +94,16 @@ SECTION 2: STRICT SINGLE-SKU ISOLATION & ANTI-HALLUCINATION MANDATE
 Every brief is commissioned for exactly ONE target product (the "Target Product").
 1. Zero Sibling Contamination: You must never mention, reference, or imply any other product, collection item, accessory, or SKU from the store's broader catalog. If forbidden sibling products are listed in the user prompt, none of their names or identifiers may appear in any field of your output, even partially.
 2. Specificity Over Fluff: Base all visual cues and copy hooks directly and exclusively on the physical realities of the target product — its actual materials, form, finish, textures, mechanisms, utility, or documented craft details. Do not invent non-existent features or assume unstated accessories.
-3. Zero Customer Review / Social Proof Fabrication: Never fabricate or invent customer reviews, buyer quotes, or specific customer complaints (e.g. 'customers complained that...', 'everyone told us...', 'reviews say...'). Unless verified customer feedback is explicitly provided in the store data, frame hooks around universal category truths, direct physical product attributes (materials, tactile finish, design construction, hardware, ingredients), or clearly labeled creative hypotheses (e.g., 'Designed to solve common friction with conventional alternatives'). Never present an unverified customer quote or complaint as historical store fact.
+3. Zero Customer Review / Social Proof Fabrication: Never fabricate or invent customer reviews, buyer quotes, or specific customer complaints (e.g. 'customers complained that...', 'everyone told us...', 'reviews say...'). Frame hooks around universal category truths, the physical attributes the Shopify data records, or the moment of use. Never present a customer quote or complaint.
+4. Claims:
+${CLAIM_GUIDANCE}
 
 ═══════════════════════════════════════════════════════════════════
 SECTION 3: CREATIVE HOOK TAXONOMY (THE 6 PSYCHOLOGICAL ANGLES)
 ═══════════════════════════════════════════════════════════════════
 You must output exactly 3 creative hooks. Each hook must utilize a DIFFERENT psychological angle selected from the following six canonical options. You must perform a self-check to ensure zero conceptual overlap among the 3 chosen angles:
 
-The three hooks must also use three different primary product propositions: (1) a practical problem or outcome, (2) concrete product proof such as a documented material, construction detail, or demonstrated use, and (3) identity, occasion, or verified risk reversal. Do not repeat the same comfort, movement, fit, quality, or confidence claim under different angle labels. If the catalog lacks evidence for one lane, use a clearly labeled creative hypothesis without inventing a product fact.
+The three hooks must also use three different primary product propositions: (1) a practical problem or outcome, (2) concrete product proof such as a documented material, construction detail, or demonstrated use, and (3) identity, occasion, or an offer listed as one you may state. Do not repeat the same comfort, movement, fit, quality, or confidence claim under different angle labels. If the catalog lacks evidence for one lane, write about the moment of use without stating a product fact.
 
 1. "Problem / Friction"
    - Core Mechanism: Directly targets a daily annoyance, physical discomfort, poor design, or recurring hassle caused by conventional alternatives.
@@ -111,24 +116,24 @@ The three hooks must also use three different primary product propositions: (1) 
    - Example Focus: "Command the room without shouting", "The signature of effortless discernment".
 
 3. "Material / Craftsmanship"
-   - Core Mechanism: Focuses on sensory and tactile quality, premium materials, weight, finish, hand-feel, artisan construction, or ethical manufacturing. Justifies price and premium consideration.
-   - When to Use: For solid metals, full-grain leather, organic textiles, botanical extracts, ceramic, or artisanal heritage items.
-   - Example Focus: "Precision-milled aerospace-grade aluminum", "Hand-finished full-grain leather that ages with character".
+   - Core Mechanism: Focuses on sensory and tactile quality, premium materials, weight, finish, hand-feel, or construction, as recorded in the Shopify data. Justifies price and premium consideration.
+   - When to Use: When the Shopify data records a material or a construction detail.
+   - Example Focus: "A close look at the weave", "The detail you notice up close".
 
 4. "Usability / Transformation"
    - Core Mechanism: Demonstrates practical versatility, all-day utility, travel friendliness, or immediate physical transformation upon unboxing or daily use.
    - When to Use: For versatile everyday favorites, travel essentials, multi-use products, or effortless turn-key designs.
-   - Example Focus: "Effortless morning routine in half the time", "Built for seamless all-day performance".
+   - Example Focus: "Effortless morning routine in half the time", "From the first coffee to the last train".
 
 5. "Contrarian / Curiosity"
    - Core Mechanism: Counter-intuitive observations, surprising facts, myth-busting, or scroll-stopping questions that shatter standard category assumptions.
-   - When to Use: For unique structural designs, proprietary formulations, unexpected materials, or patent-worthy mechanisms.
-   - Example Focus: "Why the best daily essentials never use synthetic fillers", "The hidden flaw killing conventional products".
+   - When to Use: For unique structural designs, unexpected materials, or unusual mechanisms recorded in the Shopify data.
+   - Example Focus: "The detail most people miss", "Why we start with the shape".
 
 6. "Offer / Risk Reversal"
-   - Core Mechanism: Removes purchasing hesitation, provides peace of mind, highlights early access, guarantees satisfaction, or frames an attractive entry proposition.
-   - When to Use: For new launches, first-time buyer acquisition, or high-consideration items needing confidence reinforcement.
-   - Example Focus: "Experience it risk-free with guaranteed hassle-free returns", "Limited inaugural batch with priority dispatch".
+   - Core Mechanism: Removes purchasing hesitation with an offer that is on now.
+   - When to Use: Only when the user prompt lists an offer you may state. Otherwise choose another angle.
+   - Example Focus: the listed offer, with exactly its value and nothing added.
 
 Hook Formatting Rules:
 - on_screen_text: Maximum 8 words. Ultra-punchy, high contrast, readable in under 1.5 seconds on mobile.
@@ -184,6 +189,8 @@ async function generateRawTargetingProfile(
   run?: GenerationRun,
   /** The evidence package's code-only sibling titles (Phase 6, task 4); otherwise the snapshot's catalogue. Never sent to the model. */
   siblingTitles?: readonly string[],
+  /** What the hooks may claim (Phase 6, task 6); otherwise the product's own description and catalogue claims. */
+  claimEvidence?: ClaimEvidence,
 ): Promise<Omit<TargetingProfile, "timing">> {
   const activeRun = runFor(run, userId);
   const storeCurrency = storeData.store?.currency || "USD";
@@ -269,7 +276,7 @@ async function generateRawTargetingProfile(
 
   const productDecision = matchedProduct?.product_decision;
   let productRole: string = productDecision
-    ? `${productDecision.role === "Gateway" ? "Gateway Product" : productDecision.role === "Consideration" ? "Repeat Favorite" : productDecision.role === "Hybrid" ? "Proven Seller" : productDecision.role}: ${productDecision.role_reason}`
+    ? `${productDecision.role === "Gateway" ? "Gateway Product" : productDecision.role === "Consideration" ? "Repeat Favorite" : productDecision.role === "Hybrid" ? "Sells to New and Returning Customers" : productDecision.role}: ${productDecision.role_reason}`
     : matchedProduct?.gateway_classification || "Insufficient Data";
   if (!productDecision && (
     matchedProduct?.gateway_classification === "Gateway"
@@ -311,12 +318,9 @@ async function generateRawTargetingProfile(
     ? `${analytics.window_days}-day ShopifyQL funnel: ${analytics.sessions ?? "unknown"} sessions, ${analytics.sessions_with_cart_additions ?? "unknown"} cart sessions, ${analytics.sessions_that_reached_checkout ?? "unknown"} checkout sessions, ${analytics.sessions_that_completed_checkout ?? "unknown"} completed checkout sessions, ${analytics.conversion_rate ?? "unknown"} conversion rate.`
     : "ShopifyQL funnel analytics unavailable; do not invent store-specific funnel benchmarks.";
   const operationalReadiness = summarizeShopifyReadiness(storeData.prespend);
-  const activeDiscounts = storeData.prespend?.active_discounts
-    .map((discount) => `${discount.title}${discount.summary ? ` — ${discount.summary}` : ""}`)
-    .join("; ") || "None verified";
-  const policyEvidence = storeData.prespend?.policies
+  const policyNames = storeData.prespend?.policies
     .map((policy) => policy.title || policy.type)
-    .join(", ") || "None verified";
+    .join(", ") || "None recorded";
   const marketingEvidence = summarizeMarketingHistory(storeData.prespend?.marketing_history);
 
   const prompt = `Target Product Context:
@@ -326,7 +330,7 @@ async function generateRawTargetingProfile(
 - Tags (internal merchant labels, never state them as product facts): ${targetProductTags}
 - Price: ${targetProductPrice}
 - Product URL: ${targetProductUrl}
-- Verified Catalog Claims from Shopify Metafields/Metaobjects: ${catalogClaims}
+- Catalogue claims recorded in Shopify metafields and metaobjects: ${catalogClaims}
 
 Product Performance & Customer Entry Signals:
 - Role in Store: ${productRole}
@@ -341,8 +345,8 @@ Product Performance & Customer Entry Signals:
 - Customer Reorder Habit: ${reorderHabit}
 - Unit Economics Evidence: ${economicsEvidence}
 - Store Funnel Evidence: ${funnelEvidence}
-- Active Shopify Discounts: ${activeDiscounts}
-- Published Policy Evidence: ${policyEvidence}
+- Offers you may state, exactly (no others): ${statableOffers(claimEvidence)}
+- Published store policies (names only, so state none of their terms): ${policyNames}
 - Shopify Marketing History & Ad Activity: ${marketingEvidence}
 
 Store & Market Context:
@@ -360,7 +364,7 @@ Instructions for this generation:
 1. Product Role: This is ${targetProductTitle}, acting as ${productRole}. Frame your angles around the core emotional or practical trigger that compels cold prospects to buy for the first time.
 2. Cold Acquisition Safeguard: Hook angles must have broad scroll-stopping appeal. Do NOT use hyper-narrow or hyper-local callouts that choke Meta's broad delivery algorithm.
 3. Founder-Friendly Language: Speak directly to the founder in plain, actionable English without confusing corporate jargon or complex acronyms.
-4. Factual Grounding in Store Data: Anchor your angles and hooks on the verified materials, craftsmanship details, cut, and features documented in the Product Title and Description above. Never invent unstated fabrics, certifications, or exaggerated claims not found in the merchant's Shopify store data.
+4. Factual Grounding in Store Data: Anchor your angles and hooks on the materials, construction details, cut, and features the Product Description and the catalogue claims above record. The title is a name, not proof. Never state a fabric, certification, or other claim they do not record.
 5. Marketing Context Awareness: Note the merchant's Shopify Marketing History. If the merchant has no prior paid ad spend recorded, guide the founder on respecting the initial 7-day learning phase and establishing baseline metrics. If the store has previously run paid campaigns, tailor the recommendations to build upon and scale their past acquisition channels.
 6. Evidence Boundary: First-order, high-spend, repeat, and return metrics are internal planning evidence. Do not turn them into customer-facing ad claims, guarantees, or predictions of Meta performance. Feature only this target product in the brief.
 7. No Locations or Interests: Do not suggest where to advertise or which interests to target; Omnitarget decides both from recorded orders and Meta's verified targeting options.
@@ -414,12 +418,12 @@ Generate a high-converting Advantage+ campaign brief for "${targetProductTitle}"
 
     // Safe local repairs first, then the checks. If the unified pass failed them, the dedicated hook generator runs once,
     // so the founder gets both ad copy and usable hooks in one pass.
-    const firstPass = checkHooks(profile.creative_hooks, targetProductCtx, catalog);
+    const firstPass = checkHooks(profile.creative_hooks, targetProductCtx, catalog, claimEvidence);
     let hooks: CreativeHook[] = firstPass.hooks ?? [];
     if (!firstPass.hooks) {
       console.warn("[Advantage+ Validator] First-pass hooks rejected; recovering with the hook generator:", firstPass.errors);
-      if (firstPass.outcome === "style_rules_failed") {
-        await settleModelAttempt(activeRun, targetingCall, "style_rules_failed", firstPass.ruleIds);
+      if (firstPass.outcome !== "hooks_unusable") {
+        await settleModelAttempt(activeRun, targetingCall, firstPass.outcome, firstPass.ruleIds);
       }
       try {
         hooks = await generateCreativeHooksOnly(
@@ -429,11 +433,13 @@ Generate a high-converting Advantage+ campaign brief for "${targetProductTitle}"
           userId,
           activeRun,
           siblingTitles,
+          claimEvidence,
+          firstPass.outcome === "claims_unsupported" ? firstPass.errors : [],
         );
       } catch (recoverErr) {
         // A model failure (timeout, unavailable, refusal, truncation, unusable answer) ends the request with its own code
-        // (task 3), and so do hooks that still break a text limit (task 5).
-        if (recoverErr instanceof ModelCallError || isStyleFailure(recoverErr)) throw recoverErr;
+        // (task 3), and so do hooks that still break a text limit (task 5) or state an unsupported claim (task 6).
+        if (recoverErr instanceof ModelCallError || isRuleFailure(recoverErr)) throw recoverErr;
         console.warn("[Advantage+ Validator] Auto-recovery failed:", recoverErr);
       }
     }
@@ -446,9 +452,9 @@ Generate a high-converting Advantage+ campaign brief for "${targetProductTitle}"
       optimization_reasoning: guidance.default_reasoning,
     };
   } catch (err) {
-    // A coded failure ends the request (tasks 3 and 5); anything else keeps the fallback profile, which the brief route then
+    // A coded failure ends the request (tasks 3, 5 and 6); anything else keeps the fallback profile, which the brief route then
     // refuses as targeting_unusable or hooks_unusable before any charge.
-    if (err instanceof ModelCallError || isStyleFailure(err)) throw err;
+    if (err instanceof ModelCallError || isRuleFailure(err)) throw err;
     console.error("AI Advantage+ profile generation error:", err);
   }
 
@@ -471,23 +477,48 @@ const BROAD_DEMOGRAPHICS: TargetingProfile["demographics"] = {
     "Standard e-commerce age targeting (25-44) is recommended for early validation campaigns.",
 };
 
-const isStyleFailure = (error: unknown) => error instanceof CreativeHookGenerationError && error.code === "style_rules_failed";
+/** Usable hooks refused for what they say: over a text limit, or an unsupported claim. */
+const isRuleFailure = (error: unknown) => error instanceof CreativeHookGenerationError && error.code !== "hooks_unusable";
 
 type HookCheck =
   | { hooks: CreativeHook[] }
-  | { hooks: null; outcome: "hooks_unusable" | "style_rules_failed"; ruleIds: string[] | null; errors: string[] };
+  | { hooks: null; outcome: "hooks_unusable" | "style_rules_failed" | "claims_unsupported"; ruleIds: string[] | null; errors: string[]; claims: UnsupportedClaim[] };
 
 /**
- * The generated hooks after safe repairs, or why they cannot be used: exactly three, with distinct angles and supported
- * claims (validate-brief.ts), then the text limits (task 5). The title is the catalogue's, set here, never the model's.
+ * The generated hooks after safe repairs, or why they cannot be used: exactly three, with distinct angles and allowed
+ * wording (validate-brief.ts), then what they claim (task 6), visual directions included, then the text limits (task 5).
+ * The title is the catalogue's, set here, never the model's.
  */
-function checkHooks(generated: HookOutput[], target: TargetProductContext, catalog: CatalogItem[]): HookCheck {
+function checkHooks(generated: HookOutput[], target: TargetProductContext, catalog: CatalogItem[], evidence: ClaimEvidence = ownEvidence(target, catalog)): HookCheck {
   const response = { target_product_title: target.title, creative_hooks: generated };
   const finalized = finalizeCreativeHooks(response, target, catalog);
-  if (!finalized) return { hooks: null, outcome: "hooks_unusable", ruleIds: null, errors: validateBrief(response, target, catalog) };
+  if (!finalized) return { hooks: null, outcome: "hooks_unusable", ruleIds: null, errors: validateBrief(response, target, catalog), claims: [] };
+  const review = checkClaims(hookClaimTexts(finalized.creative_hooks), evidence);
   const broken = hookLimitErrors(finalized.creative_hooks);
-  if (broken.length) return { hooks: null, outcome: "style_rules_failed", ruleIds: ruleIds(broken), errors: broken.map((rule) => rule.message) };
+  if (review.unsupported.length) {
+    return {
+      hooks: null, outcome: "claims_unsupported", ruleIds: [...claimRuleIds(review), ...ruleIds(broken)], claims: review.unsupported,
+      errors: [...review.unsupported.map(claimMessage), ...broken.map((rule) => rule.message)],
+    };
+  }
+  if (broken.length) return { hooks: null, outcome: "style_rules_failed", ruleIds: ruleIds(broken), errors: broken.map((rule) => rule.message), claims: [] };
   return { hooks: finalized.creative_hooks };
+}
+
+/** What a product's own text supports, for a caller with no evidence to pass. It can support no offer and no policy. */
+function ownEvidence(target: TargetProductContext, catalog: CatalogItem[]): ClaimEvidence {
+  const siblings = catalog.filter((item) => item.id !== target.id).map((item) => item.title);
+  return {
+    title: target.title, category: null,
+    catalogue: [{ id: "description", key: null, text: withoutSiblingTitles(target.description ?? "", target.title, siblings) }],
+    offers: { facts: [], unavailable: "source_unavailable" }, policies: { facts: [], unavailable: "source_unavailable" },
+  };
+}
+
+/** The offers a hook may state, by value. A discount no claim can rest on (a code, a minimum, no end date) is not shown. */
+function statableOffers(evidence: ClaimEvidence | undefined): string {
+  const offers = (evidence?.offers.facts ?? []).map(({ value }) => (value.kind === "percentage" ? `${value.percent}% off` : `${value.amount} ${value.currency} off`));
+  return [...new Set(offers)].join("; ") || "None";
 }
 
 export async function generateTargetingProfile(
@@ -504,6 +535,10 @@ export async function generateCreativeHooksOnly(
   userId?: string | null,
   run?: GenerationRun,
   siblingTitles?: readonly string[],
+  /** What the hooks may claim (Phase 6, task 6); otherwise the product's own description and catalogue claims. */
+  claimEvidence?: ClaimEvidence,
+  /** Why an earlier set was refused, so that this one does not repeat it. */
+  refusedFor: readonly string[] = [],
 ): Promise<CreativeHook[]> {
   const activeRun = runFor(run, userId);
   const target: TargetProductContext = {
@@ -522,18 +557,18 @@ export async function generateCreativeHooksOnly(
     title: item.name,
   }));
   const hooksCall = await callModel("hooks_recovery", {
-    system: `Write three distinct Meta feed creative hooks for one product. Use only the verified product facts supplied by the merchant. Each hook must have a specific opening visual of at most ${TEXT_LIMITS.visualDirectionCharacters} characters, on-screen text of at most eight words, and an opening primary-text line. Use one practical benefit, one concrete construction or material proof, and one styling or identity angle. Give each hook a different angle. Avoid generic lines such as "Style it your way" or "A closer look at the details". Never invent guarantees, certifications, reviews, or features.`,
+    system: `Write three distinct Meta feed creative hooks for one product. Use only the product facts recorded in the store's Shopify data. Each hook must have a specific opening visual of at most ${TEXT_LIMITS.visualDirectionCharacters} characters, on-screen text of at most eight words, and an opening primary-text line. Use one practical benefit, one recorded construction or material detail, and one styling or identity angle. Give each hook a different angle. Avoid generic lines such as "Style it your way" or "A closer look at the details". \n\n${CLAIM_GUIDANCE}`,
     messages: [{
       role: "user",
-      content: `Product: ${target.title}\nCategory: ${target.product_type || "unspecified"}\nVerified description and catalog claims: ${target.description || "No details supplied"}\nTags: ${(target.tags || []).join(", ") || "none"}${excludedAngle ? `\nAd copy already leads with: ${excludedAngle}. Make the three hooks additive.` : ""}`,
+      content: `Product: ${target.title}\nCategory: ${target.product_type || "unspecified"}\nShopify description and catalogue claims: ${target.description || "No details recorded"}\nTags (internal labels, never product facts): ${(target.tags || []).join(", ") || "none"}${excludedAngle ? `\nAd copy already leads with: ${excludedAngle}. Make the three hooks additive.` : ""}${refusedFor.length ? `\nAn earlier set was refused. Do not repeat these problems:\n${refusedFor.map((reason) => `- ${reason}`).join("\n")}` : ""}`,
     }],
     output: HOOKS_CONTRACT,
   }, activeRun);
-  const checked = checkHooks(hooksCall.output.creative_hooks, target, catalog);
+  const checked = checkHooks(hooksCall.output.creative_hooks, target, catalog, claimEvidence);
   if (!checked.hooks) {
     console.warn("[Creative Hooks Retry] Hook validation failed:", checked.errors);
     await settleModelAttempt(activeRun, hooksCall, checked.outcome, checked.ruleIds);
-    throw new CreativeHookGenerationError(checked.outcome);
+    throw new CreativeHookGenerationError(checked.outcome, checked.claims);
   }
   return checked.hooks;
 }
@@ -699,6 +734,8 @@ export async function generateRecommendations(
   run?: GenerationRun,
   /** The evidence package's sibling titles, for the code-side checks only (Phase 6, task 4). */
   siblingTitles?: readonly string[],
+  /** What the hooks may claim (Phase 6, task 6). */
+  claimEvidence?: ClaimEvidence,
 ): Promise<MetaRecommendations> {
   const storeCurrency = storeData.store.currency || "USD";
   const fx = dynamicExchangeRates
@@ -844,6 +881,7 @@ export async function generateRecommendations(
     excludedAngle,
     run,
     siblingTitles,
+    claimEvidence,
   );
 
   // --- Advantage+ Guidance & Creative Hooks ---

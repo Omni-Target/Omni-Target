@@ -5,6 +5,7 @@ import {
   rescaleDailyBudgetForDuration,
 } from "@/lib/campaigns/brief";
 import { buildBriefHTML } from "@/lib/brief-html-template";
+import { parseBriefPdfParams } from "@/lib/brief-pdf-schema";
 import { formatCurrency } from "@/lib/currency";
 import type {
   AiInsights,
@@ -1125,5 +1126,28 @@ describe("BIZ-05: no profitability promises in the brief", () => {
     expect(html).toContain("No unit cost is recorded in Shopify");
     expect(html).not.toContain(formatCurrency(18, "USD")); // 35% of 50 rounded
     expect(html).not.toMatch(PROFIT_CLAIMS);
+  });
+});
+
+describe("when an offer the copy states ends (Phase 6, task 6)", () => {
+  const input = (offerValidUntil?: string | null) => ({
+    brandName: "Kasa", productName: "Tee", goal: "Drive Website Sales", generatedCopy: copy, selectedCta: "Shop Now", aiInsights: baseInsights(),
+    storeInsights: null, selectedDuration: 14, selectedStrategyIndex: 1, gatewayInsight: null, isNewLaunch: false, offerValidUntil,
+  });
+  const LINE = "Offer valid until January 31, 2027 at 11:00 PM UTC";
+  /** The PDF route's check, on the payload as the browser sends it. */
+  const sent = (payload: unknown) => parseBriefPdfParams(JSON.parse(JSON.stringify(payload)));
+
+  it("is shown in the copied text and the PDF, and nothing is shown without an offer", async () => {
+    const until = "2027-01-31T23:00:00.000Z";
+    expect(buildBriefText(input(until))).toContain(LINE);
+    const payload = buildBriefPdfPayload(input(until));
+    expect(sent(payload)).toEqual({ ok: true, params: expect.objectContaining({ offerValidUntil: until }) });
+    expect(await buildBriefHTML(payload)).toContain(LINE);
+    for (const none of [undefined, null]) {
+      expect(buildBriefText(input(none))).not.toContain("Offer valid until");
+      expect(sent(buildBriefPdfPayload(input(none)))).toMatchObject({ ok: true });
+      expect(await buildBriefHTML(buildBriefPdfPayload(input(none)))).not.toContain("Offer valid until");
+    }
   });
 });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { ClaimEvidence } from "@/modules/creative/claims";
 import { checkReusedHooks, reusableRecommendationsFromVersions } from "./reuse-insights";
 
 const insights = {
@@ -46,13 +47,18 @@ describe("reusableRecommendationsFromVersions", () => {
   });
 });
 
-describe("checkReusedHooks (Phase 6, task 5)", () => {
+describe("checkReusedHooks (Phase 6, tasks 5 and 6)", () => {
+  const evidence = (changes: Partial<ClaimEvidence> = {}): ClaimEvidence => ({
+    title: "Ego Pants", category: "Apparel & Accessories > Clothing > Pants", catalogue: [{ id: "description", key: null, text: "Wide-leg linen pants." }],
+    offers: { facts: [], unavailable: null }, policies: { facts: [], unavailable: null }, ...changes,
+  });
+  const tenPercent = { id: "discount:1", value: { kind: "percentage" as const, percent: 10 }, valid_until: "2027-01-31T00:00:00.000Z" };
   const hook = (angle: string, changes: Record<string, unknown> = {}) =>
     ({ angle, visual_cue: "Close-up of the weave.", on_screen_text: "Room in every step.", primary_text_hook: "See the cut move.", ...changes });
   const SAVED = [hook("Problem / Friction"), hook("Identity / Status"), hook("Material / Craftsmanship")];
 
   it("passes hooks that meet today's rules, unchanged", () => {
-    expect(checkReusedHooks(SAVED)).toEqual({ hooks: SAVED });
+    expect(checkReusedHooks(SAVED, evidence())).toEqual({ hooks: SAVED });
   });
 
   it.each<[string, unknown, string[]]>([
@@ -70,7 +76,17 @@ describe("checkReusedHooks (Phase 6, task 5)", () => {
     ["something that is no list", "hooks", ["creative_hooks: invalid_type"]],
   ])("refuses %s, naming the rule", (_label, saved, broken) => {
     const before = JSON.stringify(saved);
-    expect(checkReusedHooks(saved)).toEqual({ hooks: null, broken });
+    expect(checkReusedHooks(saved, evidence())).toEqual({ hooks: null, broken });
     expect(JSON.stringify(saved)).toBe(before);   // what was saved is never touched
+  });
+
+  it("refuses saved hooks whose claims the evidence no longer supports", () => {
+    const linen = [hook("Problem / Friction", { on_screen_text: "Linen, cut wide." }), SAVED[1], SAVED[2]];
+    expect(checkReusedHooks(linen, evidence())).toEqual({ hooks: linen });
+    expect(checkReusedHooks(linen, evidence({ catalogue: [] }))).toEqual({ hooks: null, broken: ["claim_materials"] });
+
+    const offer = [hook("Offer / Risk Reversal", { on_screen_text: "Take 10% off." }), SAVED[1], SAVED[2]];
+    expect(checkReusedHooks(offer, evidence({ offers: { facts: [tenPercent], unavailable: null } }))).toEqual({ hooks: offer });
+    expect(checkReusedHooks(offer, evidence())).toEqual({ hooks: null, broken: ["claim_offer"] });   // the discount has ended
   });
 });

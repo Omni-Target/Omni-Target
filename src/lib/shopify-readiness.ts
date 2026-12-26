@@ -119,8 +119,8 @@ export function summarizeShopifyReadiness(
   ).length;
 
   return [
-    `Active Shopify market countries: ${activeMarkets.length ? [...new Set(activeMarkets)].join(", ") : "none verified"}`,
-    `Countries with an active shipping method: ${shippingCountries.length ? [...new Set(shippingCountries)].join(", ") : "none verified"}`,
+    `Active Shopify market countries: ${activeMarkets.length ? [...new Set(activeMarkets)].join(", ") : "none recorded"}`,
+    `Countries with an active shipping method: ${shippingCountries.length ? [...new Set(shippingCountries)].join(", ") : "none recorded"}`,
     `Online fulfillment locations with active inventory: ${fulfillmentCount}`,
   ].join("\n");
 }

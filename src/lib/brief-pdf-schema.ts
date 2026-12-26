@@ -84,6 +84,7 @@ const briefPdfParamsSchema = z.looseObject({
   productPrice: amount,
   productUrl: httpUrl.optional(),
   campaignGoal: text(200),
+  offerValidUntil: z.string().max(40).nullish(),
   copy: z.looseObject({
     headline: text(1000),
     primaryText: text(10_000),

@@ -96,9 +96,10 @@ describe("tenant guard (Phase 1 task 7)", () => {
     const write = query({ data: { id: "v-1" }, error: null });
     m.from.mockReturnValueOnce(read).mockReturnValueOnce(write);
     const hooks = [{ angle: "Craft", visual_cue: "Seams", on_screen_text: "Hand sewn", primary_text_hook: "See the stitches." }];
-    await saveRecoveredCreativeHooks(ctx, "c-1", "v-1", hooks);
+    const evidence = { claimRulesVersion: 1, mapping: [], currentSources: null, offerValidUntil: null };
+    await saveRecoveredCreativeHooks(ctx, "c-1", "v-1", hooks, evidence);
     guarded(read);
     guarded(write);
-    expect(write.update).toHaveBeenCalledWith({ brief_data: { generatedCopy: { headline: "Saved" }, recovered_creative_hooks: hooks } });
+    expect(write.update).toHaveBeenCalledWith({ brief_data: { generatedCopy: { headline: "Saved" }, recovered_creative_hooks: hooks, recovered_hooks_evidence: evidence } });
   });
 });

@@ -1,5 +1,6 @@
 import type * as React from "react";
 import { Check, Copy, Download, Sparkles } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { CopyField } from "../copy-field";
@@ -11,6 +12,7 @@ import type { BriefAssessment } from "@/lib/brief-assessment";
 import { ReadinessCard } from "../assessment-panels";
 import type { GeneratedCopy, AiInsights, StoreInsights } from "../types";
 import type { BriefPDFParams } from "@/lib/brief-pdf-types";
+import { offerValidityText } from "@/lib/offer-validity";
 
 export interface BriefStepProps {
   generatedCopy: GeneratedCopy;
@@ -43,10 +45,12 @@ export interface BriefStepProps {
   setMaxTestBudget?: (value: number | null) => void;
   /** Phase 4: the engine's recorded economics for the brief's product, and whether they are being recalculated. */
   economics?: BriefEconomics | null;
-  /** Phase 5: the product's recorded assessment (readiness, and verified locations, channels and interests). */
+  /** Phase 5: the product's recorded assessment (readiness, locations and channels from Shopify, and interests Meta confirmed). */
   assessment?: BriefAssessment | null;
   recalculating?: boolean;
   onConfirmZeroCost?: () => void;
+  /** Phase 6, task 6: when the earliest offer the copy states ends. */
+  offerValidUntil?: string | null;
   // Outer container class — defaults to a centered narrow column; the durable
   // /campaigns/[id] page overrides it to fill the width beside its rail.
   className?: string;
@@ -80,9 +84,11 @@ export function BriefStep({
   assessment = null,
   recalculating = false,
   onConfirmZeroCost,
+  offerValidUntil = null,
   className = "mx-auto max-w-3xl",
 }: BriefStepProps) {
   const isGateway = gatewayInsight?.currentProductClassification === "Gateway";
+  const offerValidity = offerValidityText(offerValidUntil);
   const hooksMissing = (aiInsights?.creative_hooks_status ?? aiInsights?.generation_status) === "fallback";
 
   return (
@@ -147,6 +153,7 @@ export function BriefStep({
           <h3 className="mb-5 text-sm font-semibold uppercase tracking-widest text-subtle-foreground">
             Ad copy
           </h3>
+          {offerValidity && <Alert variant="neutral" className="mb-4">{offerValidity}</Alert>}
           <div className="space-y-4">
             <CopyField
               label="Headline"

@@ -1,5 +1,4 @@
-import { validateCopy } from "./campaigns/validate-copy";
-export { validateFactualClaims } from "./campaigns/factual-claims";
+import { copyWordingErrors } from "./campaigns/validate-copy";
 export interface TargetProductContext {
   id: string;
   title: string;
@@ -79,6 +78,11 @@ export function getForbiddenSiblingProducts(
     const siblingTokens = Array.from(tokenize(sibling.title));
     return siblingTokens.length > 0 && !siblingTokens.every((token) => targetTokens.has(token));
   });
+}
+
+/** A description without the names of the store's other products, which say nothing about this one. */
+export function withoutSiblingTitles(description: string, title: string, siblingTitles: readonly string[]): string {
+  return productEvidenceDescription({ id: "", title, description }, siblingTitles.map((sibling, index) => ({ id: `sibling-${index}`, title: sibling })));
 }
 
 function productEvidenceDescription(
@@ -168,7 +172,8 @@ export function areTitlesEquivalent(a?: string | null, b?: string | null): boole
 
 /**
  * Validates a generated Advantage+ single-SKU brief response against
- * angle uniqueness, target product title drift, and sibling SKU leaks.
+ * angle uniqueness, target product title drift, banned wording and sibling
+ * SKU leaks. What the hooks claim is checked apart (modules/creative/claims.ts).
  */
 export function validateBrief(
   response: GeneratedBriefResponse,
@@ -199,30 +204,11 @@ export function validateBrief(
     }
   }
 
-  const factualEvidence = {
-    title: targetProduct.title,
-    description: evidenceDescription,
-    tags: targetProduct.tags || [],
-    product_type: targetProduct.product_type || "",
-  };
-  const hookEvidence = [
-    factualEvidence.title,
-    factualEvidence.description,
-    factualEvidence.product_type,
-  ].join(" ");
   for (const hook of response.creative_hooks || []) {
+    // The visual direction is not text a customer reads, so the wording rules skip it.
     errors.push(
-      ...validateCopy(
-        {
-          headline: hook.on_screen_text,
-          primaryText: hook.primary_text_hook,
-          description: "Elevated staple.", // Neutral placeholder so visual_cue is not judged as consumer ad copy
-          cta: "Shop Now",
-        },
-        hookEvidence,
-        [],
-        factualEvidence,
-      ).map((error) => `Hook ${hook.angle}: ${error}`)
+      ...copyWordingErrors({ headline: hook.on_screen_text, primaryText: hook.primary_text_hook, description: "-", cta: "-" })
+        .map((error) => `Hook ${hook.angle}: ${error}`)
     );
   }
 
@@ -371,7 +357,7 @@ export function finalizeCreativeHooks(
   };
 
   // Replacing a sibling inside public copy can turn "Pair with X" into a
-  // nonsensical self-reference. Use the verified fallback for that case.
+  // nonsensical self-reference, so such hooks are refused.
   const forbiddenSiblings = getForbiddenSiblingProducts(targetProduct, catalog);
   const customerCopyHasSibling = canonicalResponse.creative_hooks.some((hook) =>
     forbiddenSiblings.some((sibling) => {
@@ -386,7 +372,7 @@ export function finalizeCreativeHooks(
     : null;
 }
 
-const VERIFIED_FEATURES = [
+const RECORDED_FEATURES = [
   { pattern: /\bcowrie\b/i, label: "cowrie details" },
   { pattern: /\bhand[- ]beaded\b/i, label: "hand-beaded details" },
   { pattern: /\bembroider(?:y|ed)\b/i, label: "embroidered details" },
@@ -404,12 +390,12 @@ const VERIFIED_FEATURES = [
 ];
 
 /** Construct conservative hooks only when the merchant supplied a usable product fact. */
-export function buildVerifiedFallbackHooks(
+export function buildRecordedFactHooks(
   targetProduct: TargetProductContext,
   catalog: CatalogItem[],
 ): CreativeHookResponse[] | null {
   const description = productEvidenceDescription(targetProduct, catalog).replace(/<[^>]*>/g, " ");
-  const feature = VERIFIED_FEATURES.find(({ pattern }) => {
+  const feature = RECORDED_FEATURES.find(({ pattern }) => {
     const match = pattern.exec(description);
     if (!match) return false;
     const precedingWords = description.slice(Math.max(0, match.index - 35), match.index);

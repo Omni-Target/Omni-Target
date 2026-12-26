@@ -21,7 +21,8 @@ export const EVIDENCE_PACKAGE_SCHEMA_VERSION = 1 as const;
  * The evidence rules a package-backed brief is validated with. 1: only the product title, its Shopify description and
  * its catalogue claims (metafields, referenced metaobjects, variant metafields) support a claim; product type, category,
  * tags and anything the merchant typed are context only. (Legacy briefs keep the earlier rules, which also counted
- * product type.)
+ * product type.) Claims are now checked under `CREATIVE_RULES_VERSION` (task 6; modules/creative/claim-rules.ts), where the
+ * title supports none; this version still says how the package's facts are recorded.
  */
 export const EVIDENCE_RULES_VERSION = 1 as const;
 
@@ -32,8 +33,9 @@ export const NEW_LAUNCH_THRESHOLD = 3 as const;
 /** How a discount's applicability to the product is read from the stored shop context (discounts.ts). */
 export const DISCOUNT_APPLICABILITY_VERSION = 1 as const;
 
-/** The copy prompt's user-message renderer (prompt.ts). The system prompt is versioned by its hash. */
-export const PROMPT_RENDERER_VERSION = 1 as const;
+/** The copy prompt's user-message renderer (prompt.ts). The system prompt is versioned by its hash.
+ *  2: neither the title nor the image is offered as proof of a claim (task 6). */
+export const PROMPT_RENDERER_VERSION = 2 as const;
 
 export type Provenance =
   | "catalogue"

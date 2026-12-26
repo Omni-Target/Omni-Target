@@ -691,7 +691,7 @@ function CampaignsContent() {
       if (!response.ok) throw new Error(result.error || "Could not generate hooks. Please try again.");
       const hooks = result.creative_hooks as AiInsights["creative_hooks"];
       if (hooks?.length !== 3) {
-        throw new Error("Could not generate three verified hooks. Please try again.");
+        throw new Error("Could not generate three usable hooks. Please try again.");
       }
       const updateInsights = (current: AiInsights | null | undefined): AiInsights => ({
         ...(current ?? {}),

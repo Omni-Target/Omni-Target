@@ -5,7 +5,9 @@ import { loadStoreInsights } from "@/modules/insights/read";
 import { getBriefVersions, getCampaign, saveRecoveredCreativeHooks, tenantFor } from "@/modules/campaigns/repository";
 import { CreativeHookGenerationError, generateCreativeHooksOnly } from "@/lib/insights-engine";
 import type { StoreData, StoreProduct } from "@/lib/store-data";
-import { loadStoredEvidencePackage } from "@/modules/briefs/evidence-package/repository";
+import { claimEvidenceFromPackage, claimEvidenceFromSnapshot, claimRecord } from "@/modules/briefs/evidence-package/claim-evidence";
+import { loadEvidenceSource, loadStoredEvidencePackage } from "@/modules/briefs/evidence-package/repository";
+import { checkClaims, hookClaimTexts, refusal } from "@/modules/creative/claims";
 import { targetingInputsFromPackage } from "@/modules/briefs/evidence-package/targeting";
 import type { EvidencePackage } from "@/modules/briefs/evidence-package/types";
 import { randomUUID } from "node:crypto";
@@ -17,11 +19,12 @@ import {
   modelAccessConfigured,
   startGenerationRun,
   type FailureCode,
+  type RefusedClaim,
 } from "@/platform/ai/gateway";
 
 /** Hooks recovery is credit-free; every failure is still coded, with `charged: false` and the request ID (task 3). */
-function coded(code: FailureCode, requestId: string, message?: string) {
-  return NextResponse.json(failureBody(code, requestId, message), { status: failureStatus(code) });
+function coded(code: FailureCode, requestId: string, message?: string, claims?: readonly RefusedClaim[]) {
+  return NextResponse.json(failureBody(code, requestId, message, claims), { status: failureStatus(code) });
 }
 const HOOKS_RETRY_MESSAGE = "Creative hooks could not be generated. Your ad copy is safe; retry hooks only.";
 const HOOKS_STYLE_MESSAGE = "The creative hooks did not meet the writing rules. Your ad copy is safe; retry hooks only.";
@@ -165,12 +168,31 @@ export async function POST(request: Request) {
     const run = startGenerationRun({
       requestId, workspaceId: tenant?.workspaceId ?? null, userId: userId ?? null, budgetMs: MODEL_BUDGET_MS.hooks, startedAt,
     });
+    // Task 6: what the hooks may claim. Catalogue facts are the package's, or for a legacy brief the snapshot's; offers and
+    // store policies are the mirror's as it is now, and none may be stated when it cannot be read.
+    const pkg = evidencePackage;
+    const current = pkg && tenant
+      ? await loadEvidenceSource(tenant.workspaceId, userId!, pkg.product.shopify_id).catch((error) => {
+        console.warn("[Current mirror] It could not be read; no offer or policy claim is allowed:", error);
+        return null;
+      })
+      : null;
+    const evidenceAt = (now: Date) => (pkg ? claimEvidenceFromPackage(pkg, current, now) : claimEvidenceFromSnapshot({
+      title: productName,
+      description: matchedProduct?.description,
+      catalogClaims: matchedProduct?.catalog_claims,
+      siblingTitles: storeProducts.filter((product) => product !== matchedProduct).map((product) => product.name),
+    }));
     const creativeHooks = await generateCreativeHooksOnly(
       packageInputs?.snapshot ?? storeSnapshot, packageInputs?.product ?? legacyProduct, cleanAngleUsed, userId, run,
-      evidencePackage?.code_only.sibling_titles,
+      evidencePackage?.code_only.sibling_titles, evidenceAt(new Date()),
     );
+    const checkedAt = new Date();
+    const evidence = evidenceAt(checkedAt);
+    const claims = checkClaims(hookClaimTexts(creativeHooks), evidence);
+    if (claims.unsupported.length) throw new CreativeHookGenerationError("claims_unsupported", claims.unsupported);
     if (tenant && body.campaignId && body.versionId) {
-      await saveRecoveredCreativeHooks(tenant, body.campaignId, body.versionId, creativeHooks);
+      await saveRecoveredCreativeHooks(tenant, body.campaignId, body.versionId, creativeHooks, claimRecord(claims, evidence, current, checkedAt));
     }
 
     return NextResponse.json({
@@ -180,6 +202,10 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error("[/api/campaigns/generate/targeting] Error:", error);
     if (error instanceof ModelCallError) return coded(error.code, requestId);
+    if (error instanceof CreativeHookGenerationError && error.code === "claims_unsupported") {
+      const { message, claims } = refusal(error.claims, "Your ad copy is safe; retry hooks only.");
+      return coded("claims_unsupported", requestId, message, claims);
+    }
     if (error instanceof CreativeHookGenerationError && error.code === "style_rules_failed") {
       return coded("style_rules_failed", requestId, HOOKS_STYLE_MESSAGE);
     }

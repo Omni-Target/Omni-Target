@@ -60,7 +60,7 @@ export function GeneratingState({
         : "Checking sales data → Identifying your Gateway Product",
       detail: productName
         ? isGateway
-          ? "Reviewing verified first-time buyer patterns and catalog signals…"
+          ? "Reviewing first-time buyer patterns from your orders and catalog signals…"
           : isNewLaunch
           ? "Evaluating launch positioning and catalog claims…"
           : "Reviewing customer purchase patterns and catalog signals…"

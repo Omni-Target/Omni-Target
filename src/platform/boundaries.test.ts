@@ -227,11 +227,27 @@ describe("model access goes through one configuration and one gateway (Phase 6, 
     expect(files.filter((file) => /Written to catch|copywriterNote\s*(?:\|\||\?\?)\s*\n?\s*["'`][^"'`]/.test(file.text)).map((file) => file.path)).toEqual([]);
   });
 
-  it("the creative rules are pure: no model, database, network, clock, randomness or environment (task 5)", () => {
+  it("only what Meta confirmed is called verified where a merchant or a model reads it (task 6)", () => {
+    const shown = files.filter((file) => /^(?:components\/campaigns|app\/\(app\)\/campaigns|lib\/campaigns)\//.test(file.path)
+      || ["lib/brief-html-template.ts", "lib/insights-engine.ts", "lib/shopify-readiness.ts", "lib/validate-brief.ts", "modules/briefs/evidence-package/prompt.ts"].includes(file.path));
+    expect(shown.length).toBeGreaterThan(20);
+    const lines = shown.flatMap((file) => withoutComments(file.text).split("\n").filter((line) => /\bverified\b/i.test(line) && !/\bMeta\b/.test(line)).map((line) => `${file.path}: ${line.trim()}`));
+    expect(lines).toEqual([]);
+  });
+
+  it("no prompt offers an unsupported claim as an example, or takes an image or a title as proof (task 6)", () => {
+    const prompts = files.filter((file) => ["lib/insights-engine.ts", "lib/campaigns/copy-prompt.ts", "modules/briefs/evidence-package/prompt.ts"].includes(file.path));
+    expect(prompts).toHaveLength(3);
+    for (const file of prompts) {
+      expect(file.text, file.path).not.toMatch(/risk[\s-]*free|hassle[\s-]*free|inaugural batch|superior durability|high customer demand|(?:visible|shown|seen) in the (?:product )?image (?:is|are|as|may)/i);
+    }
+  });
+
+  it("the creative rules are pure: no model, database, network, clock, randomness or environment (tasks 5 and 6)", () => {
     const creative = files.filter((file) => file.path.startsWith("modules/creative/"));
-    expect(creative.map((file) => file.path).sort()).toEqual(["counting", "cta", "output-schema", "structure"].map((name) => `modules/creative/${name}.ts`));
+    expect(creative.map((file) => file.path).sort()).toEqual(["claim-rules", "claim-text", "claims", "counting", "cta", "meta-wording", "output-schema", "structure"].map((name) => `modules/creative/${name}.ts`));
     for (const file of creative) {
-      expect(imports(file.text).filter((specifier) => !["zod", "@/platform/ai/structured-output", "./counting", "./cta"].includes(specifier)), file.path).toEqual([]);
+      expect(imports(file.text).filter((specifier) => !["zod", "@/platform/ai/structured-output"].includes(specifier) && !specifier.startsWith("./")), file.path).toEqual([]);
       expect(withoutComments(file.text), file.path).not.toMatch(/\bDate\b|\bMath\.random\(|\brandomUUID\(|\bprocess\.env\b|\bfetch\(|\bIntl\b/);
     }
   });

@@ -75,6 +75,8 @@ export interface BriefPDFParams {
   productPrice?: number;
   productUrl?: string;
   campaignGoal: string;
+  /** When the earliest offer the copy states ends (Phase 6, task 6); null or absent when it states none. */
+  offerValidUntil?: string | null;
   copy: {
     headline: string;
     primaryText: string;

@@ -49,7 +49,12 @@ vi.mock("@/modules/insights/read", () => ({
   loadStoreInsights: async () => ({ connected: true, shopDomain: "kasa.myshopify.com", shopKey: 7, data: snapshot, computedAt: null, grantedScopes: [] }),
 }));
 const stored = vi.hoisted(() => ({ load: vi.fn() }));
-vi.mock("@/modules/briefs/evidence-package/repository", () => ({ loadStoredEvidencePackage: async (sha: string) => stored.load(sha) }));
+// The mirror as it is now: offers and policies are read from it (task 6).
+const mirror = vi.hoisted(() => ({ source: vi.fn() }));
+vi.mock("@/modules/briefs/evidence-package/repository", () => ({
+  loadStoredEvidencePackage: async (sha: string) => stored.load(sha),
+  loadEvidenceSource: async (...args: unknown[]) => mirror.source(...args),
+}));
 
 import { POST } from "./route";
 import { STEP_CONFIG } from "@/platform/ai/models";
@@ -110,6 +115,7 @@ beforeEach(() => {
   versions.list = [{ id: "v-1", evidence_package_sha256: null, brief_data: {} }];
   campaign.row = { id: "c-1", product_name: PRODUCT, product_description: "Wide-leg linen pants with hand-beaded cowrie details.", product_price: "10000" };
   stored.load.mockReset().mockResolvedValue(null);
+  mirror.source.mockReset().mockResolvedValue(null);
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -120,7 +126,7 @@ afterEach(() => {
 });
 
 describe("hooks recovery", () => {
-  it("saves three verified hooks and records the attempt against the workspace", async () => {
+  it("saves three usable hooks and records the attempt against the workspace", async () => {
     const result = await recover([hooks(HOOKS)]);
     expect(result.status).toBe(200);
     expect(result.body.creative_hooks).toHaveLength(3);
@@ -219,6 +225,35 @@ describe("hooks recovery reads the product from the server (Phase 6, task 4)", (
     const prompt = JSON.stringify(model.calls[0].body.messages);
     expect(prompt).toContain("Wide-leg linen pants with hand-beaded cowrie details.");
     expect(prompt).not.toContain(SIBLING);
+  });
+
+  it("refuses hooks whose claims the product's data does not support, naming them, and saves nothing (task 6)", async () => {
+    const silk = [{ ...HOOKS[0], visual_cue: "Overlay: pure silk." }, HOOKS[1], HOOKS[2]];
+    const result = await recover([hooks(silk), hooks(HOOKS)]);
+    expectCoded(result, "claims_unsupported", 422);
+    expect(result.body.message).toBe('Your Shopify data does not support: "pure silk". Your ad copy is safe; retry hooks only.');
+    expect(result.body.claims).toEqual([expect.objectContaining({ surface: "hook_visual_direction", claim: "pure silk", category: "materials" })]);
+    expect(trail()).toEqual([["hooks_recovery", 1, "claims_unsupported"]]);
+  });
+
+  it("checks an offer against the store as it is now, and saves what the hooks rest on (task 6)", async () => {
+    const sealed = packageFor(WORKSPACE);
+    stored.load.mockResolvedValue(parseStoredPackage(sealed.canonical));
+    versions.list = [{ id: "v-1", evidence_package_sha256: sealed.sha256, brief_data: { evidencePackage: { sha256: sealed.sha256 } } }];
+    const offer = [HOOKS[0], HOOKS[1], { ...HOOKS[2], on_screen_text: "Take 20% off." }];
+    expectCoded(await recover([hooks(offer)]), "claims_unsupported", 422);   // the mirror could not be read
+
+    const pkg = parseStoredPackage(sealed.canonical);
+    mirror.source.mockResolvedValue({
+      workspace_id: WORKSPACE, shop: { shop_key: 7 }, product: { shopify_id: pkg.product.shopify_id }, variants: [], settings: null,
+      context: { fields_version: 2, marketing: [], synced_at: new Date().toISOString(), discounts: [{
+        id: "gid://shopify/DiscountAutomaticNode/1", title: "20%", summary: "", status: "ACTIVE", type: "DiscountAutomaticBasic", starts_at: null,
+        ends_at: "2099-01-31T00:00:00Z", value: { kind: "percentage", percentage: 0.2 }, buyers: "all", minimum: "none", items: { kind: "all" },
+      }] },
+    });
+    expect((await recover([hooks(offer)])).status).toBe(200);
+    expect(mirror.source).toHaveBeenLastCalledWith(WORKSPACE, "user_test", 1001);
+    expect(save).toHaveBeenCalledWith(expect.anything(), "c-1", "v-1", offer, expect.objectContaining({ claimRulesVersion: 1, offerValidUntil: "2099-01-31T00:00:00.000Z" }));
   });
 
   it("a package that was erased, or is another workspace's, is product_not_found (404) before any model call", async () => {

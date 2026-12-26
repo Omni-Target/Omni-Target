@@ -48,10 +48,20 @@ export interface FailureBody {
   error: string;
   charged: false;
   requestId: string | null;
+  /** With `claims_unsupported`: each claim that no evidence supports, where it is, and what would support it (task 6). */
+  claims?: readonly RefusedClaim[];
 }
 
-export function failureBody(code: FailureCode, requestId: string | null, message: string = FAILURE_MESSAGES[code]): FailureBody {
-  return { code, message, error: message, charged: false, requestId };
+export interface RefusedClaim {
+  surface: string;
+  claim: string;
+  category: string;
+  reason: string;
+  needs: string;
+}
+
+export function failureBody(code: FailureCode, requestId: string | null, message: string = FAILURE_MESSAGES[code], claims: readonly RefusedClaim[] = []): FailureBody {
+  return { code, message, error: message, charged: false, requestId, ...(claims.length ? { claims } : {}) };
 }
 
 export function failureStatus(code: FailureCode): number {

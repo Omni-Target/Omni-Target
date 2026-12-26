@@ -21,6 +21,7 @@ import type {
 } from "@/lib/brief-pdf-types";
 import { buildBriefPdfPayload, buildBriefText } from "@/lib/campaigns/brief";
 import { savedMaxTestBudget } from "@/lib/budget-plan";
+import { savedOfferValidUntil } from "@/lib/offer-validity";
 import { parseBriefEconomics, type BriefEconomics } from "@/lib/brief-economics";
 import { parseBriefAssessment, type BriefAssessment } from "@/lib/brief-assessment";
 
@@ -41,6 +42,9 @@ interface BriefData {
   economics?: unknown;
   /** Phase 5: the product's recorded assessment snapshot. */
   assessment?: unknown;
+  /** Phase 6, task 6: what the version's claims rest on, and the record for hooks recovered later. */
+  evidence?: unknown;
+  recovered_hooks_evidence?: unknown;
   generatedAt?: string;
   brandName?: string;
   productName?: string;
@@ -166,6 +170,7 @@ export function BriefView({
   const storeInsights = bd.storeInsights ?? null;
   const gatewayInsight = bd.gatewayInsight ?? null;
   const isNewLaunch = bd.isNewLaunch ?? false;
+  const offerValidUntil = savedOfferValidUntil(bd);
   const productPrice = bd.productPrice ?? (campaign.product_price ? Number(campaign.product_price) : undefined);
 
   // The copy shown + exported is whichever variation is being viewed.
@@ -256,6 +261,7 @@ export function BriefView({
         maxTestBudget,
         economics,
         assessment,
+        offerValidUntil,
       }),
     [
       maxTestBudget,
@@ -276,6 +282,7 @@ export function BriefView({
       selectedIntlStrategyIndex,
       gatewayInsight,
       isNewLaunch,
+      offerValidUntil,
     ],
   );
 
@@ -300,6 +307,7 @@ export function BriefView({
       maxTestBudget,
       economics,
       assessment,
+      offerValidUntil,
     });
     navigator.clipboard.writeText(briefText);
     setCopiedField("full-brief");
@@ -324,7 +332,7 @@ export function BriefView({
       });
       const result = await response.json();
       if (!response.ok || !Array.isArray(result.creative_hooks) || result.creative_hooks.length !== 3) {
-        throw new Error(result.error || "Could not generate verified hooks. Please try again.");
+        throw new Error(result.error || "Could not generate three usable hooks. Please try again.");
       }
       setLocalRecoveredHooks((current) => ({ ...current, [activeVersionId]: result.creative_hooks }));
       queryClient.invalidateQueries({ queryKey: BRIEFS_QUERY_KEY });
@@ -451,6 +459,7 @@ export function BriefView({
             setMaxTestBudget={hasEconomics ? changeMaxTestBudget : setMaxTestBudget}
             economics={economics}
             assessment={assessment}
+            offerValidUntil={offerValidUntil}
             recalculating={recalculating}
             onConfirmZeroCost={hasEconomics ? () => void recalculate(undefined, selectedDuration, true) : undefined}
           />

@@ -1,6 +1,7 @@
 import type { MetaRecommendations } from "@/lib/insights-engine";
 import { HOOKS_CONTRACT, type HookOutput } from "@/modules/creative/output-schema";
 import { hookSetErrors, ruleIds } from "@/modules/creative/structure";
+import { checkClaims, claimRuleIds, hookClaimTexts, type ClaimEvidence } from "@/modules/creative/claims";
 
 /** A voice change should reuse the product's saved audience, budget and hooks. */
 export function reusableRecommendationsFromVersions(
@@ -34,15 +35,17 @@ function withRecoveredHooks(insights: MetaRecommendations, recovered: unknown): 
 }
 
 /**
- * Whether saved hooks may go into a new version (Phase 6, task 5). They may be older than today's rules, so they are held
- * to them here: the contract's shape and angles, exactly three, distinct angles, the text limits. Hooks that break one are
- * not repaired or cut; the result names what they break, never their text.
+ * Whether saved hooks may go into a new version (Phase 6, tasks 5 and 6). They may be older than today's rules, and an offer
+ * or a policy they state may have changed, so they are held to both here: the contract's shape and angles, exactly three,
+ * distinct angles, the text limits, and every claim against the evidence as it is now. Hooks that break one are not
+ * repaired or cut; the result names what they break, never their text.
  */
-export function checkReusedHooks(saved: unknown): { hooks: HookOutput[] } | { hooks: null; broken: string[] } {
+export function checkReusedHooks(saved: unknown, evidence: ClaimEvidence): { hooks: HookOutput[] } | { hooks: null; broken: string[] } {
   const answer = HOOKS_CONTRACT.check({ creative_hooks: saved });
   if (!answer.ok) return { hooks: null, broken: answer.issues };
-  const broken = hookSetErrors(answer.value.creative_hooks);
-  return broken.length ? { hooks: null, broken: ruleIds(broken) } : { hooks: answer.value.creative_hooks };
+  const hooks = answer.value.creative_hooks;
+  const broken = [...ruleIds(hookSetErrors(hooks)), ...claimRuleIds(checkClaims(hookClaimTexts(hooks), evidence))];
+  return broken.length ? { hooks: null, broken } : { hooks };
 }
 
 /**

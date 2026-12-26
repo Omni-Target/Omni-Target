@@ -208,7 +208,7 @@ export function TargetingSummary({
           {assessment ? <AssessedTargeting assessment={assessment} /> : (
             <>
           <Alert variant="neutral">
-            Saved before Omnitarget verified locations and interests: these were suggested by the AI. Create a new brief for locations from your
+            Saved before Omnitarget took locations and interests from recorded data: these were suggested by the AI. Create a new brief for locations from your
             own orders and interests confirmed by Meta.
           </Alert>
           <div className="space-y-2">

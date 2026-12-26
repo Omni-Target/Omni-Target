@@ -88,7 +88,7 @@ describe("PDF", () => {
     expect(html).toContain("Lagos · 22 orders (55%)");
     expect(html).toContain("Meta interests (Advantage+ audience suggestions)");
     expect(html).toContain("Meta ID 6003071930229");
-    expect(html).not.toMatch(/AI Interest Fashion|AI City London|Suggested interests \(Starting hints\)|Saved before Omnitarget verified/);
+    expect(html).not.toMatch(/AI Interest Fashion|AI City London|Suggested interests \(Starting hints\)|Saved before Omnitarget/);
     expect(html).toContain("₦42,000");
   });
 
@@ -105,7 +105,7 @@ describe("PDF", () => {
     expect(html).not.toContain("<script>alert(1)</script>");
     expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
     const legacy = await buildBriefHTML(payload(null));
-    expect(legacy).toContain("Saved before Omnitarget verified locations and interests");
+    expect(legacy).toContain("Saved before Omnitarget took locations and interests from recorded data");
     expect(legacy).toContain("AI Interest Fashion");
   });
 });

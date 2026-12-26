@@ -10,6 +10,7 @@ import {
 import { readBudgetPlan } from "./budget-plan";
 import { describeBriefBudget, describeBriefEconomics, formatAmount, parseBriefEconomics } from "./brief-economics";
 import { budgetHeld, describeBriefAssessment, holdBudgetText, parseBriefAssessment } from "./brief-assessment";
+import { offerValidityText } from "./offer-validity";
 import fs from "fs";
 import path from "path";
 import { randomBytes } from "crypto";
@@ -434,7 +435,7 @@ export async function buildBriefHTML(
           <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; padding-bottom:6px; border-bottom:1px solid #dcfce7;">
             <div style="display:flex; align-items:center; gap:6px; font-weight:700; color:#15803d; font-size:12px;">
               <span>✓</span>
-              <span>Verified First-Order Magnet</span>
+              <span>First-Order Magnet, from your Shopify orders</span>
             </div>
             <span style="font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:0.04em; background:#dcfce7; color:#166534; padding:2px 7px; border-radius:999px;">
               ${esc(decision.role_confidence)} Signal
@@ -465,7 +466,7 @@ export async function buildBriefHTML(
                 ${esc(decision.test_readiness.replaceAll("_", " "))}
               </div>
               <div style="font-size:10.5px; color:#166534; margin-top:1px;">
-                ${esc(decision.readiness_reasons[0] || "Stock verified")}
+                ${esc(decision.readiness_reasons[0] || "In stock in Shopify")}
               </div>
             </div>
           </div>
@@ -652,9 +653,11 @@ export async function buildBriefHTML(
   const cleanDescription = fixPunctuationSpacing(copy.description);
   const cleanCopywriterNote = fixPunctuationSpacing(copy.copywriterNote ?? "");
 
+  const offerValidity = offerValidityText(params.offerValidUntil);
   const adCopyHTML = card(
     "Copy-paste ready ad assets",
     `
+    ${offerValidity ? `<div class="callout callout-info"><p class="prose">${esc(offerValidity)}</p></div>` : ""}
     <p class="section-intro" style="margin-bottom:12px;">Click or drag across any clipping card below to copy clean text directly into Meta Ads Manager.</p>
     
     <div class="clip-card">
@@ -908,7 +911,7 @@ export async function buildBriefHTML(
     : "";
 
   // Briefs saved before Phase 5 keep the locations and interests the AI suggested, labelled as such.
-  const legacyLocationsHTML = `<div class="callout callout-info"><p class="prose">Saved before Omnitarget verified locations and interests: these were suggested by the AI. Create a new brief for locations from your own orders and interests confirmed by Meta.</p></div>
+  const legacyLocationsHTML = `<div class="callout callout-info"><p class="prose">Saved before Omnitarget took locations and interests from recorded data: these were suggested by the AI. Create a new brief for locations from your own orders and interests confirmed by Meta.</p></div>
     ${field(
       isTier1 && isUS ? "Where to run ads (Advantage+ Audience)" : "Where to run ads (Local)",
       isTier1 && isUS
@@ -1135,7 +1138,7 @@ export async function buildBriefHTML(
 
   const decisionTreeHTML = card(
     `What to do after Day ${duration} (How to read your results)`,
-    `<p class="section-intro" style="margin-bottom:8px;">Once your ${duration}-day test finishes, compare its results with your store evidence and verified unit economics. Match what happened to one of these 3 situations:</p>
+    `<p class="section-intro" style="margin-bottom:8px;">Once your ${duration}-day test finishes, compare its results with your store evidence and recorded unit economics. Match what happened to one of these 3 situations:</p>
     
     <div style="font-size:10px; color:#1e293b; background:#f1f5f9; border:1px solid #cbd5e1; border-left:4px solid #4f46e5; padding:6px 10px; border-radius:6px; margin-bottom:8px; line-height:1.45;">
       <strong>⏱️ Founder Rule: Give Meta 48–72 hours before making changes.</strong> Ad performance naturally fluctuates day to day. Use spend checkpoints (25% check delivery, 50% compare hooks, 100% scale or pause) to judge true shopper trends rather than hourly noise.

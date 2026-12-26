@@ -207,7 +207,7 @@ ${input.channelGuidance ? `${input.channelGuidance}\n` : ""}${input.geographicGu
   - If the image shows a lifestyle, dynamic, or editorial context → copy anchors to product truth — what it is made of, what specific physical detail makes this product worth buying, what distinguishes it from anything else.
   - If the image is a flat lay, product-only, or white-background shot → copy sells the transformation — what changes for the person who owns this, what problem it solves, what feeling, utility, or elevation it creates in real-world use.
 
-  In every case: never describe what the eye already sees. Never claim any material, closure, or feature not explicitly stated in the product title, the Shopify product description, or the Shopify catalogue claims.`
+  In every case: never describe what the eye already sees. Never claim any material, closure, or feature that the Shopify product description or the Shopify catalogue claims do not state: neither the image nor the title is proof.`
       : "";
 
   const gateway = input.gateway.value === "Gateway"
@@ -235,8 +235,8 @@ ${input.channelGuidance ? `${input.channelGuidance}\n` : ""}${input.geographicGu
   const sparse = input.description.trim().split(/\s+/).filter(Boolean).length < 30
     ? `SPARSE DESCRIPTION ALERT: The Shopify product description is minimal (under 30 words).
   CRITICAL — do NOT extrapolate, invent, or assume any material, closure, fabric blend, fit detail, or feature not explicitly stated.
-  Stay anchored exclusively to what is confirmed in the product title, the Shopify product description, the Shopify catalogue claims, or what is directly visible in the image.
-  Narrow and specific copy grounded in confirmed truth always outperforms broad plausible-sounding copy. Write less and mean more.`
+  Stay anchored exclusively to what the Shopify product description and the Shopify catalogue claims state. The title and the image are not proof.
+  Narrow and specific copy grounded in recorded facts always outperforms broad plausible-sounding copy. Write less and mean more.`
     : "";
 
   return [context, media, gateway, newLaunch, sparse].join("\n\n").replace(/\n{3,}/g, "\n\n").trim();

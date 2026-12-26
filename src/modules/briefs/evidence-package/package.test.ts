@@ -161,7 +161,7 @@ describe("the package (I1)", () => {
       },
       versions: {
         package_schema: 1, evidence_rules: 1, attestation_policy: null, text_counting: 1, cta_mapping: 1,
-        prompt: { copy_system: VERSIONS.copySystemPrompt, renderer: 1 }, model_routing: VERSIONS.modelRouting,
+        prompt: { copy_system: VERSIONS.copySystemPrompt, renderer: 2 }, model_routing: VERSIONS.modelRouting,
         calculations: { gateway_rule: 2, new_launch_rule: 1, discount_applicability: 1, shop_context_fields: 2, snapshot_schema: 3 },
       },
     });

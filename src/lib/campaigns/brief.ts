@@ -12,6 +12,7 @@ import type {
 } from "@/lib/brief-pdf-types";
 import { getAdvantagePlusGuidance } from "@/lib/advantage-plus";
 import { getInternationalStrategies } from "@/lib/market-geography";
+import { offerValidityText } from "@/lib/offer-validity";
 import { computeBudgetPlan, describeBudgetPlan, type BudgetPlan } from "@/lib/budget-plan";
 import { describeBriefEconomics, type BriefEconomics } from "@/lib/brief-economics";
 import { assessmentTextLines, holdBudgetText, type BriefAssessment } from "@/lib/brief-assessment";
@@ -85,6 +86,8 @@ export interface BuildBriefPdfPayloadParams {
   economics?: BriefEconomics | null;
   /** Phase 5: the product's recorded assessment; locations and interests come only from it. */
   assessment?: BriefAssessment | null;
+  /** Phase 6, task 6: when the earliest offer the copy states ends. */
+  offerValidUntil?: string | null;
 }
 
 function usableCreativeHooks(aiInsights: AiInsights | null | undefined): CreativeHook[] {
@@ -156,6 +159,7 @@ export function buildBriefPdfPayload({
   maxTestBudget,
   economics,
   assessment,
+  offerValidUntil,
 }: BuildBriefPdfPayloadParams): BriefPDFParams {
   const cp = storeInsights?.products?.find((p) => p.name === productName);
   const finalProductPrice =
@@ -284,6 +288,7 @@ export function buildBriefPdfPayload({
     productPrice: finalProductPrice,
     productUrl,
     campaignGoal: goal,
+    offerValidUntil: offerValidUntil ?? null,
     copy: {
       headline: generatedCopy.headline,
       primaryText: generatedCopy.primaryText,
@@ -458,6 +463,8 @@ export interface BuildBriefTextParams {
   economics?: BriefEconomics | null;
   /** Phase 5: the product's recorded assessment; locations and interests come only from it. */
   assessment?: BriefAssessment | null;
+  /** Phase 6, task 6: when the earliest offer the copy states ends. */
+  offerValidUntil?: string | null;
 }
 
 /** Builds the plain-text campaign brief copied to the clipboard. Pure. */
@@ -471,6 +478,7 @@ export function buildBriefText({
   maxTestBudget,
   economics,
   assessment,
+  offerValidUntil,
 }: BuildBriefTextParams): string {
   const monthlyOrders =
     storeInsights?.orders?.orders_last_30_days ?? 0;
@@ -491,6 +499,7 @@ export function buildBriefText({
 
   const hooks = usableCreativeHooks(aiInsights);
   const assessed = assessment ? assessmentTextLines(assessment) : null;
+  const offerValidity = offerValidityText(offerValidUntil);
 
   const hooksSection =
     hooks.length > 0
@@ -579,6 +588,7 @@ export function buildBriefText({
     "",
     "CTA: " + (selectedCta || generatedCopy.cta),
     "",
+    ...(offerValidity ? [offerValidity, ""] : []),
     ...hooksSection,
     "── TARGET AUDIENCE & CAMPAIGN SETTINGS ──",
     `Campaign Type: ${guidance.campaign_type}`,

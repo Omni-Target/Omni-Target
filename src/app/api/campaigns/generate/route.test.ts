@@ -620,16 +620,13 @@ describe("the product is the server's, found by its Shopify ID (Phase 6, task 4;
     expect(pkg.calculated.economics).toMatchObject({ status: "unavailable", reason: "not_recorded", run_id: null });
     // The prompt version the package records is the one the gateway recorded for the copy step.
     expect(pkg.versions.prompt.copy_system).toBe(records.rows[0].prompt_version);
-    // The brief names its package, and maps each recognised claim to the facts that support it.
+    // The brief names its package, and maps each claim, on every surface, to the facts that support it (task 6).
     expect(args.p_context.evidencePackage).toEqual({ sha256, schemaVersion: 1, capturedAt: pkg.captured_at });
-    expect(args.p_context.evidence).toEqual({
-      rulesVersion: 1,
-      mapping: [
-        { kind: "factual_claim", claim: "hand-beaded", fact_ids: ["product.description"] },
-        { kind: "product_term", claim: "beaded", fact_ids: ["product.description"] },
-        { kind: "product_term", claim: "cowrie", fact_ids: ["product.description"] },
-      ],
-    });
+    const { mapping, ...evidence } = args.p_context.evidence;
+    expect(evidence).toEqual({ rulesVersion: 1, claimRulesVersion: 1, currentSources: null, offerValidUntil: null });
+    expect(new Set(mapping.map((claim: { surface: string }) => claim.surface))).toEqual(new Set(["headline", "primary_text", "description", "writers_note", "hook_on_screen_text", "hook_primary_text", "hook_visual_direction"]));
+    expect(mapping.map((claim: { claim: string }) => claim.claim.toLowerCase())).toEqual(expect.arrayContaining(["linen", "hand-beaded"]));
+    for (const claim of mapping) expect(claim).toMatchObject({ route: "catalogue", fact_ids: ["product.description"], source_label: "From your Shopify product data" });
     expect(args.p_context.productShopifyId).toBe("1001");
     // The campaign's product fields are the catalogue's, never the browser's.
     expect(args.p_campaign).toMatchObject({ product_name: PRODUCT, product_description: DESCRIPTION, product_price: "10000.00" });
@@ -891,6 +888,118 @@ describe("current performance metrics with snapshot provenance (task 4 decision,
   });
 });
 
+describe("what the brief claims (Phase 6, task 6)", () => {
+  const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+  const ENDS = "2099-01-31T00:00:00.000Z";
+  const OFFER = {
+    id: "gid://shopify/DiscountAutomaticNode/1", title: "Store-wide 20%", summary: "20% off", status: "ACTIVE", type: "DiscountAutomaticBasic",
+    starts_at: "2026-09-01T00:00:00Z", ends_at: ENDS, value: { kind: "percentage", percentage: 0.2 }, buyers: "all", minimum: "none", items: { kind: "all" },
+  };
+  const RETURNS = { type: "REFUND_POLICY", url: "https://example.com/policies/refund-policy", body: "You may return any item within 30 days of delivery." };
+  /** The mirror with this offer and this policy, read `offerAge` and `policyAge` hours ago. */
+  const store = ({ offer = {}, offerAge = 1, policyAge = 1, body = RETURNS.body }: { offer?: Record<string, unknown> | null; offerAge?: number; policyAge?: number; body?: string } = {}) => () => ({
+    ...SOURCE,
+    context: { ...SOURCE.context, discounts: offer ? [{ ...OFFER, ...offer }] : [], synced_at: hoursAgo(offerAge) },
+    settings: { ...SOURCE.settings, policies: { items: [{ ...RETURNS, body }] }, synced_at: hoursAgo(policyAge) },
+  });
+  const saying = (text: string) => copyWith({ primaryText: `${PRODUCT} are wide-leg linen pants. ${text}` });
+  const refusedClaims = (result: { body: Record<string, unknown> }) => (result.body.claims as { surface: string; claim: string; category: string }[]).map((claim) => [claim.surface, claim.category]);
+
+  it.each<[string, Record<string, unknown>, string, string]>([
+    ["the writer's note", { copywriterNote: "Leads on the certified organic cotton." }, "writers_note", "certification"],
+    ["the headline", { headline: "Fire-resistant wide-leg linen" }, "headline", "safety"],
+    ["the description", { description: "Scratch-resistant linen pants" }, "description", "durability"],
+  ])("is checked in %s: refused after the one retry, uncharged, and the claim is named", async (_label, change, surface, category) => {
+    const result = await generate([copyWith(change), copyWith(change), TARGETING]);
+    expectCoded(result, "claims_unsupported", 422);
+    expect(refusedClaims(result)).toContainEqual([surface, category]);
+    expect(result.body.message).toMatch(/^Your Shopify data does not support: "/);
+    expect(records.rows.map((row) => row.failed_rule_ids)).toEqual([expect.arrayContaining([`claim_${category}`]), expect.arrayContaining([`claim_${category}`])]);
+    expect(promptOf({ body: { messages: (model.calls[1].body.messages as unknown[]).slice(-1) } })).toMatch(/Unsupported claim in the /);
+  });
+
+  it.each<[string, Record<string, unknown>, string]>([
+    ["on-screen text", { on_screen_text: "Child-safe by design." }, "hook_on_screen_text"],
+    ["primary text", { primary_text_hook: "The award-winning pair." }, "hook_primary_text"],
+    ["visual direction", { visual_cue: "Overlay: tested to last 10 years." }, "hook_visual_direction"],
+  ])("is checked in a hook's %s: one recovery, told why, then refused", async (_label, change, surface) => {
+    const bad = hooksWith(change);
+    const recovered = await generate([GOOD_COPY, targetingWith({ creative_hooks: bad }), hooksOnly(HOOKS)]);
+    expect(recovered.status).toBe(200);
+    expect(promptOf(model.calls[2])).toMatch(/Unsupported claim in the /);
+    commit.mockClear();
+    records.rows = [];
+    const refused = await generate([GOOD_COPY, targetingWith({ creative_hooks: bad }), hooksOnly(bad), hooksOnly(HOOKS)]);
+    expectCoded(refused, "claims_unsupported", 422);
+    expect(refusedClaims(refused).map(([where]) => where)).toContain(surface);
+    expect(trail()).toEqual([["copy", 1, "ok"], ["targeting", 1, "claims_unsupported"], ["hooks_recovery", 1, "claims_unsupported"]]);
+  });
+
+  it("states the current offer exactly, and records it with the date it ends", async () => {
+    mirror.source.mockImplementation(store());
+    expect((await generate([saying("Take 20% off."), TARGETING])).status).toBe(200);
+    const { evidence } = commit.mock.calls[0][0].p_context;
+    expect(evidence).toMatchObject({ claimRulesVersion: 1, offerValidUntil: ENDS, currentSources: { offers: [{ value: { kind: "percentage", percent: 20 }, valid_until: ENDS }], policies: [] } });
+    expect(evidence.mapping).toContainEqual(expect.objectContaining({ category: "offer", route: "discount", valid_until: ENDS }));
+  });
+
+  it.each<[string, () => unknown, string, string]>([
+    ["another value", store(), "Take 25% off.", "offer"],
+    ["an offer that has ended", store({ offer: { ends_at: "2026-09-30T00:00:00Z" } }), "Take 20% off.", "offer"],
+    ["an offer last read a day ago", store({ offerAge: 25 }), "Take 20% off.", "offer"],
+    ["no offer", store({ offer: null }), "Take 20% off.", "offer"],
+    ["another return period", store(), "Easy 60-day returns.", "store_policy"],
+    ["a policy last read over a week ago", store({ policyAge: 7 * 24 + 1 }), "Easy 30-day returns.", "store_policy"],
+    ["free shipping the policy denies", store({ body: "We do not offer free shipping." }), "Free shipping.", "store_policy"],
+  ])("refuses %s", async (_label, current_, text, category) => {
+    mirror.source.mockImplementation(current_);
+    const result = await generate([saying(text), saying(text), TARGETING]);
+    expectCoded(result, "claims_unsupported", 422);
+    expect(refusedClaims(result)).toEqual([["primary_text", category]]);
+  });
+
+  it("checks the finished brief again: an offer that ended while the hooks were written is refused, uncharged", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+    try {
+      mirror.source.mockImplementation(store({ offer: { ends_at: new Date(Date.now() + 1000).toISOString() } }));
+      const slow = Object.defineProperty({ ...(TARGETING as object) }, "stop_reason", { get: () => { vi.setSystemTime(Date.now() + 2000); return "end_turn"; } });
+      const result = await generate([saying("Take 20% off."), slow]);
+      expectCoded(result, "claims_unsupported", 422);
+      expect(trail()).toEqual([["copy", 1, "ok"], ["targeting", 1, "ok"]]);
+      expect(runs.economicsAt).toBe(-1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("checks a variation's offers and policies against the store as it is now, and its catalogue facts against its package", async () => {
+    const stored = storedPackage();
+    mirror.stored.mockImplementation(async () => parseStoredPackage(stored.canonical));
+    campaigns.campaign = { id: CAMPAIGN_ID, product_name: PRODUCT, product_description: DESCRIPTION, product_price: "10000.00", campaign_goal: "Drive Website Sales" };
+    campaigns.versions = [{ attempt_number: 1, evidence_package_sha256: stored.sha256, brief_data: { productName: PRODUCT, evidencePackage: { sha256: stored.sha256 }, merchantDescription: null } }];
+    mirror.source.mockImplementation(store());
+    expect((await generate([saying("Take 20% off. 30-day returns."), TARGETING], variation())).status).toBe(200);
+    expect(commit.mock.calls[0][0].p_context.evidence).toMatchObject({ offerValidUntil: ENDS, currentSources: { policies: [{ id: "policy:REFUND_POLICY" }] } });
+    commit.mockClear();
+    mirror.source.mockImplementation(() => { throw new Error("mirror unavailable"); });
+    const unread = copyWith({ cta: "Learn More", primaryText: "Take 20% off." });
+    expectCoded(await generate([unread, unread, TARGETING], variation()), "claims_unsupported", 422);
+  });
+
+  it("holds a legacy variation to the snapshot's own facts, and records the rules it was checked under", async () => {
+    campaigns.campaign = { id: CAMPAIGN_ID, product_name: PRODUCT, product_description: "Made of pure silk.", product_price: "10000", campaign_goal: "Drive Website Sales" };
+    campaigns.versions = [{ attempt_number: 1, evidence_package_sha256: null, brief_data: { productName: PRODUCT } }];
+    expect((await generate([copyWith({ cta: "Learn More" }), TARGETING], variation())).status).toBe(200);
+    const { evidence } = commit.mock.calls[0][0].p_context;
+    expect(evidence).toMatchObject({ claimRulesVersion: 1, currentSources: null, offerValidUntil: null });
+    expect(evidence).not.toHaveProperty("rulesVersion");
+    expect(evidence.mapping).toContainEqual(expect.objectContaining({ category: "materials", fact_ids: ["snapshot.description"] }));
+    commit.mockClear();
+    const silk = copyWith({ cta: "Learn More", headline: "Pure silk, made to move" });
+    expectCoded(await generate([silk, silk, TARGETING], variation()), "claims_unsupported", 422);
+  });
+});
+
 describe("a variation that reuses its saved targeting and hooks (Task 5)", () => {
   const TARGETING_SAVED = { locations: [], age_min: 30, age_max: 52, age_reasoning: "Saved buyers.", gender: "Women", interests: [] };
   const OVER_LIMIT = hooksWith({ on_screen_text: "Room in every single step you take all day" });
@@ -964,6 +1073,13 @@ describe("a variation that reuses its saved targeting and hooks (Task 5)", () =>
     expect((await generate([GOOD_COPY], variation())).status).toBe(200);
     expect(model.calls).toHaveLength(1);
     expect(commit.mock.calls[0][0].p_context.aiInsights).toMatchObject({ creative_hooks: HOOKS, creative_hooks_status: "generated" });
+  });
+
+  it("writes new hooks when the saved ones state an offer the store no longer runs (task 6)", async () => {
+    save(hooksWith({ on_screen_text: "Take 20% off." }));
+    expect((await generate([GOOD_COPY, hooksOnly(HOOKS)], variation())).status).toBe(200);
+    expect(trail()).toEqual([["copy", 1, "ok"], ["hooks_recovery", 1, "ok"]]);
+    expect(commit.mock.calls[0][0].p_context.aiInsights.creative_hooks).toEqual(HOOKS);
   });
 
   it("holds a legacy brief's saved hooks to the same rules", async () => {
