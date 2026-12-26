@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { featureDisabledResponse } from "@/lib/api/feature-gate";
 import { enforceRateLimit } from "@/lib/api/rate-limit";
 import { requireUser } from "@/lib/api/require-user";
 import { apiError, apiOk, apiServerError } from "@/lib/api/response";
@@ -14,11 +15,17 @@ import { currentWorkspaceFor } from "@/modules/workspaces/current";
  * checked for Meta: Phase 4, Phase 5 and the Meta policy assessment (modules/meta-recommendation/orchestrator.ts). The
  * body is `{ cursor?: string }` and nothing else: the workspace and shop are the signed-in user's own current ones, and
  * products come only from that shop's stored snapshot. Only on this explicit request: no page load or job calls it.
+ *
+ * Off unless META_RECOMMENDATION_ENABLED is "true" (lib/api/feature-gate.ts): refused before anything else runs. When it
+ * is on, the orchestrator still refuses before any recorded work unless evidence capture (migration 0070) is available.
  */
 const BODY = z.strictObject({ cursor: z.string().min(1).max(4096).optional() });
 const MAX_BODY_BYTES = 8 * 1024;
 
 export async function POST(request: Request) {
+  const disabled = featureDisabledResponse("meta_recommendation");
+  if (disabled) return disabled;
+
   const auth = await requireUser();
   if (!auth.ok) return auth.response;
   const limited = await enforceRateLimit({ action: "meta:recommendation", identifier: auth.userId, ...META_RECOMMENDATION_RATE_LIMIT });

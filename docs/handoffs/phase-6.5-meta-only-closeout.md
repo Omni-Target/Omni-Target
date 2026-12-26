@@ -11,19 +11,27 @@ Written 2026-12-25, updated 2026-12-26. This is a pointer document. The facts ar
 | Signed records | Merged (PR #118, `e241f9a`): the owner's public key and three signed records |
 | G2 | v1 did not meet the thresholds; that result is kept. There is no G2 result for v3, and no independent policy review of it. No review of any kind is to be asked for (owner, 2026-12-26) |
 | Activation (database) | **Done.** The owner registered, approved and activated v3 on staging on 2026-12-26, 09:50 to 09:51 UTC. Record ID 1, commit `fa6e73f`, SHA-256 `31e3d366…2ddc` |
-| Runtime wiring (code) | Branch `phase6.5/runtime-v3-lock`: `activated.json`, `channels.json` naming v3, `service.ts` loading both. **Not in effect until it is merged and deployed** |
-| Merchants | No screen shows a policy result. Until the wiring is deployed, the service refuses the Meta channel. After it, the existing endpoints answer (see "What the wiring opens") |
+| Runtime wiring (code) | Branch `phase6.5/runtime-v3-lock` (PR #119): `activated.json`, `channels.json` naming v3, `service.ts` loading both. **Not in effect until it is merged and deployed** |
+| API exposure | **Off, on purpose.** Both API families are behind flags that no environment sets (see "The APIs stay off") |
+| Merchants | Nothing changes for them. No screen shows a policy result, and the policy endpoints are off |
 | Staging database | At migration 0069. Nothing here needs a migration. 0070, 0070a, 0071 and 0072 are not applied |
 | PR #113 (the brief gate) | Open. Keep it unmerged until the owner approves it. Its state is in the pull request |
 | Production | Not touched |
 
-## What the wiring opens
+## The APIs stay off
 
-No page calls these endpoints yet, but a signed-in user can.
+The runtime being ready to use v3 is not the same as offering it. The owner deferred both API families on 2026-12-26. Merging the wiring opens neither.
 
-- **`/api/policy/*`** (questions, answers, authorisation records) answers for Meta under v3.
-- **`POST /api/meta/recommendation`** passes its channel check. If a product then reaches the policy check with no usable stored evidence package, capture needs migration 0070, which is not applied to staging. The request ends in the same 503 `policy_channel_unavailable` as today, but only after recording an economics run and a Phase 5 assessment, which can include Meta interest research.
-- **Brief generation is not gated.** That is PR #113.
+| | Owner policy: the six `/api/policy` endpoints | Meta recommendation: `POST /api/meta/recommendation` |
+|---|---|---|
+| Flag, off unless exactly `true` | `POLICY_OWNER_API_ENABLED` | `META_RECOMMENDATION_ENABLED` |
+| While off | A signed-in user gets 503 `feature_not_enabled`, before the rate limit, the database or any module. A signed-out one is sent to `/login`, as everywhere | The same |
+| Deferred because | The merchant's screens are not built | It needs migration 0070, and without it would record work and then fail |
+| Before turning it on | 1. Screens built and reviewed. 2. The owner approves, and the flag is set | 1. The owner decides when 0070 may be applied (OA-6). 2. 0070 applied. 3. The capture check answers yes. 4. Screens ready, with the owner endpoints on first or together. 5. The owner approves, and the flag is set |
+
+Even when it is on, the recommendation checks, read-only, that evidence capture works before it runs or records anything, and refuses with 503 `recommendation_unavailable` if not. Details: `architecture/phase-6.5-policy.md`, "API exposure".
+
+**Brief generation is not gated by policy.** That is PR #113.
 
 ## Files
 
@@ -31,6 +39,7 @@ No page calls these endpoints yet, but a signed-in user can.
 |---|---|
 | `src/modules/policy/rulesets/meta/v3.json` | The rules. The authority for everything below. Its `"status": "draft"` is part of the signed content; the lifecycle is in the database |
 | `src/modules/policy/rulesets/activated.json` | The lock: exactly what `ruleset.ts lock` printed after the activation |
+| `src/lib/api/feature-gate.ts` | The two API flags |
 | `architecture/phase-6.5-meta-source-register.md` | Every rule with Meta's page and exact words |
 | `src/modules/policy/ruleset-v3.test.ts` | Holds v3 to the decision: traced to Meta, nothing left of P21, v1 and v2 unchanged |
 | `src/modules/policy/corpus/meta-v3/` | 862 synthetic cases |
@@ -70,4 +79,4 @@ The commands are in `architecture/policy-approvals/README.md`, "Operating v3".
 
 **By 2027-02-05** the sources are due for review, and from 2027-03-07 the service refuses the channel. A freshness review of v3 needs a second person's signature; a new version with sources read again does not.
 
-**Owner decision still open:** applying migration 0070 was tied to archiving the G2 report (OA-6), and no such report will exist. The owner has to say when 0070 to 0072 may be applied.
+**Owner decision still open:** applying migration 0070 was tied to archiving the G2 report (OA-6), and no such report will exist. The owner has to say when 0070 to 0072 may be applied. The Meta recommendation waits for 0070.

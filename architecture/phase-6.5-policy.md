@@ -14,7 +14,7 @@
 - **Task 6.5-6 close-out, PR 1** (decision D1: the lifecycle functions move to `policy_operator`, and the `--execute` checkout guard is hardened): branch `phase6.5/pr1-policy-operator-role`, from `staging` at `5385c12`. Migration `0069_policy_operator_role`, applied to staging on 2026-12-16 and verified. Merged into `staging` as `328e50d` (PR #106, head `171d776`) on 2026-12-16; post-merge CI run 49689104955 green. See "Task 6.5-6 close-out, PR 1".
 - **Task 6.5-6 close-out, PR 2** (decisions D2 to D4: the sample report stays private, encrypted and archived; the authority record carries its digest and its exact public summary): branch `phase6.5/pr2-private-evidence`, from `staging` at `328e50d`. No migration. Merged into `staging` as `b9a47c8` (PR #107, head `40b7612`) on 2026-12-16; post-merge CI run 49704947397 green. See "Task 6.5-6 close-out, PR 2".
 - **Meta-only baseline** (ruleset v3, its corpus, tests and source register; the P21 restrictions removed): branch `phase6.5/meta-only-v3`, from `staging` at `fe362be`. No migration. See "Meta-only baseline: ruleset v3", [the source register](phase-6.5-meta-source-register.md) and [the coverage report](phase-6.5-coverage-report.md).
-- **Activation and runtime wiring** (v3's lock, registry entry and loading): branch `phase6.5/runtime-v3-lock`, from `staging` at `e241f9a`. No migration. See "Activation and runtime wiring".
+- **Activation and runtime wiring** (v3's lock, registry entry and loading; both policy API families off by default): branch `phase6.5/runtime-v3-lock`, from `staging` at `e241f9a`, PR #119. No migration. See "Activation and runtime wiring" and "API exposure".
 - **Until 2026-12-26 (history): the Meta ruleset was a draft.** Nothing activated it, and no `rulesets/activated.json` existed. The 6.5-4 service calls the engine on demand, but no route, page or job calls the service, and it refuses every database ruleset while no lock is committed. The 6.5-5 owner endpoints resolve the same chain, so until G2 activates a ruleset they show no questions and record no answer or authorisation record. No ruleset is registered in the staging database.
 
 ## Task results
@@ -2569,11 +2569,7 @@ The principal agent ran none of them. It read the state afterwards with the read
 - The finished G2 sample's tools (`sample-governance.ts`) read v1 through a copy of the registry that names it, as the tests for v1 and v2 do.
 - **Checked before the merge:** `ruleset.ts verify --channel meta`, read-only, with this branch's files against staging's real row, prints `ready`.
 
-**What the wiring opens once it is deployed.** No page calls these endpoints yet, but a signed-in user can.
-
-- The owner endpoints (`/api/policy/*`) answer for Meta under v3.
-- `POST /api/meta/recommendation` passes its channel check. If a product then reaches the policy check with no usable stored evidence package, capture needs 0070, which is not applied to staging. The request ends in the same 503 `policy_channel_unavailable` as before, but only after recording an economics run and a Phase 5 assessment, which can include Meta interest research.
-- Brief generation is not gated until PR #113.
+**What the wiring opens once it is deployed: nothing.** The service can then assess Meta under v3, but no route reaches it. Both API families that could are off by default (see "API exposure" below). Brief generation does not read policy results until PR #113.
 
 **The remaining close-out gate.** Phase 6.5 closes when all of these are true:
 
@@ -2581,9 +2577,43 @@ The principal agent ran none of them. It read the state afterwards with the read
 2. CI on `staging` is green and the site is deployed.
 3. `ruleset.ts verify --channel meta` prints `ready` at the new `staging` tip.
 
-Applying 0070 to 0072 and merging PR #113 are separate decisions and are not part of this gate.
+Turning on either API family, applying 0070 to 0072 and merging PR #113 are separate decisions and are not part of this gate.
 
 **Freshness.** The sources are due for review on 2027-02-05, and their hard limit is 2027-03-07. After it the service refuses the channel until the oldest sources (Shopify's and the Graph API changelog, read 2026-12-07) are read again. A freshness review of an active ruleset still needs a second person's signature (`source_reviewer`); a new version with sources read again does not.
+
+#### API exposure: both families stay off (owner, 2026-12-26)
+
+Runtime readiness is not API exposure. The runtime being able to use v3 does not mean a merchant should be able to reach it, so the owner deferred both API families. Each has its own server-side flag (`src/lib/api/feature-gate.ts`), and neither flag opens the other family.
+
+| Family | Flag | Endpoints |
+|---|---|---|
+| Owner policy | `POLICY_OWNER_API_ENABLED` | `GET /api/policy/questions`, `POST /api/policy/answers`, `POST /api/policy/answers/revoke`, `GET` and `POST /api/policy/authorisations`, `POST /api/policy/authorisations/revoke` |
+| Meta recommendation | `META_RECOMMENDATION_ENABLED` | `POST /api/meta/recommendation` |
+
+- **Off unless the value is exactly `true`.** Unset, empty, `1`, `TRUE` or anything else is off. Neither flag is set in any environment, and turning one on is a deployment configuration change.
+- **While off,** every endpoint answers a signed-in user 503 `feature_not_enabled`. The check is the first thing a handler does: before its own sign-in check, the rate limit, any database call and any module. A signed-out request never gets that far: the app's proxy sends it to `/login`, as it does for every private page and API. A test fails if a handler is added under `/api/policy` without it.
+
+**The recommendation also checks its own prerequisite.** A product with no usable stored evidence package needs capture, which is migration 0070. Capture comes last, after an economics run and a Phase 5 assessment have been recorded, and Meta interest research may have run. Without 0070 the request would end in a 503 with that work already recorded. So a final 503 never proved that nothing had happened.
+
+- **The check:** `evidenceStoreAvailable` (`evidence-package/repository.ts`) runs after channel readiness and before Phase 4. Anything but a clear yes, including a failed check, gives 503 `recommendation_unavailable`.
+- **It is read-only.** It calls 0070's own function over GET, which PostgREST runs in a read-only transaction, for product 0, which the function answers with null before it reads any table. It follows the same path as the real call, so it also catches a function that is applied but not served or not granted.
+- **Proved** against a local PostgREST: yes with 0070 applied; no with it missing, not granted, replaced by a function that writes (nothing was written), or with the API down. Asked on staging on 2026-12-26, it answers no, because 0070 is not applied.
+- **Its limit:** it shows that capture can work when the request starts. If the database fails in the middle of a batch, the stages already finished stay recorded, as before.
+
+**Before the owner endpoints are turned on:**
+
+1. The merchant's screens for questions, answers and authorisation records are built and reviewed.
+2. The owner approves it, and `POLICY_OWNER_API_ENABLED=true` is set for that deployment.
+
+They need no migration beyond 0069.
+
+**Before the Meta recommendation is turned on:**
+
+1. The owner decides when 0070 may be applied. OA-6 tied it to archiving a G2 report that will not exist.
+2. 0070 is applied to staging. `migrate.mjs up --only 0070` applies it alone; a plain `up` also applies 0070a and 0071, which need their own approval.
+3. The check above answers yes there.
+4. The merchant's screens for it are ready. A product that needs information is finished through the owner endpoints, so those come first or with it.
+5. The owner approves it, including the economics runs, assessments and Meta interest research that each request records, and `META_RECOMMENDATION_ENABLED=true` is set for that deployment.
 
 #### Where hardening could go later
 
@@ -2609,7 +2639,7 @@ Branch `oneoff/ot-oneoff-01-pr-d-meta-recommendation`, from `staging` at `fc1d35
 - **Order of work, per request:**
   1. **Candidates:** PR A's `listGatewayTestCandidates` over the snapshot. Ranking is not reimplemented. A list that is `identity_invalid`, or has a candidate ID beyond the safe-integer range, is refused (`snapshot_ids_unsafe`): Phase 4, Phase 5 and policy take numeric IDs.
   2. **Cursor checks** (below).
-  3. **Channel readiness:** `policyChannelReadiness("meta")`. Anything but `ready` (ruleset missing, invalid, unavailable or stale, a channel not assessed, or the check failing) gives 503 `policy_channel_unavailable` with `channel.ready: false`. This happens before any Phase 4, Phase 5, capture or policy work, and no product is shown as prohibited.
+  3. **Channel readiness:** `policyChannelReadiness("meta")`. Anything but `ready` (ruleset missing, invalid, unavailable or stale, a channel not assessed, or the check failing) gives 503 `policy_channel_unavailable` with `channel.ready: false`. This happens before any Phase 4, Phase 5, capture or policy work, and no product is shown as prohibited. Since 2026-12-26, evidence capture is then checked too, read-only: anything but available gives 503 `recommendation_unavailable`, also before Phase 4 ("API exposure").
   4. **The next batch of up to 5 candidates, in Gateway order:**
      - **Phase 4:** one recorded economics run for the whole batch (`runAndRecordEconomics`, trigger `portfolio`; OA-2). Phase 4 is unchanged.
      - **Phase 5:** for GO and PILOT only, the full recorded assessment (`assessAndRecordProduct`; OA-3). It researches Meta interests read-only and reuses research within 30 days. Phase 5 is unchanged.
@@ -2665,6 +2695,8 @@ Branch `oneoff/ot-oneoff-01-pr-d-meta-recommendation`, from `staging` at `fc1d35
   | 409 | `snapshot_ids_unsafe` |
   | 429 | rate limit |
   | 503 | `policy_channel_unavailable` |
+  | 503 | `recommendation_unavailable`: evidence capture (0070) is not available; nothing was run (added 2026-12-26) |
+  | 503 | `feature_not_enabled`: the endpoint is off, the default; checked before everything else (added 2026-12-26) |
 
   Bodies carry no stack trace, policy problem text or other tenant's data.
 - **Cursor:** Revision 3's payload, `{ v: 1, order_version, shop_key, snapshot: { computed_at, candidates_sha256 }, next_rank }`. `candidates_sha256` is a SHA-256 over the ordered `[product_id, readiness]` pairs. The server recomputes both from the current snapshot and checks every field before any work.

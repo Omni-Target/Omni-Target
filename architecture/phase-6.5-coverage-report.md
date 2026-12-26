@@ -11,6 +11,7 @@
 | Has anyone independent reviewed v3's policy content? | No. The owner decided the direction (`META-ONLY-2026-12-25`), and each rule quotes Meta's own page so that it can be checked. The signed lifecycle steps are administrative and are not a review |
 | Is any ruleset registered or activated? | Yes, v3 only. The product owner registered, approved and activated it in the staging database on 2026-12-26, with three signed records |
 | Is v3 in use on the staging site? | Only once the runtime wiring is merged and deployed: the activation lock, the registry naming v3, and the service loading both (branch `phase6.5/runtime-v3-lock`). Until then the service refuses every Meta result |
+| Can a merchant reach it? | No, by the owner's decision. Both API families that use it are off by default, and stay off after the wiring is deployed ([the Phase 6.5 record](phase-6.5-policy.md), "API exposure") |
 | Production? | Not touched |
 
 The activation, the wiring and the remaining close-out gate are in [the Phase 6.5 record](phase-6.5-policy.md), "Activation and runtime wiring".

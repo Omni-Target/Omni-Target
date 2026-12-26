@@ -1,6 +1,7 @@
 import "server-only";
 import type { NextResponse } from "next/server";
 import type { z } from "zod";
+import { featureDisabledResponse } from "@/lib/api/feature-gate";
 import { enforceRateLimit } from "@/lib/api/rate-limit";
 import { requireUser } from "@/lib/api/require-user";
 import { apiError, apiOk } from "@/lib/api/response";
@@ -12,10 +13,15 @@ import { currentWorkspaceFor } from "@/modules/workspaces/current";
  * (current_workspace_for_actor returns only workspaces the user owns; the cookie only chooses among them), and it must
  * be active with a connected shop. Nothing in a request names the workspace or shop: request bodies are strict and have
  * no field for either. The policy functions check the owner again in the database (policy_owner_shop).
+ *
+ * The whole family is off unless POLICY_OWNER_API_ENABLED is "true" (lib/api/feature-gate.ts). Every endpoint calls this
+ * first, so while it is off nothing is looked up, counted or recorded.
  */
 export type OwnerSessionResult = { ok: true; session: OwnerSession } | { ok: false; response: NextResponse };
 
 export async function ownerSession(rateLimit: { action: string; limit: number }): Promise<OwnerSessionResult> {
+  const disabled = featureDisabledResponse("policy_owner_api");
+  if (disabled) return { ok: false, response: disabled };
   const auth = await requireUser();
   if (!auth.ok) return auth;
   const limited = await enforceRateLimit({ action: rateLimit.action, identifier: auth.userId, limit: rateLimit.limit, windowSeconds: 600 });

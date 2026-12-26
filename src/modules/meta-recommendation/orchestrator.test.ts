@@ -98,6 +98,8 @@ interface WorldOptions {
   computedAt?: string | null;
   shopKey?: number;
   readiness?: ChannelReadiness | "throw";
+  /** What the read-only check for evidence capture (0070) answers; available unless stated. */
+  captureAvailable?: unknown;
   verdicts?: Record<string, string>;
   economicsThrows?: boolean;
   omitFromRun?: string[];
@@ -120,6 +122,11 @@ function world(options: WorldOptions = {}) {
       calls.push("readiness");
       if (options.readiness === "throw") throw new Error("registry read failed");
       return options.readiness ?? READY;
+    },
+    captureAvailable: async () => {
+      calls.push("store-check");
+      if (options.captureAvailable === "throw") throw new Error("PGRST202 store_evidence_package");
+      return ("captureAvailable" in options ? options.captureAvailable : true) as boolean;
     },
     runEconomics: async (ids) => {
       calls.push(`economics:${ids.join(",")}`);
@@ -186,6 +193,34 @@ describe("channel readiness comes first (test 1)", () => {
   });
 });
 
+describe("evidence capture is checked before anything is recorded (Phase 6.5 close-out)", () => {
+  // Without 0070 a product with no usable stored package fails after Phase 4 and Phase 5 have recorded their work. The
+  // refusal alone would not show that, so these assert the stages and the research records, not only the status.
+  it.each([["unavailable", false], ["failing", "throw"], ["unclear (undefined)", undefined], ["unclear (null)", null], ["unclear (a truthy value that is not true)", 1]])(
+    "refuses when it is %s: no economics run, assessment, interest research, policy record or capture", async (_label, captureAvailable) => {
+      for (const missingPackages of [["1001"], []]) {
+        const research = researchWorld();
+        const w = world({ captureAvailable, missingPackages, research });
+        const result = await w.run();
+        expect(result).toEqual({ ok: false, status: 503, code: "recommendation_unavailable", message: expect.any(String) });
+        expect(w.calls).toEqual(["readiness", "store-check"]);
+        expect(research.fetches()).toBe(0);
+        expect(research.records).toEqual([]);
+        expect(JSON.stringify(result)).not.toMatch(/1001|0070|PGRST|store_evidence_package/);
+      }
+    });
+
+  it("asks once per request, after the channel and before the economics run, and the same world records work when it is available", async () => {
+    const research = researchWorld();
+    const w = world({ missingPackages: ["1001"], research });
+    ok(await w.run());
+    expect(w.calls.slice(0, 3)).toEqual(["readiness", "store-check", "economics:1001,1002,1003,1004,1005"]);
+    expect(w.calls.filter((c) => c === "store-check")).toHaveLength(1);
+    expect(w.calls).toContain("capture:1001");
+    expect(research.records.length).toBeGreaterThan(0);
+  });
+});
+
 describe("the batch: Gateway order, the bound and every pass (tests 2, 3, 4, 5)", () => {
   it("checks at most five candidates, in Gateway order, with one economics run for the batch", async () => {
     const w = world();
@@ -224,7 +259,7 @@ describe("the batch: Gateway order, the bound and every pass (tests 2, 3, 4, 5)"
     const w = world({ economicsThrows: true });
     const response = ok(await w.run());
     expect(response.products.every((p) => p.stopped_at === "economics" && p.economics.verdict === null && p.economics.reasons[0] === "economics_unavailable")).toBe(true);
-    expect(w.calls).toEqual(["readiness", "economics:1001,1002,1003,1004,1005"]);
+    expect(w.calls).toEqual(["readiness", "store-check", "economics:1001,1002,1003,1004,1005"]);
     expect(response.recommendations).toEqual([]);
   });
 

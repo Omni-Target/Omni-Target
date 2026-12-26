@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { requireUser, enforceRateLimit, currentWorkspaceFor, owner } = vi.hoisted(() => ({
   requireUser: vi.fn(),
@@ -30,6 +32,8 @@ import { GET as questions } from "./questions/route";
  * a connected shop); request bodies are strict, so no browser-supplied workspace or shop ID can reach the module; and
  * each refusal keeps its status and code. The module itself (owner.test.ts) and the database functions
  * (owner.db.test.ts) check the owner again.
+ *
+ * The family is off unless POLICY_OWNER_API_ENABLED is exactly "true"; the first group below turns it on.
  */
 const WORKSPACE = "11111111-1111-4111-8111-111111111111";
 const SESSION = { workspaceId: WORKSPACE, actorId: "user-1" };
@@ -50,8 +54,58 @@ const endpoints: Array<[string, () => Promise<Response>, keyof typeof owner]> = 
   ["POST authorisations/revoke", () => post(revokeAuthorisation, { id: WORKSPACE }), "revokePolicyAuthorisation"],
 ];
 
+/** Everything an endpoint could reach: all must stay untouched while the family is off. */
+const reached = () => [requireUser, enforceRateLimit, currentWorkspaceFor, ...Object.values(owner)].reduce((n, fn) => n + fn.mock.calls.length, 0);
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe("/api/policy while POLICY_OWNER_API_ENABLED is off (the default)", () => {
+  beforeEach(() => {
+    requireUser.mockReset().mockResolvedValue({ ok: true, userId: "user-1" });
+    enforceRateLimit.mockReset().mockResolvedValue({ ok: true });
+    currentWorkspaceFor.mockReset().mockResolvedValue({ workspace_id: WORKSPACE, status: "active", shop_domain: "shop.myshopify.com" });
+    for (const fn of Object.values(owner)) fn.mockReset().mockResolvedValue({ ok: true, value: { done: true } });
+  });
+
+  it.each(endpoints)("%s answers 503 before sign-in, the rate limit, the workspace and the module", async (_label, call) => {
+    vi.stubEnv("META_RECOMMENDATION_ENABLED", "true"); // the other family's flag opens nothing here
+    for (const value of [undefined, "", "false", "1", "TRUE", " true"]) {
+      vi.stubEnv("POLICY_OWNER_API_ENABLED", value);
+      const response = await call();
+      expect(response.status, String(value)).toBe(503);
+      expect(await response.json()).toEqual({ error: "This feature is not available yet.", code: "feature_not_enabled" });
+    }
+    expect(reached()).toBe(0);
+  });
+
+  it("refuses a malformed request the same way, so nothing about the input is examined", async () => {
+    vi.stubEnv("POLICY_OWNER_API_ENABLED", undefined);
+    for (const response of [await post(recordAnswer, null, "{not json"), await post(recordAuthorisation, { workspace_id: "x" }), await get("?product=abc")]) {
+      expect(response.status).toBe(503);
+    }
+    expect(reached()).toBe(0);
+  });
+
+  it("covers every handler under /api/policy: these six, each asking ownerSession first", () => {
+    const root = join(process.cwd(), "src/app/api/policy");
+    const routes = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
+      const path = join(dir, name);
+      return statSync(path).isDirectory() ? routes(path) : name === "route.ts" ? [path] : [];
+    });
+    const handlers = routes(root).flatMap((path) => {
+      const text = readFileSync(path, "utf8");
+      const bodies = [...text.matchAll(/export async function (\w+)\([^)]*\)[^{]*\{\s*([^\n]*)/g)];
+      expect(bodies.length, path).toBe([...text.matchAll(/^export /gm)].length);
+      for (const [, method, first] of bodies) expect(first, `${path} ${method}`).toMatch(/await ownerSession\(/);
+      return bodies.map(([, method]) => `${method} ${path.slice(root.length + 1, -"/route.ts".length)}`);
+    });
+    expect(handlers.sort()).toEqual(endpoints.map(([label]) => label).sort());
+  });
+});
+
 describe("/api/policy owner endpoints", () => {
   beforeEach(() => {
+    vi.stubEnv("POLICY_OWNER_API_ENABLED", "true");
     requireUser.mockReset().mockResolvedValue({ ok: true, userId: "user-1" });
     enforceRateLimit.mockReset().mockResolvedValue({ ok: true });
     currentWorkspaceFor.mockReset().mockResolvedValue({ workspace_id: WORKSPACE, status: "active", shop_domain: "shop.myshopify.com" });

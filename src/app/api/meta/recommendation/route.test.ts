@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { requireUser, enforceRateLimit, currentWorkspaceFor, shopKeyFor, readShopInsights, metaRecommendationDeps } = vi.hoisted(() => ({
   requireUser: vi.fn(),
@@ -24,6 +24,8 @@ import { POST } from "./route";
  * OT-ONEOFF-01, PR D: POST /api/meta/recommendation. The session decides the workspace and shop; the body is strict
  * `{ cursor?: string }`, so no browser-supplied product, shop or workspace ID reaches the orchestrator; refusals keep
  * their status and code and carry no internal detail. The orchestrator itself is orchestrator.test.ts.
+ *
+ * The endpoint is off unless META_RECOMMENDATION_ENABLED is exactly "true"; the main group below turns it on.
  */
 beforeAll(() => {
   process.env.SHOPIFY_CLIENT_SECRET = "meta-recommendation-route-test-secret";
@@ -38,6 +40,7 @@ const SNAPSHOT = { products: [gateway("3001", 90), gateway("3002", 80)], generat
 const READY = { kind: "ready", channel: "meta", ruleset: { version: 1, sha256: "a".repeat(64) }, freshness: { status: "fresh" } };
 const deps = (readiness: unknown = READY) => ({
   channelReadiness: vi.fn().mockResolvedValue(readiness),
+  captureAvailable: vi.fn().mockResolvedValue(true),
   runEconomics: vi.fn(async (ids: number[]) => ({ runId: "run-1", recommendations: ids.map((id) => ({ product_id: id, output: { verdict: "GO", reasons: [] } })) })),
   assessProduct: vi.fn(async (id: number) => ({ id: `asmt-${id}`, assessment: { readiness: { status: "READY", holds_budget: false, checks: [] }, market: null } })),
   assessPolicy: vi.fn(async (id: number) => ({ kind: "assessed", channel: "meta", ruleset_stale: false,
@@ -48,8 +51,28 @@ const deps = (readiness: unknown = READY) => ({
 
 const post = (raw?: string) => POST(new Request("http://localhost/api/meta/recommendation", { method: "POST", body: raw }));
 
+afterEach(() => vi.unstubAllEnvs());
+
+describe("POST /api/meta/recommendation while META_RECOMMENDATION_ENABLED is off (the default)", () => {
+  it("answers 503 before sign-in, the rate limit, any read and the orchestrator", async () => {
+    const reachable = [requireUser, enforceRateLimit, currentWorkspaceFor, shopKeyFor, readShopInsights, metaRecommendationDeps];
+    for (const fn of reachable) fn.mockReset();
+    vi.stubEnv("POLICY_OWNER_API_ENABLED", "true"); // the other family's flag opens nothing here
+    for (const value of [undefined, "", "false", "1", "TRUE", " true"]) {
+      vi.stubEnv("META_RECOMMENDATION_ENABLED", value);
+      for (const raw of [undefined, "{}", "not json"]) {
+        const response = await post(raw);
+        expect(response.status, `${value} ${raw}`).toBe(503);
+        expect(await response.json()).toEqual({ error: "This feature is not available yet.", code: "feature_not_enabled" });
+      }
+    }
+    for (const fn of reachable) expect(fn).not.toHaveBeenCalled();
+  });
+});
+
 describe("POST /api/meta/recommendation", () => {
   beforeEach(() => {
+    vi.stubEnv("META_RECOMMENDATION_ENABLED", "true");
     requireUser.mockReset().mockResolvedValue({ ok: true, userId: "user-1" });
     enforceRateLimit.mockReset().mockResolvedValue({ ok: true });
     currentWorkspaceFor.mockReset().mockResolvedValue({ workspace_id: WORKSPACE, status: "active", shop_domain: "shop.myshopify.com" });
@@ -132,6 +155,19 @@ describe("POST /api/meta/recommendation", () => {
     const response = await post();
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ error: expect.any(String), code: "policy_channel_unavailable", channel: { channel: "meta", ready: false } });
+  });
+
+  it("enabled without migration 0070: 503 with no economics run, assessment, policy record or capture", async () => {
+    for (const arrange of [(d: ReturnType<typeof deps>) => d.captureAvailable.mockResolvedValue(false), (d: ReturnType<typeof deps>) => d.captureAvailable.mockRejectedValue(new Error("PGRST202 internal"))]) {
+      const stages = deps();
+      arrange(stages);
+      metaRecommendationDeps.mockReturnValue(stages);
+      const response = await post();
+      expect(response.status).toBe(503);
+      expect(await response.json()).toEqual({ error: expect.not.stringMatching(/0070|PGRST|evidence/), code: "recommendation_unavailable" });
+      expect(stages.captureAvailable).toHaveBeenCalledTimes(1);
+      for (const stage of [stages.runEconomics, stages.assessProduct, stages.assessPolicy, stages.capture]) expect(stage).not.toHaveBeenCalled();
+    }
   });
 
   it("keeps the cursor refusals' status and code, and hides an unexpected failure", async () => {

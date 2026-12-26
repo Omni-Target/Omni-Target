@@ -22,6 +22,7 @@ Current state:
 
 - **What is active:** Meta v3, database record ID 1, ruleset commit `fa6e73f7574a7f94d81ef1df96d690123bf3b225`, canonical SHA-256 `31e3d3661f728e8deb7cbef214323766852ad92cb4c7f4c5c2bb1a90a4ec2ddc`. The records were read at `e241f9afb016412df3c17b8e2e9857768e7856f4`.
 - **Activation and runtime wiring are separate.** Activation is a database state, made only by the rule owner's signed command. The wiring is code: the lock, the registry and `service.ts`. The service answers for Meta only when both agree, so between the two it refuses the channel.
+- **Neither opens an API.** The owner endpoints and the Meta recommendation are behind their own flags, off by default (`architecture/phase-6.5-policy.md`, "API exposure").
 - **`meta/v3.json` still says `"status": "draft"`, on purpose.** That text is part of the content that was hashed and signed. The lifecycle is recorded in the database, not in the file.
 - **No review, second reviewer or sample report was needed or made.**
 
