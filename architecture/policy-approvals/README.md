@@ -7,12 +7,12 @@ Current state:
 - The trust root, `trusted-signers.json`, lists one key: the product owner's, as `rule_owner` (fingerprint `SHA256:g+chqUqyUxsDkcvd0Lpf0gMPB0bkFlKZJbqL6pL9teQ`). No other person or role has one.
 - This folder holds three records for v3: `meta-v3-register.json`, `meta-v3-approve.json` and `meta-v3-activate.json`. A record counts only with the rule owner's signature beside it (`<record>.sig`), and only until its `expires_at`.
 - **v3 is active in the staging database.** The product owner registered, approved and activated `meta/v3.json`, the Meta-only ruleset (owner decision `META-ONLY-2026-12-25`), on 2026-12-26 with these three records. No other ruleset is registered.
-- `rulesets/activated.json` locks that activation, and `channels.json` names `meta/v3.json`.
+- `rulesets/activated.json` locks that activation, and `channels.json` names `meta/v3.json`. Both are merged and deployed to the staging site, and `verify` answers `ready`.
 - No independent policy review of v3 took place, and v3 has no G2 sample result. The activation record says so.
 
 ## Operating v3 (the Meta-only ruleset)
 
-**Steps 1 to 4 are done. Step 5 is the pull request from `phase6.5/runtime-v3-lock`.** The steps and commands stay here as the record, and for the next version.
+**All six steps are done (2026-12-26).** Step 5 was PR #119, merged as `ab6faf4`. In step 6 the owner approved that merge, and the principal agent ran the read-only check at that commit: `ready`. The steps and commands stay here as the record, and for the next version.
 
 | Operation | Done at (UTC, 2026-12-26) | Record |
 |---|---|---|
