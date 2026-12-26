@@ -1,19 +1,19 @@
 # Phase 6.5 handoff: the Meta-only baseline
 
-Written 2026-12-25. This is a pointer document. The facts are in `architecture/phase-6.5-policy.md` ("Meta-only baseline: ruleset v3"); if the two disagree, that one wins.
+Written 2026-12-25, updated 2026-12-26. This is a pointer document. The facts are in `architecture/phase-6.5-policy.md` ("Meta-only baseline: ruleset v3"); if the two disagree, that one wins.
 
 ## Where things stand
 
 | | State |
 |---|---|
 | Policy direction | Decided by the owner on 2026-12-25: Meta's own advertising rules only (`META-ONLY-2026-12-25`). P21 is replaced |
-| Implementation | Done on branch `phase6.5/meta-only-v3`: ruleset v3, one engine addition, corpus, tests, source register |
+| Implementation | Done on branch `phase6.5/meta-only-v3` (PR #117): ruleset v3 with the corrections of 2026-12-26, corpus, tests, source register, and an activation path that needs no reviewed sample |
 | Tests and CI | See the pull request |
-| G2 | v1 did not meet the thresholds; that result is kept. There is no G2 result for v3, and no further review is planned |
+| G2 | v1 did not meet the thresholds; that result is kept. There is no G2 result for v3. No review of any kind is to be asked for (owner, 2026-12-26) |
 | Ruleset v3 | Draft. Not in `channels.json`, not registered, not approved in the lifecycle, not activated |
 | Merchants | See no policy result: with no active ruleset the service refuses the Meta channel |
 | Staging database | At migration 0069. Nothing here needs a migration. 0070, 0070a, 0071 and 0072 are not applied |
-| PR #113 (the brief gate) | Open, and in conflict with `staging`. Keep it unmerged until the owner approves it. It needs rebasing first |
+| PR #113 (the brief gate) | Open. Keep it unmerged until the owner approves it. Its state is in the pull request |
 | Production | Not touched |
 
 ## Files
@@ -23,9 +23,9 @@ Written 2026-12-25. This is a pointer document. The facts are in `architecture/p
 | `src/modules/policy/rulesets/meta/v3.json` | The rules. The authority for everything below |
 | `architecture/phase-6.5-meta-source-register.md` | Every rule with Meta's page and exact words |
 | `src/modules/policy/ruleset-v3.test.ts` | Holds v3 to the decision: traced to Meta, nothing left of P21, v1 and v2 unchanged |
-| `src/modules/policy/corpus/meta-v3/` | 853 synthetic cases |
+| `src/modules/policy/corpus/meta-v3/` | 862 synthetic cases |
 | `architecture/phase-6.5-coverage-report.md` | Coverage, limits and close-out status |
-| `architecture/policy-approvals/README.md` | The signed lifecycle steps, and which of them work today |
+| `architecture/policy-approvals/README.md` | The signed lifecycle steps for v3, with the exact commands |
 
 ## Changing a rule
 
@@ -50,7 +50,12 @@ The mutation test's fixed counts change with the rules. Check why before updatin
 
 ## Next, each needing the owner's go-ahead
 
-1. Merge the pull request. This also deploys the staging site; nothing visible to merchants changes.
-2. Decide what replaces the reviewed sample report as activation evidence. Without that, v3 can't be activated.
-3. Point the registry and the service at v3, add the rule owner's key, then register, approve and activate.
-4. Then Phase 6 from Task 5.
+1. Merge PR #117. This also deploys the staging site; nothing visible to merchants changes.
+2. The owner makes a key and sends the public line. One pull request then adds it with three unsigned records, and the owner signs them.
+3. The owner runs register, approve and activate.
+4. One pull request adds the lock and points the registry and the service at v3. Phase 6.5 closes here.
+5. Then Phase 6 from Task 5.
+
+The steps and commands are in `architecture/policy-approvals/README.md`, "Operating v3".
+
+**For later:** applying migration 0070 was tied to archiving the G2 report (OA-6), and no such report will exist. The owner has to say when 0070 to 0072 may be applied.

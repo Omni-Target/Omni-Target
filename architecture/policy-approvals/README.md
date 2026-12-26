@@ -1,6 +1,6 @@
 # Policy ruleset authority records
 
-Every ruleset lifecycle operation needs an authority record in this folder, signed by the rule owner: registration, approval, activation (G2), retirement and freshness review. The operator command is `scripts/ops/policy/ruleset.ts`; its rules are in `scripts/ops/policy/operator-core.ts` and the signature checks in `scripts/ops/policy/authority.ts`.
+Every ruleset lifecycle operation needs an authority record in this folder, signed by the rule owner: registration, approval, activation, retirement and freshness review. The operator command is `scripts/ops/policy/ruleset.ts`; its rules are in `scripts/ops/policy/operator-core.ts` and the signature checks in `scripts/ops/policy/authority.ts`.
 
 Current state:
 
@@ -9,17 +9,39 @@ Current state:
 - No ruleset is registered, approved or activated (see `architecture/phase-6.5-coverage-report.md`).
 - The baseline to register is `meta/v3.json`, the Meta-only ruleset (owner decision `META-ONLY-2026-12-25`). `channels.json` still names `meta/v1.json`.
 
-## Operating v3: what works today and what doesn't
+## Operating v3 (the Meta-only ruleset)
 
-| Step | What it needs | Possible today? |
+**Today every step is refused, for one reason: the trust root lists no key.** Nothing else is missing in the ruleset, its corpus or its documents (`operator-core.test.ts`). No review, second reviewer or sample report is needed.
+
+| Step | Who | What |
 |---|---|---|
-| `register` v3 | v3 on `origin/staging`; the rule owner's key in the trust root; a signed `register` record | Not until the owner adds their key |
-| `approve` v3 | v3 registered; its corpus passing at that commit (it does); a signed `approve` record | Not until it is registered |
-| `activate` v3 | v3 approved; fresh sources; a signed `activate` record with a limitations statement; **a passing sample report on v3 from two reviewers, archived in the private store** | **No.** The owner has ruled out another review (2026-12-25), so that report will not exist. The owner has to decide what replaces it, and this command has to be changed to require that instead |
-| Runtime | `channels.json` and `service.ts` naming v3; the committed `rulesets/activated.json`, loaded in `service.ts` | Not until it is activated |
+| 1 | Owner | Make an SSH key and send the **public** line only: `ssh-keygen -t ed25519 -f ~/.ssh/omnitarget-rule-owner`. An ordinary key is accepted; a security key is recommended. The private file never leaves the owner's computer |
+| 2 | Principal agent | One pull request: the public key in `trusted-signers.json`, and three unsigned records (`meta-v3-register.json`, `meta-v3-approve.json`, `meta-v3-activate.json`) |
+| 3 | Owner | Read the three records, sign each with the command below, and add the three `.sig` files to the same pull request, unchanged otherwise. Then have it merged |
+| 4 | Owner | From a clean clone at the `staging` tip, with the staging database credential, run `register`, `approve` and `activate` in that order, first without `--execute` and then with it |
+| 5 | Principal agent | One pull request: the lock that `ruleset.ts lock` prints as `rulesets/activated.json`, `channels.json` naming `meta/v3.json`, and `service.ts` loading both. Until it is merged the service refuses the Meta channel |
 
-- **Don't work around the sample report,** for example by naming v1's report, by editing a gate or by calling the database function directly. The check stays as it is until the owner approves a replacement.
-- For v3, records use `"version": 3` and `"ruleset_path": "meta/v3.json"`, and `--confirm` takes v3's canonical SHA-256. The coverage report gives it, and a dry run checks it against the file.
+Signing a record (step 3), once for each file:
+
+```sh
+ssh-keygen -Y sign -f ~/.ssh/omnitarget-rule-owner -n omnitarget-policy-authority-v1 architecture/policy-approvals/meta-v3-register.json
+```
+
+Running an operation (step 4). `<commit>` is the merge commit that holds the records:
+
+```sh
+pnpm exec tsx --tsconfig scripts/ops/policy/tsconfig.json scripts/ops/policy/ruleset.ts register \
+  --env-file .env.local --expect-ref eraycbxedmufsdvhtrvk --channel meta --version 3 --actor "product owner" \
+  --record architecture/policy-approvals/meta-v3-register.json@<commit> \
+  --confirm 31e3d3661f728e8deb7cbef214323766852ad92cb4c7f4c5c2bb1a90a4ec2ddc
+# read what it would do, then repeat with: --execute --signing-key ~/.ssh/omnitarget-rule-owner
+```
+
+- `ruleset_commit` in the records is the `staging` commit that merged v3. If v3 changes before it is registered, its SHA-256 changes, and so do the records.
+- A record is valid for at most 30 days after signing.
+- Merging into `staging` also deploys the staging site.
+- **These signatures are administrative.** They say that the rule owner ordered the operation. They are not a review of the policy content, and the activation record says so.
+- **Don't activate v1 or v2 this way.** They don't record the Meta-only decision, so the command still asks for their reviewed sample.
 
 ## What authorises an operation
 
@@ -115,7 +137,14 @@ Every record has:
 
 Each operation adds fields:
 
-- **`activate`** (the G2 sign-off) adds:
+- **`activate`** has two forms. A record is one or the other: neither accepts the other's fields.
+- **`activate` for a Meta-only ruleset** adds:
+  - `basis`: `meta_only_baseline`;
+  - `decision`: `META-ONLY-2026-12-25`, which the reviewed file must record as decided by its approver;
+  - `independent_policy_review`: `none`;
+  - `limitations_statement` and its `limitations_statement_sha256`. The coverage report has the text;
+  - `evidence`: `source_register` and `coverage_report`, each a path and SHA-256, committed at the record's commit.
+- **`activate` on a reviewed sample** (the G2 sign-off) adds:
   - `second_reviewer`: the P22 second reviewer the sample report names, who is neither the rule owner nor the author;
   - `limitations_statement` and its `limitations_statement_sha256`;
   - `gates`: all nine G2 gates, each `true`;
@@ -129,7 +158,14 @@ Each operation adds fields:
   - `outcome` (`no_change` or `changed`);
   - `sources`: every source of the ruleset once, each with exactly `source_id`, `version_label` and `retrieved_at`.
 
-The nine `gates` are the rule owner's signed statement. The command derives every gate it can and refuses on a derived failure, whatever the record states. It derives:
+For a Meta-only activation the command derives everything itself:
+
+- every rule quotes a Meta page the file lists, with its section and check date; none rests on an Omnitarget decision; only a prohibition prohibits;
+- the source register names every rule and every page it quotes, and the coverage report names the file's SHA-256;
+- the corpus passes at the ruleset commit, with no over-restriction or excess condition. It is a technical regression check by the author of the rules, not an independent review;
+- no coverage area is left unreviewed, and the sources are fresh.
+
+For a reviewed sample, the nine `gates` are the rule owner's signed statement. The command derives every gate it can and refuses on a derived failure, whatever the record states. It derives:
 
 - G1 and the coverage inventory, from the reviewed file: G1 is approved by the file's approver, and no area is left unreviewed;
 - P22, from the sample report: a complete second review, by someone other than the rule owner and the author;
@@ -151,6 +187,8 @@ Corpus over-restrictions and excess constraints: each must be explained and acce
 - **Review records.** Before the two reviews are compared, `sample.ts measure` records each one: the run, the seed, the ruleset, the digests of the sampled population and the sample record, the SHA-256 of the finished review file, and the label count. A review changed after that is refused. The record is not a signature.
 
 ## G2: the sample report
+
+This section and "The private sample evidence" apply only to a ruleset activated on a reviewed sample. No sample is planned.
 
 **What the private report holds:** aggregate counts and a record of each review (schema `omnitarget.policy.sample-report.v3`). It is never committed: it is encrypted and archived (see "The private sample evidence"), and only its public summary is committed, inside the activation record. It holds:
 
@@ -264,7 +302,7 @@ pnpm exec tsx --tsconfig scripts/ops/policy/tsconfig.json scripts/ops/policy/sam
   7. The checkout and the grants are checked again, against the head you signed.
   8. The one call is made. Any failure rolls the transaction back.
 - **Fetch `origin` first.**
-- **Activation takes `--sample-report <file>`:** the private report's local copy, inside `evals/policy/.local/`, mode 0600, that `sample.ts fetch` restored from the archive. It is checked against the record, never trusted for having decrypted.
+- **Activation on a reviewed sample takes `--sample-report <file>`** (a Meta-only activation refuses it)**:** the private report's local copy, inside `evals/policy/.local/`, mode 0600, that `sample.ts fetch` restored from the archive. It is checked against the record, never trusted for having decrypted.
 - **After an activation,** `ruleset.ts lock` prints `src/modules/policy/rulesets/activated.json`, to commit through a pull request. Until the lock is committed, the assessment service refuses the active ruleset.
 
 ## The private sample evidence (D2, D3, D4)

@@ -12,15 +12,17 @@
  *         --channel meta --version 1 --actor "<rule owner>" \
  *         --record architecture/policy-approvals/<file>.json@<commit> --confirm <content sha256> \
  *         [--execute --signing-key <the rule owner's key>]
- *   (activate also takes --sample-report evals/policy/.local/<run id>/fetched-sample-report.json: the private report's
- *   verified local copy, written by sample.ts fetch; the record signs its plaintext SHA-256 and size and its summary)
+ *   (activation on a reviewed sample also takes --sample-report evals/policy/.local/<run id>/fetched-sample-report.json:
+ *   the private report's verified local copy, written by sample.ts fetch; the record signs its plaintext SHA-256 and size
+ *   and its summary. A Meta-only activation has no sample report and refuses the flag)
  *
  * status, lock and verify only read, in one read-only transaction. An operation first checks its authority from git
  * alone (operator-core.ts checkAuthority): the record and its signatures at the record's commit, the record unchanged on
  * the current origin/staging tip, and the trust root on that tip (authority.ts); without it the command does not
- * connect. It then evaluates the corpus at the ruleset commit (approval and activation) and the G2 evidence
- * (activation: the coverage report at the record's commit, and the private sample report's local copy), reads the database row read-only, and prints the single call it would make, or every
- * reason it may not. Only with --execute, and only from a fully clean checkout whose HEAD is exactly the remote staging
+ * connect. It then evaluates the corpus at the ruleset commit (approval and activation) and reads the activation evidence
+ * at the record's commit (Meta-only: the source register and the coverage report; a reviewed sample: the coverage report,
+ * and the private sample report's local copy), reads the database row read-only, and prints the single call it would
+ * make, or every reason it may not. Only with --execute, and only from a fully clean checkout whose HEAD is exactly the remote staging
  * tip (checkout.ts), does it ask the operator to sign an execution challenge with the rule owner's key (ssh-keygen: the
  * passphrase or the security key's touch), verify that signature under the trust root, and then make that one call as
  * policy_operator (migration 0069) in its own transaction, after staging.ts has verified the target, re-checking the
@@ -36,7 +38,7 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type pg from "pg";
 import { canonicalJson, sha256Hex } from "@/modules/briefs/evidence-package/canonical";
-import { evaluateCorpus, type CorpusFile } from "@/modules/policy/corpus/harness";
+import { evaluateCorpus, registryAt, type CorpusFile } from "@/modules/policy/corpus/harness";
 import { prepareRegistry } from "@/modules/policy/registry";
 import type { ActiveRulesetRow, PolicyRepository } from "@/modules/policy/repository";
 import { loadRuleset } from "@/modules/policy/ruleset";
@@ -45,11 +47,11 @@ import { prepareTaxonomy } from "@/modules/policy/taxonomy";
 import { NAMESPACES, parseTrustRoot, sshKeygenSign, sshKeygenVerifier, TRUST_ROOT_PATH, trustSummary } from "./authority";
 import { checkoutProblems, readCheckout } from "./checkout";
 import {
-  authenticateOperator, checkAuthority, CommandRefused, corpusGate, GRANT_ROLES, grantProblems, lockContent, OPERATOR_FUNCTIONS, OPERATOR_ROLE, operatorStatement,
-  operatorStatementText, parseCommand, parseRecordRef, parseVersion, planOperation, SAMPLE_REPORT_FLAG, sha256Text, SIGNING_KEY_FLAG, signaturePaths, trustedSigners,
-  PUBLIC_GRANTEE, type AclEntry, type ActivationEvidence, type ActiveRow, type AuthorityInput, type AuthorityRecord, type CorpusGate, type GrantRow,
-  type Grants, type Operation, type PlannedCall,
-  type ReviewedRuleset, type RulesetRow,
+  authenticateOperator, checkAuthority, CommandRefused, corpusGate, CORPUS_STATEMENT, GRANT_ROLES, grantProblems, isMetaOnlyActivation, lockContent, OPERATOR_FUNCTIONS,
+  OPERATOR_ROLE, operatorStatement, operatorStatementText, parseCommand, parseRecordRef, parseVersion, planOperation, PUBLIC_GRANTEE, SAMPLE_REPORT_FLAG,
+  sampleReportFlagProblem, sha256Text, SIGNING_KEY_FLAG, signaturePaths, trustedSigners,
+  type AclEntry, type ActivationEvidence, type ActiveRow, type AuthorityInput, type CorpusGate, type GrantRow, type Grants, type MetaOnlyActivation, type MetaOnlyEvidence,
+  type Operation, type PlannedCall, type ReviewedRuleset, type RulesetRow, type SampleActivation,
 } from "./operator-core";
 import { MAX_PLAINTEXT_BYTES } from "./evidence-envelope";
 import { connectStaging, readEnvFile, stagingTarget, withOperatorRole, withReadOnly, type Query } from "./staging";
@@ -124,7 +126,11 @@ function reviewedRuleset(commit: string, registryPath: string): ReviewedRuleset 
   return { path: registryPath, commit, content, canonical, sha256: sha256Hex(canonical) };
 }
 
-/** P15 on the reference corpus, entirely at the ruleset commit: the ruleset, its pinned taxonomy, the registry and the cases. */
+/**
+ * P15 on the reference corpus, entirely at the ruleset commit: the ruleset, its pinned taxonomy, the registry and the
+ * cases. The registry there may still name the version in use, so this version is evaluated on a copy that names it
+ * (registryAt): a ruleset is approved and activated before the registry changes.
+ */
 function corpusAt(ruleset: ReviewedRuleset, channel: string, version: number): CorpusGate {
   const fail = (failure: string): CorpusGate => ({
     passed: false, failures: [failure],
@@ -135,7 +141,7 @@ function corpusAt(ruleset: ReviewedRuleset, channel: string, version: number): C
   const registryText = gitShow(ruleset.commit, `${RULESETS}/channels.json`);
   if (!taxonomyText || !registryText) return fail("the pinned taxonomy or the channel registry is missing at the ruleset commit");
   const taxonomy = prepareTaxonomy(JSON.parse(taxonomyText));
-  const registry = prepareRegistry(JSON.parse(registryText));
+  const registry = registryAt(JSON.parse(registryText), version, channel);
   const state = loadRuleset({ kind: "loaded", path: ruleset.path, content: ruleset.content, recorded_sha256: ruleset.sha256, lifecycle: "draft", purpose: "corpus_evaluation" }, taxonomy);
   if (state.kind !== "ready") return fail(`the ruleset does not load for corpus evaluation (${state.kind})`);
   const dir = `${POLICY}/corpus/${channel}-v${version}/`;
@@ -173,11 +179,19 @@ function localSampleReport(path: string): Buffer {
 }
 
 /** The coverage report at the record's commit (not the tip, not the working tree), and the sample report's local copy. */
-function evidenceFor(commit: string, record: Extract<AuthorityRecord, { operation: "activate" }>, sampleReport: Buffer): Omit<ActivationEvidence, "corpus"> {
+function sampleEvidence(commit: string, record: SampleActivation, sampleReport: Buffer): Omit<ActivationEvidence, "corpus"> {
   const coverage = gitShow(commit, record.evidence.coverage_report.path);
   return {
     coverage_report: coverage === undefined ? null : { sha256: sha256Text(coverage) },
     sample_report: { bytes: sampleReport },
+  };
+}
+
+/** A Meta-only activation's two documents, exactly as committed at the record's commit. */
+function metaOnlyDocuments(commit: string, record: MetaOnlyActivation): Omit<MetaOnlyEvidence, "corpus"> {
+  return {
+    source_register: gitShow(commit, record.evidence.source_register.path) ?? null,
+    coverage_report: gitShow(commit, record.evidence.coverage_report.path) ?? null,
   };
 }
 
@@ -342,8 +356,11 @@ async function operate(operation: Operation, flags: ReadonlyMap<string, string>,
   const record = authority.record;
   const ruleset = reviewedRuleset(record.ruleset_commit, record.ruleset_path);
   const corpus = ruleset && channel && version && (operation === "approve" || operation === "activate") ? corpusAt(ruleset, channel, version) : undefined;
-  const sampleReport = operation === "activate" ? localSampleReport(flags.get(SAMPLE_REPORT_FLAG) as string) : undefined;
-  const evidence = record.operation === "activate" && corpus && sampleReport ? { ...evidenceFor(ref.commit, record, sampleReport), corpus } : undefined;
+  const flagProblem = sampleReportFlagProblem(record, flags.has(SAMPLE_REPORT_FLAG));
+  if (flagProblem) throw new CommandRefused(flagProblem);
+  const metaOnly = isMetaOnlyActivation(record);
+  const metaOnlyEvidence = metaOnly && corpus ? { ...metaOnlyDocuments(ref.commit, record), corpus } : undefined;
+  const evidence = !metaOnly && record.operation === "activate" && corpus ? { ...sampleEvidence(ref.commit, record, localSampleReport(flags.get(SAMPLE_REPORT_FLAG) as string)), corpus } : undefined;
 
   return connected(flags, async (client) => {
     const read = await withReadOnly(client, async (query, identity) => ({
@@ -354,14 +371,14 @@ async function operate(operation: Operation, flags: ReadonlyMap<string, string>,
     }));
     const plan = planOperation({
       ...authorityInput, actor: flags.get("--actor"), confirm: flags.get("--confirm"), channel, version,
-      ruleset, rulesetMerged: ruleset ? merged(ruleset.commit) : false, row: read.row, hashTaken: read.taken, corpus, evidence, now: new Date(),
+      ruleset, rulesetMerged: ruleset ? merged(ruleset.commit) : false, row: read.row, hashTaken: read.taken, corpus, evidence, metaOnlyEvidence, now: new Date(),
     });
     // Not 0069's grants: nothing is planned, and the operator signs nothing.
     const grantIssues = read.grants.map((problem) => `grants: ${problem}`);
     if (!plan.ok || grantIssues.length > 0) return { refused: true, operation, problems: [...(plan.ok ? [] : plan.problems), ...grantIssues] };
     if (!execute) {
       return {
-        dry_run: true, identity: read.identity, would_call: plan.call.summary, corpus: corpus?.measured ?? null, trusted_signers: trustedSigners(plan.trust),
+        dry_run: true, identity: read.identity, would_call: plan.call.summary, corpus: corpus ? { ...corpus.measured, what_it_is: CORPUS_STATEMENT } : null, trusted_signers: trustedSigners(plan.trust),
         next: `repeat with --execute ${SIGNING_KEY_FLAG} <the rule owner's key> to sign the execution challenge and make this one call`,
       };
     }
