@@ -70,7 +70,7 @@ if (args.mode === "ci") {
   const accepted = scored.filter((item) => item.accepted);
   const synthetic = scored.filter((item) => item.spec?.kind === "synthetic");
   const staging = scored.filter((item) => item.spec?.kind === "staging");
-  const structureKeys = ["structural_ok", "headline_ok", "primary_ok", "description_ok", "cta_ok", "hooks_count_ok", "hooks_on_screen_ok", "hooks_angles_distinct", "note_present", "note_invented"];
+  const structureKeys = ["structural_ok", "headline_ok", "primary_ok", "description_ok", "cta_ok", "hooks_count_ok", "hooks_on_screen_ok", "visual_directions_ok", "hooks_angles_distinct", "note_present", "note_invented"];
   const structure = Object.fromEntries(structureKeys.map((key) => [key, rate(accepted.filter((item) => item.score.structure[key]).length, accepted.length)]));
   const familyCounts = {};
   for (const item of accepted) for (const claim of item.score.generic_unsupported) familyCounts[claim.family] = (familyCounts[claim.family] ?? 0) + 1;

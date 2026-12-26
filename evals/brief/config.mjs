@@ -3,7 +3,8 @@
 
 export const DATASET_VERSION = "phase6-brief-v1";
 // task4: the run stage sends the task 4 request (productId; the description as the merchant's notes), not product facts.
-export const EVAL_CONFIG_VERSION = "phase6-task4-v1";
+// task5: the four steps answer in structured JSON, and the case's product is published, so it qualifies for Shop Now.
+export const EVAL_CONFIG_VERSION = "phase6-task5-v1";
 
 // D4 and D12: hard limits, in micro-US-dollars (1 USD = 1,000,000).
 export const MICROS_PER_USD = 1_000_000;
