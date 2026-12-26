@@ -28,7 +28,7 @@ export interface MetaRecommendationSession {
  */
 export function metaRecommendationDeps(session: MetaRecommendationSession): MetaRecommendationDeps {
   const policy = defaultPolicyServiceDeps();
-  const versions = { copySystemPrompt: promptVersion(COPY_SYSTEM, undefined), modelRouting: MODEL_ROUTING_VERSION };
+  const versions = { copySystemPrompt: promptVersion(COPY_SYSTEM), modelRouting: MODEL_ROUTING_VERSION };
   return {
     channelReadiness: () => policyChannelReadiness("meta", policy),
     captureAvailable: evidenceStoreAvailable,

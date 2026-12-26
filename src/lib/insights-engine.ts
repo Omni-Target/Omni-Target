@@ -8,7 +8,6 @@ import {
   settleModelAttempt,
   startGenerationRun,
   type GenerationRun,
-  type ModelTool,
 } from "@/platform/ai/gateway";
 import { fetchExchangeRateSnapshot } from "./exchange-rates";
 import { withdrawnEngineBudget } from "./budget-plan";
@@ -24,14 +23,14 @@ import type {
 import {
   validateBrief,
   finalizeCreativeHooks,
-  buildVerifiedFallbackHooks,
   type TargetProductContext,
   type CatalogItem,
-  type GeneratedBriefResponse,
 } from "./validate-brief";
+import { HOOKS_CONTRACT, TARGETING_CONTRACT, type HookOutput } from "@/modules/creative/output-schema";
+import { hookLimitErrors, ruleIds, TEXT_LIMITS } from "@/modules/creative/structure";
 
-// Model access goes through @/platform/ai/gateway (Phase 6, task 3). The targeting and hooks steps use a forced tool
-// call, which Anthropic does not allow with thinking enabled, so their configuration in models.ts disables thinking.
+// Model access goes through @/platform/ai/gateway (Phase 6, task 3). Both steps here answer in structured JSON, checked by
+// the gateway against the contracts in modules/creative (task 5).
 
 /** A run for callers that do not pass one (the retired insights endpoint): its own request ID and the brief budget. */
 function runFor(run: GenerationRun | undefined, userId?: string | null): GenerationRun {
@@ -73,33 +72,6 @@ export interface TargetingProfile {
   timing: TimingOutput;
 }
 
-const CREATIVE_HOOKS_TOOL: ModelTool = {
-  name: "generate_product_hooks",
-  description: "Three distinct, verified creative hooks for one product.",
-  input_schema: {
-    type: "object",
-    properties: {
-      target_product_title: { type: "string" },
-      creative_hooks: {
-        type: "array",
-        minItems: 3,
-        maxItems: 3,
-        items: {
-          type: "object",
-          properties: {
-            angle: { type: "string", enum: ["Problem / Friction", "Identity / Status", "Material / Craftsmanship", "Usability / Transformation", "Contrarian / Curiosity", "Offer / Risk Reversal"] },
-            visual_cue: { type: "string" },
-            on_screen_text: { type: "string" },
-            primary_text_hook: { type: "string" },
-          },
-          required: ["angle", "visual_cue", "on_screen_text", "primary_text_hook"],
-        },
-      },
-    },
-    required: ["target_product_title", "creative_hooks"],
-  },
-};
-
 export const ADVANTAGE_PLUS_SYSTEM_PROMPT = `You are a world-class senior Meta Ads media buyer and direct-response performance strategist briefing a busy e-commerce founder on a single-product Meta Advantage+ campaign.
 
 ═══════════════════════════════════════════════════════════════════
@@ -118,9 +90,8 @@ SECTION 2: STRICT SINGLE-SKU ISOLATION & ANTI-HALLUCINATION MANDATE
 ═══════════════════════════════════════════════════════════════════
 Every brief is commissioned for exactly ONE target product (the "Target Product").
 1. Zero Sibling Contamination: You must never mention, reference, or imply any other product, collection item, accessory, or SKU from the store's broader catalog. If forbidden sibling products are listed in the user prompt, none of their names or identifiers may appear in any field of your output, even partially.
-2. Echo Target Title: In target_product_title, you must echo the exact title of the target product provided in the user prompt without alterations.
-3. Specificity Over Fluff: Base all visual cues and copy hooks directly and exclusively on the physical realities of the target product — its actual materials, form, finish, textures, mechanisms, utility, or documented craft details. Do not invent non-existent features or assume unstated accessories.
-4. Zero Customer Review / Social Proof Fabrication: Never fabricate or invent customer reviews, buyer quotes, or specific customer complaints (e.g. 'customers complained that...', 'everyone told us...', 'reviews say...'). Unless verified customer feedback is explicitly provided in the store data, frame hooks around universal category truths, direct physical product attributes (materials, tactile finish, design construction, hardware, ingredients), or clearly labeled creative hypotheses (e.g., 'Designed to solve common friction with conventional alternatives'). Never present an unverified customer quote or complaint as historical store fact.
+2. Specificity Over Fluff: Base all visual cues and copy hooks directly and exclusively on the physical realities of the target product — its actual materials, form, finish, textures, mechanisms, utility, or documented craft details. Do not invent non-existent features or assume unstated accessories.
+3. Zero Customer Review / Social Proof Fabrication: Never fabricate or invent customer reviews, buyer quotes, or specific customer complaints (e.g. 'customers complained that...', 'everyone told us...', 'reviews say...'). Unless verified customer feedback is explicitly provided in the store data, frame hooks around universal category truths, direct physical product attributes (materials, tactile finish, design construction, hardware, ingredients), or clearly labeled creative hypotheses (e.g., 'Designed to solve common friction with conventional alternatives'). Never present an unverified customer quote or complaint as historical store fact.
 
 ═══════════════════════════════════════════════════════════════════
 SECTION 3: CREATIVE HOOK TAXONOMY (THE 6 PSYCHOLOGICAL ANGLES)
@@ -161,7 +132,7 @@ The three hooks must also use three different primary product propositions: (1) 
 
 Hook Formatting Rules:
 - on_screen_text: Maximum 8 words. Ultra-punchy, high contrast, readable in under 1.5 seconds on mobile.
-- visual_cue: Concrete, descriptive instruction for the video editor or photographer (e.g. macro close-up of stitching, dynamic walking motion in natural light).
+- visual_cue: Concrete, descriptive instruction for the video editor or photographer (e.g. macro close-up of stitching, dynamic walking motion in natural light). Maximum ${TEXT_LIMITS.visualDirectionCharacters} characters.
 - primary_text_hook: Engaging 1-2 sentence opening hook designed to halt the thumb scroll in Meta feeds.
 
 ═══════════════════════════════════════════════════════════════════
@@ -181,13 +152,9 @@ SECTION 5: DEMOGRAPHICS & SEED AUDIENCE GUIDANCE
    - Set age_min (minimum 18) and age_max realistically based on product price point and disposable income (e.g. 22-45 for contemporary trend items; 28-55 for high-ticket luxury investment items).
 
 ═══════════════════════════════════════════════════════════════════
-SECTION 6: CAMPAIGN OPTIMIZATION & TIMING PACING
+SECTION 6: CAMPAIGN OPTIMIZATION AND TIMING (WRITTEN BY OMNITARGET, NOT BY YOU)
 ═══════════════════════════════════════════════════════════════════
-1. Optimization Event Rationale:
-   - Treat the supplied Purchase event as an unverified launch hypothesis. Shopify activity does not establish Meta event health; do not claim otherwise or recommend switching events based on order-count bands.
-2. Timing & Launch Schedule:
-   - launch_recommendation: 1 actionable sentence recommending launching at 12:00 AM (midnight) as that specific day begins in the store's local timezone (e.g. "Monday at 12:00 AM (midnight Lagos time)"), allowing Meta a full 24-hour cycle to distribute daily budget efficiently. Never mention the prior day (e.g., do NOT say "midnight on Sunday" when recommending Monday 12:00 AM).
-   - reasoning: 1 reassuring sentence advising the founder to maintain 24/7 continuous ad delivery without pausing, letting Meta accumulate shopper signals across the entire week and capture highest conversions during peak days. Note that past peak order days in store data reflect historical customer activity, not an algorithmic guarantee of future ad performance.
+Omnitarget writes the optimization rationale and the launch timing from the store's records. Do not recommend a launch day or time, a schedule, or an optimization event anywhere in your output. Shopify activity does not establish Meta event health; do not claim otherwise.
 
 ═══════════════════════════════════════════════════════════════════
 SECTION 7: TONE, VOICE & FOUNDER-FRIENDLY PLAIN ENGLISH MANDATE
@@ -197,93 +164,6 @@ You are communicating with a busy founder who values direct, actionable clarity 
 - STRICT BAN on corporate or media-buyer jargon: Never write "algorithmic liquidity", "signal volume", "exit the learning phase", "starving the algorithm", "CPM imbalance", "acquisition signal", "behavioral velocity", "cohort signals", "seed mechanisms", "catalog cannibalization", "pixel conversion signals", "inferred diaspora demand", "bid headroom", "conversion velocity", or "event frequency". Always use plain, encouraging founder-friendly language.
 - Speak like a trusted growth advisor: clear, confident, pragmatic, and immediately understandable.`;
 
-export const ADVANTAGE_PLUS_TOOL: ModelTool = {
-  name: "generate_advantage_plus_profile",
-  description:
-    "Single-SKU Meta Advantage+ campaign brief: creative hooks, demographics, timing. No locations or interests.",
-  cache_control: { type: "ephemeral" },
-  input_schema: {
-    type: "object",
-    properties: {
-      target_product_title: {
-        type: "string",
-        description:
-          "Echo the exact target product title back — used by the validator to confirm no drift.",
-      },
-      demographics: {
-        type: "object",
-        properties: {
-          gender: {
-            type: "string",
-            enum: ["All", "Men", "Women"],
-          },
-          demographic_justification: { type: "string" },
-          age_min: { type: "number", minimum: 18 },
-          age_max: { type: "number" },
-          age_reasoning: { type: "string" },
-        },
-        required: [
-          "gender",
-          "demographic_justification",
-          "age_min",
-          "age_max",
-          "age_reasoning",
-        ],
-      },
-      creative_hooks: {
-        type: "array",
-        minItems: 3,
-        maxItems: 3,
-        items: {
-          type: "object",
-          properties: {
-            angle: {
-              type: "string",
-              enum: [
-                "Problem / Friction",
-                "Identity / Status",
-                "Material / Craftsmanship",
-                "Usability / Transformation",
-                "Contrarian / Curiosity",
-                "Offer / Risk Reversal",
-              ],
-            },
-            visual_cue: { type: "string" },
-            on_screen_text: { type: "string" },
-            primary_text_hook: { type: "string" },
-          },
-          required: [
-            "angle",
-            "visual_cue",
-            "on_screen_text",
-            "primary_text_hook",
-          ],
-        },
-      },
-      optimization_reasoning: { type: "string" },
-      timing: {
-        type: "object",
-        properties: {
-          peak_days: {
-            type: "array",
-            items: { type: "string" },
-          },
-          launch_recommendation: { type: "string" },
-          reasoning: { type: "string" },
-        },
-        required: ["peak_days", "launch_recommendation", "reasoning"],
-      },
-    },
-    required: [
-      "target_product_title",
-      "demographics",
-      "creative_hooks",
-      "optimization_reasoning",
-      "timing",
-    ],
-  },
-};
-
 /** The package's sibling titles as a catalogue for the sibling checks; undefined when the snapshot's catalogue is used. */
 function siblingCatalog(titles: readonly string[] | undefined): CatalogItem[] | undefined {
   return titles ? titles.map((title, index) => ({ id: `sibling-${index}`, title })) : undefined;
@@ -291,8 +171,8 @@ function siblingCatalog(titles: readonly string[] | undefined): CatalogItem[] | 
 
 /**
  * ─── 1. Consolidate AI Calls (Single-Pass Intelligence) ───
- * Makes a single call to Anthropic's Message API using structured tool use
- * to determine Meta Advantage+ creative hooks, seed audience, and timing.
+ * Makes a single structured-output call for the Meta Advantage+ creative hooks and seed audience. Code writes the
+ * product title, the optimization rationale and the launch timing.
  */
 async function generateRawTargetingProfile(
   storeData: StoreData,
@@ -304,7 +184,7 @@ async function generateRawTargetingProfile(
   run?: GenerationRun,
   /** The evidence package's code-only sibling titles (Phase 6, task 4); otherwise the snapshot's catalogue. Never sent to the model. */
   siblingTitles?: readonly string[],
-): Promise<TargetingProfile> {
+): Promise<Omit<TargetingProfile, "timing">> {
   const activeRun = runFor(run, userId);
   const storeCurrency = storeData.store?.currency || "USD";
   const monthlyOrders =
@@ -377,10 +257,6 @@ async function generateRawTargetingProfile(
   );
   const isTier1 = isTier1Market(storeCountry, storeCurrency);
   const aov = Math.round(storeData.orders.average_order_value);
-  const peakDaysStr =
-    storeData.orders.peak_days.length > 0
-      ? storeData.orders.peak_days.join(", ")
-      : "None recorded yet";
 
   // Sibling titles stay in code (Phase 6, task 4): the validators below reject any that appears; the prompt carries none.
 
@@ -477,7 +353,6 @@ Store & Market Context:
 - Monthly Order Volume: ${monthlyOrders} orders/month
 - Assigned Campaign Architecture: ${guidance.campaign_type}
 - Assigned Optimization Event: ${guidance.optimization_event}
-- Peak Order Days: ${peakDaysStr}
 - Shopify Operational Readiness:
 ${operationalReadiness}
 
@@ -485,13 +360,12 @@ Instructions for this generation:
 1. Product Role: This is ${targetProductTitle}, acting as ${productRole}. Frame your angles around the core emotional or practical trigger that compels cold prospects to buy for the first time.
 2. Cold Acquisition Safeguard: Hook angles must have broad scroll-stopping appeal. Do NOT use hyper-narrow or hyper-local callouts that choke Meta's broad delivery algorithm.
 3. Founder-Friendly Language: Speak directly to the founder in plain, actionable English without confusing corporate jargon or complex acronyms.
-4. Meta Andromeda Timing: Frame timing guidance around weekly sales rhythm and cash-flow predictability (e.g. expected conversion volume surges). Never advise pausing or day-parting active campaigns, which resets Meta's machine learning.
-5. Factual Grounding in Store Data: Anchor your angles and hooks on the verified materials, craftsmanship details, cut, and features documented in the Product Title and Description above. Never invent unstated fabrics, certifications, or exaggerated claims not found in the merchant's Shopify store data.
-6. Marketing Context Awareness: Note the merchant's Shopify Marketing History. If the merchant has no prior paid ad spend recorded, guide the founder on respecting the initial 7-day learning phase and establishing baseline metrics. If the store has previously run paid campaigns, tailor the recommendations to build upon and scale their past acquisition channels.
-7. Evidence Boundary: First-order, high-spend, repeat, and return metrics are internal planning evidence. Do not turn them into customer-facing ad claims, guarantees, or predictions of Meta performance. Feature only this target product in the brief.
-8. No Locations or Interests: Do not suggest where to advertise or which interests to target; Omnitarget decides both from recorded orders and Meta's verified targeting options.
-${excludedAngle ? `9. ANGLE EXCLUSION — CRITICAL: The ad copy for this campaign has already been written and leads on this primary angle: "${excludedAngle}". None of your 3 creative hooks may centre on this claim as their primary hook. Your hooks must be genuinely additive — covering psychological territory the copy does not. A founder seeing copy and hooks that all say the same thing loses confidence in both.` : ""}
-Generate a high-converting Advantage+ campaign brief for "${targetProductTitle}" following all rules in the system prompt. Call the generate_advantage_plus_profile tool.`;
+4. Factual Grounding in Store Data: Anchor your angles and hooks on the verified materials, craftsmanship details, cut, and features documented in the Product Title and Description above. Never invent unstated fabrics, certifications, or exaggerated claims not found in the merchant's Shopify store data.
+5. Marketing Context Awareness: Note the merchant's Shopify Marketing History. If the merchant has no prior paid ad spend recorded, guide the founder on respecting the initial 7-day learning phase and establishing baseline metrics. If the store has previously run paid campaigns, tailor the recommendations to build upon and scale their past acquisition channels.
+6. Evidence Boundary: First-order, high-spend, repeat, and return metrics are internal planning evidence. Do not turn them into customer-facing ad claims, guarantees, or predictions of Meta performance. Feature only this target product in the brief.
+7. No Locations or Interests: Do not suggest where to advertise or which interests to target; Omnitarget decides both from recorded orders and Meta's verified targeting options.
+${excludedAngle ? `8. ANGLE EXCLUSION — CRITICAL: The ad copy for this campaign has already been written and leads on this primary angle: "${excludedAngle}". None of your 3 creative hooks may centre on this claim as their primary hook. Your hooks must be genuinely additive — covering psychological territory the copy does not. A founder seeing copy and hooks that all say the same thing loses confidence in both.` : ""}
+Generate a high-converting Advantage+ campaign brief for "${targetProductTitle}" following all rules in the system prompt.`;
 
   try {
     const targetingCall = await callModel("targeting", {
@@ -503,11 +377,7 @@ Generate a high-converting Advantage+ campaign brief for "${targetProductTitle}"
         },
       ],
       messages: [{ role: "user", content: prompt }],
-      tools: [ADVANTAGE_PLUS_TOOL],
-      tool_choice: {
-        type: "tool",
-        name: "generate_advantage_plus_profile",
-      },
+      output: TARGETING_CONTRACT,
     }, activeRun);
     const response = targetingCall.message;
 
@@ -523,151 +393,101 @@ Generate a high-converting Advantage+ campaign brief for "${targetProductTitle}"
           .cache_read_input_tokens ?? 0,
     });
 
-    const toolUseBlock = response.content.find((c) => c.type === "tool_use");
-    if (!toolUseBlock || toolUseBlock.type !== "tool_use") {
-      console.error("[Targeting Profile Error] No tool_use block returned from Claude:", {
-        stop_reason: response.stop_reason,
-        content_types: response.content.map((c) => c.type),
-        output_tokens: response.usage.output_tokens,
-      });
-      await settleModelAttempt(activeRun, targetingCall, "output_invalid");
-    } else {
-      const profile = toolUseBlock.input as GeneratedBriefResponse;
+    const profile = targetingCall.output;
+    // The shape is the gateway's to check; whether these ages can be used is decided here. Without usable demographics the
+    // profile is a fallback, which the brief route refuses: the record says so.
+    const { age_min: ageMin, age_max: ageMax } = profile.demographics;
+    const hasAiDemographics = Number.isInteger(ageMin) && Number.isInteger(ageMax) && ageMin >= 18 && ageMax >= ageMin;
+    if (!hasAiDemographics) await settleModelAttempt(activeRun, targetingCall, "targeting_unusable");
 
-      // Extract valid demographics from AI response
-      const hasAiDemographics =
-        profile.demographics &&
-        ["All", "Men", "Women"].includes(profile.demographics.gender) &&
-        typeof profile.demographics.age_min === "number" &&
-        typeof profile.demographics.age_max === "number" &&
-        profile.demographics.age_min >= 18 &&
-        profile.demographics.age_max >= profile.demographics.age_min;
-      // Without usable demographics the profile is a fallback, which the brief route refuses: the record says so.
-      if (!hasAiDemographics) await settleModelAttempt(activeRun, targetingCall, "targeting_unusable");
-
-      const demographics = hasAiDemographics
-        ? {
-            gender: profile.demographics!.gender,
-            demographic_justification:
-              profile.demographics!.demographic_justification ||
-              "Demographic profile aligned with product price point and buyer history.",
-            age_min: profile.demographics!.age_min,
-            age_max: profile.demographics!.age_max,
-            age_reasoning:
-              profile.demographics!.age_reasoning ||
-              "Age range structured for core buyer purchasing power.",
-          }
-        : {
-            gender: "All" as const,
-            demographic_justification:
-              "Starting with broad gender targeting gives Meta the freedom to find the shoppers most interested in this product across your market.",
-            age_min: 25,
-            age_max: 44,
-            age_reasoning:
-              "Standard e-commerce age targeting (25-44) is recommended for early validation campaigns.",
-          };
-
-      const timing = profile.timing || {
-        peak_days:
-          storeData.orders?.peak_days && storeData.orders.peak_days.length > 0
-            ? storeData.orders.peak_days
-            : ["Monday", "Friday", "Sunday"],
-        launch_recommendation:
-          `Launch on ${storeData.orders?.peak_days?.[0] || "Monday"} at 12:00 AM (midnight) in your store's timezone leading into your peak sales days.`,
-        reasoning:
-          "Maintaining continuous 24/7 ad delivery allows Meta to optimize across your entire weekly sales rhythm. Past order timing reflects historical customer activity, not an algorithmic guarantee of future ad performance.",
-      };
-
-      // Apply safe local repairs before judging the result.
-      let sanitized = finalizeCreativeHooks(profile, targetProductCtx, catalog);
-      let verifiedHooks = sanitized?.creative_hooks || [];
-
-      // If the unified pass failed hook validation, automatically auto-recover
-      // using the dedicated, focused hook generator before returning to the caller.
-      // This ensures the founder gets both ad copy AND verified hooks in one pass
-      // without ever seeing a "Creative hooks need another try" banner.
-      if (!sanitized || verifiedHooks.length !== 3) {
-        console.warn(
-          "[Advantage+ Validator] First-pass hooks rejected by validator:",
-          validateBrief(profile, targetProductCtx, catalog)
-        );
-        console.log(
-          "[Advantage+ Validator] Auto-recovering verified creative hooks via dedicated hook generator..."
-        );
-        try {
-          const recovered = await generateCreativeHooksOnly(
-            storeData,
-            targetProduct as TargetProduct,
-            excludedAngle,
-            userId,
-            activeRun,
-            siblingTitles,
-          );
-          if (recovered && recovered.length === 3) {
-            verifiedHooks = recovered;
-            sanitized = {
-              ...profile,
-              target_product_title: targetProductCtx.title,
-              creative_hooks: recovered,
-            };
-            console.log(
-              "[Advantage+ Validator] Auto-recovery successful: 3 verified hooks attached."
-            );
-          }
-        } catch (recoverErr) {
-          // A model failure (timeout, unavailable, refusal, truncation) ends the request with its own code (task 3).
-          if (recoverErr instanceof ModelCallError) throw recoverErr;
-          console.warn("[Advantage+ Validator] Auto-recovery failed:", recoverErr);
+    const demographics = hasAiDemographics
+      ? {
+          ...profile.demographics,
+          demographic_justification:
+            profile.demographics.demographic_justification ||
+            "Demographic profile aligned with product price point and buyer history.",
+          age_reasoning:
+            profile.demographics.age_reasoning ||
+            "Age range structured for core buyer purchasing power.",
         }
-      }
+      : BROAD_DEMOGRAPHICS;
 
-      return {
-        generation_status: hasAiDemographics ? "generated" : "fallback",
-        creative_hooks_status: verifiedHooks.length === 3
-          ? "generated"
-          : "fallback",
-        demographics,
-        creative_hooks: verifiedHooks,
-        optimization_reasoning: guidance.default_reasoning,
-        timing,
-      };
+    // Safe local repairs first, then the checks. If the unified pass failed them, the dedicated hook generator runs once,
+    // so the founder gets both ad copy and usable hooks in one pass.
+    const firstPass = checkHooks(profile.creative_hooks, targetProductCtx, catalog);
+    let hooks: CreativeHook[] = firstPass.hooks ?? [];
+    if (!firstPass.hooks) {
+      console.warn("[Advantage+ Validator] First-pass hooks rejected; recovering with the hook generator:", firstPass.errors);
+      if (firstPass.outcome === "style_rules_failed") {
+        await settleModelAttempt(activeRun, targetingCall, "style_rules_failed", firstPass.ruleIds);
+      }
+      try {
+        hooks = await generateCreativeHooksOnly(
+          storeData,
+          targetProduct as TargetProduct,
+          excludedAngle,
+          userId,
+          activeRun,
+          siblingTitles,
+        );
+      } catch (recoverErr) {
+        // A model failure (timeout, unavailable, refusal, truncation, unusable answer) ends the request with its own code
+        // (task 3), and so do hooks that still break a text limit (task 5).
+        if (recoverErr instanceof ModelCallError || isStyleFailure(recoverErr)) throw recoverErr;
+        console.warn("[Advantage+ Validator] Auto-recovery failed:", recoverErr);
+      }
     }
+
+    return {
+      generation_status: hasAiDemographics ? "generated" : "fallback",
+      creative_hooks_status: hooks.length === 3 ? "generated" : "fallback",
+      demographics,
+      creative_hooks: hooks,
+      optimization_reasoning: guidance.default_reasoning,
+    };
   } catch (err) {
-    // A model failure ends the request with its own code (task 3); anything else keeps the fallback profile, which the
-    // brief route then refuses as targeting_unusable or hooks_unusable before any charge.
-    if (err instanceof ModelCallError) throw err;
+    // A coded failure ends the request (tasks 3 and 5); anything else keeps the fallback profile, which the brief route then
+    // refuses as targeting_unusable or hooks_unusable before any charge.
+    if (err instanceof ModelCallError || isStyleFailure(err)) throw err;
     console.error("AI Advantage+ profile generation error:", err);
   }
 
   return {
     generation_status: "fallback",
     creative_hooks_status: "fallback",
-    demographics: {
-      gender: "All",
-      demographic_justification:
-        "Starting with broad gender targeting gives Meta the freedom to find the shoppers most interested in this product across your market.",
-      age_min: 25,
-      age_max: 44,
-      age_reasoning:
-        "Standard e-commerce age targeting (25-44) is recommended for early validation campaigns.",
-    },
+    demographics: BROAD_DEMOGRAPHICS,
     creative_hooks: [],
     optimization_reasoning: guidance.default_reasoning,
-    timing: {
-      peak_days:
-        storeData.orders.peak_days.length > 0
-          ? storeData.orders.peak_days
-          : ["Thursday"],
-      launch_recommendation:
-        storeData.orders.peak_days.length > 0
-          ? `Launch on ${storeData.orders.peak_days[0]} at 12:00 AM (midnight) to give Meta a full day to pace budget into your peak sales window.`
-          : "Launch at 12:00 AM (midnight) on Thursday to build momentum for weekend traffic.",
-      reasoning:
-        storeData.orders.peak_days.length > 0
-          ? `Shoppers placed the most past orders on ${storeData.orders.peak_days.join(", ")}. Past order timing reflects historical customer activity, not an algorithmic guarantee of future ad performance.`
-          : "Thursday launches build momentum for weekend e-commerce traffic. Past order timing reflects historical customer activity, not an algorithmic guarantee.",
-    },
   };
+}
+
+const BROAD_DEMOGRAPHICS: TargetingProfile["demographics"] = {
+  gender: "All",
+  demographic_justification:
+    "Starting with broad gender targeting gives Meta the freedom to find the shoppers most interested in this product across your market.",
+  age_min: 25,
+  age_max: 44,
+  age_reasoning:
+    "Standard e-commerce age targeting (25-44) is recommended for early validation campaigns.",
+};
+
+const isStyleFailure = (error: unknown) => error instanceof CreativeHookGenerationError && error.code === "style_rules_failed";
+
+type HookCheck =
+  | { hooks: CreativeHook[] }
+  | { hooks: null; outcome: "hooks_unusable" | "style_rules_failed"; ruleIds: string[] | null; errors: string[] };
+
+/**
+ * The generated hooks after safe repairs, or why they cannot be used: exactly three, with distinct angles and supported
+ * claims (validate-brief.ts), then the text limits (task 5). The title is the catalogue's, set here, never the model's.
+ */
+function checkHooks(generated: HookOutput[], target: TargetProductContext, catalog: CatalogItem[]): HookCheck {
+  const response = { target_product_title: target.title, creative_hooks: generated };
+  const finalized = finalizeCreativeHooks(response, target, catalog);
+  if (!finalized) return { hooks: null, outcome: "hooks_unusable", ruleIds: null, errors: validateBrief(response, target, catalog) };
+  const broken = hookLimitErrors(finalized.creative_hooks);
+  if (broken.length) return { hooks: null, outcome: "style_rules_failed", ruleIds: ruleIds(broken), errors: broken.map((rule) => rule.message) };
+  return { hooks: finalized.creative_hooks };
 }
 
 export async function generateTargetingProfile(
@@ -702,27 +522,20 @@ export async function generateCreativeHooksOnly(
     title: item.name,
   }));
   const hooksCall = await callModel("hooks_recovery", {
-    system: `Write three distinct Meta feed creative hooks for one product. Use only the verified product facts supplied by the merchant. Each hook must have a specific opening visual, on-screen text of at most eight words, and an opening primary-text line. Use one practical benefit, one concrete construction or material proof, and one styling or identity angle. Give each hook a different angle from the tool enum. Avoid generic lines such as "Style it your way" or "A closer look at the details". Never invent guarantees, certifications, reviews, or features. Echo the exact product title.`,
+    system: `Write three distinct Meta feed creative hooks for one product. Use only the verified product facts supplied by the merchant. Each hook must have a specific opening visual of at most ${TEXT_LIMITS.visualDirectionCharacters} characters, on-screen text of at most eight words, and an opening primary-text line. Use one practical benefit, one concrete construction or material proof, and one styling or identity angle. Give each hook a different angle. Avoid generic lines such as "Style it your way" or "A closer look at the details". Never invent guarantees, certifications, reviews, or features.`,
     messages: [{
       role: "user",
       content: `Product: ${target.title}\nCategory: ${target.product_type || "unspecified"}\nVerified description and catalog claims: ${target.description || "No details supplied"}\nTags: ${(target.tags || []).join(", ") || "none"}${excludedAngle ? `\nAd copy already leads with: ${excludedAngle}. Make the three hooks additive.` : ""}`,
     }],
-    tools: [CREATIVE_HOOKS_TOOL],
-    tool_choice: { type: "tool", name: "generate_product_hooks" },
+    output: HOOKS_CONTRACT,
   }, activeRun);
-  const block = hooksCall.message.content.find((item) => item.type === "tool_use");
-  if (!block || block.type !== "tool_use") {
-    await settleModelAttempt(activeRun, hooksCall, "output_invalid");
-    throw new CreativeHookGenerationError();
+  const checked = checkHooks(hooksCall.output.creative_hooks, target, catalog);
+  if (!checked.hooks) {
+    console.warn("[Creative Hooks Retry] Hook validation failed:", checked.errors);
+    await settleModelAttempt(activeRun, hooksCall, checked.outcome, checked.ruleIds);
+    throw new CreativeHookGenerationError(checked.outcome);
   }
-  const verified = finalizeCreativeHooks(block.input as GeneratedBriefResponse, target, catalog);
-  if (!verified) {
-    console.warn("[Creative Hooks Retry] Hook validation failed:",
-      validateBrief(block.input as GeneratedBriefResponse, target, catalog));
-    await settleModelAttempt(activeRun, hooksCall, "hooks_unusable");
-    throw new CreativeHookGenerationError();
-  }
-  return verified.creative_hooks;
+  return checked.hooks;
 }
 
 // ─── Health Scoring Functions ───

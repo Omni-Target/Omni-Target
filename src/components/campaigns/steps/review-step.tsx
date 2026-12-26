@@ -269,18 +269,19 @@ export function ReviewStep({
         </div>
 
         <div className="space-y-4 xl:col-span-4">
-          <Card variant="gradient" className="p-5">
-            <div className="mb-3 flex items-center gap-2">
-              <Info className="size-4 text-brand-600" />
-              <h3 className="text-xs font-bold uppercase tracking-widest text-brand-700">
-                Why this approach
-              </h3>
-            </div>
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              {generatedCopy.copywriterNote ||
-                "Written to catch shoppers' attention in their feed, highlight the real product details, and encourage them to visit your store and buy."}
-            </p>
-          </Card>
+          {generatedCopy.copywriterNote && (
+            <Card variant="gradient" className="p-5">
+              <div className="mb-3 flex items-center gap-2">
+                <Info className="size-4 text-brand-600" />
+                <h3 className="text-xs font-bold uppercase tracking-widest text-brand-700">
+                  Why this approach
+                </h3>
+              </div>
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                {generatedCopy.copywriterNote}
+              </p>
+            </Card>
+          )}
 
           <Card className="p-5">
             <p className="mb-4 text-center text-xs text-subtle-foreground">

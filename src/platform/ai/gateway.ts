@@ -13,6 +13,7 @@ import { costUsd, promptVersion, tokenFields, type AttemptOutcome, type AttemptR
 import { ModelCallError, type ModelFailureCode } from "./failures";
 import { MAX_TRANSIENT_RETRIES, MIN_ATTEMPT_MS, MODEL_PRICES, MODEL_ROUTING_VERSION, PRICE_VERSION, RETRY_WAIT_MS, STEP_CONFIG, type ModelStep } from "./models";
 import { insertAttempt, settleAttempt } from "./records";
+import { readOutput } from "./structured-output";
 
 /**
  * The only way the application calls a model (Phase 6, task 3; AI-04, F6, F8, F9; D5, D6, D14). A caller names a step
@@ -20,14 +21,18 @@ import { insertAttempt, settleAttempt } from "./records";
  *   - has a deadline: the step's timeout, capped by what is left of the run's budget, so a route answers before its
  *     function limit, and no attempt starts with less than MIN_ATTEMPT_MS left;
  *   - is recorded in `api_usage_log`, success or failure;
- *   - ends in a code: `model_timeout`, `model_unavailable`, `model_refused`, `output_truncated`, or success.
+ *   - asks for structured JSON through `output_config.format`, never a tool call, and is checked here against the same
+ *     contract (task 5): only an answer that ended with `end_turn` and passes is a success;
+ *   - ends in a code: `model_timeout`, `model_unavailable`, `model_refused`, `output_truncated`, `output_invalid`, or
+ *     success.
  * The SDK's retries are off; a transient failure is retried at most MAX_TRANSIENT_RETRIES times, a timeout never.
- * There is no fallback model, and no request field beyond the prompt can be set, so no fallback can be switched on.
+ * There is no fallback model, and no request field beyond the prompt and its contract can be set, so no fallback can be
+ * switched on.
  */
 
 export type { GenerationRun } from "./attempts";
 export { generationSummary, startGenerationRun } from "./attempts";
-export type { ModelContentBlockParam, ModelMessage, ModelMessageParam, ModelRequest, ModelTool } from "./client";
+export type { ModelContentBlockParam, ModelMessage, ModelMessageParam, ModelRequest } from "./client";
 export { modelAccessConfigured } from "./client";
 export { FAILURE_MESSAGES, failureBody, failureStatus, ModelCallError, type FailureCode } from "./failures";
 export { MODEL_BUDGET_MS, MODEL_ROUTING_VERSION, PRICE_VERSION, STEP_CONFIG } from "./models";
@@ -48,10 +53,12 @@ const defaultDeps: GatewayDeps = {
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 };
 
-const ALLOWED_FIELDS = new Set<string>(["system", "messages", "tools", "tool_choice"]);
+const ALLOWED_FIELDS = new Set<string>(["system", "messages", "output"]);
 
-export interface ModelCallResult {
+export interface ModelCallResult<T = unknown> {
   message: ModelMessage;
+  /** The answer, parsed and checked against the request's contract. */
+  output: T;
   step: ModelStep;
   attempt: number;
   recordId: string | null;
@@ -81,31 +88,37 @@ export function classifyError(error: unknown): Classified {
   return { code: "model_unavailable", retryable: false, status: null, detail: "unexpected error" };
 }
 
-/** A completed response is still a failure when the model refused or ran out of output tokens (AI-04). */
+/**
+ * A completed response is a success only when the model finished its answer (AI-04; task 5). It fails when the model
+ * refused, ran out of output tokens, or stopped for any other reason, including one added later.
+ */
 export function stopOutcome(stopReason: string | null | undefined): AttemptOutcome {
+  if (stopReason === "end_turn") return "ok";
   if (stopReason === "refusal") return "model_refused";
   if (stopReason === "max_tokens") return "output_truncated";
-  return "ok";
+  return "output_invalid";
 }
 
-export async function callModel(
+export async function callModel<T>(
   step: ModelStep,
-  request: ModelRequest,
+  request: ModelRequest<T>,
   run: GenerationRun,
   deps: GatewayDeps = defaultDeps,
-): Promise<ModelCallResult> {
+): Promise<ModelCallResult<T>> {
   for (const field of Object.keys(request)) {
     if (!ALLOWED_FIELDS.has(field)) throw new Error(`model request field not allowed: ${field}`);
   }
   const config = STEP_CONFIG[step];
-  const version = promptVersion(request.system, request.tools);
+  const version = promptVersion(request.system, request.output.schema);
 
   for (let attempt = 1; ; attempt += 1) {
     const remaining = run.deadline - deps.now();
     if (remaining < MIN_ATTEMPT_MS) throw new ModelCallError("model_timeout", step, "the run's deadline left no time for an attempt");
     const timeout = Math.min(config.timeoutMs, remaining);
     const body = {
-      ...request,
+      system: request.system,
+      messages: request.messages,
+      output_config: { format: { type: "json_schema" as const, schema: request.output.schema } },
       model: config.model,
       max_tokens: config.maxTokens,
       ...(config.thinking ? { thinking: { type: config.thinking.type } } : {}),
@@ -120,7 +133,9 @@ export async function callModel(
       failure = classifyError(error);
     }
     const latencyMs = Math.max(0, Math.round(deps.now() - started));
-    const outcome: AttemptOutcome = failure ? failure.code : stopOutcome(message?.stop_reason);
+    const stopped: AttemptOutcome = failure ? failure.code : stopOutcome(message?.stop_reason);
+    const answer = message && stopped === "ok" ? readOutput(message.content, request.output) : null;
+    const outcome: AttemptOutcome = answer && !answer.ok ? "output_invalid" : stopped;
     const served = message?.model ?? null;
     const cost = message ? costUsd(served && MODEL_PRICES[served] ? served : config.model, message.usage) : null;
 
@@ -154,14 +169,16 @@ export async function callModel(
       }
       throw new ModelCallError(failure.code, step, failure.detail, failure.status);
     }
-    if (outcome !== "ok") throw new ModelCallError(outcome as ModelFailureCode, step, `stop_reason ${message?.stop_reason}`);
-    return { message: message!, step, attempt, recordId, summaryIndex };
+    if (!answer?.ok) {
+      throw new ModelCallError(outcome as ModelFailureCode, step, answer ? answer.issues.slice(0, 10).join(", ") : `stop_reason ${message?.stop_reason}`);
+    }
+    return { message: message!, output: answer.value, step, attempt, recordId, summaryIndex };
   }
 }
 
 /**
- * Records the caller's verdict on a completed attempt (`output_invalid`, `claims_unsupported`, `targeting_unusable`,
- * `hooks_unusable`), in the run's summary and in its `api_usage_log` row.
+ * Records the caller's verdict on a completed attempt (`claims_unsupported`, `style_rules_failed`, `targeting_unusable`,
+ * `hooks_unusable`), with the IDs of the rules it broke, in the run's summary and in its `api_usage_log` row.
  */
 export async function settleModelAttempt(
   run: GenerationRun,

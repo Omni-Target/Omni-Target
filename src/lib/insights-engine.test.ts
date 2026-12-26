@@ -16,6 +16,31 @@ vi.mock("@/platform/ai/records", () => ({
 
 import { generateCreativeHooksOnly, generateRecommendations, generateTargetingProfile } from "./insights-engine";
 
+const DEMOGRAPHICS = { gender: "All", demographic_justification: "Broad.", age_min: 25, age_max: 44, age_reasoning: "Core buyers." };
+/** A finished structured answer (Phase 6, task 5). */
+const answer = (value: unknown, usage = { input_tokens: 100, output_tokens: 30 }) =>
+  ({ usage, stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(value) }] });
+const HOOKS = [
+  {
+    angle: "Problem / Friction",
+    visual_cue: "Open on the wide-leg cut in motion.",
+    on_screen_text: "Room in every step.",
+    primary_text_hook: "See how the wide-leg cut moves on Ego Pants (Noir).",
+  },
+  {
+    angle: "Material / Craftsmanship",
+    visual_cue: "Macro shot of the hand-beaded cowrie details.",
+    on_screen_text: "Hand-beaded cowrie details.",
+    primary_text_hook: "A closer view of the hand-beaded cowrie details.",
+  },
+  {
+    angle: "Identity / Status",
+    visual_cue: "Style the pants with two different tops.",
+    on_screen_text: "One pair. Two looks.",
+    primary_text_hook: "Build a look around Ego Pants (Noir).",
+  },
+];
+
 it("auto-recovers verified creative hooks when first-pass hooks are missing or rejected by validator", async () => {
   const product: StoreData["products"][number] = {
     id: "pants-1",
@@ -51,41 +76,8 @@ it("auto-recovers verified creative hooks when first-pass hooks are missing or r
   // Second call (auto-recovery via generateCreativeHooksOnly) returns 3 verified hooks
   createMessage
     .mockReset()
-    .mockResolvedValueOnce({
-      usage: { input_tokens: 100, output_tokens: 30 },
-      stop_reason: "tool_use",
-      content: [{ type: "tool_use", id: "tool-1", input: {
-        target_product_title: product.name,
-        creative_hooks: [],
-      } }],
-    })
-    .mockResolvedValueOnce({
-      usage: { input_tokens: 45, output_tokens: 110 },
-      stop_reason: "tool_use",
-      content: [{ type: "tool_use", id: "tool-2", input: {
-        target_product_title: product.name,
-        creative_hooks: [
-          {
-            angle: "Problem / Friction",
-            visual_cue: "Open on the wide-leg cut in motion.",
-            on_screen_text: "Room in every step.",
-            primary_text_hook: "See how the wide-leg cut moves on Ego Pants (Noir).",
-          },
-          {
-            angle: "Material / Craftsmanship",
-            visual_cue: "Macro shot of the hand-beaded cowrie details.",
-            on_screen_text: "Hand-beaded cowrie details.",
-            primary_text_hook: "A closer view of the hand-beaded cowrie details.",
-          },
-          {
-            angle: "Identity / Status",
-            visual_cue: "Style the pants with two different tops.",
-            on_screen_text: "One pair. Two looks.",
-            primary_text_hook: "Build a look around Ego Pants (Noir).",
-          },
-        ],
-      } }],
-    });
+    .mockResolvedValueOnce(answer({ demographics: DEMOGRAPHICS, creative_hooks: [] }))
+    .mockResolvedValueOnce(answer({ creative_hooks: HOOKS }));
 
   const profile = await generateTargetingProfile(store, 1, 50, null, product);
 
@@ -130,26 +122,22 @@ it("falls back gracefully when both initial pass and auto-recovery fail validati
   } as StoreData;
 
   // Both calls return invalid/empty hooks
-  createMessage.mockReset().mockResolvedValue({
-    usage: { input_tokens: 100, output_tokens: 30 },
-    stop_reason: "tool_use",
-    content: [{ type: "tool_use", id: "tool-fail", input: {
-      target_product_title: product.name,
-      creative_hooks: [],
-    } }],
-  });
+  createMessage.mockReset()
+    .mockResolvedValueOnce(answer({ demographics: { ...DEMOGRAPHICS, age_min: 13 }, creative_hooks: [] }))
+    .mockResolvedValueOnce(answer({ creative_hooks: [] }));
 
   const profile = await generateTargetingProfile(store, 1, 50, null, product);
 
   expect(createMessage).toHaveBeenCalledTimes(2);
   // The recovery attempt completed but its hooks failed validation: its record says so.
   expect(records.settled.at(-1)).toEqual([`record-${records.rows.length}`, "hooks_unusable"]);
-  expect(profile.generation_status).toBe("fallback");
+  expect(profile.generation_status).toBe("fallback");   // an age under 18 is never used
+  expect(profile.demographics).toMatchObject({ gender: "All", age_min: 25, age_max: 44 });
   expect(profile.creative_hooks_status).toBe("fallback");
   expect(profile.creative_hooks).toEqual([]);
 });
 
-it("generateCreativeHooksOnly standalone recovery succeeds and uses generate_product_hooks tool", async () => {
+it("generateCreativeHooksOnly standalone recovery succeeds and asks for structured JSON", async () => {
   const product: StoreData["products"][number] = {
     id: "pants-1",
     name: "Ego Pants (Noir)",
@@ -180,42 +168,17 @@ it("generateCreativeHooksOnly standalone recovery succeeds and uses generate_pro
     generated_at: "2026-09-26T00:00:00.000Z",
   } as StoreData;
 
-  createMessage.mockReset().mockResolvedValue({
-    usage: { input_tokens: 45, output_tokens: 110 },
-    stop_reason: "tool_use",
-    content: [{ type: "tool_use", id: "tool-2", input: {
-      target_product_title: product.name,
-      creative_hooks: [
-        {
-          angle: "Problem / Friction",
-          visual_cue: "Open on the wide-leg cut in motion.",
-          on_screen_text: "Room in every step.",
-          primary_text_hook: "See how the wide-leg cut moves on Ego Pants (Noir).",
-        },
-        {
-          angle: "Material / Craftsmanship",
-          visual_cue: "Macro shot of the hand-beaded cowrie details.",
-          on_screen_text: "Hand-beaded cowrie details.",
-          primary_text_hook: "A closer view of the hand-beaded cowrie details.",
-        },
-        {
-          angle: "Identity / Status",
-          visual_cue: "Style the pants with two different tops.",
-          on_screen_text: "One pair. Two looks.",
-          primary_text_hook: "Build a look around Ego Pants (Noir).",
-        },
-      ],
-    } }],
-  });
+  createMessage.mockReset().mockResolvedValue(answer({ creative_hooks: HOOKS }, { input_tokens: 45, output_tokens: 110 }));
 
   const recoveredHooks = await generateCreativeHooksOnly(store, product);
   expect(recoveredHooks).toHaveLength(3);
   expect(createMessage).toHaveBeenCalledTimes(1);
   expect(createMessage.mock.calls[0][0]).toMatchObject({
     max_tokens: 1200,
-    tool_choice: { name: "generate_product_hooks" },
+    output_config: { format: { type: "json_schema", schema: { required: ["creative_hooks"], additionalProperties: false } } },
     thinking: { type: "disabled" },
   });
+  expect(createMessage.mock.calls[0][0]).not.toHaveProperty("tools");
   // The model comes from the configuration, never the caller; the SDK never retries; the attempt has a deadline.
   const { STEP_CONFIG } = await import("@/platform/ai/models");
   expect(createMessage.mock.calls[0][0].model).toBe(STEP_CONFIG.hooks_recovery.model);
@@ -256,36 +219,14 @@ it("never derives a budget from store revenue — a $78k/month store gets no eng
     generated_at: "2026-09-26T00:00:00.000Z",
   } as StoreData;
 
-  createMessage.mockReset().mockResolvedValue({
-    usage: { input_tokens: 100, output_tokens: 110 },
-    stop_reason: "tool_use",
-    content: [{ type: "tool_use", id: "tool-78k", input: {
-      target_product_title: product.name,
-      creative_hooks: [
-        {
-          angle: "Problem / Friction",
-          visual_cue: "Open on the wide-leg cut in motion.",
-          on_screen_text: "Room in every step.",
-          primary_text_hook: "See how the wide-leg cut moves on Ego Pants (Noir).",
-        },
-        {
-          angle: "Material / Craftsmanship",
-          visual_cue: "Macro shot of the hand-beaded cowrie details.",
-          on_screen_text: "Hand-beaded cowrie details.",
-          primary_text_hook: "A closer view of the hand-beaded cowrie details.",
-        },
-        {
-          angle: "Identity / Status",
-          visual_cue: "Style the pants with two different tops.",
-          on_screen_text: "One pair. Two looks.",
-          primary_text_hook: "Build a look around Ego Pants (Noir).",
-        },
-      ],
-    } }],
-  });
+  createMessage.mockReset().mockResolvedValue(answer({ demographics: DEMOGRAPHICS, creative_hooks: HOOKS }));
 
   const result = await generateRecommendations(store, { USD: 1 }, null, product);
 
+  // Code's own fields (task 5): the timing from recorded order days, and the campaign guidance's rationale.
+  expect(result.timing.peak_days).toEqual(["Friday"]);
+  expect(result.timing.launch_recommendation).toContain("Friday");
+  expect(result.advantage_plus_guidance.optimization_reasoning).toBeTruthy();
   expect(result.budget.status).toBe("withdrawn");
   expect(result.budget.strategies).toEqual([]);
   for (const key of ["recommended_daily", "breakdown", "tier", "calculation", "international_daily"]) {

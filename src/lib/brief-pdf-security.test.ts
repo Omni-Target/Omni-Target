@@ -63,6 +63,15 @@ describe("PDF payload schema (SEC-06)", () => {
     expect(result.ok).toBe(true);
   });
 
+  it("accepts a brief without a writer's note, and only null for its absence (Phase 6, task 5)", () => {
+    const payload = JSON.parse(JSON.stringify(realPayload()));
+    const note = (value: unknown) => parseBriefPdfParams({ ...payload, copy: { ...payload.copy, copywriterNote: value } }).ok;
+    expect(note(null)).toBe(true);
+    expect(note("Lead with value.")).toBe(true);
+    expect(note(4)).toBe(false);
+    expect(note("x".repeat(10_001))).toBe(false);
+  });
+
   type Draft = { [key: string]: unknown; budget: Record<string, unknown>; copy?: Record<string, unknown> };
 
   it.each<[string, (p: Draft) => void]>([

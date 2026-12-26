@@ -289,9 +289,7 @@ export function buildBriefPdfPayload({
       primaryText: generatedCopy.primaryText,
       description: generatedCopy.description,
       cta: selectedCta || generatedCopy.cta,
-      copywriterNote:
-        generatedCopy.copywriterNote ||
-        "Written to catch shoppers' attention in their feed, highlight the real product details, and encourage them to visit your store and buy.",
+      copywriterNote: generatedCopy.copywriterNote || null,
     },
     creative_hooks,
     advantage_plus_guidance,

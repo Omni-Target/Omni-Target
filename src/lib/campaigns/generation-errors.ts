@@ -4,7 +4,8 @@
  * the insights engine (which initialises the database client on import).
  */
 export class CreativeHookGenerationError extends Error {
-  constructor() {
+  /** `style_rules_failed`: usable hooks that still broke a text limit after the one recovery (Phase 6, task 5). */
+  constructor(readonly code: "hooks_unusable" | "style_rules_failed" = "hooks_unusable") {
     super("Product-specific creative hooks could not be generated.");
     this.name = "CreativeHookGenerationError";
   }

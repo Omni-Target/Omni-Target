@@ -66,6 +66,13 @@ import { loadEvidenceSource, loadStoredEvidencePackage } from "@/modules/briefs/
 import { revalidate, type ClaimMapping } from "@/modules/briefs/evidence-package/revalidate";
 import { targetingInputsFromPackage } from "@/modules/briefs/evidence-package/targeting";
 import { EVIDENCE_RULES_VERSION, type EvidencePackage } from "@/modules/briefs/evidence-package/types";
+import { eligibleCtas, LEGACY_CTAS } from "@/modules/briefs/evidence-package/cta-eligibility";
+import { TEXT_COUNT_RULES_VERSION } from "@/modules/creative/counting";
+import { CTA_MAP_VERSION } from "@/modules/creative/cta";
+import { copyContract, type CopyOutput } from "@/modules/creative/output-schema";
+import { copyLimitErrors, ruleIds } from "@/modules/creative/structure";
+import { META_API_VERSION } from "@/lib/meta-api";
+import { TIMING_TEMPLATE_VERSION, timingFromOrders } from "@/lib/recommendation-evidence";
 
 // Credit-gating: check balance before generation
 
@@ -90,15 +97,10 @@ interface SavedProduct {
   campaign_goal: string | null;
 }
 
-interface CopyFields {
-  headline?: string;
-  primaryText?: string;
-  description?: string;
-  cta?: string;
-}
-
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const SAME_PRODUCT_REQUIRED = "Voice variations require the same saved product details. Start a new brief if the product changed.";
+
+const HOOKS_STYLE_MESSAGE = "The creative hooks did not meet the writing rules. Please retry. No credit was charged.";
 
 /** A coded failure before the commit: nothing was saved or charged, so the browser stops waiting (task 3). */
 function coded(code: FailureCode, requestId: string | null, message?: string) {
@@ -172,7 +174,7 @@ export async function POST(request: Request) {
     const platform = body.platform ?? null;
     const imageUrl = body.imageUrl ?? null;
     let campaignGoal = body.campaignGoal ?? "Drive Website Sales";
-    const versionInputs = { copySystemPrompt: promptVersion(COPY_SYSTEM, undefined), modelRouting: MODEL_ROUTING_VERSION };
+    const versionInputs = { copySystemPrompt: promptVersion(COPY_SYSTEM), modelRouting: MODEL_ROUTING_VERSION };
 
     let regenerationPlan: GenerationPlan | null = null;
     let saved: SavedProduct | null = null;
@@ -276,6 +278,23 @@ export async function POST(request: Request) {
       };
     } else {
       return coded("product_not_found", requestId);
+    }
+
+    // Task 5 (I4): the buttons this product qualifies for now, decided before the model is called. The model can answer
+    // with no other. A variation keeps its package's facts, so the mirror is read again for this alone: what was on sale,
+    // published or discounted when the package was captured says nothing about today.
+    let ctas = LEGACY_CTAS;
+    if (plan.kind === "package") {
+      const current = source ?? await loadEvidenceSource(workspaceId, userId!, plan.draft.product.shopify_id).catch((error) => {
+        console.warn("[Call to action] The current mirror could not be read; offering Learn More only:", error);
+        return null;
+      });
+      ctas = eligibleCtas({ pkg: plan.draft, source: current, now: new Date() });
+    }
+    const copyOutput = copyContract(ctas);
+    if (plan.kind === "package") {
+      // The package names the prompt as the gateway records it: the system prompt with this request's response schema.
+      plan = { ...plan, draft: redraftEvidencePackage(plan.draft, { ...versionInputs, copySystemPrompt: promptVersion(COPY_SYSTEM, copyOutput.schema) }) };
     }
     console.log("Selected platform:", platform);
 
@@ -506,7 +525,7 @@ export async function POST(request: Request) {
     let targetProductOverride: TargetProduct;
     let targetingSnapshot: StoreData;
     let productShopifyId: string | null;
-    let checkCopy: (copy: CopyFields) => { errors: string[]; mapping: ClaimMapping[] | null };
+    let checkCopy: (copy: CopyOutput) => { errors: string[]; mapping: ClaimMapping[] | null };
     if (plan.kind === "package") {
       const draft = plan.draft;
       const inputs = targetingInputsFromPackage(draft, snapshot, imageUrl);
@@ -576,6 +595,7 @@ export async function POST(request: Request) {
     const copyCall = await callModel("copy", {
       system: COPY_SYSTEM,
       messages: [{ role: "user", content: messageContent }],
+      output: copyOutput,
     }, run);
     const message = copyCall.message;
 
@@ -592,139 +612,71 @@ export async function POST(request: Request) {
           .cache_read_input_tokens ?? 0,
     });
 
-    // Check if we received text content
-    const responseBlock = message.content.find((block) => block.type === "text");
-    if (!responseBlock || responseBlock.type !== "text") {
-      console.error("Claude returned non-text blocks:", message.content.map((block) => block.type));
-      await settleModelAttempt(run, copyCall, "output_invalid");
-      return coded("output_invalid", requestId);
-    }
-
-    let parsedResponse;
-    try {
-      let cleaned = responseBlock.text.trim();
-      const jsonMatch = cleaned.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
-      if (jsonMatch) {
-        cleaned = jsonMatch[1].trim();
-      } else {
-        const start = cleaned.indexOf('{');
-        const end = cleaned.lastIndexOf('}');
-        if (start !== -1 && end !== -1 && end > start) {
-          cleaned = cleaned.substring(start, end + 1);
-        }
-      }
-      parsedResponse = JSON.parse(cleaned);
-    } catch (parseError) {
-      // F6: an unparseable answer is definitive. Nothing was saved or charged, so the browser must not poll.
-      console.error("JSON Parsing Error:", parseError);
-      await settleModelAttempt(run, copyCall, "output_invalid");
-      return coded("output_invalid", requestId);
-    }
-
-    // Normalize snake_case or variant keys and guarantee a high-converting copywriterNote
-    if (parsedResponse.primary_text && !parsedResponse.primaryText) {
-      parsedResponse.primaryText = parsedResponse.primary_text;
-    }
-    const rawNote =
-      parsedResponse.copywriterNote ??
-      parsedResponse.copywriter_note ??
-      parsedResponse.copywriterNotes ??
-      parsedResponse.copywriter_notes ??
-      "";
-    const cleanNote = typeof rawNote === "string" ? rawNote.trim() : "";
-    const copywriterNote =
-      cleanNote ||
-      `Written to catch feed attention, highlight the genuine craftsmanship of ${productName}, and encourage shoppers to visit your store and buy.`;
-
-    parsedResponse.copywriterNote = copywriterNote;
-    parsedResponse = normalizeCopyPunctuation(parsedResponse);
-
     // ─── Code-Side Copy Validator ────────────────────────────────────────────
-    // Runs banned-string scan + hallucination check. On failure, fires one
-    // targeted retry at temp 0.2 with a specific error message before the
-    // credit is deducted — so a failed generation never costs the founder a credit.
+    // The gateway has checked the answer's shape. Code checks its claims, then the approved text limits (task 5, I3). On
+    // failure one retry names every problem; if the copy still fails, the request ends before the credit is deducted, so a
+    // failed generation never costs the founder a credit. Text is never cut to fit, and a missing note stays missing.
     // A package-backed brief is checked against its package (task 4), and each claim is mapped to its facts.
-    let copyCheck = checkCopy(parsedResponse);
-    let copyValidationErrors = copyCheck.errors;
+    const review = (answer: CopyOutput) => {
+      const copy = normalizeCopyPunctuation(answer);
+      const claims = checkCopy(copy);
+      const limits = copyLimitErrors(copy);
+      return {
+        copy,
+        mapping: claims.mapping,
+        errors: [...claims.errors, ...limits.map((rule) => rule.message)],
+        outcome: claims.errors.length ? "claims_unsupported" as const : limits.length ? "style_rules_failed" as const : null,
+        failedRuleIds: limits.length ? ruleIds(limits) : null,
+      };
+    };
+    let reviewed = review(copyCall.output);
 
-    if (copyValidationErrors.length > 0) {
-      console.warn("[Copy Validator] Initial copy failed validation:", copyValidationErrors);
-      await settleModelAttempt(run, copyCall, "claims_unsupported");
+    if (reviewed.outcome) {
+      console.warn("[Copy Validator] Initial copy failed validation:", reviewed.errors);
+      await settleModelAttempt(run, copyCall, reviewed.outcome, reviewed.failedRuleIds);
 
-      // A model failure on the retry (timeout, unavailable, refusal, truncation) propagates and ends the request with
-      // its own code, below (task 3).
+      // A model failure on the retry (timeout, unavailable, refusal, truncation, unusable answer) propagates and ends the
+      // request with its own code, below (task 3).
       const retryCall = await callModel("copy_retry", {
         system: COPY_SYSTEM,
         messages: [
           { role: "user", content: messageContent },
-          {
-            role: "assistant",
-            content: responseBlock.text,
-          },
+          { role: "assistant", content: JSON.stringify(copyCall.output) },
           {
             role: "user",
-            content: `The generated copy failed quality validation with the following issues:\n${copyValidationErrors.map((e) => `- ${e}`).join("\n")}\n\nPlease regenerate the copy strictly fixing each issue. Maintain the same product, same strategic angle — only correct the specific violations listed above.`,
+            content: `The generated copy failed quality validation with the following issues:\n${reviewed.errors.map((e) => `- ${e}`).join("\n")}\n\nPlease regenerate the copy strictly fixing each issue. Maintain the same product, same strategic angle — only correct the specific violations listed above.`,
           },
         ],
+        output: copyOutput,
       }, run);
 
-      const retryBlock = retryCall.message.content.find((b) => b.type === "text");
-      if (!retryBlock || retryBlock.type !== "text") {
-        await settleModelAttempt(run, retryCall, "output_invalid");
-        return coded("output_invalid", requestId);
+      reviewed = review(retryCall.output);
+      if (reviewed.outcome) {
+        // Reject; never deliver copy known to be unsupported or over a limit.
+        console.error("[Copy Validator Alert] Copy still failed after retry:", reviewed.errors);
+        await settleModelAttempt(run, retryCall, reviewed.outcome, reviewed.failedRuleIds);
+        return coded(reviewed.outcome, requestId);
       }
-      let retryParsed;
-      try {
-        let retryCleaned = retryBlock.text.trim();
-        const retryJsonMatch = retryCleaned.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
-        if (retryJsonMatch) {
-          retryCleaned = retryJsonMatch[1].trim();
-        } else {
-          const s = retryCleaned.indexOf("{");
-          const e = retryCleaned.lastIndexOf("}");
-          if (s !== -1 && e !== -1 && e > s) retryCleaned = retryCleaned.substring(s, e + 1);
-        }
-        retryParsed = JSON.parse(retryCleaned);
-      } catch (retryParseErr) {
-        console.error("[Copy Validator] Retry JSON parse failed:", retryParseErr);
-        await settleModelAttempt(run, retryCall, "output_invalid");
-        return coded("output_invalid", requestId);
-      }
-      if (retryParsed.primary_text && !retryParsed.primaryText) {
-        retryParsed.primaryText = retryParsed.primary_text;
-      }
-      retryParsed.copywriterNote = retryParsed.copywriterNote || copywriterNote;
-      retryParsed = normalizeCopyPunctuation(retryParsed);
-
-      copyCheck = checkCopy(retryParsed);
-      copyValidationErrors = copyCheck.errors;
-      if (copyValidationErrors.length === 0) {
-        parsedResponse = retryParsed;
-        console.log("[Copy Validator] Retry passed validation.");
-      } else {
-        // Reject; never deliver known-invalid facts.
-        console.error("[Copy Validator Alert] Copy still failed after retry:", copyValidationErrors);
-        await settleModelAttempt(run, retryCall, "claims_unsupported");
-        return coded("claims_unsupported", requestId);
-      }
+      console.log("[Copy Validator] Retry passed validation.");
     }
+    const finalCopy = reviewed.copy;
 
     // ── Step 2: Generate targeting profile with copy angle as exclusion ──────
     // angleUsed is extracted from the now-validated copy. The hooks engine
     // receives it as an explicit exclusion so its 3 hooks are forced to cover
     // psychological territory the copy has not already claimed.
-    const angleUsed: string | null =
-      typeof parsedResponse?.angleUsed === "string"
-        ? parsedResponse.angleUsed.trim() || null
-        : null;
+    const angleUsed = finalCopy.angleUsed.trim();
 
     // A voice change keeps the product and campaign settings. Reuse the saved
     // audience, budget and hooks instead of regenerating the full profile.
     // A package-backed brief checks targeting and hooks against the package's sibling titles (task 4).
-    const recommendations = reusableRecommendations ?? await generateRecommendations(
-      targetingSnapshot, undefined, userId, targetProductOverride, angleUsed, run,
-      plan.kind === "package" ? plan.draft.code_only.sibling_titles : undefined,
-    );
+    // Launch timing is code's (task 5), so a reused profile gets today's, from the version recorded with this brief.
+    const recommendations = reusableRecommendations
+      ? { ...reusableRecommendations, timing: timingFromOrders(targetingSnapshot) }
+      : await generateRecommendations(
+          targetingSnapshot, undefined, userId, targetProductOverride, angleUsed, run,
+          plan.kind === "package" ? plan.draft.code_only.sibling_titles : undefined,
+        );
     // AI-03: never charge for a brief whose AI targeting or hooks fell back to
     // generic defaults. Throws before the commit (the only credit debit).
     if (!reusableRecommendations) assertUsableRecommendations(recommendations);
@@ -749,7 +701,7 @@ export async function POST(request: Request) {
       model: message.model,
       generation: generationSummary(run, MODEL_ROUTING_VERSION, PRICE_VERSION),
       brandName, productName, productPrice: targetProductOverride.price ?? undefined, goal: campaignGoal,
-      generatedCopy: parsedResponse, selectedCta: parsedResponse.cta,
+      generatedCopy: finalCopy, selectedCta: finalCopy.cta,
       aiInsights: recommendations,
       // Bounded evidence (task 9), never the whole store snapshot. A package brief's product is the package's (its
       // captured price, and the margin from it); a legacy brief's targeting snapshot is the snapshot itself.
@@ -759,6 +711,11 @@ export async function POST(request: Request) {
       isNewLaunch: plan.kind === "package" ? packageMetrics?.new_launch.value === true : plan.isNewLaunch,
       // Task 4: the current performance figures this version was written with, and the snapshot they came from.
       performanceMetrics,
+      // Task 5: the rules this version was written under, and the buttons the model could choose from.
+      creativeRules: {
+        textCounting: TEXT_COUNT_RULES_VERSION, ctaMap: CTA_MAP_VERSION, timingTemplate: TIMING_TEMPLATE_VERSION,
+        metaApi: META_API_VERSION, eligibleCtas: ctas,
+      },
       selectedDuration: 14, selectedIntlDuration: 14, selectedStrategyIndex: 1, selectedIntlStrategyIndex: 1,
       productShopifyId,
       economics,
@@ -767,7 +724,7 @@ export async function POST(request: Request) {
       // (kept with the brief, not in the package, which records only their fingerprint).
       ...(sealed && plan.kind === "package" ? {
         evidencePackage: { sha256: sealed.sha256, schemaVersion: sealed.pkg.schema_version, capturedAt: sealed.pkg.captured_at },
-        evidence: { rulesVersion: EVIDENCE_RULES_VERSION, mapping: copyCheck.mapping ?? [] },
+        evidence: { rulesVersion: EVIDENCE_RULES_VERSION, mapping: reviewed.mapping ?? [] },
         merchantDescription: plan.merchantDescription,
       } : {}),
     };
@@ -787,12 +744,12 @@ export async function POST(request: Request) {
         product_price: saved ? saved.product_price : plan.kind === "package" ? lowestPrice(plan.draft) : plan.productPrice,
       },
       p_copy: {
-        headline: parsedResponse.headline, primary_text: parsedResponse.primaryText,
-        description: parsedResponse.description, cta: parsedResponse.cta, copywriter_note: parsedResponse.copywriterNote,
+        headline: finalCopy.headline, primary_text: finalCopy.primaryText,
+        description: finalCopy.description, cta: finalCopy.cta, copywriter_note: finalCopy.copywriterNote,
       },
       p_context: context,
       p_response: {
-        ...parsedResponse, angleUsed, aiInsights: recommendations, briefData: context,
+        ...finalCopy, angleUsed, aiInsights: recommendations, briefData: context,
         creative_hooks: recommendations.creative_hooks,
         advantage_plus_guidance: recommendations.advantage_plus_guidance,
       },
@@ -851,7 +808,7 @@ export async function POST(request: Request) {
     }
 
     if (error instanceof CreativeHookGenerationError) {
-      return coded("hooks_unusable", failureRequestId);
+      return coded(error.code, failureRequestId, error.code === "style_rules_failed" ? HOOKS_STYLE_MESSAGE : undefined);
     }
 
     if (error instanceof TargetingGenerationError) {

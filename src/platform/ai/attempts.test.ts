@@ -45,12 +45,13 @@ describe("token fields", () => {
 });
 
 describe("prompt version", () => {
-  it("hashes the fixed instructions only, never the product in the user message", () => {
-    const version = promptVersion("system prompt", [{ name: "tool" }]);
+  it("hashes the fixed instructions and the response schema only, never the product in the user message", () => {
+    const schema = (values: string[]) => ({ type: "object", properties: { cta: { type: "string", enum: values } } });
+    const version = promptVersion("system prompt", schema(["Learn More"]));
     expect(version).toMatch(/^sha256:[0-9a-f]{16}$/);
-    expect(promptVersion("system prompt", [{ name: "tool" }])).toBe(version);
-    expect(promptVersion("another system prompt", [{ name: "tool" }])).not.toBe(version);
-    expect(promptVersion("system prompt", [{ name: "other tool" }])).not.toBe(version);
+    expect(promptVersion("system prompt", schema(["Learn More"]))).toBe(version);
+    expect(promptVersion("another system prompt", schema(["Learn More"]))).not.toBe(version);
+    expect(promptVersion("system prompt", schema(["Learn More", "Shop Now"]))).not.toBe(version);
     expect(promptVersion("system prompt", undefined)).toBe(promptVersion("system prompt", null));
   });
 });

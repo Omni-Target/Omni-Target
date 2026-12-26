@@ -89,7 +89,7 @@ const briefPdfParamsSchema = z.looseObject({
     primaryText: text(10_000),
     description: text(2000),
     cta: text(100),
-    copywriterNote: text(10_000),
+    copywriterNote: text(10_000).nullable(),
   }),
   creative_hooks: z
     .array(

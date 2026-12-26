@@ -119,12 +119,13 @@ export function tokenFields(usage: UsageLike | null | undefined) {
 }
 
 /**
- * Identifies the prompt an attempt used: a hash of the system prompt and the tool definitions, which are the fixed
- * instructions. The user message, which carries the product, is deliberately left out, so the version changes only
- * when the instructions change and records never depend on product text.
+ * Identifies the prompt an attempt used: a hash of the system prompt and the response schema as sent, including the
+ * buttons this request may choose from (task 5). The user message, which carries the product, is deliberately left out,
+ * so the version changes only when the instructions or the schema change and records never depend on product text.
+ * Without a schema it identifies the system prompt alone.
  */
-export function promptVersion(system: unknown, tools: unknown): string {
-  const hash = createHash("sha256").update(JSON.stringify({ system, tools: tools ?? null })).digest("hex");
+export function promptVersion(system: unknown, responseSchema?: unknown): string {
+  const hash = createHash("sha256").update(JSON.stringify({ system, response_schema: responseSchema ?? null })).digest("hex");
   return `sha256:${hash.slice(0, 16)}`;
 }
 

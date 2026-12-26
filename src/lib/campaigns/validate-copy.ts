@@ -6,7 +6,7 @@ interface CopyOutput {
   primary_text?: string;
   description?: string;
   cta?: string;
-  copywriterNote?: string;
+  copywriterNote?: string | null;
 }
 
 /** Repair punctuation-only violations before spending tokens on a retry. */
