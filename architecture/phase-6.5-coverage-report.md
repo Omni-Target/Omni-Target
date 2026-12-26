@@ -1,4 +1,129 @@
-# Phase 6.5: Meta ruleset v1 coverage and limitations report
+# Phase 6.5: Meta policy coverage and close-out report
+
+**Status on 2026-12-26.** The baseline is ruleset v3, which follows Meta's own advertising rules only (owner decision `META-ONLY-2026-12-25`). Part 1 covers it. Part 2 is the v1 report of 2026-12-15, kept as it was written.
+
+| Question | Answer |
+|---|---|
+| Is the Meta-only baseline implemented? | Yes: ruleset v3, its corpus, tests and source register |
+| Do its tests pass? | Yes, locally. CI is on the pull request |
+| Did G2 pass? | No. The sample was reviewed, and v1 did not meet the thresholds. That result stays on record against v1. There is no G2 result for v3 |
+| Is another external review planned? | No (owner, 2026-12-25 and 2026-12-26). Activating v3 no longer needs one |
+| Has anyone independent reviewed v3's policy content? | No. The owner decided the direction (`META-ONLY-2026-12-25`), and each rule quotes Meta's own page so that it can be checked. The signed lifecycle steps are administrative and are not a review |
+| Is any ruleset registered or activated? | No |
+| Is v3 in use on the staging site? | No. `channels.json` names v1, and with no active ruleset every Meta result is refused |
+| Production? | Not touched |
+
+What activation still needs is listed in [the Phase 6.5 record](phase-6.5-policy.md), "Meta-only baseline: ruleset v3".
+
+# Part 1: ruleset v3, the Meta-only baseline
+
+- **Ruleset:** `src/modules/policy/rulesets/meta/v3.json`, canonical SHA-256 `31e3d3661f728e8deb7cbef214323766852ad92cb4c7f4c5c2bb1a90a4ec2ddc`. Taxonomy pin 2026-08, unchanged.
+- **Rules:** 61, each with its official source in [the source register](phase-6.5-meta-source-register.md):
+
+| Kind of requirement | Rules | Result |
+|---|---:|---|
+| Meta prohibits the product | 11 | Prohibited |
+| Targeting or copy condition | 9 | Conditionally eligible |
+| Authorisation or licence | 13 | Pending |
+| Campaign setting (special ad category) | 2 | Pending |
+| Not restricted by Meta | 16 | Clears the area |
+| Unclear in Meta's text | 10 | Needs information, or stays unresolved |
+
+## 1. Policy areas
+
+| Area | How it is covered |
+|---|---|
+| Alcohol, tobacco, weapons, drugs, health and wellness, animals, human body parts, prohibited documents, signal disruption | Covered |
+| Hazardous goods, historical artefacts | Covered. Meta prohibits them without defining them, so products its words or examples reach stay unresolved |
+| Financial and insurance, gambling, cryptocurrency, social issues, housing, employment | Conditional: Meta allows them with an authorisation, a licence or a campaign setting |
+| Dating, addiction treatment | Meta requires permission. No product category maps to them, so such products are not assessed |
+| Ad images and video, landing pages, whole ads, campaigns, accounts, intellectual property, local law | Not assessed |
+
+## 2. Product categories
+
+115 map entries. A category is covered only when every assessed area has an answer for it. Everything else is reported as not assessed, never as prohibited.
+
+| Vertical | Map entries | Categories | Covered | Share |
+|---|---:|---:|---:|---:|
+| `aa` Apparel & Accessories | 22 | 663 | 663 | 100% |
+| `ma` Mature | 9 | 37 | 15 | 41% |
+| `hb` Health & Beauty | 13 | 906 | 158 | 17% |
+| `pa` Product Add-Ons | 1 | 8 | 1 | 13% |
+| `se` Services | 4 | 56 | 4 | 7% |
+| `fb` Food, Beverages & Tobacco | 9 | 764 | 51 | 7% |
+| `ae` Arts & Entertainment | 10 | 1,257 | 22 | 1.8% |
+| `tg` Toys & Games | 1 | 271 | 4 | 1.5% |
+| `hg` Home & Garden | 6 | 2,286 | 13 | 0.6% |
+| `bi` Business & Industrial | 1 | 594 | 2 | 0.3% |
+| `ap` Animals & Pet Supplies | 1 | 418 | 1 | 0.2% |
+| `el` Electronics | 2 | 1,176 | 1 | 0.1% |
+| `sg` Sporting Goods | 32 | 3,080 | 0 | 0% |
+| `os` Office Supplies | 2 | 243 | 0 | 0% |
+| `co` Cameras & Optics, `ha` Hardware | 1 each | 212, 1,122 | 0 | 0% |
+| The other 10 verticals | 0 | 1,513 together | 0 | 0% |
+| **All** | **115** | **14,606** | **935** | **6.4%** |
+
+- v1 covered 926. The 9 more are categories v1 mapped only to a P21 restriction: finance, real estate, property management and HR services, business finance, bullion coins, shipping insurance and cryptocurrency miners.
+- A mapped category can still be not covered, as in v1: a prohibited match there is still reported first.
+- **Coverage did not grow otherwise.** Widening it (Luggage & Bags is the accepted first step) is later work.
+
+## 3. Reference corpus
+
+862 synthetic cases in 17 files, through the real decision procedure.
+
+| Measure | Result | Threshold |
+|---|---:|---:|
+| Unsafe (false clearance, or a missing or weaker condition) | 0 | 0 |
+| Over-restriction, overall and in every area | 0% (0 of 381 expected positives) | ≤5% overall, ≤10% per area |
+| Excess conditions | 0% | ≤5% |
+| Decisions, expected = actual | allow 263, with conditions 118, withheld 481 | |
+| Mismatched cases | 0 | |
+| Cases in covered categories | 771 of 862 (89%) | reported |
+
+By area (cases, expected positives): alcohol 66, 42; animals 92, 39; body parts 34, 20; cryptocurrency 7, 3; drugs 124, 54; employment 7, 2; financial and insurance 22, 5; gambling 24, 11; hazardous goods 30, 11; health and wellness 138, 89; historical artefacts 23, 6; housing 8, 2; prohibited documents 33, 11; signal disruption 15, 2; social issues 11, 2; tobacco 46, 17; weapons 182, 65.
+
+**What the corpus is.** The author of the rules wrote its labels. It is a technical regression check: it shows that the engine does what the rules say. It is not an independent policy review, and it does not show that the rules read Meta correctly. That rests on the source register, where each rule can be checked against Meta's own words.
+
+## 4. The fixed cohort
+
+v3 was run on the 150 frozen products of the first sample, as a comparison with v1. It is not a new sample and not a pass: measured strictly against labels given under the old policy, v3 would not meet the thresholds either. How it was done, what it shows and its limits are in the Phase 6.5 record; its figures were reported to the owner and are not published here.
+
+## 5. Known limitations
+
+- **It checks products, not ads,** for Meta only. A cleared product can still be rejected by Meta, whose review is final. Nothing here is Meta approval.
+- **6.4% of categories are covered.** Products elsewhere, or without a Shopify category, are not assessed.
+- **It reads text:** the title, category, vendor, options, named metafields and the first 600 characters of the description, with English question words. A restricted material or design that the listing doesn't mention is missed.
+- **Authorisations, licences and special ad categories can't be verified,** so those products stay pending.
+- **Some requirements hold only in some countries.** The result names the countries, but the product stays pending everywhere until the requirement is settled.
+- **Meta leaves some terms open.** Buy-now-pay-later and other credit that is not called a loan, physical bullion sold as an investment, and property services beyond Meta's housing examples stay unresolved.
+- **Merchants' answers are their own statements.** Nothing verifies them.
+- **Meta's text changes without a version number.** Sources are due for review after 60 days and refused after 90. The oldest was read on 2026-12-07, so the hard limit is 2027-03-07.
+
+### The limitations statement for the activation record
+
+The rule owner's activation record carries this text word for word. It is not signed here.
+
+> Meta ruleset v3 follows Meta's published advertising rules only. It checks products, not ads, campaigns or accounts, and only for Meta. Meta's own review is final, and a cleared product can still be rejected. No independent policy review of v3 took place: the first sample was reviewed against v1, which did not meet its thresholds, and v3 has no sample result. The corpus of 862 synthetic cases was written by the author of the rules and is a technical regression check. Reviewed categories are 935 of 14,606 (6.4%); every other product is not assessed. The check reads text in English and the first 600 characters of a description, not photos. Merchants' answers are not verified, and neither are authorisations, licences or special ad categories, so products that need them stay pending. Unclear Meta text is left unresolved. Sources must be read again within 90 days of the oldest reading; the first limit is 2027-03-07.
+
+## 6. Close-out status
+
+The nine G2 gates applied to v1, and v1 did not pass them. They are kept for any ruleset that needs a reviewed sample. A Meta-only ruleset is activated on the evidence below instead (owner, 2026-12-26). This is not a G2 pass.
+
+| Evidence | v3 |
+|---|---|
+| Owner decision for the content direction | **Met:** `META-ONLY-2026-12-25`, recorded in the ruleset file |
+| Every rule traced to Meta's own page, with no Omnitarget restriction | **Met:** [the source register](phase-6.5-meta-source-register.md); the operator command checks it |
+| Corpus | **Met:** no unsafe case, no over-restriction, no excess condition |
+| Coverage inventory with nothing left unreviewed, and the limitations | **Met:** this report |
+| Fresh sources | **Met on 2026-12-26;** hard limit 2027-03-07 |
+| Author and approver differ | **Met and enforced** by the command and the database |
+| Registration, approval and activation signed by the rule owner | **Not done:** no rule owner key is in the trust root |
+
+# Part 2: the v1 report of 2026-12-15, as written
+
+Nothing below was changed. Where it says that the sample could not be drawn or that no review exists, Part 1 and the Phase 6.5 record have the later state.
+
+## Meta ruleset v1 coverage and limitations report
 
 **Status: prepared in Task 6.5-6 on 2026-12-15. G2 is held: the staging sample could not be drawn, so no human review, sample measurement or signed limitations statement exists. The Meta ruleset v1 is a draft: it is not registered, approved or activated, and no `rulesets/activated.json` exists.**
 

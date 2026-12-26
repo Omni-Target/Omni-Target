@@ -4,7 +4,8 @@
  * database's own refusals when the command's checks are bypassed; the grants, exactly 0069's, and the command's refusal
  * when they are not; the lock the command prints; and the assessment
  * service's ruleset chain over the result. Each test uses its own isolated test channel (t_<tag>) with content derived
- * from meta v1 in this throwaway database only. The real Meta ruleset is never registered, and nothing here reaches
+ * from meta v1 or v3 in this throwaway database only. The real Meta ruleset is never registered (one test offers the v3 draft's
+ * text to the database and undoes it in the same transaction), and nothing here reaches
  * staging: staging.ts's target checks are covered offline (staging.test.ts). Every authority record is signed with
  * throwaway keys generated for this run (PR #104 remediation); the trust root naming them exists only in memory.
  *
@@ -21,8 +22,8 @@ import { prepareTaxonomy } from "@/modules/policy/taxonomy";
 import { NAMESPACES, sshKeygenVerifier } from "./authority";
 import { evidenceKey } from "./evidence-store";
 import {
-  AUTHORITY_SCHEMA, FUNCTION_SQL, G2_GATES, grantProblems, lockContent, OPERATOR_FUNCTIONS, planOperation, sha256Text,
-  type CorpusGate, type Operation, type PlannedCall, type RulesetRow,
+  AUTHORITY_SCHEMA, FUNCTION_SQL, G2_GATES, grantProblems, lockContent, META_ONLY_BASIS, META_ONLY_DECISION, OPERATOR_FUNCTIONS, planOperation, sha256Text,
+  type CorpusGate, type MetaOnlyEvidence, type Operation, type PlannedCall, type RulesetRow,
 } from "./operator-core";
 import { chainRepository, executePlan, hashTaken, readActive, readGrants, readRulesetRow } from "./ruleset";
 import { sampleSummary } from "./sample-summary";
@@ -60,6 +61,7 @@ const raw = (operation: Operation, params: unknown[]): PlannedCall => ({ operati
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const read = (path: string): unknown => JSON.parse(readFileSync(join(process.cwd(), "src/modules/policy", path), "utf8"));
 const V1 = read("rulesets/meta/v1.json") as Json;
+const V3 = read("rulesets/meta/v3.json") as Json;
 const CHANNELS = read("rulesets/channels.json") as Json;
 const taxonomy = prepareTaxonomy(read("taxonomy/2026-08.json"));
 const AUTHOR: string = V1.approval.author;
@@ -86,14 +88,17 @@ const TRUST = trustRootJson([
 let counter = 0;
 const tag = () => `${Date.now().toString(36)}${(counter++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-/** meta v1 for an isolated test channel, its sources retrieved `sourcesAgeDays` ago and its register dates current. */
-function testRuleset(sourcesAgeDays = 5) {
+/** A committed ruleset (v1 unless given) for an isolated test channel, as its version 1: sources retrieved `sourcesAgeDays` ago, register dates current. */
+function testRuleset(sourcesAgeDays = 5, from: Json = V1) {
   const channel = `t_${tag()}`.slice(0, 32);
-  const content = structuredClone(V1);
+  const content = structuredClone(from);
   content.channel = channel;
+  content.version = 1;
   const now = Date.now();
   const day = (days: number) => iso(now + days * DAY).slice(0, 10);
-  for (const source of content.sources) source.retrieved_at = iso(now - sourcesAgeDays * DAY);
+  const retrieved = iso(now - sourcesAgeDays * DAY);
+  for (const source of content.sources) source.retrieved_at = retrieved;
+  for (const rule of content.rules) for (const quote of rule.sources ?? []) quote.retrieved_at = retrieved;
   content.freshness.register_next_review = day(55);
   content.freshness.register_hard_limit = day(85);
   for (const entry of content.interpretation_register) {
@@ -144,7 +149,7 @@ function record(t: TestRuleset, operation: Operation, extra: Json = {}): Json {
  * The command's plan for this test ruleset: its record and reviewed file as merged, the record signed by the rule owner's
  * test key (and a review co-signed by the source reviewer's), and the row read from this database.
  */
-async function plan(t: TestRuleset, operation: Operation, o: { recordExtra?: Json; actor?: string; ownerKey?: "owner" | "intruder" | null } = {}) {
+async function plan(t: TestRuleset, operation: Operation, o: { recordExtra?: Json; actor?: string; ownerKey?: "owner" | "intruder" | null; metaOnlyEvidence?: MetaOnlyEvidence } = {}) {
   const ref = { path: `architecture/policy-approvals/${t.channel}-${operation}.json`, commit: RECORD_COMMIT, text: `architecture/policy-approvals/${t.channel}-${operation}.json@${RECORD_COMMIT}` };
   const text = `${JSON.stringify(record(t, operation, o.recordExtra), null, 2)}\n`;
   const ownerKey = o.ownerKey === undefined ? "owner" : o.ownerKey;
@@ -159,11 +164,11 @@ async function plan(t: TestRuleset, operation: Operation, o: { recordExtra?: Jso
     ruleset: { path: t.path, commit: RULESET_COMMIT, content: t.content, canonical: t.canonical, sha256: t.sha256 }, rulesetMerged: true,
     row: await readRulesetRow(q, t.channel, 1), hashTaken: await hashTaken(q, t.sha256), corpus: PASSING,
     evidence: { coverage_report: { sha256: "a".repeat(64) }, sample_report: { bytes: Buffer.from(t.reportText, "utf8") }, corpus: PASSING },
-    now: new Date(),
+    metaOnlyEvidence: o.metaOnlyEvidence, now: new Date(),
   });
 }
 
-async function run(t: TestRuleset, operation: Operation, o: { recordExtra?: Json } = {}) {
+async function run(t: TestRuleset, operation: Operation, o: { recordExtra?: Json; metaOnlyEvidence?: MetaOnlyEvidence } = {}) {
   const p = await plan(t, operation, o);
   if (!p.ok) throw new Error(`${operation} refused: ${p.problems.join("; ")}`);
   return execute(p.call);
@@ -214,6 +219,52 @@ describe("the operator command's lifecycle (0067/0068 functions, as policy_opera
     expect((await readActive(q)).some((r) => r.channel === t.channel)).toBe(false);
     expect((await chain(t, prepareLock(lock))).state.kind).toBe("missing");
     expect(await plan(t, "approve")).toMatchObject({ ok: false, problems: expect.arrayContaining(["invalid transition: retired -> approved"]) });
+  });
+
+  it("takes the Meta-only v3 draft's exact text: the database recomputes the engine's hash. Undone at once: nothing is registered", async () => {
+    const canonical = canonicalJson(V3);
+    const sha256 = sha256Hex(canonical);
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      await client.query("set local role policy_operator");
+      const { sql } = raw("register", []);
+      const params = (hash: string) => ["meta", 3, canonical, hash, RULESET_COMMIT, "meta/v3.json", V3.taxonomy.snapshot_sha256, AUTHOR];
+      expect(Number((await client.query(sql, params(sha256))).rows[0].result)).toBeGreaterThan(0);
+      await expect(client.query(sql, params("e".repeat(64)))).rejects.toThrow(/policy_ruleset_hash_mismatch/);
+    } finally {
+      await client.query("rollback");
+      client.release();
+    }
+    expect(await hashTaken(q, sha256)).toBe(false);
+  });
+
+  it("takes a Meta-only ruleset (v3's content on a test channel) through register, approve and activate with no reviewed sample, under the same functions and checks", async () => {
+    const t = testRuleset(5, V3);
+    const documents = {
+      source_register: V3.rules.map((r: Json) => `\`${r.id}\` ${r.sources.map((s: Json) => s.url).join(" ")}`).join("\n"),
+      coverage_report: `Synthetic coverage report for ${t.sha256}`,
+    };
+    const activation = {
+      second_reviewer: undefined, gates: undefined, basis: META_ONLY_BASIS, decision: META_ONLY_DECISION, independent_policy_review: "none",
+      evidence: {
+        source_register: { path: "architecture/test-register.md", sha256: sha256Text(documents.source_register) },
+        coverage_report: { path: "architecture/test-coverage.md", sha256: sha256Text(documents.coverage_report) },
+      },
+    };
+    const metaOnly = { recordExtra: activation, metaOnlyEvidence: { ...documents, corpus: PASSING } };
+    await run(t, "register");
+    expect(await plan(t, "activate", metaOnly)).toMatchObject({ ok: false, problems: expect.arrayContaining(["invalid transition: draft -> active"]) });
+    await run(t, "approve");
+    expect(await plan(t, "activate", { ...metaOnly, ownerKey: null })).toMatchObject({ ok: false, problems: [expect.stringMatching(/rule owner signature: no signature/)] });
+    expect(await status(t)).toBe("approved");
+    expect(await run(t, "activate", metaOnly)).toMatchObject({ channel: t.channel, status: "active", sha256: t.sha256 });
+    const [stored] = await q<{ limitations_statement: string }>("select limitations_statement from public.policy_rulesets where channel = $1", [t.channel]);
+    expect(stored.limitations_statement).toBe(LIMITATIONS);
+    // Active, but the service still refuses it until the committed lock names it.
+    expect((await chain(t, NO_ACTIVATED_RULESETS)).state.kind).toBe("invalid");
+    expect((await chain(t, prepareLock(lockContent((await readActive(q)).filter((r) => r.channel === t.channel))))).state.kind).toBe("ready");
+    await run(t, "retire");
   });
 
   it("plans nothing for an invalid transition, another actor, a hash mismatch or a stale ruleset, and the database stays unchanged", async () => {

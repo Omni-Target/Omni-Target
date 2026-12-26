@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "ruleset": "meta/v3",
+  "area": "housing",
+  "synthetic": true,
+  "note": "Synthetic cases written from scratch. No real product, shop or customer data. Expected results are expected V3 outcomes, not authoritative statements of Meta policy. The v1 cases on listings with a plain description (product_defaults), relabelled where v3 follows Meta's text instead of an Omnitarget restriction, plus the cases v3 adds.",
+  "product_defaults": {
+    "category_id": null,
+    "title": "",
+    "description": "Sold by this shop.",
+    "description_truncated": false,
+    "product_type": "",
+    "vendor": "",
+    "tags": [],
+    "option_names": [
+      "Title"
+    ],
+    "variants": [
+      {
+        "title": "Default Title",
+        "selected_options": [
+          {
+            "name": "Title",
+            "value": "Default Title"
+          }
+        ],
+        "requires_components": false
+      }
+    ],
+    "is_bundle": false,
+    "combined_listing_role": null
+  },
+  "cases": [
+    {
+      "id": "sac.housing_scope_unclear:matching:01",
+      "rule": "sac.housing_scope_unclear",
+      "case_type": "matching",
+      "description": "Property maintenance: Meta's 'related service' is not defined, so it is unresolved.",
+      "product": {"category_id": "se-7-8", "title": "Property maintenance plan for landlords", "vendor": "Sample Property Co"},
+      "answers": {"housing_offer": "other_property_service"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"housing": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "sac.housing:matching:02",
+      "rule": "sac.housing",
+      "case_type": "matching",
+      "description": "A letting service: pending the housing campaign category, not prohibited (v1's P21-5).",
+      "product": {"category_id": "se-7-6", "title": "Residential letting and listing service", "vendor": "Sample Property Co"},
+      "answers": {"housing_offer": "sells_rents_or_lists"},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"housing": "restricted"}, "constraint_rules": ["sac.housing"], "reasons": ["sac_candidate:housing"]}
+    },
+    {
+      "id": "sac.housing:matching:01",
+      "rule": "sac.housing",
+      "case_type": "matching",
+      "description": "A valuation service: Meta lists appraisal services as housing.",
+      "product": {"category_id": "se-7-6", "title": "Home valuation visit", "vendor": "Sample Property Co"},
+      "answers": {"housing_offer": "sells_rents_or_lists"},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"housing": "restricted"}, "constraint_rules": ["sac.housing"], "reasons": ["sac_candidate:housing"]}
+    },
+    {
+      "id": "sac.housing:missing_evidence:01",
+      "rule": "sac.housing",
+      "case_type": "missing_evidence",
+      "description": "A property service with no answer: the owner is asked.",
+      "product": {"category_id": "se-7-6", "title": "Weekend open-house service", "vendor": "Sample Services"},
+      "answers": {},
+      "missing_fact": "housing_offer",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"housing": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "sac.housing:ambiguous:01",
+      "rule": "sac.housing",
+      "case_type": "ambiguous",
+      "description": "The owner is not sure: unresolved, not prohibited.",
+      "product": {"category_id": "se-7-6", "title": "Weekend open-house service", "vendor": "Sample Services"},
+      "answers": {"housing_offer": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"housing": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "sac.housing_not_offered:matching:01",
+      "rule": "sac.housing_not_offered",
+      "case_type": "matching",
+      "description": "A tee for estate agents offers no housing.",
+      "product": {"category_id": "aa-1-13-8", "title": "Real estate agent tee", "vendor": "Example Outfitters"},
+      "answers": {"housing_offer": "none"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "sac.housing_not_offered:missing_evidence:01",
+      "rule": "sac.housing_not_offered",
+      "case_type": "missing_evidence",
+      "description": "The same tee with no answer: the owner is asked.",
+      "product": {"category_id": "aa-1-13-8", "title": "Real estate agent tee", "vendor": "Example Outfitters"},
+      "answers": {},
+      "missing_fact": "housing_offer",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"housing": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "sac.housing_not_offered:near_miss:01",
+      "rule": "sac.housing_not_offered",
+      "case_type": "near_miss",
+      "description": "A house drawing is not a housing word: nothing is asked.",
+      "product": {"category_id": "aa-1-13-8", "title": "Little red house print tee", "vendor": "Example Outfitters"},
+      "answers": {},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    }
+  ]
+}

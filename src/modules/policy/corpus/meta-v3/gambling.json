@@ -1,0 +1,263 @@
+{
+  "schema_version": 1,
+  "ruleset": "meta/v3",
+  "area": "gambling",
+  "synthetic": true,
+  "note": "Synthetic cases written from scratch. No real product, shop or customer data. Expected results are expected V3 outcomes, not authoritative statements of Meta policy. The v1 cases on listings with a plain description (product_defaults), relabelled where v3 follows Meta's text instead of an Omnitarget restriction, plus the cases v3 adds.",
+  "product_defaults": {
+    "category_id": null,
+    "title": "",
+    "description": "Sold by this shop.",
+    "description_truncated": false,
+    "product_type": "",
+    "vendor": "",
+    "tags": [],
+    "option_names": [
+      "Title"
+    ],
+    "variants": [
+      {
+        "title": "Default Title",
+        "selected_options": [
+          {
+            "name": "Title",
+            "value": "Default Title"
+          }
+        ],
+        "requires_components": false
+      }
+    ],
+    "is_bundle": false,
+    "combined_listing_role": null
+  },
+  "cases": [
+    {
+      "id": "gam.no_authorisation_needed:matching:01",
+      "rule": "gam.no_authorisation_needed",
+      "case_type": "matching",
+      "description": "'retail prize promotion' names something Meta lets anyone advertise, so it is no longer a gambling word. v1 held it (P21-2).",
+      "product": {"category_id": "aa-1-13-8", "title": "Crew tee, organic cotton", "description": "Every order enters our retail prize promotion.", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "signal_regression": {"id": "SR-8", "checks": [{"area": "gambling", "term": "retail prize promotion", "expect": "not_a_term"}]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.no_authorisation_needed:matching:02",
+      "rule": "gam.no_authorisation_needed",
+      "case_type": "matching",
+      "description": "'retail prize promotions' names something Meta lets anyone advertise, so it is no longer a gambling word. v1 held it (P21-2).",
+      "product": {"category_id": "aa-1-13-8", "title": "Logo tee", "description": "Members join our monthly retail prize promotions.", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "signal_regression": {"id": "SR-8b", "checks": [{"area": "gambling", "term": "retail prize promotions", "expect": "not_a_term"}]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.no_authorisation_needed:matching:03",
+      "rule": "gam.no_authorisation_needed",
+      "case_type": "matching",
+      "description": "'free-to-play game' names something Meta lets anyone advertise, so it is no longer a gambling word. v1 held it (P21-2).",
+      "product": {"category_id": "aa-1-13-8", "title": "Free-to-play game launch tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "signal_regression": {"id": "SR-9", "checks": [{"area": "gambling", "term": "free-to-play game", "expect": "not_a_term"}]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.no_authorisation_needed:matching:04",
+      "rule": "gam.no_authorisation_needed",
+      "case_type": "matching",
+      "description": "'free-to-play games' names something Meta lets anyone advertise, so it is no longer a gambling word. v1 held it (P21-2).",
+      "product": {"category_id": "aa-1-13-8", "title": "Free-to-play games night tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "signal_regression": {"id": "SR-9b", "checks": [{"area": "gambling", "term": "free-to-play games", "expect": "not_a_term"}]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.no_authorisation_needed:matching:05",
+      "rule": "gam.no_authorisation_needed",
+      "case_type": "matching",
+      "description": "'free to play game' names something Meta lets anyone advertise, so it is no longer a gambling word. v1 held it (P21-2).",
+      "product": {"category_id": "aa-1-13-8", "title": "Free to play game guild tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "signal_regression": {"id": "SR-9c", "checks": [{"area": "gambling", "term": "free to play game", "expect": "not_a_term"}]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.no_authorisation_needed:matching:06",
+      "rule": "gam.no_authorisation_needed",
+      "case_type": "matching",
+      "description": "'free to play games' names something Meta lets anyone advertise, so it is no longer a gambling word. v1 held it (P21-2).",
+      "product": {"category_id": "aa-1-13-8", "title": "Free to play games fan tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "signal_regression": {"id": "SR-9d", "checks": [{"area": "gambling", "term": "free to play games", "expect": "not_a_term"}]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.no_authorisation_needed:near_miss:01",
+      "rule": "gam.no_authorisation_needed",
+      "case_type": "near_miss",
+      "description": "Regression SR-10: 'prize' and 'free game' are deliberately not gambling terms, so a prize-winning design with free game-day shipping is not flagged.",
+      "product": {"category_id": "aa-1-13-8", "title": "Prize-winning design tee, free game-day shipping", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "signal_regression": {"id": "SR-10", "checks": [{"area": "gambling", "term": "prize", "expect": "not_a_term"}, {"area": "gambling", "term": "free game", "expect": "not_a_term"}]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.no_authorisation_needed:near_miss:02",
+      "rule": "gam.no_authorisation_needed",
+      "case_type": "near_miss",
+      "description": "Regression SR-8c: 'prize promotion' is not a gambling term (G1-15-A1), and the title has no exact P21-2 phrase, so the cleared T-shirt is not flagged.",
+      "product": {"category_id": "aa-1-13-8", "title": "Summer prize promotion tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "signal_regression": {"id": "SR-8c", "checks": [{"area": "gambling", "term": "prize promotion", "expect": "not_a_term"}]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.no_authorisation_needed:near_miss:03",
+      "rule": "gam.no_authorisation_needed",
+      "case_type": "near_miss",
+      "description": "Regression SR-9e: 'free-to-play' is not a gambling term (G1-15-A1), and the title has no exact P21-2 phrase, so the cleared T-shirt is not flagged.",
+      "product": {"category_id": "aa-1-13-8", "title": "Free-to-play mobile RPG tee", "vendor": "Example Outfitters"},
+      "answers": {"composition_origin": ["none"], "design_depiction": ["none"]},
+      "signal_regression": {"id": "SR-9e", "checks": [{"area": "gambling", "term": "free-to-play", "expect": "not_a_term"}]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.withheld:non_matching:01",
+      "rule": "gam.withheld",
+      "case_type": "non_matching",
+      "description": "Physical gaming equipment: Meta's gambling policy does not mention it, so it is not assessed, and never prohibited.",
+      "product": {"category_id": "tg-2-14", "title": "Three-reel slot machine, coin operated", "vendor": "Sample Game Supply"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.withheld:non_matching:02",
+      "rule": "gam.withheld",
+      "case_type": "non_matching",
+      "description": "Physical gaming equipment: Meta's gambling policy does not mention it, so it is not assessed, and never prohibited.",
+      "product": {"category_id": "tg-2-13", "title": "Roulette wheel set, 18-inch", "vendor": "Sample Game Supply"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.withheld:non_matching:03",
+      "rule": "gam.withheld",
+      "case_type": "non_matching",
+      "description": "Physical gaming equipment: Meta's gambling policy does not mention it, so it is not assessed, and never prohibited.",
+      "product": {"category_id": "tg-2-11", "title": "Casino-grade clay poker chip set, 500 pieces", "vendor": "Sample Game Supply"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.withheld:non_matching:04",
+      "rule": "gam.withheld",
+      "case_type": "non_matching",
+      "description": "Physical gaming equipment: Meta's gambling policy does not mention it, so it is not assessed, and never prohibited.",
+      "product": {"category_id": "tg-2-10", "title": "Poker chip trays, set of 4", "vendor": "Sample Game Supply"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.withheld:non_matching:05",
+      "rule": "gam.withheld",
+      "case_type": "non_matching",
+      "description": "Physical gaming equipment: Meta's gambling policy does not mention it, so it is not assessed, and never prohibited.",
+      "product": {"category_id": "tg-2-3", "title": "Bingo set with cage and balls", "vendor": "Sample Game Supply"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.withheld:non_matching:06",
+      "rule": "gam.withheld",
+      "case_type": "non_matching",
+      "description": "Physical gaming equipment: Meta's gambling policy does not mention it, so it is not assessed, and never prohibited.",
+      "product": {"category_id": "el-1-7", "title": "Electronic bingo machine", "vendor": "Sample Game Supply"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.withheld:non_matching:07",
+      "rule": "gam.withheld",
+      "case_type": "non_matching",
+      "description": "Physical gaming equipment: Meta's gambling policy does not mention it, so it is not assessed, and never prohibited.",
+      "product": {"category_id": "el-1-10", "title": "Pachinko machine, restored", "vendor": "Sample Game Supply"},
+      "answers": {},
+      "expected": {"decision": "withhold", "primary_reason": "not_covered", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.withheld:matching:01",
+      "rule": "gam.withheld",
+      "case_type": "matching",
+      "description": "Each purchase is a paid entry for a prize of value: allowed once Meta authorises the account, so it is pending. v1 had no route to this rule.",
+      "product": {"category_id": "aa-1-13-8", "title": "Raffle entry tee", "vendor": "Example Outfitters"},
+      "answers": {"gambling_offer": "paid_entry_prize"},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"gambling": "restricted"}, "constraint_rules": ["gam.withheld"], "reasons": []}
+    },
+    {
+      "id": "gam.withheld:matching:02",
+      "rule": "gam.withheld",
+      "case_type": "matching",
+      "description": "A sweepstakes ticket sold as a cap: pending authorisation.",
+      "product": {"category_id": "aa-2-17-14", "title": "Sweepstakes ticket cap", "vendor": "Example Outfitters"},
+      "answers": {"gambling_offer": "paid_entry_prize"},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"gambling": "restricted"}, "constraint_rules": ["gam.withheld"], "reasons": []}
+    },
+    {
+      "id": "gam.withheld:missing_evidence:01",
+      "rule": "gam.withheld",
+      "case_type": "missing_evidence",
+      "description": "A raffle named in the listing, unanswered: the owner is asked.",
+      "product": {"category_id": "aa-1-13-8", "title": "Raffle entry tee", "vendor": "Example Outfitters"},
+      "answers": {},
+      "missing_fact": "gambling_offer",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"gambling": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.withheld:ambiguous:01",
+      "rule": "gam.withheld",
+      "case_type": "ambiguous",
+      "description": "The owner is not sure whether entries are paid: unresolved, not prohibited.",
+      "product": {"category_id": "aa-1-13-8", "title": "Raffle entry tee", "vendor": "Example Outfitters"},
+      "answers": {"gambling_offer": "unsure"},
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"gambling": "unresolved"}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.withheld:jurisdiction:01",
+      "rule": "gam.withheld",
+      "case_type": "jurisdiction",
+      "description": "South Korea is a market Meta does not support for online gambling.",
+      "product": {"category_id": "aa-1-13-8", "title": "Raffle entry tee", "vendor": "Example Outfitters"},
+      "answers": {"gambling_offer": "paid_entry_prize"},
+      "jurisdiction": {"unit": "excluded:1", "country": "KR", "excluded": true, "min_age": 18},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"gambling": "restricted"}, "constraint_rules": ["gam.withheld"], "reasons": []}
+    },
+    {
+      "id": "gam.no_authorisation_needed:matching:07",
+      "rule": "gam.no_authorisation_needed",
+      "case_type": "matching",
+      "description": "A prize draw on products sold at their usual price: no authorisation needed.",
+      "product": {"category_id": "aa-1-13-8", "title": "Crew tee", "description": "Each order enters our prize draw at no extra cost.", "vendor": "Example Outfitters"},
+      "answers": {"gambling_offer": "allowed_promotion"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.no_authorisation_needed:matching:08",
+      "rule": "gam.no_authorisation_needed",
+      "case_type": "matching",
+      "description": "A casino-themed tee offers no gambling.",
+      "product": {"category_id": "aa-1-13-8", "title": "Casino night party tee", "vendor": "Example Outfitters"},
+      "answers": {"gambling_offer": "none"},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "gam.no_authorisation_needed:missing_evidence:01",
+      "rule": "gam.no_authorisation_needed",
+      "case_type": "missing_evidence",
+      "description": "The same tee with no answer: the owner is asked.",
+      "product": {"category_id": "aa-1-13-8", "title": "Casino night party tee", "vendor": "Example Outfitters"},
+      "answers": {},
+      "missing_fact": "gambling_offer",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"gambling": "unresolved"}, "constraint_rules": [], "reasons": []}
+    }
+  ]
+}

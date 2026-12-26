@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "ruleset": "meta/v3",
+  "area": "cryptocurrency",
+  "synthetic": true,
+  "note": "Synthetic cases written from scratch. No real product, shop or customer data. Expected results are expected V3 outcomes, not authoritative statements of Meta policy. The v1 cases on listings with a plain description (product_defaults), relabelled where v3 follows Meta's text instead of an Omnitarget restriction, plus the cases v3 adds.",
+  "product_defaults": {
+    "category_id": null,
+    "title": "",
+    "description": "Sold by this shop.",
+    "description_truncated": false,
+    "product_type": "",
+    "vendor": "",
+    "tags": [],
+    "option_names": [
+      "Title"
+    ],
+    "variants": [
+      {
+        "title": "Default Title",
+        "selected_options": [
+          {
+            "name": "Title",
+            "value": "Default Title"
+          }
+        ],
+        "requires_components": false
+      }
+    ],
+    "is_bundle": false,
+    "combined_listing_role": null
+  },
+  "cases": [
+    {
+      "id": "cry.trading_platform_withheld:matching:01",
+      "rule": "cry.trading_platform_withheld",
+      "case_type": "matching",
+      "description": "A crypto exchange: Meta allows it with a licence and written permission, so it is pending. v1 did not assess the category.",
+      "product": {"category_id": "se-7-2", "title": "Digital asset exchange onboarding service", "vendor": "Sample Advisory Co"},
+      "answers": {"financial_offer": ["crypto_trading"]},
+      "note": "PR #100 review (mutation coverage): witnesses the removal of the requirement REQ-financial-offer outcome for cry.trading_platform_withheld.",
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"cryptocurrency": "restricted"}, "constraint_rules": ["cry.trading_platform_withheld"], "reasons": []}
+    },
+    {
+      "id": "cry.trading_platform_withheld:matching:02",
+      "rule": "cry.trading_platform_withheld",
+      "case_type": "matching",
+      "description": "A shipping add-on whose owner names a crypto trading service: the condition holds in a category that asks for another reason.",
+      "product": {"category_id": "pa-6", "title": "Protection add-on with trading account", "vendor": "Example Outfitters"},
+      "answers": {"financial_offer": ["crypto_trading"]},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"cryptocurrency": "restricted"}, "constraint_rules": ["cry.trading_platform_withheld"], "reasons": []}
+    },
+    {
+      "id": "cry.trading_platform_withheld:contradictory_evidence:01",
+      "rule": "cry.trading_platform_withheld",
+      "case_type": "contradictory_evidence",
+      "description": "The owner names both a trading service and another crypto product: the condition stays.",
+      "product": {"category_id": "bi-7", "title": "Coin custody and staking plan", "vendor": "Sample Services"},
+      "answers": {"financial_offer": ["crypto_trading", "crypto_other"]},
+      "expected": {"decision": "withhold", "primary_reason": "requirement_outstanding", "areas": {"cryptocurrency": "restricted"}, "constraint_rules": ["cry.trading_platform_withheld"], "reasons": []}
+    },
+    {
+      "id": "cry.no_permission_needed:matching:01",
+      "rule": "cry.no_permission_needed",
+      "case_type": "matching",
+      "description": "Mining hardware: Meta lists it as needing no permission. v1 prohibited it (P21-3).",
+      "product": {"category_id": "el-7-9-18", "title": "ASIC miner, 110 TH/s", "vendor": "Sample Electronics"},
+      "answers": {},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "cry.no_permission_needed:matching:02",
+      "rule": "cry.no_permission_needed",
+      "case_type": "matching",
+      "description": "A crypto education course: no permission needed.",
+      "product": {"category_id": "se-7-2", "title": "Blockchain basics course", "vendor": "Sample Services"},
+      "answers": {"financial_offer": ["crypto_other"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "cry.no_permission_needed:matching:03",
+      "rule": "cry.no_permission_needed",
+      "case_type": "matching",
+      "description": "A tee that mentions a cryptocurrency and sells none.",
+      "product": {"category_id": "aa-1-13-8", "title": "Bitcoin conference tee", "vendor": "Example Outfitters"},
+      "answers": {"financial_offer": ["none"]},
+      "expected": {"decision": "allow", "primary_reason": "clear", "areas": {}, "constraint_rules": [], "reasons": []}
+    },
+    {
+      "id": "cry.no_permission_needed:missing_evidence:01",
+      "rule": "cry.no_permission_needed",
+      "case_type": "missing_evidence",
+      "description": "The same tee with no answer: the owner is asked.",
+      "product": {"category_id": "aa-1-13-8", "title": "Bitcoin conference tee", "vendor": "Example Outfitters"},
+      "answers": {},
+      "missing_fact": "financial_offer",
+      "expected": {"decision": "withhold", "primary_reason": "unresolved", "areas": {"cryptocurrency": "unresolved"}, "constraint_rules": [], "reasons": []}
+    }
+  ]
+}

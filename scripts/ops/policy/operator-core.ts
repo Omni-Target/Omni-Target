@@ -22,13 +22,18 @@
  *   - at --execute, the operator's own signature, made then, over an execution challenge binding the record, the
  *     ruleset, the staging head and the database (operatorStatement), verified under the rule owner's key: the operator
  *     is authenticated by holding the rule owner's key, not by --actor, which only states intent;
- *   - for activation (G2): the P22 second reviewer is neither the rule owner nor the author, and the private sample report (a local file the
- *     operator fetched from the archive, checked against the plaintext SHA-256 and size the record signs) is validated
- *     from its counts and its two review records (sample-report.ts), and its public summary equals the record's; the
- *     corpus is evaluated at the ruleset commit, G1 and the coverage inventory are read from the reviewed file, and the
- *     sources' freshness is computed. The nine gate
- *     booleans in the record are the rule owner's signed statement; every one that can be derived is derived, and a
- *     derived failure refuses whatever the record says.
+ *   - for activation of a Meta-only ruleset (owner decision META-ONLY-2026-12-25; metaOnlyProblems): no second reviewer,
+ *     sample report, reconciliation or acceptance gate. The reviewed file must record that decision and trace every rule
+ *     to Meta's own text; the source register and the coverage report at the record's commit must describe exactly that
+ *     file; the corpus, the coverage inventory and freshness are checked as below. The record states that there was no
+ *     independent policy review. No other ruleset can use this path;
+ *   - for any other activation (G2): the P22 second reviewer is neither the rule owner nor the author, and the private
+ *     sample report (a local file the operator fetched from the archive, checked against the plaintext SHA-256 and size
+ *     the record signs) is validated from its counts and its two review records (sample-report.ts), and its public
+ *     summary equals the record's; the corpus is evaluated at the ruleset commit, G1 and the coverage inventory are read
+ *     from the reviewed file, and the sources' freshness is computed. The nine gate booleans in the record are the rule
+ *     owner's signed statement; every one that can be derived is derived, and a derived failure refuses whatever the
+ *     record says.
  * The <path>@<commit> reference is what the database records as the approval reference. The database's own checks
  * still run underneath (hash recomputation, self-approval, approver and commit match, transitions, freshness, review
  * sources), and nothing here relaxes them. Since 0069 the application's service-role credential is refused the five
@@ -88,6 +93,12 @@ export const G2_GATES = [
   "limitations_signed_and_g2_approved",
   "author_and_approver_differ",
 ] as const;
+
+/** The owner decision that makes Meta's own text the whole policy basis, without a reviewed sample (product owner, 2026-12-25 and 2026-12-26). */
+export const META_ONLY_DECISION = "META-ONLY-2026-12-25";
+export const META_ONLY_BASIS = "meta_only_baseline";
+/** What the corpus is, wherever a Meta-only activation reports it. */
+export const CORPUS_STATEMENT = "written by the author of the ruleset: a technical regression check, not an independent policy review";
 
 // --------------------------------------------------------------------------------------------- the authority record
 
@@ -160,7 +171,29 @@ export const authoritySchema = z.discriminatedUnion("operation", [
     sources: z.array(reviewSource).min(1).max(1000),
   }),
 ]);
-export type AuthorityRecord = z.infer<typeof authoritySchema>;
+
+/**
+ * The activation of a Meta-only ruleset: what the rule owner signs in place of the reviewed sample. It names the owner
+ * decision, the source register and the coverage report, and says that no independent policy review took place, so the
+ * record can never be read as one.
+ */
+const metaOnlyActivationSchema = z.strictObject({
+  operation: z.literal("activate"), ...base,
+  basis: z.literal(META_ONLY_BASIS),
+  decision: z.literal(META_ONLY_DECISION),
+  independent_policy_review: z.literal("none"),
+  limitations_statement: z.string().trim().min(1).max(20000),
+  limitations_statement_sha256: sha,
+  evidence: z.strictObject({ source_register: evidenceFile, coverage_report: evidenceFile }),
+});
+export type MetaOnlyActivation = z.infer<typeof metaOnlyActivationSchema>;
+export type AuthorityRecord = z.infer<typeof authoritySchema> | MetaOnlyActivation;
+export type SampleActivation = Extract<z.infer<typeof authoritySchema>, { operation: "activate" }>;
+
+export const isMetaOnlyActivation = (record: AuthorityRecord): record is MetaOnlyActivation => record.operation === "activate" && "basis" in record;
+
+/** The two activation records share an operation; `basis` alone tells them apart, and each schema refuses the other's fields. */
+const recordSchemaFor = (raw: unknown) => (raw !== null && typeof raw === "object" && "basis" in raw ? metaOnlyActivationSchema : authoritySchema);
 
 export interface RecordRef {
   path: string;
@@ -222,6 +255,13 @@ export interface ActivationEvidence {
   corpus: CorpusGate;
 }
 
+/** What ruleset.ts read for a Meta-only activation: the two documents' exact text at the record's commit, and the corpus at the ruleset commit. */
+export interface MetaOnlyEvidence {
+  source_register: string | null;
+  coverage_report: string | null;
+  corpus: CorpusGate;
+}
+
 /** What the authority depends on: the record, its signatures and the trust root, as read from git. */
 export interface AuthorityInput {
   operation: Operation;
@@ -255,6 +295,7 @@ export interface PlanInput extends AuthorityInput {
   /** Approval and activation: the reference corpus at the ruleset commit. Activation also: the evidence files. */
   corpus?: CorpusGate;
   evidence?: ActivationEvidence;
+  metaOnlyEvidence?: MetaOnlyEvidence;
 }
 
 export interface PlannedCall {
@@ -335,9 +376,80 @@ export function g1Problems(content: unknown): string[] {
   const g1 = c?.approval?.g1;
   if (!g1 || typeof g1.ref !== "string" || typeof g1.date !== "string" || !Array.isArray(g1.approved) || g1.approved.length === 0) problems.push("the reviewed file records no G1 approval");
   else if (g1.by !== c?.approval?.approver) problems.push("G1 was not approved by the reviewed file's approver");
-  const unreviewed = c?.coverage_inventory?.not_reviewed;
-  if (!Array.isArray(unreviewed)) problems.push("the reviewed file has no coverage_inventory.not_reviewed list");
-  else if (unreviewed.length > 0) problems.push(`the coverage inventory still lists ${unreviewed.length} unreviewed area(s)`);
+  return [...problems, ...inventoryProblems(content)];
+}
+
+function inventoryProblems(content: unknown): string[] {
+  const unreviewed = (content as { coverage_inventory?: { not_reviewed?: unknown } } | null)?.coverage_inventory?.not_reviewed;
+  if (!Array.isArray(unreviewed)) return ["the reviewed file has no coverage_inventory.not_reviewed list"];
+  return unreviewed.length > 0 ? [`the coverage inventory still lists ${unreviewed.length} unreviewed area(s)`] : [];
+}
+
+const META_PAGE = /^https:\/\/(transparency\.meta\.com|(www\.|developers\.)?facebook\.com)\//;
+/** Meta's Commerce Policies govern its shops, not ads: they may explain a term, never carry a restriction alone. */
+const COMMERCE_PAGE = /^https:\/\/(www\.)?facebook\.com\/policies_center\/commerce\//;
+const KIND_OUTCOME: Readonly<Record<string, string>> = Object.freeze({
+  prohibition: "prohibited", authorisation: "restricted", campaign_setting: "restricted", targeting_or_copy_condition: "restricted",
+  not_restricted: "does_not_apply", unclear_in_meta_text: "unresolved",
+});
+const isText = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
+
+/**
+ * Whether the reviewed file is a Meta-only ruleset, and every rule in it rests on Meta's own text: the file records the
+ * owner's decision, made by its approver; no rule carries an Omnitarget decision; only a prohibition prohibits, and an
+ * assumption can only leave a product unresolved; and each rule quotes at least one official Meta page the file lists as
+ * a source, with its section and the day it was checked. A file without the decision (v1, v2) is refused here, so the
+ * path cannot be used to skip its reviewed sample.
+ */
+export function metaOnlyProblems(content: unknown): string[] {
+  type Quote = { source?: unknown; url?: unknown; quote?: unknown; retrieved_at?: unknown };
+  type Rule = { id?: unknown; outcome?: unknown; basis?: unknown; decision?: unknown; requirement_kind?: unknown; meta_section?: unknown; checked_on?: unknown; sources?: Quote[] };
+  const c = content as {
+    approval?: { approver?: unknown }; owner_decisions?: Array<{ id?: unknown; kind?: unknown; decided_by?: unknown }>;
+    sources?: Array<{ id?: unknown; url?: unknown; retrieved_at?: unknown }>; rules?: Rule[]; coverage_inventory?: { areas?: Array<{ id?: unknown; class?: unknown; basis?: unknown }> };
+  } | null;
+  const decision = (c?.owner_decisions ?? []).find((d) => d.id === META_ONLY_DECISION);
+  if (!decision || decision.kind !== META_ONLY_BASIS) return [`the reviewed file does not record owner decision ${META_ONLY_DECISION}: it needs a reviewed sample (G2)`];
+  const problems: string[] = [];
+  if (decision.decided_by !== c?.approval?.approver) problems.push(`${META_ONLY_DECISION} was not decided by the reviewed file's approver`);
+  const pages = new Map((c?.sources ?? []).map((s) => [s.id, s]));
+  const rules = c?.rules ?? [];
+  if (rules.length === 0) problems.push("the reviewed file has no rules");
+  for (const rule of rules) {
+    const quotes = rule.sources ?? [];
+    const fail = (problem: string) => problems.push(`rule ${String(rule.id)}: ${problem}`);
+    if (rule.decision !== null) fail("rests on an Omnitarget decision, not on Meta's text");
+    if (!Object.prototype.hasOwnProperty.call(KIND_OUTCOME, String(rule.requirement_kind)) || KIND_OUTCOME[String(rule.requirement_kind)] !== rule.outcome) fail("its outcome is not the one its kind of Meta requirement allows");
+    if (rule.basis !== "verified" && !(rule.basis === "assumption" && rule.outcome === "unresolved")) fail("its basis is not Meta's verified text");
+    if (!isText(rule.meta_section) || !/^\d{4}-\d{2}-\d{2}$/.test(String(rule.checked_on))) fail("no Meta section or check date");
+    if (quotes.length === 0) fail("quotes no Meta page");
+    for (const q of quotes) {
+      const page = pages.get(q.source);
+      if (!isText(q.quote) || !META_PAGE.test(String(q.url)) || page?.url !== q.url || page?.retrieved_at !== q.retrieved_at) fail(`its ${String(q.source)} quote is not of a listed Meta page`);
+    }
+    if (rule.outcome !== "does_not_apply" && quotes.length > 0 && quotes.every((q) => COMMERCE_PAGE.test(String(q.url)))) fail("rests on Meta's Commerce Policies alone");
+  }
+  for (const area of c?.coverage_inventory?.areas ?? []) if (area.class === "v1_disallowed" || area.basis === "v1_restriction") problems.push(`area ${String(area.id)} is an Omnitarget restriction`);
+  return problems;
+}
+
+/** The two committed documents describe exactly this file: the register names every rule and page; the coverage report names the file's SHA-256. */
+export function metaOnlyDocumentProblems(record: MetaOnlyActivation, evidence: MetaOnlyEvidence, content: unknown): string[] {
+  const problems: string[] = [];
+  const read = (name: string, file: { path: string; sha256: string }, text: string | null) => {
+    if (text === null) problems.push(`no ${name} at ${file.path} in the record's commit`);
+    else if (sha256Text(text) !== file.sha256) problems.push(`the ${name} does not hash to the sign-off's SHA-256`);
+    else return text;
+    return null;
+  };
+  const register = read("source register", record.evidence.source_register, evidence.source_register);
+  const coverage = read("coverage report", record.evidence.coverage_report, evidence.coverage_report);
+  if (register !== null) {
+    const rules = (content as { rules?: Array<{ id: string; sources?: Array<{ url: string }> }> } | null)?.rules ?? [];
+    const missing = rules.filter((rule) => !register.includes(`\`${rule.id}\``) || (rule.sources ?? []).some((q) => !register.includes(q.url)));
+    if (missing.length > 0) problems.push(`the source register does not list ${missing.length} rule(s) with their Meta pages: ${missing.slice(0, 5).map((r) => r.id).join(", ")}`);
+  }
+  if (coverage !== null && !coverage.includes(record.content_sha256)) problems.push("the coverage report does not describe this ruleset: it does not name its SHA-256");
   return problems;
 }
 
@@ -369,7 +481,7 @@ export function checkAuthority(input: AuthorityInput): AuthorityCheck {
   } catch {
     return { ok: false, problems: [...problems, "the authority record is not JSON"] };
   }
-  const parsed = authoritySchema.safeParse(raw);
+  const parsed = recordSchemaFor(raw).safeParse(raw);
   if (!parsed.success) {
     return { ok: false, problems: [...problems, ...parsed.error.issues.slice(0, 20).map((issue) => `authority record: ${issue.path.join(".") || "(root)"}: ${issue.message}`)] };
   }
@@ -407,15 +519,13 @@ export function checkAuthority(input: AuthorityInput): AuthorityCheck {
 
 // ------------------------------------------------------------------------------------------- the private sample report
 
-type ActivationRecord = Extract<AuthorityRecord, { operation: "activate" }>;
-
 /**
  * The sample report activation is given (a local file the operator fetched), checked against the signed record: its
  * exact bytes are the record's (SHA-256 and size), in canonical form, of the record's schema; the full report validation
  * (counts, cross-tab and both reviews) passes and its derived gate passes; and the public summary
  * computed from it equals the record's exactly, as canonical JSON. Nothing in the file is trusted for having decrypted.
  */
-export function sampleReportProblems(bytes: Buffer, record: ActivationRecord, ctx: Parameters<typeof validateSampleReport>[1]): string[] {
+export function sampleReportProblems(bytes: Buffer, record: SampleActivation, ctx: Parameters<typeof validateSampleReport>[1]): string[] {
   const signed = record.evidence.sample_report;
   if (bytes.length !== signed.size || createHash("sha256").update(bytes).digest("hex") !== signed.sha256) {
     return ["the sample report file is not the one the sign-off names (its SHA-256 and size differ)"];
@@ -535,31 +645,48 @@ export function planOperation(input: PlanInput): Plan {
       needStatus(["approved"], "active");
       rowMatches();
       if (row && row.approver !== record.rule_owner) problems.push("the rule owner is not the ruleset's recorded approver");
-      // P22: the second reviewer the sample report names (sampleReportProblems), neither the rule owner nor the author.
-      if (samePerson(record.second_reviewer, record.rule_owner) || samePerson(record.second_reviewer, record.author)) {
-        problems.push("the second reviewer must be someone other than the rule owner and the author");
-      }
       if (sha256Text(record.limitations_statement) !== record.limitations_statement_sha256) problems.push("the limitations statement does not hash to its recorded SHA-256");
-      if (ruleset) problems.push(...g1Problems(ruleset.content).map((p) => `G1: ${p}`));
-      const evidence = input.evidence;
-      if (!evidence) problems.push("the G2 evidence was not read");
-      else {
-        if (!evidence.coverage_report) problems.push(`no coverage report at ${record.evidence.coverage_report.path} in the record's commit`);
-        else if (evidence.coverage_report.sha256 !== record.evidence.coverage_report.sha256) problems.push("the coverage report does not hash to the sign-off's SHA-256");
-        if (!evidence.sample_report) problems.push("no sample report: give the verified local copy with --sample-report (sample.ts fetch writes it)");
-        else problems.push(...sampleReportProblems(evidence.sample_report.bytes, record, {
-          channel, version, contentSha256: record.content_sha256, ruleOwner: record.rule_owner, secondReviewer: record.second_reviewer,
-        }));
-        corpusMust(evidence.corpus);
-        const { over_restriction_cases: over, excess_constraint_cases: excess } = evidence.corpus.measured;
+      const corpusClean = (corpus: CorpusGate) => {
+        corpusMust(corpus);
+        const { over_restriction_cases: over, excess_constraint_cases: excess } = corpus.measured;
         if (over + excess > 0) problems.push(`corpus: ${over} over-restriction(s) and ${excess} excess constraint(s) need the rule owner's explained acceptance, which this command cannot verify: activation refused`);
+      };
+      if (isMetaOnlyActivation(record)) {
+        if (ruleset) problems.push(...metaOnlyProblems(ruleset.content).map((p) => `Meta-only baseline: ${p}`), ...inventoryProblems(ruleset.content));
+        const evidence = input.metaOnlyEvidence;
+        if (!evidence) problems.push("the Meta-only evidence was not read");
+        else {
+          if (ruleset) problems.push(...metaOnlyDocumentProblems(record, evidence, ruleset.content));
+          corpusClean(evidence.corpus);
+        }
+        summary = {
+          approver: record.rule_owner, basis: record.basis, decision: record.decision, independent_policy_review: record.independent_policy_review,
+          corpus: CORPUS_STATEMENT, limitations_statement_sha256: record.limitations_statement_sha256, sign_off: ref.text,
+        };
+      } else {
+        // P22: the second reviewer the sample report names (sampleReportProblems), neither the rule owner nor the author.
+        if (samePerson(record.second_reviewer, record.rule_owner) || samePerson(record.second_reviewer, record.author)) {
+          problems.push("the second reviewer must be someone other than the rule owner and the author");
+        }
+        if (ruleset) problems.push(...g1Problems(ruleset.content).map((p) => `G1: ${p}`));
+        const evidence = input.evidence;
+        if (!evidence) problems.push("the G2 evidence was not read");
+        else {
+          if (!evidence.coverage_report) problems.push(`no coverage report at ${record.evidence.coverage_report.path} in the record's commit`);
+          else if (evidence.coverage_report.sha256 !== record.evidence.coverage_report.sha256) problems.push("the coverage report does not hash to the sign-off's SHA-256");
+          if (!evidence.sample_report) problems.push("no sample report: give the verified local copy with --sample-report (sample.ts fetch writes it)");
+          else problems.push(...sampleReportProblems(evidence.sample_report.bytes, record, {
+            channel, version, contentSha256: record.content_sha256, ruleOwner: record.rule_owner, secondReviewer: record.second_reviewer,
+          }));
+          corpusClean(evidence.corpus);
+        }
+        summary = { approver: record.rule_owner, second_reviewer: record.second_reviewer, limitations_statement_sha256: record.limitations_statement_sha256, sign_off: ref.text };
       }
       if (ruleset) {
         const stale = freshnessProblem(ruleset.content, row?.oldest_source_review_at ?? null, input.now);
         if (stale) problems.push(stale);
       }
       params = [channel, version, record.content_sha256, record.ruleset_commit, record.rule_owner, record.limitations_statement];
-      summary = { approver: record.rule_owner, second_reviewer: record.second_reviewer, limitations_statement_sha256: record.limitations_statement_sha256, sign_off: ref.text };
       break;
     }
     case "retire": {
@@ -671,19 +798,25 @@ const TARGET_FLAGS = ["--env-file", "--expect-ref"] as const;
 const OPERATION_FLAGS = [...TARGET_FLAGS, "--channel", "--version", "--actor", "--record", "--confirm"] as const;
 
 /**
- * --sample-report (activation only): the private sample report's verified local copy, inside the gitignored
- * evals/policy/.local/ (sample.ts fetch writes it from the archive). The report is never committed.
+ * --sample-report (activation on a reviewed sample only; a Meta-only activation refuses it): the private sample report's
+ * verified local copy, inside the gitignored evals/policy/.local/ (sample.ts fetch writes it from the archive). The
+ * report is never committed. The record says which kind it is, so ruleset.ts requires or refuses the flag once it is read.
  */
 export const SAMPLE_REPORT_FLAG = "--sample-report";
+/** Why --sample-report may not be as given for this record: a reviewed-sample activation needs it, and nothing else takes it. */
+export function sampleReportFlagProblem(record: AuthorityRecord, given: boolean): string | null {
+  if (record.operation === "activate" && !isMetaOnlyActivation(record)) return given ? null : `${SAMPLE_REPORT_FLAG} is required: this record activates on a reviewed sample`;
+  return given ? `${SAMPLE_REPORT_FLAG} is not used here: a ${META_ONLY_BASIS} activation has no sample report` : null;
+}
 
-/** The allowlist: each command's required flags. Only the five operations take --execute; without it they only plan. */
+/** The allowlist: each command's required flags (activate also takes SAMPLE_REPORT_FLAG). Only the five operations take --execute; without it they only plan. */
 export const COMMAND_FLAGS: Readonly<Record<Command, readonly string[]>> = Object.freeze({
   status: TARGET_FLAGS,
   lock: TARGET_FLAGS,
   verify: [...TARGET_FLAGS, "--channel"],
   register: OPERATION_FLAGS,
   approve: OPERATION_FLAGS,
-  activate: [...OPERATION_FLAGS, SAMPLE_REPORT_FLAG],
+  activate: OPERATION_FLAGS,
   retire: OPERATION_FLAGS,
   review: OPERATION_FLAGS,
 });
@@ -706,7 +839,7 @@ export function parseCommand(argv: readonly string[]): ParsedCommand {
   const command = name as Command;
   const required = COMMAND_FLAGS[command];
   const isOperation = (OPERATIONS as readonly string[]).includes(command);
-  const allowed = isOperation ? [...required, SIGNING_KEY_FLAG] : [...required];
+  const allowed = [...required, ...(command === "activate" ? [SAMPLE_REPORT_FLAG] : []), ...(isOperation ? [SIGNING_KEY_FLAG] : [])];
   const flags = new Map<string, string>();
   let execute = false;
   for (let i = 0; i < rest.length; i += 1) {

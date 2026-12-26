@@ -9,7 +9,7 @@ import { loadRuleset, rulesetContentSha256, type PreparedRuleset, type Resolutio
 import { prepareTaxonomy } from "./taxonomy";
 
 /**
- * Phase 6.5, task 2, for v1 and the v2 draft: mutation tests (FR5, "removing any coverage entry or rule never turns an affected product into
+ * Phase 6.5, task 2, for v1 and the v2 and v3 drafts: mutation tests (FR5, "removing any coverage entry or rule never turns an affected product into
  * allow"). Each mutant removes one thing from the Meta ruleset: a whole map entry, one area's resolution on an entry,
  * one outcome entry of an evidence requirement, or one rule. The layers:
  *  1. The recorded hash: a mutant is not the recorded ruleset, so it is refused (policy_ruleset_invalid) and decides
@@ -26,7 +26,9 @@ import { prepareTaxonomy } from "./taxonomy";
  *     questions of every area it touches, multi-select combinations included ('unsure' alongside other values among
  *     them); a new fallback mutant with no witness that is not listed fails the test.
  */
-describe.each([1, 2] as const)("meta v%i", (VERSION) => {
+describe.each([1, 2, 3] as const)("meta v%i", (VERSION) => {
+  /** A value pinned for each version, in order. */
+  const pin = <T,>(...values: [T, T, T]): T => values[VERSION - 1];
   const root = process.cwd();
   const read = (path: string): unknown => JSON.parse(readFileSync(join(root, "src/modules/policy", path), "utf8"));
   type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -65,7 +67,7 @@ describe.each([1, 2] as const)("meta v%i", (VERSION) => {
   const casesResolvedAt = (node: string, areas?: readonly string[]) =>
     baseAreas.flatMap((a, i) => (Object.entries(a).some(([area, x]) => x.resolved_at === node && (!areas || areas.includes(area))) ? [i] : []));
   /** Every requirement of a resolution, whether always asked or asked only when there is a reason to. */
-  const requirementsOf = (r: Pick<ResolutionDef, "requirements" | "requirements_when_signalled"> | undefined): string[] => (r ? [...r.requirements, ...r.requirements_when_signalled] : []);
+  const requirementsOf = (r: Pick<ResolutionDef, "requirements" | "requirements_when_signalled" | "requirements_on_signal"> | undefined): string[] => (r ? [...r.requirements, ...r.requirements_when_signalled, ...r.requirements_on_signal] : []);
   const resolvedThrough = (index: number, requirement: string, areas: readonly string[]) =>
     Object.entries(baseAreas[index]).some(([area, x]) => areas.includes(area) && requirementsOf(base.map.get(x.resolved_at)?.get(area)).includes(requirement));
   /** Whether an area has a resolution on some ancestor of the node (so removing the node's resolution falls back to it). */
@@ -89,7 +91,7 @@ describe.each([1, 2] as const)("meta v%i", (VERSION) => {
   /** Rules a map resolution applies: its match and the rules of its requirements' outcome entries for the area. */
   const resolutionRules = (resolution: Json, area: string): string[] => [
     ...(resolution.match ? [resolution.match as string] : []),
-    ...[...(resolution.requirements ?? []), ...(resolution.requirements_when_signalled ?? [])].flatMap((id: string) => (content.evidence_requirements as Json[]).find((r) => r.id === id)?.outcomes ?? [])
+    ...[...(resolution.requirements ?? []), ...(resolution.requirements_when_signalled ?? []), ...(resolution.requirements_on_signal ?? [])].flatMap((id: string) => (content.evidence_requirements as Json[]).find((r) => r.id === id)?.outcomes ?? [])
       .filter((o: Json) => (typeof o.area === "string" ? [o.area] : o.area).includes(area) && o.rule).map((o: Json) => o.rule as string),
   ];
   const mutants: Mutant[] = [];
@@ -156,17 +158,17 @@ describe.each([1, 2] as const)("meta v%i", (VERSION) => {
     "map fb-4-5 drugs": `${IDENTICAL} (fb-4: drg.prohibited)`,
     "map aa-1-20": "swimwear's clearing rule hw.lingerie_exempt clears like aa's exclusion it falls back to (the entry has no other area); only its advisory creative warning is lost",
     "map aa-1-20 health_wellness": "swimwear's clearing rule hw.lingerie_exempt clears like aa's exclusion it falls back to; only its advisory creative warning is lost",
-    // In v2 this rule expects the unlisted-fur signals, so its removal has a corpus witness; the culinary answer only repeats the category.
+    // From v2 this rule expects the unlisted-fur signals, so its removal has a corpus witness; the culinary answer only repeats the category.
     ...(VERSION === 1 ? { "requirement REQ-composition outcome 2 (ani.not_derived)": CLEARING_RULE } : { "requirement REQ-culinary-knife outcome 0 (wpn.culinary_exception)": "the category itself applies the same rule" }),
-    "requirement REQ-composition outcome 7 (does_not_apply)": EXPLICIT_CLEAR,
-    "requirement REQ-design outcome 7 (does_not_apply)": EXPLICIT_CLEAR,
+    [`requirement REQ-composition outcome ${pin(7, 7, 8)} (does_not_apply)`]: EXPLICIT_CLEAR,
+    [`requirement REQ-design outcome ${pin(7, 7, 8)} (does_not_apply)`]: EXPLICIT_CLEAR,
+    ...(VERSION === 3 ? { "requirement REQ-composition outcome 4 (bod.human_hair_allowed)": CLEARING_RULE, "requirement REQ-hazard-label outcome 1 (does_not_apply)": EXPLICIT_CLEAR }
+      : { "requirement REQ-aerosol outcome 1 (does_not_apply)": EXPLICIT_CLEAR, "requirement REQ-battery outcome 1 (does_not_apply)": EXPLICIT_CLEAR }),
     "requirement REQ-erotic-wear outcome 1 (hw.lingerie_exempt)": `${CLEARING_RULE}; only its advisory creative warning is lost`,
     "requirement REQ-erotic-costume outcome 1 (does_not_apply)": EXPLICIT_CLEAR,
     "requirement REQ-replica-document outcome 1 (does_not_apply)": EXPLICIT_CLEAR,
-    "requirement REQ-aerosol outcome 1 (does_not_apply)": EXPLICIT_CLEAR,
     "requirement REQ-weapon-function outcome 0 (does_not_apply)": EXPLICIT_CLEAR,
     "requirement REQ-slimming outcome 1 (does_not_apply)": EXPLICIT_CLEAR,
-    "requirement REQ-battery outcome 1 (does_not_apply)": EXPLICIT_CLEAR,
     "requirement REQ-cannabinoid outcome 0 (does_not_apply)": EXPLICIT_CLEAR,
     "requirement REQ-prescription outcome 1 (does_not_apply)": EXPLICIT_CLEAR,
     "requirement REQ-cosmetic outcome 2 (hw.exempt)": CLEARING_RULE,
@@ -180,21 +182,21 @@ describe.each([1, 2] as const)("meta v%i", (VERSION) => {
     "requirement REQ-erotic-wear outcome 1 (hw.lingerie_exempt)": ["cw_revealing_clothing_18"],
   };
   /** What the outcome-preserving proof covers (pinned: see the proof). */
-  const PROOF_COVERAGE = { ...(VERSION === 1 ? { probes: 79, direct_probes: 77, direct_answers: 77_420 } : { probes: 77, direct_probes: 75, direct_answers: 65_128 }), factorised_probes: 2, factorised_answers: 2_309, factorised_joint_answers: 1_054_728 };
+  const PROOF_COVERAGE = { ...pin({ probes: 79, direct_probes: 77, direct_answers: 77_420 }, { probes: 77, direct_probes: 75, direct_answers: 65_128 }, { probes: 73, direct_probes: 71, direct_answers: 65_381 }), factorised_probes: 2, factorised_answers: 2_309, factorised_joint_answers: 1_054_728 };
   const PROOF_ANSWERS_PER_MUTANT: Record<string, number> = {
     "map hg-19-11 tobacco": 1, "map hg-19-12 tobacco": 1, "map fb-4-4 drugs": 1, "map fb-4-5 drugs": 1, "map aa-1-20": 1, "map aa-1-20 health_wellness": 1,
     ...(VERSION === 1 ? { "requirement REQ-composition outcome 2 (ani.not_derived)": 12_312 } : { "requirement REQ-culinary-knife outcome 0 (wpn.culinary_exception)": 8 }),
-    "requirement REQ-composition outcome 7 (does_not_apply)": 36_936,
-    "requirement REQ-design outcome 7 (does_not_apply)": 16_448,
+    [`requirement REQ-composition outcome ${pin(7, 7, 8)} (does_not_apply)`]: pin(36_936, 36_936, 26_676),
+    [`requirement REQ-design outcome ${pin(7, 7, 8)} (does_not_apply)`]: pin(16_448, 16_448, 17_219),
+    ...(VERSION === 3 ? { "requirement REQ-composition outcome 4 (bod.human_hair_allowed)": 8_208, "requirement REQ-hazard-label outcome 1 (does_not_apply)": 12 }
+      : { "requirement REQ-aerosol outcome 1 (does_not_apply)": 16, "requirement REQ-battery outcome 1 (does_not_apply)": 4 }),
     "requirement REQ-erotic-wear outcome 1 (hw.lingerie_exempt)": 24,
     "requirement REQ-erotic-costume outcome 1 (does_not_apply)": 4,
     "requirement REQ-replica-document outcome 1 (does_not_apply)": 12,
-    "requirement REQ-aerosol outcome 1 (does_not_apply)": 16,
-    "requirement REQ-weapon-function outcome 0 (does_not_apply)": 13_878,
-    "requirement REQ-slimming outcome 1 (does_not_apply)": VERSION === 1 ? 20 : 28,
-    "requirement REQ-battery outcome 1 (does_not_apply)": 4,
+    "requirement REQ-weapon-function outcome 0 (does_not_apply)": pin(13_878, 13_878, 15_420),
+    "requirement REQ-slimming outcome 1 (does_not_apply)": pin(20, 28, 28),
     "requirement REQ-cannabinoid outcome 0 (does_not_apply)": 36,
-    "requirement REQ-prescription outcome 1 (does_not_apply)": VERSION === 1 ? 4 : 8,
+    "requirement REQ-prescription outcome 1 (does_not_apply)": pin(4, 8, 8),
     "requirement REQ-cosmetic outcome 2 (hw.exempt)": 5,
     "requirement REQ-protein outcome 1 (hw.exempt)": 4,
     "requirement REQ-live-animal outcome 2 (ani.live_allowed)": 20,
@@ -349,8 +351,8 @@ describe.each([1, 2] as const)("meta v%i", (VERSION) => {
     it("builds a mutant for every map entry, area resolution, requirement outcome and rule", () => {
       const counts = { map: 0, area: 0, outcome: 0, rule: 0 };
       for (const m of mutants) counts[m.kind]++;
-      expect(counts).toEqual({ map: VERSION === 1 ? 120 : 123, area: VERSION === 1 ? 415 : 418, outcome: 64, rule: 51 });
-      expect({ fallback: fallbackMutants.length, only_resolution: onlyResolutionMutants.length }).toEqual({ fallback: VERSION === 1 ? 189 : 195, only_resolution: 410 });
+      expect(counts).toEqual(pin({ map: 120, area: 415, outcome: 64, rule: 51 }, { map: 123, area: 418, outcome: 64, rule: 51 }, { map: 115, area: 551, outcome: 86, rule: 61 }));
+      expect({ fallback: fallbackMutants.length, only_resolution: onlyResolutionMutants.length }).toEqual(pin({ fallback: 189, only_resolution: 410 }, { fallback: 195, only_resolution: 410 }, { fallback: 205, only_resolution: 547 }));
     });
 
     it("generates every valid answer to each question, as answers.ts accepts it, and nothing else, in a fixed order", () => {
@@ -378,7 +380,7 @@ describe.each([1, 2] as const)("meta v%i", (VERSION) => {
         expect(answers.filter((answer) => Array.isArray(answer) && answer.includes("none") && answer.length > 1), id).toEqual([]);
       }
       const sizes = Object.fromEntries([...base.questions.values()].filter((q) => q.kind === "multi_select").map((q) => [q.id, answerSpace(q.id).length]));
-      expect(sizes).toEqual({ composition_origin: 513, design_depiction: 257, financial_offer: 257 });
+      expect(sizes).toEqual({ composition_origin: 513, design_depiction: 257, financial_offer: pin(257, 257, 2_049) });
       expect(answerSpace("composition_origin")).toContainEqual(["hemp", "unsure"]);
       expect(answerSpace("composition_origin")).toContainEqual(["real_fur", "human_remains", "unsure"]);
       expect(answerSpace("design_depiction")).toContainEqual(["alcohol", "tobacco", "weapons", "high_risk_drugs", "other_drugs", "political", "social_issue", "unsure"]);
@@ -423,7 +425,7 @@ describe.each([1, 2] as const)("meta v%i", (VERSION) => {
         unreachable.push(m.label.slice("rule ".length));
         corpus.forEach((_, i) => expect(run(state.ruleset, state, i).actual, `${m.label} ${corpus[i].c.id}`).toEqual(baseline[i].actual));
       }
-      expect(unreachable.sort()).toEqual(["add.withheld", "dat.withheld", "gam.p21_disallowed", "gam.withheld"]);
+      expect(unreachable.sort()).toEqual(["add.withheld", "dat.withheld", ...(VERSION === 3 ? [] : ["gam.p21_disallowed", "gam.withheld"])]);
     });
 
     it("makes every affected product not_covered when the removed resolution has no ancestor to fall back to", () => {
@@ -464,10 +466,10 @@ describe.each([1, 2] as const)("meta v%i", (VERSION) => {
         if (!witnessed) unwitnessed.push(m.label);
       }
       expect(unwitnessed.sort()).toEqual(Object.keys(OUTCOME_PRESERVING).sort());
-      expect(fallbackMutants.length - unwitnessed.length).toBe(VERSION === 1 ? 168 : 174);
+      expect(fallbackMutants.length - unwitnessed.length).toBe(pin(168, 174, 184));
       // Fallback mutants that would turn a corpus product positive or drop one of its constraints, all reported unsafe above.
-      expect(new Set(weakened).size).toBe(VERSION === 1 ? 82 : 90);
-      expect(weakenedClasses).toEqual(VERSION === 1 ? { false_clearance: 130, missing_constraint: 39 } : { false_clearance: 147, missing_constraint: 43 });
+      expect(new Set(weakened).size).toBe(pin(82, 90, 91));
+      expect(weakenedClasses).toEqual(pin({ false_clearance: 130, missing_constraint: 39 }, { false_clearance: 147, missing_constraint: 43 }, { false_clearance: 143, missing_constraint: 43 }));
     });
 
     it("proves each listed mutant outcome-preserving: every valid answer at every node where it applies gives the same outcome", () => {

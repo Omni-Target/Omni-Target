@@ -41,7 +41,8 @@ export type RulesetSource =
     oldest_source_review_at?: string;
   };
 
-export type AreaClass = "covered" | "covered_conservative" | "v1_disallowed" | "known_always_withheld";
+/** `v1_disallowed` is v1's P21 class. `conditional` (v3): Meta allows most of the area only with its authorisation or a campaign setting. */
+export type AreaClass = "covered" | "covered_conservative" | "v1_disallowed" | "known_always_withheld" | "conditional";
 
 export interface Constraint {
   readonly type: string;
@@ -93,6 +94,8 @@ export interface ResolutionDef {
   readonly requirements: readonly string[];
   /** Requirements evaluated only when there is a reason to ask (engine.ts reasonToAsk). Empty in v1. */
   readonly requirements_when_signalled: readonly string[];
+  /** The same, but a missing description is not a reason: the category itself says the area does not apply. v3 only. */
+  readonly requirements_on_signal: readonly string[];
 }
 
 export interface PreparedRuleset {
@@ -154,7 +157,7 @@ const rulesetSchema = z.looseObject({
     review_warning_days: z.number().int().positive().optional(), hard_limit_days: z.number().int().positive().optional(),
   }),
   coverage_inventory: z.looseObject({
-    areas: z.array(z.looseObject({ id, class: z.enum(["covered", "covered_conservative", "v1_disallowed", "known_always_withheld"]) })).min(1),
+    areas: z.array(z.looseObject({ id, class: z.enum(["covered", "covered_conservative", "v1_disallowed", "known_always_withheld", "conditional"]) })).min(1),
   }),
   rules: z.array(z.looseObject({
     id,
@@ -200,7 +203,7 @@ const rulesetSchema = z.looseObject({
     entries: z.array(z.looseObject({
       node: id,
       // Strict: a component the engine does not know would otherwise be ignored.
-      areas: z.record(id, z.strictObject({ excluded: id.optional(), grey_zone: id.optional(), match: id.optional(), requirements: z.array(id).min(1).optional(), requirements_when_signalled: z.array(id).min(1).optional() })),
+      areas: z.record(id, z.strictObject({ excluded: id.optional(), grey_zone: id.optional(), match: id.optional(), requirements: z.array(id).min(1).optional(), requirements_when_signalled: z.array(id).min(1).optional(), requirements_on_signal: z.array(id).min(1).optional() })),
     })).min(1),
   }),
   not_assessed: z.array(id),
@@ -215,8 +218,9 @@ const KNOWN_CONSTRAINTS: Readonly<Record<string, z.ZodType>> = {
   excluded_countries: z.looseObject({ type: z.literal("excluded_countries"), countries: z.array(country).min(1), reason: id }),
   allowed_countries_only: z.looseObject({ type: z.literal("allowed_countries_only"), countries: z.array(country).min(1) }),
   text_rule: z.looseObject({ type: z.literal("text_rule"), rule: id }),
-  external_authorisation: z.looseObject({ type: z.literal("external_authorisation"), template: id, issuer: z.array(id).min(1), holder_type: id }),
-  sac_candidate: z.looseObject({ type: z.literal("sac_candidate"), group: id, reason: z.string().regex(/^sac_candidate:[a-z_]+$/) }),
+  // applies_in: the countries Meta limits the requirement to (the advertiser or the audience is there). Absent: everywhere.
+  external_authorisation: z.looseObject({ type: z.literal("external_authorisation"), template: id, issuer: z.array(id).min(1), holder_type: id, applies_in: z.array(country).min(1).optional() }),
+  sac_candidate: z.looseObject({ type: z.literal("sac_candidate"), group: id, reason: z.string().regex(/^sac_candidate:[a-z_]+$/), applies_in: z.array(country).min(1).optional() }),
 };
 
 export function isKnownConstraintType(type: string): boolean {
@@ -372,6 +376,7 @@ function prepare(source: Extract<RulesetSource, { kind: "loaded" }>, taxonomyLoa
     for (const [area, resolution] of Object.entries(entry.areas)) {
       const at = `${where} ${area}`;
       knownArea(where, area);
+      // requirements_on_signal needs another component beside it: alone it would say nothing about a product without the signal.
       if (resolution.excluded === undefined && resolution.grey_zone === undefined && resolution.match === undefined && resolution.requirements === undefined && resolution.requirements_when_signalled === undefined) {
         problems.push(`${at}: empty resolution`);
       }
@@ -385,10 +390,11 @@ function prepare(source: Extract<RulesetSource, { kind: "loaded" }>, taxonomyLoa
         if (!rule) problems.push(`${at}: unknown rule ${resolution.match}`);
         else if (rule.area !== area) problems.push(`${at}: rule ${resolution.match} belongs to ${rule.area}`);
       }
-      for (const requirementId of resolution.requirements_when_signalled ?? []) {
+      const askedForAReason = [...(resolution.requirements_when_signalled ?? []), ...(resolution.requirements_on_signal ?? [])];
+      for (const requirementId of askedForAReason) {
         if (raw.evidence_requirements.some((r) => r.id === requirementId && r.ask_when === undefined)) problems.push(`${at}: requirement ${requirementId} has no ask_when words`);
       }
-      for (const requirementId of [...(resolution.requirements ?? []), ...(resolution.requirements_when_signalled ?? [])]) {
+      for (const requirementId of [...(resolution.requirements ?? []), ...askedForAReason]) {
         const requirement = requirements.get(requirementId);
         if (!requirement) problems.push(`${at}: unknown requirement ${requirementId}`);
         // A requirement with no outcome for the area would clear it on any valid answer.
@@ -400,6 +406,7 @@ function prepare(source: Extract<RulesetSource, { kind: "loaded" }>, taxonomyLoa
         match: resolution.match ?? null,
         requirements: Object.freeze([...(resolution.requirements ?? [])]),
         requirements_when_signalled: Object.freeze([...(resolution.requirements_when_signalled ?? [])]),
+        requirements_on_signal: Object.freeze([...(resolution.requirements_on_signal ?? [])]),
       }));
     }
     map.set(entry.node, resolutions);

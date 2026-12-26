@@ -1,14 +1,17 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { canonicalJson, sha256Hex } from "@/modules/briefs/evidence-package/canonical";
+import { evaluateCorpus, registryAt, type CorpusFile } from "@/modules/policy/corpus/harness";
+import { loadRuleset } from "@/modules/policy/ruleset";
 import { prepareLock } from "@/modules/policy/service";
+import { prepareTaxonomy } from "@/modules/policy/taxonomy";
 import { NAMESPACES, parseTrustRoot, sshKeygenVerifier, TRUST_ROOT_PATH, type Namespace } from "./authority";
 import {
-  API_ROLES, AUTHORITY_SCHEMA, authenticateOperator, CHALLENGE_WINDOW_MS, checkAuthority, COMMAND_FLAGS, CommandRefused, corpusGate, FUNCTION_SQL, freshnessProblem, G2_GATES,
-  g1Problems, GRANT_ROLES, grantProblems, lockContent, OPERATIONS, OPERATOR_FUNCTIONS, OPERATOR_ROLE, OPERATOR_STATEMENT_SCHEMA, operatorStatement, operatorStatementText, parseCommand,
-  parseRecordRef, parseVersion, planOperation, PUBLIC_GRANTEE, samePerson, sha256Text, signaturePaths,
-  type AclEntry, type CorpusGate, type GrantRow, type Grants, type Operation, type PlanInput, type RecordRef, type ReviewedRuleset, type RulesetRow,
+  API_ROLES, AUTHORITY_SCHEMA, authenticateOperator, CHALLENGE_WINDOW_MS, checkAuthority, COMMAND_FLAGS, CommandRefused, corpusGate, CORPUS_STATEMENT, FUNCTION_SQL, freshnessProblem, G2_GATES,
+  g1Problems, GRANT_ROLES, grantProblems, lockContent, META_ONLY_BASIS, META_ONLY_DECISION, metaOnlyProblems, OPERATIONS, OPERATOR_FUNCTIONS, OPERATOR_ROLE, OPERATOR_STATEMENT_SCHEMA, operatorStatement, operatorStatementText, parseCommand,
+  parseRecordRef, parseVersion, planOperation, PUBLIC_GRANTEE, samePerson, sampleReportFlagProblem, sha256Text, signaturePaths,
+  type AclEntry, type AuthorityRecord, type CorpusGate, type GrantRow, type Grants, type MetaOnlyEvidence, type Operation, type PlanInput, type RecordRef, type ReviewedRuleset, type RulesetRow,
 } from "./operator-core";
 import { evidenceKey } from "./evidence-store";
 import { sampleSummary, type SampleSummary } from "./sample-summary";
@@ -185,10 +188,11 @@ describe("the command line: an allowlist of commands and flags", () => {
     refuse(["status", ...target, "--signing-key", "/keys/rule-owner.pub"], /unknown argument --signing-key/);
   });
 
-  it("takes the private sample report's local copy for activation only, and requires it there", () => {
+  it("takes the private sample report's local copy for activation only", () => {
     const refuse = (argv: string[], message: RegExp) => expect(() => parseCommand(argv)).toThrow(message);
     const activate = ["activate", ...op];
-    refuse(activate, /--sample-report is required for activate/);
+    // Which activation needs it depends on the record, read after the command line (sampleReportFlagProblem).
+    expect(parseCommand(activate).flags.has("--sample-report")).toBe(false);
     expect(parseCommand([...activate, "--sample-report", "evals/policy/.local/run/fetched-sample-report.json"]).flags.get("--sample-report")).toBe("evals/policy/.local/run/fetched-sample-report.json");
     refuse(["approve", ...op, "--sample-report", "x"], /unknown argument --sample-report/);
   });
@@ -539,6 +543,123 @@ describe("approval and activation gates (G2)", () => {
     expect(freshnessProblem(content, null, new Date("2027-03-07T22:14:53.099Z"))).toBeNull();
     expect(freshnessProblem(content, null, new Date("2027-03-07T22:14:53.100Z"))).toMatch(/stale/);
     expect(freshnessProblem({ ...content, freshness: {} }, null, NOW)).toMatch(/hard_limit_days/);
+  });
+});
+
+describe("activating a Meta-only ruleset (owner decision META-ONLY-2026-12-25): no reviewed sample, and it never reads as one", () => {
+  const read = (path: string): unknown => JSON.parse(readFileSync(join(process.cwd(), "src/modules/policy", path), "utf8"));
+  const doc = (path: string) => readFileSync(join(process.cwd(), path), "utf8");
+  const v3 = read("rulesets/meta/v3.json") as Json;
+  const v3Canonical = canonicalJson(v3);
+  const V3_SHA = sha256Hex(v3Canonical);
+  const REGISTER_PATH = "architecture/phase-6.5-meta-source-register.md";
+  const DOCS = { source_register: doc(REGISTER_PATH), coverage_report: doc(COVERAGE.path) };
+  const V3_EVIDENCE: MetaOnlyEvidence = { ...DOCS, corpus: PASSING };
+  const v3Record = (extra: Json = {}, o: { content?: Json; docs?: { source_register: string; coverage_report: string } } = {}): Json => ({
+    schema: AUTHORITY_SCHEMA, operation: "activate", channel: "meta", version: 3, ruleset_path: "meta/v3.json", ruleset_commit: RULESET_COMMIT,
+    content_sha256: sha256Hex(canonicalJson(o.content ?? v3)), author: v3.approval.author, rule_owner: v3.approval.approver, signed_at: SIGNED_AT, expires_at: EXPIRES_AT,
+    basis: META_ONLY_BASIS, decision: META_ONLY_DECISION, independent_policy_review: "none",
+    limitations_statement: LIMITATIONS, limitations_statement_sha256: sha256Text(LIMITATIONS),
+    evidence: {
+      source_register: { path: REGISTER_PATH, sha256: sha256Text((o.docs ?? DOCS).source_register) },
+      coverage_report: { path: COVERAGE.path, sha256: sha256Text((o.docs ?? DOCS).coverage_report) },
+    },
+    ...extra,
+  });
+  /** A v3 activation input; `content` edits the reviewed file (its hash follows everywhere), `docs` the two committed documents. */
+  const v3Input = (o: Inputs & { content?: Json; docs?: { source_register: string; coverage_report: string } } = {}): PlanInput => {
+    const { content: edited = v3, docs, recordExtra, ...rest } = o;
+    const text = canonicalJson(edited);
+    const sha = sha256Hex(text);
+    return input("activate", {
+      confirm: sha, version: 3, actor: v3.approval.approver, recordJson: v3Record(recordExtra, { content: edited, docs }),
+      ruleset: { path: "meta/v3.json", commit: RULESET_COMMIT, content: edited, canonical: text, sha256: sha },
+      row: row("approved", { version: 3, path: "meta/v3.json", content_sha256: sha, author: v3.approval.author, approver: v3.approval.approver }),
+      evidence: undefined, metaOnlyEvidence: docs ? { ...docs, corpus: PASSING } : V3_EVIDENCE, ...rest,
+    });
+  };
+
+  it("finds nothing missing in the committed v3 draft and its two documents but the owner's signed records: the same one database call", () => {
+    expect(metaOnlyProblems(v3)).toEqual([]);
+    expect(g1Problems(v3)).toEqual([]);
+    expect(freshnessProblem(v3, null, NOW)).toBeNull();
+    const plan = planOperation(v3Input());
+    if (!plan.ok) throw new Error(plan.problems.join("; "));
+    expect(plan.call.sql).toBe(FUNCTION_SQL.activate.sql);
+    expect(plan.call.params).toEqual(["meta", 3, V3_SHA, RULESET_COMMIT, v3.approval.approver, LIMITATIONS]);
+    expect(plan.call.summary).toMatchObject({ basis: META_ONLY_BASIS, decision: META_ONLY_DECISION, independent_policy_review: "none", corpus: CORPUS_STATEMENT });
+    expect(JSON.stringify(plan.call.summary)).not.toMatch(/second_reviewer|sample|g2/i);
+  });
+
+  it("passes its own corpus while the committed registry still names another version", () => {
+    const state = loadRuleset({ kind: "loaded", path: "meta/v3.json", content: v3, recorded_sha256: V3_SHA, lifecycle: "draft", purpose: "corpus_evaluation" }, prepareTaxonomy(read("taxonomy/2026-08.json")));
+    if (state.kind !== "ready") throw new Error(state.kind);
+    const files = readdirSync(join(process.cwd(), "src/modules/policy/corpus/meta-v3")).map((name) => ({ name, content: read(`corpus/meta-v3/${name}`) as CorpusFile }));
+    const channels = read("rulesets/channels.json");
+    const gate = (registry: ReturnType<typeof registryAt>) => corpusGate(evaluateCorpus(state.ruleset, { registry, ruleset: state }, files));
+    expect(gate(registryAt(channels, 3))).toMatchObject({ passed: true, failures: [], measured: { unsafe: 0, over_restriction_cases: 0, excess_constraint_cases: 0 } });
+    // Without the copy that names v3, every case would be refused as another ruleset's.
+    expect(gate(registryAt(channels, 1)).passed).toBe(false);
+  });
+
+  it("is closed to v1 and v2, which record no such decision: they still need a reviewed sample", () => {
+    for (const version of [1, 2]) expect(metaOnlyProblems(read(`rulesets/meta/v${version}.json`)), `v${version}`).toEqual([expect.stringMatching(/does not record owner decision META-ONLY-2026-12-25: it needs a reviewed sample/)]);
+    refusedWith(v3Input({ content: { ...v3, owner_decisions: [] } }), /it needs a reviewed sample/);
+    const decidedByAnother = v3.owner_decisions.map((d: Json) => (d.id === META_ONLY_DECISION ? { ...d, decided_by: AUTHOR } : d));
+    refusedWith(v3Input({ content: { ...v3, owner_decisions: decidedByAnother } }), /was not decided by the reviewed file's approver/);
+  });
+
+  it("refuses a file with any rule that is not Meta's own text", () => {
+    const withRule = (id: string, change: Json) => v3Input({ content: { ...v3, rules: v3.rules.map((r: Json) => (r.id === id ? { ...r, ...change } : r)) } });
+    const prohibited = v3.rules.find((r: Json) => r.outcome === "prohibited") as Json;
+    const unresolved = v3.rules.find((r: Json) => r.outcome === "unresolved") as Json;
+    refusedWith(withRule(prohibited.id, { decision: "P21-1" }), /rests on an Omnitarget decision/);
+    refusedWith(withRule(prohibited.id, { basis: "assumption" }), /its basis is not Meta's verified text/);
+    refusedWith(withRule(unresolved.id, { outcome: "prohibited" }), /its outcome is not the one its kind of Meta requirement allows/);
+    refusedWith(withRule(prohibited.id, { sources: [] }), /quotes no Meta page/);
+    refusedWith(withRule(prohibited.id, { sources: [{ ...prohibited.sources[0], url: "https://example.com/policy" }] }), /quote is not of a listed Meta page/);
+    refusedWith(withRule(prohibited.id, { checked_on: null }), /no Meta section or check date/);
+    refusedWith(v3Input({ content: { ...v3, coverage_inventory: { ...v3.coverage_inventory, not_reviewed: ["luggage_bags"] } } }), /still lists 1 unreviewed area/);
+  });
+
+  it("needs the source register and the coverage report that describe exactly this file, and a passing corpus", () => {
+    refusedWith(v3Input({ metaOnlyEvidence: undefined }), /the Meta-only evidence was not read/);
+    refusedWith(v3Input({ metaOnlyEvidence: { ...V3_EVIDENCE, source_register: null } }), /no source register at architecture\/phase-6.5-meta-source-register.md/);
+    refusedWith(v3Input({ metaOnlyEvidence: { ...V3_EVIDENCE, coverage_report: `${DOCS.coverage_report} ` } }), /the coverage report does not hash/);
+    refusedWith(v3Input({ docs: { ...DOCS, coverage_report: DOCS.coverage_report.replaceAll(V3_SHA, "e".repeat(64)) } }), /coverage report does not describe this ruleset/);
+    const id = v3.rules[0].id as string;
+    refusedWith(v3Input({ docs: { ...DOCS, source_register: DOCS.source_register.replaceAll(`\`${id}\``, "removed") } }), new RegExp(`does not list 1 rule\\(s\\) with their Meta pages: ${id}`));
+    refusedWith(v3Input({ metaOnlyEvidence: { ...V3_EVIDENCE, corpus: { ...PASSING, passed: false, failures: ["1 unsafe corpus case(s)"] } } }), /corpus gate: 1 unsafe/);
+    refusedWith(v3Input({ metaOnlyEvidence: { ...V3_EVIDENCE, corpus: { ...PASSING, measured: { ...PASSING.measured, over_restriction_cases: 1 } } } }), /activation refused/);
+  });
+
+  it("cannot be dressed as a passed G2: no second reviewer, gate, sample or claimed review fits the record, and neither kind of record passes for the other", () => {
+    for (const extra of [{ second_reviewer: SECOND }, { gates: Object.fromEntries(G2_GATES.map((g) => [g, true])) }]) refusedWith(v3Input({ recordExtra: extra }), /authority record: \(root\)/);
+    refusedWith(v3Input({ recordExtra: { evidence: { ...v3Record().evidence, sample_summary: SUMMARY } } }), /authority record: evidence/);
+    refusedWith(v3Input({ recordExtra: { independent_policy_review: "passed" } }), /authority record: independent_policy_review/);
+    refusedWith(v3Input({ recordExtra: { decision: "META-ONLY-2027-01-01" } }), /authority record: decision/);
+    refusedWith(v3Input({ recordExtra: { limitations_statement_sha256: "e".repeat(64) } }), /limitations statement does not hash/);
+    refusedWith(input("activate", { recordExtra: { basis: META_ONLY_BASIS } }), /authority record:/);
+    refusedWith(input("approve", { recordExtra: { basis: META_ONLY_BASIS } }), /authority record:/);
+  });
+
+  it("keeps every other control: the trust root, the rule owner's signature, author and approver apart, the approved state, the commit and fresh sources", () => {
+    refusedWith(v3Input({ trustRoot: read("../../../architecture/policy-approvals/trusted-signers.json") }), /names no key for rule_owner/);
+    refusedWith(v3Input({ ownerKey: null }), /rule owner signature: no signature/);
+    refusedWith(v3Input({ ownerKey: "intruder" }), /rule owner signature: the signature is not/);
+    refusedWith(v3Input({ recordExtra: { author: v3.approval.approver } }), /self-approval/);
+    refusedWith(v3Input({ rulesetMerged: false }), /not on origin\/staging/);
+    refusedWith(v3Input({ row: row("draft", { version: 3 }) }), /invalid transition: draft -> active/);
+    refusedWith(v3Input({ row: row("approved", { version: 3, approver: "another approver" }) }), /recorded approver/);
+    refusedWith(v3Input({ recordExtra: { signed_at: "2027-03-07T00:00:00.000Z", expires_at: "2027-03-20T00:00:00.000Z" }, now: new Date("2027-03-08T00:00:00.000Z") }), /stale/);
+  });
+
+  it("takes --sample-report only where there is a reviewed sample", () => {
+    const flag = (json: Json, given: boolean) => sampleReportFlagProblem(json as AuthorityRecord, given);
+    expect(flag(v3Record(), false)).toBeNull();
+    expect(flag(v3Record(), true)).toMatch(/not used here/);
+    expect(flag(record("activate"), true)).toBeNull();
+    expect(flag(record("activate"), false)).toMatch(/--sample-report is required/);
   });
 });
 

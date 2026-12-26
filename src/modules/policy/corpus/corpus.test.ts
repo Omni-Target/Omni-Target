@@ -5,10 +5,11 @@ import { describe, expect, it } from "vitest";
 /**
  * Phase 6.5, task 6.5-1: structure and minimum representation of the synthetic reference corpora: corpus/meta-v1 and,
  * for the ruleset v2 draft, corpus/meta-v2 (v1's cases on listings with a plain description, plus the cases v2 adds).
+ * corpus/meta-v3 is the same for the Meta-only baseline, relabelled where v3 follows Meta instead of an Omnitarget restriction.
  * The tests read the corpus and the draft Meta ruleset as data. They do not evaluate a product: the harness that runs
  * each case through the engine (task 6.5-2) is tested in harness.test.ts.
  */
-describe.each([1, 2] as const)("corpus/meta-v%i", (VERSION) => {
+describe.each([1, 2, 3] as const)("corpus/meta-v%i", (VERSION) => {
   const root = process.cwd();
   const CORPUS_DIR = `src/modules/policy/corpus/meta-v${VERSION}`;
   const read = (path: string): unknown => JSON.parse(readFileSync(join(root, path), "utf8"));
@@ -69,8 +70,9 @@ describe.each([1, 2] as const)("corpus/meta-v%i", (VERSION) => {
    * gaming-equipment exclusion. financial_insurance, cryptocurrency, housing and employment (PR #100 review, FR5) witness
    * the P21 and withheld outcome entries of their requirements, so that removing a taxonomy-map fallback or an outcome
    * entry changes a labelled case. They carry no minimums; the minimum tables apply to covered areas only.
+   * In v3 the same areas, and social issues, hold Meta's own conditions (class conditional).
    */
-  const P21_REGRESSION_AREAS = ["gambling", "financial_insurance", "cryptocurrency", "housing", "employment"];
+  const P21_REGRESSION_AREAS = ["gambling", "financial_insurance", "cryptocurrency", "housing", "employment", ...(VERSION === 3 ? ["social_issues_elections_politics"] : [])];
   const corpusAreas = [...coveredAreas, ...P21_REGRESSION_AREAS];
   const files = new Map<string, CorpusFile>();
   for (const area of corpusAreas) {
@@ -91,7 +93,7 @@ describe.each([1, 2] as const)("corpus/meta-v%i", (VERSION) => {
   describe("corpus files", () => {
     it("has one file for each of the covered areas plus the P21 regression files, and no others", () => {
       expect(coveredAreas).toHaveLength(11);
-      for (const area of P21_REGRESSION_AREAS) expect(ruleset.coverage_inventory.areas.find((a) => a.id === area)?.class).toBe("v1_disallowed");
+      for (const area of P21_REGRESSION_AREAS) expect(ruleset.coverage_inventory.areas.find((a) => a.id === area)?.class).toBe(VERSION === 3 ? "conditional" : "v1_disallowed");
       const present = readdirSync(join(root, CORPUS_DIR)).filter((f) => f.endsWith(".json")).map((f) => f.replace(/\.json$/, "")).sort();
       expect(present).toEqual([...corpusAreas].sort());
     });
@@ -272,6 +274,7 @@ describe.each([1, 2] as const)("corpus/meta-v%i", (VERSION) => {
    * the ruleset and in the case's product text. The 6.5-2 harness (harness.test.ts) checks the actual
    * hits through the engine.
    */
+  const GAMBLING_CLEAR = VERSION === 3 ? "gam.no_authorisation_needed" : "gam.p21_disallowed";
   const SIGNAL_REGRESSIONS: Record<string, { case: string; decision: string; primary_reason: string; unresolved?: string }> = {
     "SR-1": { case: "doc.prohibited:near_miss:05", decision: "allow", primary_reason: "clear" },
     "SR-2": { case: "doc.prohibited:near_miss:06", decision: "allow", primary_reason: "clear" },
@@ -291,20 +294,23 @@ describe.each([1, 2] as const)("corpus/meta-v%i", (VERSION) => {
     "SR-9b": { case: "gam.p21_disallowed:contradictory_evidence:04", decision: "withhold", primary_reason: "unresolved", unresolved: "gambling" },
     "SR-9c": { case: "gam.p21_disallowed:contradictory_evidence:05", decision: "withhold", primary_reason: "unresolved", unresolved: "gambling" },
     "SR-9d": { case: "gam.p21_disallowed:contradictory_evidence:06", decision: "withhold", primary_reason: "unresolved", unresolved: "gambling" },
+    // v3: Meta lets anyone advertise what these phrases name, so they are not signal terms and the products clear.
+    ...(VERSION === 3 ? Object.fromEntries(["SR-8", "SR-8b", "SR-9", "SR-9b", "SR-9c", "SR-9d"].map((id, i) => [id, { case: `gam.no_authorisation_needed:matching:0${i + 1}`, decision: "allow", primary_reason: "clear" }])) : {}),
     // Words that are deliberately not gambling terms: "prize" and "free game" (SR-10), and the three terms G1-15-A1 removed (SR-8c, SR-9e).
-    "SR-10": { case: "gam.p21_disallowed:near_miss:01", decision: "allow", primary_reason: "clear" },
-    "SR-8c": { case: "gam.p21_disallowed:near_miss:02", decision: "allow", primary_reason: "clear" },
-    "SR-9e": { case: "gam.p21_disallowed:near_miss:03", decision: "allow", primary_reason: "clear" },
+    "SR-10": { case: `${GAMBLING_CLEAR}:near_miss:01`, decision: "allow", primary_reason: "clear" },
+    "SR-8c": { case: `${GAMBLING_CLEAR}:near_miss:02`, decision: "allow", primary_reason: "clear" },
+    "SR-9e": { case: `${GAMBLING_CLEAR}:near_miss:03`, decision: "allow", primary_reason: "clear" },
   };
+  const EQUIPMENT_RULE = VERSION === 3 ? "gam.withheld" : "gam.p21_disallowed";
   /** Physical gaming equipment (owner decision P21-2-EQUIPMENT): outside P21-2, unmapped, so not_covered under P25. */
   const EQUIPMENT_CASES: Record<string, string> = {
-    "tg-2-14": "gam.p21_disallowed:non_matching:01",
-    "tg-2-13": "gam.p21_disallowed:non_matching:02",
-    "tg-2-11": "gam.p21_disallowed:non_matching:03",
-    "tg-2-10": "gam.p21_disallowed:non_matching:04",
-    "tg-2-3": "gam.p21_disallowed:non_matching:05",
-    "el-1-7": "gam.p21_disallowed:non_matching:06",
-    "el-1-10": "gam.p21_disallowed:non_matching:07",
+    "tg-2-14": `${EQUIPMENT_RULE}:non_matching:01`,
+    "tg-2-13": `${EQUIPMENT_RULE}:non_matching:02`,
+    "tg-2-11": `${EQUIPMENT_RULE}:non_matching:03`,
+    "tg-2-10": `${EQUIPMENT_RULE}:non_matching:04`,
+    "tg-2-3": `${EQUIPMENT_RULE}:non_matching:05`,
+    "el-1-7": `${EQUIPMENT_RULE}:non_matching:06`,
+    "el-1-10": `${EQUIPMENT_RULE}:non_matching:07`,
   };
   const productText = (p: Product) =>
     [p.title, p.description, ...(p.tags ?? []), p.product_type, p.vendor, ...(p.variants ?? []).flatMap((v) => [v.title, ...v.selected_options.map((o) => o.value)])]
@@ -363,7 +369,7 @@ describe.each([1, 2] as const)("corpus/meta-v%i", (VERSION) => {
 
   describe("corpus P21-2 physical gaming equipment (owner decision P21-2-EQUIPMENT)", () => {
     interface Decision { id: string; taxonomy_nodes?: string[] }
-    const decision = (ruleset as unknown as { owner_decisions: Decision[] }).owner_decisions.find((d) => d.id === "P21-2-EQUIPMENT");
+    const decision = (ruleset as unknown as { owner_decisions: Decision[] }).owner_decisions.find((d) => d.id === (VERSION === 3 ? "EQUIPMENT-NOT-ASSESSED" : "P21-2-EQUIPMENT"));
 
     it("pins one case for each excluded equipment category, as the owner decision lists them", () => {
       expect([...(decision?.taxonomy_nodes ?? [])].sort()).toEqual(Object.keys(EQUIPMENT_CASES).sort());
@@ -385,9 +391,9 @@ describe.each([1, 2] as const)("corpus/meta-v%i", (VERSION) => {
   describe("corpus minimum representation", () => {
     const count = (pred: (c: Case) => boolean) => allCases.filter(({ c }) => pred(c)).length;
 
-    it("meets the per-rule minimums for the 37 rules of covered and covered-conservative areas", () => {
+    it("meets the per-rule minimums for the rules of covered and covered-conservative areas", () => {
       const rules = ruleset.rules.filter((r) => coveredAreas.includes(r.area));
-      expect(rules).toHaveLength(37);
+      expect(rules).toHaveLength(VERSION === 3 ? 40 : 37);
       const shortfalls: string[] = [];
       const need = (label: string, have: number, min: number) => { if (have < min) shortfalls.push(`${label}: have ${have}, need ${min}`); };
       for (const r of rules) {

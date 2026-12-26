@@ -1,5 +1,7 @@
 # Phase 6.5: advertising policy eligibility and intelligence
 
+**Current status (2026-12-26), which replaces the older status below wherever they differ.** The baseline follows Meta's own advertising rules only: owner decision `META-ONLY-2026-12-25` replaces P21. It is ruleset v3, a draft. v1 is unchanged and is still the version `channels.json` names; v2 is unchanged and dormant. No ruleset is registered, approved in the lifecycle or activated, so no merchant sees a policy result. The G2 sample was reviewed, and v1 did not meet its thresholds; that result stays on record against v1. No further review of any kind is planned, and activating v3 no longer needs one (owner, 2026-12-26). What is left is the rule owner's signed steps, listed in "Meta-only baseline: ruleset v3".
+
 **Status: Revision 3.2 approved on 2026-12-07, with P21 and P25 as recorded. Task 6.5-1 is complete (PR #99, merged into `staging`). Task 6.5-2 is complete (PR #100, merged into `staging` as `c2d7885`). Task 6.5-3 is complete (migrations 0067 and 0068, both applied to the staging database; PR #101, merged into `staging` as `71ed724`). Task 6.5-4 is complete (no migration; PR #102, merged into `staging` as `96f583e`). Task 6.5-5 is complete (no migration; PR #103, merged into `staging` as `44f699f`). Task 6.5-6 is complete (no migration; PR #104, merged into `staging` as `1b2906d`). Its G2 close-out is the active work package, authorised by the owner on 2026-12-16 (decisions D2, D3, D4, D6, D7 and D8; see the approval record). PR 1 of it is complete: decision D1, migration 0069 and the `policy_operator` role, merged into `staging` as `328e50d` (PR #106), with 0069 applied to staging and verified (49 of 49 checks). PR 2, the private sample evidence, is complete: merged into `staging` as `b9a47c8` (PR #107). OT-ONEOFF-01, a standalone item outside this phase's tasks, changes the policy service and the owner endpoints under approvals RA-3 and RA-6, and its Meta recommendation (PR D; approvals RA-1, OA-2 and OA-3) calls the service (see "OT-ONEOFF-01: changes to the policy modules"). G2 is held at the pre-activation state: staging has no product the sample could draw, no signer or evidence recipient is provisioned, and every ruleset lifecycle operation and the runtime lock stay separately gated. The product owner's G1 decisions of 2026-12-08 are recorded below, including the close-out: G1 is complete except P22, which stays open for the 6.5-6 gate. Physical gaming equipment is excluded from P21-2, and the gambling signal vocabulary keeps only the six exact P21-2 phrases (G1-15-A1). G2 has not taken place: the Meta ruleset is a draft, no database holds it, and nothing activates it. Completing G1 approves no future capability, and each task needs its own authorisation (P24).**
 
 - **Authoritative specification:** the Revision 3.2 proposal (71 pages). This document records task results and decisions; it does not restate the specification.
@@ -11,6 +13,7 @@
 - **Task 6.5-6** (the rule owner's operator command, the read-only staging census and sample, the blind review tooling, the corpus measurement and the coverage report; G2): branch `phase6.5/task6-sample-activation`, from `staging` at `44f699f`. No migration. Merged into `staging` as `1b2906d` (PR #104). G2 is held: see "Task 6.5-6" and [the coverage report](phase-6.5-coverage-report.md).
 - **Task 6.5-6 close-out, PR 1** (decision D1: the lifecycle functions move to `policy_operator`, and the `--execute` checkout guard is hardened): branch `phase6.5/pr1-policy-operator-role`, from `staging` at `5385c12`. Migration `0069_policy_operator_role`, applied to staging on 2026-12-16 and verified. Merged into `staging` as `328e50d` (PR #106, head `171d776`) on 2026-12-16; post-merge CI run 49689104955 green. See "Task 6.5-6 close-out, PR 1".
 - **Task 6.5-6 close-out, PR 2** (decisions D2 to D4: the sample report stays private, encrypted and archived; the authority record carries its digest and its exact public summary): branch `phase6.5/pr2-private-evidence`, from `staging` at `328e50d`. No migration. Merged into `staging` as `b9a47c8` (PR #107, head `40b7612`) on 2026-12-16; post-merge CI run 49704947397 green. See "Task 6.5-6 close-out, PR 2".
+- **Meta-only baseline** (ruleset v3, its corpus, tests and source register; the P21 restrictions removed): branch `phase6.5/meta-only-v3`, from `staging` at `fe362be`. No migration. See "Meta-only baseline: ruleset v3", [the source register](phase-6.5-meta-source-register.md) and [the coverage report](phase-6.5-coverage-report.md).
 - **The Meta ruleset is a draft.** Nothing activates it, and no `rulesets/activated.json` exists. The 6.5-4 service calls the engine on demand, but no route, page or job calls the service, and it refuses every database ruleset while no lock is committed. The 6.5-5 owner endpoints resolve the same chain, so until G2 activates a ruleset they show no questions and record no answer or authorisation record. No ruleset is registered in the staging database.
 
 ## Task results
@@ -2359,6 +2362,8 @@ A page for the two reviewers to label the sample, in place of editing JSON by ha
 
 ### Task 6.5-6 close-out, Meta ruleset v2 and G2 method amendment G2-AM-3 (owner and rule owner, 2026-12-24; no migration)
 
+**Superseded on 2026-12-25 by the Meta-only baseline (ruleset v3), and dormant.** The file and its corpus stay as they are. G2-AM-3 has no next sample to apply to. The rest of this section is as written on 2026-12-24.
+
 **State:** `rulesets/meta/v2.json` is a draft. `channels.json` still names v1, so no product decision reads v2. It is not registered, approved in the lifecycle or activated.
 
 **Why.** v1 asks its questions by category. Every garment is asked which species it is made of and what its design shows, whatever its listing says. The questions protect against a few products and are put to all of them.
@@ -2399,6 +2404,156 @@ Otherwise the requirement is `does_not_apply` and its questions are not asked. A
 The corpus structure, harness, property and mutation tests run for both versions. `ruleset-v2.test.ts` holds v2 to the changes listed above.
 
 **Before v2 can be used:** point `channels.json` and `service.ts` at it, the new sample, then registration, lifecycle approval and activation, each separately approved.
+
+### Task 6.5-6 close-out, Meta-only baseline: ruleset v3 (owner, 2026-12-25; no migration)
+
+**Decision (`META-ONLY-2026-12-25`).** Omnitarget's baseline follows Meta's Advertising Standards and published advertising requirements. It adds no prohibition of its own. This replaces P21, and P22's place in the close-out: the owner approved the policy direction and asked for no further external review, reviewer questionnaire, sample or policy-content approval. Omnitarget-specific hardening is a later phase.
+
+**State.** `rulesets/meta/v3.json`, canonical SHA-256 `31e3d3661f728e8deb7cbef214323766852ad92cb4c7f4c5c2bb1a90a4ec2ddc`, is a draft. It is not in `channels.json`, not registered, not approved in the lifecycle and not activated. No product decision reads it.
+
+#### What each result means
+
+The engine's existing results are used; none was renamed or added.
+
+| Meta's position | Result (`decision`, `primary_reason`) | What the merchant is told |
+|---|---|---|
+| Names the product as one that can't be advertised | `withhold`, `prohibited` | Prohibited, with the rule and source |
+| Allows it under targeting or copy conditions | `allow_with_constraints`, `restricted` | Conditionally eligible, with the conditions |
+| Allows it with an authorisation, licence or campaign setting | `withhold`, `requirement_outstanding` | Pending, with what is needed. Not prohibited |
+| Depends on a fact the listing doesn't give, or Meta's wording is unclear | `withhold`, `unresolved` | Needs information, with the questions. Not prohibited |
+| No rule applies in the areas covered | `allow`, `clear` | No product-level blocker detected. Not Meta approval |
+| Category not reviewed | `withhold`, `not_covered` | Not assessed. Not prohibited |
+
+Other channels stay `not_assessed`. No message says that Meta has approved anything; `ruleset-v3.test.ts` checks that.
+
+#### P21 reconciliation
+
+| P21 | v1 rule removed | What Meta requires | v3 rules |
+|---|---|---|---|
+| 1. Financial and insurance | `fin.p21_disallowed` | Prohibits a short named list (for example payday loans). For the rest, separate conditions, each only where Meta states it: see "Financial products" below | `fin.prohibited_products` (prohibited); `fin.credit_cards_loans`, `fin.insurance`, `fin.investment`, `fin.other_services`, `fin.other_credit` (pending); `fin.scope_unclear` (unresolved); `fin.mention_only` (clears) |
+| 2. Gambling | `gam.p21_disallowed` | Written permission for online gambling. None for retail prize promotions, free-to-play games, physical venues or a government's own lottery | `gam.withheld` (pending), `gam.no_authorisation_needed` (clears) |
+| 3. Cryptocurrency | `cry.p21_non_trading_disallowed` | Written permission for trading and similar services. None for mining hardware, NFTs, storage-only wallets or education | `cry.trading_platform_withheld` (pending), `cry.no_permission_needed` (clears) |
+| 4. Political and social issues | `siep.p21_disallowed` | An authorised advertiser and a disclaimer; not available in the EU | `siep.withheld` (pending, the EU excluded), `siep.product_sale` (clears) |
+| 5. Housing | `hou.p21_disallowed` | A special ad category on the campaign | `sac.housing` (pending), `sac.housing_scope_unclear` (unresolved), `sac.housing_not_offered` (clears) |
+| 6. Employment | `emp.p21_disallowed` | A special ad category on the campaign | `sac.employment` (pending), `sac.employment_not_offered` (clears) |
+
+- Meta prohibits none of the six areas as a whole. So no P21 rule is kept, and nothing in v3 has the basis `v1_restriction`.
+- `bod.human_hair_grey` (G1-1) is also removed. The Advertising Standards prohibit human body parts and don't mention hair; under the same words, Meta's Commerce Policies list wigs and hair extensions as allowed. `bod.human_hair_allowed` clears them.
+- **The gaming-equipment exclusion (P21-2-EQUIPMENT) lapses with P21.** The result is the same for another reason: Meta's gambling policy doesn't mention physical equipment, so it is unmapped and not assessed (`EQUIPMENT-NOT-ASSESSED`).
+
+#### Financial products (corrected 2026-12-26)
+
+The first draft put 18+ on every financial product. Meta states it for three kinds only. The conditions are now separate, and each names the level it sits on.
+
+| Condition | Level | Applies to | Where |
+|---|---|---|---|
+| 18+ | Targeting | Credit cards, loans and insurance | Everywhere |
+| Identity verification | Advertiser | All financial products and services | Everywhere |
+| Regulator's licence | Advertiser | All financial products and services | Where the regulator requires one |
+| Verified brokerage or licensed adviser | Advertiser | Investments | Ads targeting the United States |
+| Financial special ad category | Campaign | Credit | United States, Canada and the parts of Europe Meta lists |
+| Financial special ad category | Campaign | Insurance, investments, banking, payments | United States |
+
+- None of these prohibits a product. Only `fin.prohibited_products` does.
+- **Left unresolved** (`REG-financial-scope`): whether buy-now-pay-later, lines of credit, long-term financing and debt relief are loans for the 18+ rule and the ban on loans of 90 days or less, and whether physical bullion sold as an investment is an investment product.
+- **Not financial products:** tax and accounting help, loan education, gift cards and store rewards.
+
+#### Audit for Omnitarget restrictions (2026-12-26)
+
+Every rule was read again against Meta's live page. No Omnitarget restriction is left, and only the 11 rules where Meta names a product as prohibited prohibit it. What the audit changed:
+
+- Dating is 18+, which Meta states and the draft had missed.
+- The gambling special ad category is no longer asked for: no Meta page says when a campaign needs it. It is recorded as unresolved.
+- Special ad categories, the United States investment condition and addiction-treatment certification say which countries they apply to (`applies_in`).
+- Property valuation counts as housing, as on Meta's list. Maintenance, cleaning and similar property services stay unresolved (`REG-housing-scope`).
+
+#### What else changed from v1
+
+| Item | Change |
+|---|---|
+| V3-2 | A term Meta doesn't define holds a product only where Meta's words or examples reach it. Batteries, aerosols, skin repellents and household cleaners are not hazardous goods by category. A listing that mentions one, on clothing or in health and beauty, is asked for its hazard label |
+| V3-3 | Questions once put to whole categories are asked only when the listing gives a reason |
+| V3-4 | Meta conditions v1 missed: permanent-makeup pigment is 18+; lash and brow growth treatments are asked about prescription status; weight claims on activewear and supplements are 18+; named prescription and unsafe ingredients hold a product |
+| V3-5 | A colour, scent or style word (champagne, rosewood, mink) no longer holds makeup; on other products the owner's answer settles it. A replica gun gets a question instead of a permanent hold |
+| V3-6 | The result messages, as in the table above |
+| V3-7, V3-8 | The corrections of 2026-12-26, above |
+
+**Kept from v1:** every prohibition Meta states, every age and country limit, the authorisation requirements, and every category outside coverage as not assessed. Each rule carries Meta's page, section, exact words, the kind of requirement and the date it was checked, and is listed in [the source register](phase-6.5-meta-source-register.md).
+
+**Limits that are the software's, not Meta's** (`kept_limits` in the file):
+
+- India is excluded for alcohol. Meta allows it with ages that differ by state, and Omnitarget targets whole countries.
+- Authorisations, licences and special ad categories can't be verified yet. Those products stay pending even when the merchant has them.
+- Question words are English, only the first 600 characters of a description are read, and photos are not read. A restricted material or design that the listing doesn't mention is missed, and Meta's own review is then the only check.
+
+#### Engine change
+
+`ruleset.ts` and `engine.ts` accept one new list on a map entry, `requirements_on_signal`. Such a requirement is asked only when the listing has one of its words, or an unexpected signal word for its area, or when it was answered before. Unlike `requirements_when_signalled`, a missing description is not a reason. It is used where the category itself says the area doesn't apply: a coat is not a loan because its description is empty. Questions about materials, designs and other properties a garment can have are still asked when there is no description.
+
+An authorisation or special ad category may also carry `applies_in`, the countries Meta limits it to. The engine passes it on with the outstanding requirement and decides nothing from it.
+
+The loader refuses such a requirement without words to ask on, without an outcome for its area, or without anything else to settle the area. Area class `conditional` is new, for areas Meta allows under conditions. v1's and v2's results are unchanged, so `POLICY_ENGINE_VERSION` stays 1. Decisions stay deterministic: no model, generated copy or classification is an input.
+
+#### Versions
+
+| Version | Policy | State | SHA-256 |
+|---|---|---|---|
+| v1 | Meta's rules plus P21 | Draft; the version `channels.json` names; unchanged | `177f37a1…6144` |
+| v2 | v1, asking fewer questions (V2-1 to V2-3) | Draft, dormant; unchanged | `4ab4b5ec…3c1f` |
+| v3 | Meta's rules only | Draft; the baseline this decision asks for | `31e3d366…2ddc` |
+
+v3 is generated from v1, not from v2. It uses the engine feature merged with v2, and its word lists started from those written for v2. `ruleset-v3.test.ts` pins the v1 and v2 hashes.
+
+#### Corpus
+
+`corpus/meta-v3`: 862 synthetic cases in 17 files, labelled by hand by the author of the rules. Expected and actual results agree in every case: 263 allow, 118 with conditions, 481 withheld. It is a technical regression check, not an independent policy review. Cases that v1 held wrongly are included as synthetic equivalents, because this repository is public. The property and mutation tests run for all three versions. The results by area are in the coverage report.
+
+#### The G2 sample
+
+- **The original result stands, against v1.** Both reviews were completed, their disagreements were settled against Meta's text on the reviewers' instruction, and v1 did not meet P15's thresholds. The files are unchanged and private.
+- **v3 was run on the same 150 frozen products** as a fixed-cohort comparison. It is not a new sample, not a G2 result and not a pass. The result for each product is private, and its figures were reported to the owner directly, because this repository is public.
+- **What it shows.**
+  - v3 withholds far fewer of these products than v1. Every one it withholds that the old labels would have cleared is waiting for an answer from the merchant; none is held by a prohibition.
+  - A few results are more lenient than the old labels. Either Meta exempts that kind of product (ordinary, non-permanent cosmetics), or the same age limit already applies under another rule.
+  - **Measured strictly against the old labels, v3 would not meet P15's thresholds either.** The open questions count as over-restriction and the more lenient results as unsafe.
+- **What it doesn't show.**
+  - The labels were given under v1's policy, so some differences are a change of policy and not an error.
+  - v3 was written after these products had been seen.
+  - No questions were answered in the comparison.
+  - The cohort is synthetic and says nothing about real merchants' error rates.
+
+#### Lifecycle without a reviewed sample (owner, 2026-12-26)
+
+The owner ruled out another reviewer, sample or reconciliation, and asked for a proper path that doesn't need them. The operator command now takes two kinds of activation record.
+
+| | Reviewed sample (unchanged; v1, v2 and any other ruleset) | Meta-only (`basis: meta_only_baseline`) |
+|---|---|---|
+| Content authority | The nine G2 gates | Owner decision `META-ONLY-2026-12-25`, which the ruleset file must record as decided by its approver |
+| Second reviewer, sample report, reconciliation, acceptance | Required | Not asked for, and refused if given |
+| Meta sources | In the reviewed file | Every rule must quote a listed Meta page, with its section and date. No Omnitarget decision may support a rule, and only a prohibition may prohibit |
+| Documents | Coverage report | Source register and coverage report, committed with the record, describing exactly this file |
+| Corpus, coverage inventory, freshness | Checked | Checked. The corpus is labelled a technical regression check |
+| What the record says about review | Two named reviewers | `independent_policy_review: "none"` |
+
+- **Unchanged for both:** the trust root, the rule owner's signature on each record, the signature at execution, author and approver being different people, the 30-day validity, and `policy_operator` as the only role that can make the call.
+- **v1 and v2 can't use the new path.** They don't record the decision.
+- **It is not a G2 pass.** The record has no field that could claim one.
+- **A fault found on the way:** the command tested a ruleset's corpus against the registry at the same commit, which names v1. Approving v3 would always have failed. The corpus is now tested on a copy of the registry that names the ruleset being approved; the committed registry is not changed.
+
+**Database.** No migration is needed. `policy_activate_ruleset` (0067) never asked for sample evidence: it checks the approved state, author and approver, the commit, the hash, freshness and the limitations statement, and 0069 lets only `policy_operator` call it. `ruleset.db.test.ts` takes a Meta-only ruleset through the whole lifecycle under those functions.
+
+#### What activation still needs
+
+1. Merge this change into `staging`, where the ruleset commit must be.
+2. The rule owner adds their public key to the trust root, and signs three records: register, approve and activate. All of it can go in one pull request.
+3. The rule owner runs the three commands. The steps are in [the policy-approvals README](policy-approvals/README.md), "Operating v3".
+4. A last pull request commits `rulesets/activated.json`, points `channels.json` at v3 and loads both in `service.ts`. Until then the service refuses the Meta channel.
+
+Steps 2 and 3 are the owner's alone. The sources' hard freshness limit is 2027-03-07. After it, activation is refused until the oldest sources (Shopify's and the Graph API changelog, read 2026-12-07) are read again. A freshness review of an active ruleset still needs a second person's signature (`source_reviewer`); a new version with sources read again does not.
+
+#### Where hardening could go later
+
+Not built, and no design is approved. The natural place is a second governed file, evaluated after Meta's result in `decision.ts`. It could only add a hold, under its own reason and an Omnitarget label, so that an Omnitarget preference is never shown as Meta's rule. v3 would not change.
 
 ### OT-ONEOFF-01: changes to the policy modules (standalone item; cross-references only)
 
@@ -2746,3 +2901,17 @@ A brief rests on a policy assessment, and the assessment on the shop's catalogue
 - **2026-12-24 (Meta ruleset v2 and G2-AM-3):** The owner, for the rule owner and the second reviewer, approved the content of ruleset v2 (V2-1, V2-2 and V2-3), Meta's exemption for ordinary skin care and teeth whitening, and answering the system's questions in the next G2 sample. See "Meta ruleset v2 and G2 method amendment G2-AM-3". It amends P7 and G1-15 as described there.
 
   Still separately gated: merging the pull request; pointing the channel registry at v2; the new sample; registration, lifecycle approval, freshness review and activation. G2 is held.
+- **2026-12-25 (Meta-only baseline):** The owner decided that the baseline follows Meta's advertising rules only, without additional Omnitarget prohibitions (`META-ONLY-2026-12-25`; see "Meta-only baseline: ruleset v3"). It replaces P21, P21-2-EQUIPMENT, G1-1 and G1-15-A1, and G1-15 for the signal words v3 changes. It also decided:
+  - no further P22 review, policy-owner review, reviewer questionnaire or sample, and none of these as a condition for closing the phase;
+  - the first sample's result stays on record, unchanged, against v1;
+  - v1 is preserved, v2 stays dormant, and v3 is the new version;
+  - Omnitarget-specific hardening is a later phase.
+
+  Still separately gated: merging the pull request; pointing the channel registry at v3; the trust root; registration, lifecycle approval, freshness review and activation; the activation evidence that replaces the sample report; applying 0070 to 0072; merging PR #113.
+- **2026-12-26 (Meta-only corrections and lifecycle):** The owner confirmed the direction, asked for the corrections described under "Financial products" and "Audit for Omnitarget restrictions", and decided:
+  - no P22, external or policy-owner review of the content will take place, and no replacement for one is to be asked for;
+  - a Meta-only ruleset is activated without the reviewed sample, reconciliation or acceptance gates (see "Lifecycle without a reviewed sample");
+  - the first sample's result stays unchanged as evidence against v1, and the comparison with v3 is diagnostic only;
+  - the signed owner operations for registration, approval and activation stay required.
+
+  It replaces the "activation evidence" item the entry above left open. Still separately gated: merging the pull request; the trust root; registration, approval and activation; the registry change; applying 0070 to 0072; merging PR #113.

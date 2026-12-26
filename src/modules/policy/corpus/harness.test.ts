@@ -8,11 +8,11 @@ import { evaluateCorpus, registryAt, type CorpusFile } from "./harness";
 /**
  * Phase 6.5, task 2: the synthetic reference corpus (682 cases in 16 files: 633 from 6.5-1, 49 added by the PR #100
  * review for FR5 mutation witnesses and finding 1) runs through the real decision
- * procedure with the draft Meta ruleset and the pinned taxonomy, and corpus/meta-v2 with the ruleset v2 draft. The labels are the expected outcomes of that version and are never
+ * procedure with the draft Meta ruleset and the pinned taxonomy, and corpus/meta-v2 with the ruleset v2 draft and corpus/meta-v3 with the Meta-only v3 draft. The labels are the expected outcomes of that version and are never
  * changed by this test: every mismatch is listed with its case, the expected and actual fields and the area outcomes.
  * Only committed files are read: no staging data, network or clock.
  */
-describe.each([1, 2] as const)("meta v%i", (VERSION) => {
+describe.each([1, 2, 3] as const)("meta v%i", (VERSION) => {
   const root = process.cwd();
   const POLICY = "src/modules/policy";
   const read = (path: string): unknown => JSON.parse(readFileSync(join(root, POLICY, path), "utf8"));
@@ -23,13 +23,18 @@ describe.each([1, 2] as const)("meta v%i", (VERSION) => {
   if (state.kind !== "ready") throw new Error(`ruleset did not load: ${JSON.stringify(state)}`);
   const files = readdirSync(join(root, POLICY, `corpus/meta-v${VERSION}`)).filter((name) => name.endsWith(".json"))
     .map((name) => ({ name, content: read(`corpus/meta-v${VERSION}/${name}`) as CorpusFile }));
-  /** The labelled decisions: 682 cases for v1, 744 for v2. */
-  const TOTALS = VERSION === 1 ? { allow: 178, allow_with_constraints: 105, withhold: 399 } : { allow: 208, allow_with_constraints: 111, withhold: 425 };
+  /** The labelled decisions: 682 cases for v1, 744 for v2, 862 for v3. */
+  const TOTALS = {
+    1: { allow: 178, allow_with_constraints: 105, withhold: 399 },
+    2: { allow: 208, allow_with_constraints: 111, withhold: 425 },
+    3: { allow: 263, allow_with_constraints: 118, withhold: 481 },
+  }[VERSION];
+  const FILES = VERSION === 3 ? 17 : 16;
   const report = evaluateCorpus(state.ruleset, { registry, ruleset: state }, files);
 
   describe("reference corpus", () => {
-    it("evaluates every case in 16 files", () => {
-      expect(files).toHaveLength(16);
+    it("evaluates every case in every file", () => {
+      expect(files).toHaveLength(FILES);
       expect(report.total).toBe(TOTALS.allow + TOTALS.allow_with_constraints + TOTALS.withhold);
       expect(report.results.every((r) => r.actual.kind === "assessed")).toBe(true);
     });
