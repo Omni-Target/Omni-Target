@@ -118,6 +118,12 @@ describe("financial figures come only from the economics engine (Phase 4, task 8
     // Merchant-led revision (2026-12-26): the decisions are made once, by the engines, before a model writes; it reads them as context.
     expect(route.match(/economicsForBrief\(/g)).toHaveLength(1);
     expect(route.indexOf("economicsForBrief(")).toBeLessThan(route.indexOf("callModel("));
+    // And they decide whether a brief may be written at all (owner decision 2026-12-27), on every way to a model call.
+    expect(route.indexOf("= paidEligibility(")).toBeGreaterThan(route.indexOf("economicsForBrief("));
+    expect(route.indexOf("= paidEligibility(")).toBeLessThan(route.indexOf("callModel("));
+    const hooks = files.find((file) => file.path === "app/api/campaigns/generate/targeting/route.ts")!.text;
+    expect(hooks.indexOf("= paidEligibility(")).toBeGreaterThan(0);
+    expect(hooks.indexOf("= paidEligibility(")).toBeLessThan(hooks.indexOf("generateCreativeHooksOnly(product"));
     // The engine that calls the models gets the results as text and cannot reach the engines.
     expect(imports(files.find((file) => file.path === "lib/insights-engine.ts")!.text).filter((specifier) => /modules\/(economics|intelligence)/.test(specifier))).toEqual([]);
   });

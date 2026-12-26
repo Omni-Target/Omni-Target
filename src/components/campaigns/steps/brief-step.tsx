@@ -13,6 +13,7 @@ import { ReadinessCard } from "../assessment-panels";
 import type { GeneratedCopy, AiInsights, StoreInsights } from "../types";
 import type { BriefPDFParams } from "@/lib/brief-pdf-types";
 import { offerValidityText } from "@/lib/offer-validity";
+import { OmissionsNotice } from "../omissions-notice";
 
 export interface BriefStepProps {
   generatedCopy: GeneratedCopy;
@@ -51,6 +52,7 @@ export interface BriefStepProps {
   onConfirmZeroCost?: () => void;
   /** Phase 6, task 6: when the earliest offer the copy states ends. */
   offerValidUntil?: string | null;
+  leftOut?: readonly string[];
   // Outer container class — defaults to a centered narrow column; the durable
   // /campaigns/[id] page overrides it to fill the width beside its rail.
   className?: string;
@@ -85,6 +87,7 @@ export function BriefStep({
   recalculating = false,
   onConfirmZeroCost,
   offerValidUntil = null,
+  leftOut = [],
   className = "mx-auto max-w-3xl",
 }: BriefStepProps) {
   const isGateway = gatewayInsight?.currentProductClassification === "Gateway";
@@ -154,6 +157,7 @@ export function BriefStep({
             Ad copy
           </h3>
           {offerValidity && <Alert variant="neutral" className="mb-4">{offerValidity}</Alert>}
+          <OmissionsNotice lines={leftOut} className="mb-4" />
           <div className="space-y-4">
             <CopyField
               label="Headline"

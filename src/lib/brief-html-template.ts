@@ -11,6 +11,7 @@ import { readBudgetPlan } from "./budget-plan";
 import { describeBriefBudget, describeBriefEconomics, formatAmount, parseBriefEconomics } from "./brief-economics";
 import { budgetHeld, describeBriefAssessment, holdBudgetText, parseBriefAssessment } from "./brief-assessment";
 import { offerValidityText } from "./offer-validity";
+import { OMISSIONS_HEADING } from "./brief-omissions";
 import fs from "fs";
 import path from "path";
 import { randomBytes } from "crypto";
@@ -662,6 +663,7 @@ export async function buildBriefHTML(
     "Copy-paste ready ad assets",
     `
     ${offerValidity ? `<div class="callout callout-info"><p class="prose">${esc(offerValidity)}</p></div>` : ""}
+    ${params.leftOut?.length ? `<div class="callout callout-info"><div class="callout-label">${esc(OMISSIONS_HEADING)}</div>${params.leftOut.map((line) => `<p class="prose">${esc(line)}</p>`).join("")}</div>` : ""}
     <p class="section-intro" style="margin-bottom:12px;">Click or drag across any clipping card below to copy clean text directly into Meta Ads Manager.</p>
     
     <div class="clip-card">

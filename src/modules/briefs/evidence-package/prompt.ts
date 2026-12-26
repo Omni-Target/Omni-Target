@@ -1,4 +1,4 @@
-import { renderDecisions, type Decision } from "@/lib/campaigns/brief-context";
+import { pricePosition, renderDecisions, type Decision } from "@/lib/campaigns/brief-context";
 import { getChannelBehavioralGuidance, getGeographicBuyingDynamics } from "@/lib/campaigns/qualitative-guidance";
 import { summarizeMarketingHistory } from "@/lib/marketing-evidence";
 import type { StoreData, StoreMarketingEvidence } from "@/lib/store-data";
@@ -22,7 +22,7 @@ export interface CopyPromptInput {
   productTitle: string;
   description: string;
   merchantDescription: string | null;
-  /** The recorded economics and assessment, when they were ready in time (lib/campaigns/brief-context.ts). */
+  /** The recorded economics and assessment, in words (lib/campaigns/brief-context.ts). */
   decisions: readonly Decision[] | null;
   /** A word in the title that no brief may state; empty when there is none. */
   nameRule: string;
@@ -31,8 +31,10 @@ export interface CopyPromptInput {
   catalogueClaims: string[];
   storeCountry: string | null;
   topLocations: Array<{ city?: string; province?: string; country?: string; percentage?: number }>;
+  /** The product's published price: the only amount in the prompt. The copywriter judges from it how big a purchase this is. */
   price: string | null;
-  aov: number | null;
+  /** The price beside the store's usual order, in words. */
+  pricePosition: string;
   currency: string;
   marketing: string;
   audience: string;
@@ -107,7 +109,7 @@ export function copyPromptInputFromPackage(
     storeCountry: countryName(pkg.context.store_country.value),
     topLocations,
     price: price ? `${price} ${currency}` : null,
-    aov: metrics.store.average_order_value,
+    pricePosition: pricePosition(prices.length ? Number(prices[0]) : null, metrics.store.average_order_value),
     currency,
     marketing: summarizeMarketingHistory(pkg.context.marketing.value as StoreMarketingEvidence[]),
     audience: settings.audience,
@@ -156,7 +158,7 @@ export function copyPromptInputFromLegacyBrief(params: {
     storeCountry: snapshot.store?.country || null,
     topLocations,
     price: saved.productPrice,
-    aov: snapshot.orders?.average_order_value ?? null,
+    pricePosition: pricePosition(parseFloat(String(saved.productPrice ?? "").replace(/[^0-9.]/g, "")), snapshot.orders?.average_order_value),
     currency,
     marketing: summarizeMarketingHistory(snapshot.prespend?.marketing_history),
     audience: settings.audience,
@@ -190,7 +192,7 @@ ${input.merchantDescription ? `Merchant's notes for this brief (their own words,
 Store Primary Country: ${input.storeCountry || "Unknown"}
 Top Customer Locations: ${locations}
 Product Price: ${input.price || "Unknown"}
-Store AOV: ${input.aov ?? "Unknown"}
+Price Position: ${input.pricePosition}
 Store Currency: ${input.currency}
 Shopify Marketing History: ${input.marketing}
 

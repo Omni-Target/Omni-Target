@@ -2,21 +2,62 @@ import { describe, expect, it } from "vitest";
 import { claimEvidenceFromSnapshot } from "@/modules/briefs/evidence-package/claim-evidence";
 import type { BriefAssessment } from "@/lib/brief-assessment";
 import type { BriefEconomics } from "@/lib/brief-economics";
-import { decisionsFor, renderDecisions, renderNameRule, renderProductFacts } from "./brief-context";
+import { decisionsFor, pricePosition, renderDecisions, renderNameRule, renderProductFacts } from "./brief-context";
 
 /** What the models are told besides the product (Phase 6, task 6). The route's own test covers a full decision. ILLUSTRATIVE figures. */
-const unavailable = { version: 1, status: "unavailable", verdict: null, reasons: [], notes: [], lines: [], unit: null, budget: null, reason: "No unit cost is recorded." } as unknown as BriefEconomics;
-const notAssessed = { version: 1, status: "unavailable", verdict: null, market: null, readiness: null, guidance: null, reason: "Not assessed yet." } as unknown as BriefAssessment;
+const economics = (over: Record<string, unknown> & { budget?: object } = {}) => ({
+  version: 1, status: "computed", currency: "USD", verdict: "PILOT", reasons: [], notes: [], confidence: { economics: "low", acquisition: "established_demand", overall: "low", why: ["7 product orders (high needs 100)"] },
+  unit: { net_revenue: 88.2, variable_costs: 46.83, contribution: 41.37, contribution_margin: 0.469, break_even_cpa: 41.37, target_cpa: 28.96, break_even_roas: 2.13, target_roas: 3.05, contribution_upper_bound: null },
+  lines: [], ...over,
+  budget: { status: "recommended", kind: "pilot", test_budget: 579.13, daily_budget: 41.36, test_days: 14, max_experimental_loss: 579.13, sales_at_target_cpa: 20, binding: "policy", ...over.budget },
+}) as unknown as BriefEconomics;
+const assessed = (over: Record<string, unknown> = {}) => ({
+  version: 1, status: "assessed", verdict: "PILOT", market: { status: "unknown", target_country: "GB", explanation: "Shipping zone \"Zone 7\" was not read." },
+  readiness: { status: "NEEDS_ATTENTION", holds_budget: false, explanation: "", checks: [{ label: "Stock", status: "attention", blocking: false, evidence: "12 units for advertising.", fix: null }] },
+  guidance: { given: true, reason: null, geography: null, interests: null,
+    channels: { status: "measured", explanation: "", channels: [{ label: "Instagram", orders: 31, share: 0.62, first_order_share: 0.4, status: "supported" }, { label: "Email", orders: 9, share: 0.18, first_order_share: 0.1, status: "present" }] } },
+  ...over,
+}) as unknown as BriefAssessment;
+const topic = (name: string, ...args: Parameters<typeof decisionsFor>) => decisionsFor(...args).find((one) => one.topic === name)?.text;
 
 describe("Omnitarget's decisions", () => {
   it("says they are missing, and invents nothing, when they were not ready", () => {
     expect(renderDecisions(null)).toBe("Omnitarget's commercial and market decisions for this product are not available to you. Do not guess them.");
   });
 
-  it("carries no amount when the economics could not be computed", () => {
-    const text = renderDecisions(decisionsFor(unavailable, notAssessed));
-    expect(text).not.toMatch(/\d/);
-    expect(text).not.toMatch(/undefined|null|NaN/);
+  it("is words: no amount, count, share or zone name from the record", () => {
+    const text = renderDecisions(decisionsFor(economics(), assessed()));
+    expect(text).not.toMatch(/\d|%|\$|undefined|null|NaN|Zone/);
+    expect(text).toContain("- Channels (calculated by Omnitarget): Instagram (sells the product), Email");
+    expect(text).toContain("- Market (calculated by Omnitarget): Whether the store delivers in United Kingdom is not confirmed.");
+    expect(text).toContain("Ready to advertise, with things to improve: stock.");
+  });
+
+  it("says how sure the economics are, what ads have proved and how much room there is, in the engine's own classes", () => {
+    for (const [level, said] of [["high", "strong"], ["medium", "fair"], ["low", "thin"]]) {
+      expect(topic("Economics", economics({ confidence: { economics: level, acquisition: "proven", overall: level, why: [] } }), assessed())).toContain(`The evidence for this is ${said}.`);
+    }
+    for (const [found, said] of [["proven", "already brought enough sales"], ["indicative", "too few to judge"], ["established_demand", "already sells without ads"], ["unproven", "No ad has proved yet"]]) {
+      expect(topic("Proof from advertising", economics({ confidence: { economics: "low", acquisition: found, overall: "low", why: [] } }), assessed())).toContain(said);
+    }
+    for (const [budget, said] of [
+      [{ kind: "controlled_test" }, "There is room for a controlled test."], [{ kind: "pilot", binding: "inventory" }, "There is room for a small test only. Stock limits it."],
+      [{ kind: "micro_pilot", binding: "merchant" }, "There is room for a very small, diagnostic test only. The merchant's own spending limit sets its size."], [{ status: "awaiting_authority" }, "The merchant has not set a spending limit yet."],
+    ] as const) expect(topic("Room to advertise", economics({ budget }), assessed())).toBe(said);
+    // What the record does not say is not filled in.
+    expect(topic("Economics", economics({ unit: undefined }), assessed())).toBeUndefined();
+    expect(topic("Room to advertise", economics({ budget: { status: "withheld", kind: null } }), assessed())).toBeUndefined();
+  });
+
+  it("names what is still being worked out, and only then", () => {
+    expect(topic("Still being worked out", economics(), assessed(), false)).toContain("Do not guess them.");
+    expect(topic("Still being worked out", economics(), assessed())).toBeUndefined();
+  });
+
+  it("puts the price beside the store's usual order without the store's figure", () => {
+    expect([[60, 100], [80, 100], [120, 100], [130, 100]].map(([price, usual]) => pricePosition(price, usual))).toEqual([
+      "Less than the store's usual order", "About the same as the store's usual order", "About the same as the store's usual order", "More than the store's usual order"]);
+    for (const [price, usual] of [[null, 100], [100, null], [0, 100], [NaN, 100]]) expect(pricePosition(price, usual)).toBe("Unknown");
   });
 
   it("labels each with its source, and tells the model what they are for", () => {
@@ -24,7 +65,7 @@ describe("Omnitarget's decisions", () => {
     expect(text).toContain("- Readiness (calculated by Omnitarget): Ready");
     expect(text).toContain("- Interests (confirmed by Meta): Linen");
     expect(text).toContain("do not recalculate, question or override them");
-    expect(text).toContain("never put an amount, a verdict, a place, a channel or a targeting interest from them in any field");
+    expect(text).toContain("never put a verdict, a place, a channel or a targeting interest from them in any field, and never write or work out a budget, a cost or any other amount");
   });
 });
 

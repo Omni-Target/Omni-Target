@@ -1,4 +1,4 @@
-import { checkClaims, claimMessage, claimRuleIds, type ClaimEvidence, type ClaimReview, type ClaimSurface, type ClaimText, type UnsupportedClaim } from "@/modules/creative/claims";
+import { checkClaims, claimMessage, claimRuleIds, neutralTitle, withNeutralTitle, type ClaimEvidence, type ClaimReview, type ClaimSurface, type ClaimText, type UnsupportedClaim } from "@/modules/creative/claims";
 import { sentences } from "@/modules/creative/counting";
 import type { CopyOutput, HookOutput } from "@/modules/creative/output-schema";
 import { fieldLimitErrors, TEXT_LIMITS } from "@/modules/creative/structure";
@@ -13,9 +13,10 @@ import { normalizeCopyPunctuation, wordingErrors } from "./validate-copy";
  *  2. `correctionRequest` asks for new text for those fields alone, in one request. The model call is the caller's
  *     (`finishBrief` in lib/insights-engine.ts), and there is at most one.
  *  3. `applyCorrections` takes only the fields asked for.
- *  4. `pruneBrief` leaves out what still breaks a rule: the sentence, else the field or the hook, never part of a
- *     sentence. No usable brief is left only when the headline, the primary text or every hook would be missing. Length
- *     alone never does that: text that is only too long stays, rather than cost the merchant the brief.
+ *  4. `pruneBrief` leaves out what still breaks a rule: a restricted word of the product's own title, the sentence, else
+ *     the field or the hook. A headline that cannot stay becomes the title or, where the title holds a restricted word,
+ *     another permitted text. No usable brief is left only when no primary text or no hook can stay. Length alone never
+ *     does that: text that is only too long stays, rather than cost the merchant the brief.
  *
  * Pure: no model, clock or database.
  */
@@ -195,8 +196,13 @@ export function applyCorrections(draft: BriefDraft, problems: readonly FieldProb
 
 export interface Omission {
   field: string;
-  /** What was left out: some of its sentences, the field, or the hook it belongs to; or the headline became the title. */
-  what: "sentences" | "field" | "hook" | "replaced_by_title";
+  /** The hook's angle, which names it whatever its place in the brief becomes. */
+  angle?: HookOutput["angle"];
+  /**
+   * What was left out: only the restricted word of the product's title (`title_words`), some sentences, the field, or the
+   * hook it belongs to. A headline is replaced by the exact title, or by another permitted text (`replaced_by_neutral`).
+   */
+  what: "title_words" | "sentences" | "field" | "hook" | "replaced_by_title" | "replaced_by_neutral";
   ruleIds: string[];
   /** The claims that could not stay. */
   claims: Array<Pick<UnsupportedClaim, "claim" | "category">>;
@@ -218,50 +224,63 @@ function prune(draft: BriefDraft, rules: BriefRules, tolerated: ReadonlyArray<Fi
   const siblings = siblingNames(rules);
   const omitted: Omission[] = [];
   const wrong = (field: string) => problems.filter((problem) => problem.field === field);
-  const omit = (field: string, what: Omission["what"], why: readonly FieldProblem[]) => omitted.push({
-    field, what, ruleIds: [...new Set(why.map((problem) => problem.ruleId))].sort(),
+  const omit = (field: string, what: Omission["what"], why: readonly FieldProblem[], angle?: HookOutput["angle"]) => omitted.push({
+    field, ...(angle ? { angle } : {}), what, ruleIds: [...new Set(why.map((problem) => problem.ruleId))].sort(),
     claims: why.flatMap(({ claim }) => (claim ? [{ claim: claim.claim, category: claim.category }] : [])),
   });
   const passes = (field: string, text: string) => !fieldProblems(field, text, rules, siblings).some(matters);
-  const withoutWrongSentences = (field: string, text: string): string => {
-    const kept = sentences(text).filter((sentence) => fieldProblems(field, sentence, rules, siblings).every((problem) => !problem.claim && problem.ruleId !== "copy_wording"));
+  /** The text with only what may stay, and whether more than a word of the product's title went. */
+  const permitted = (field: string, text: string): { text: string; what: "title_words" | "sentences" } => {
+    const sound = (sentence: string) => fieldProblems(field, sentence, rules, siblings).every((problem) => !problem.claim && problem.ruleId !== "copy_wording");
+    const all = sentences(text);
+    const kept = all.map((sentence) => (sound(sentence) ? sentence : withNeutralTitle(sentence, rules.evidence))).filter(sound);
     // Over a limit, or wrong only as a whole: the last sentences go first.
     while (kept.length && !passes(field, kept.join(" "))) kept.pop();
-    return kept.join(" ");
+    return { text: kept.join(" "), what: kept.length === all.length ? "title_words" : "sentences" };
   };
+
+  const hooks = draft.hooks.flatMap((hook, index) => {
+    const failing = HOOK_FIELDS.map((name) => ({ name, why: wrong(hookField(index, name)) })).filter(({ why }) => why.length)
+      .map(({ name, why }) => ({ name, why, left: why.some((problem) => problem.rewriteFor) ? null : permitted(hookField(index, name), hook[name]) }));
+    // A hook needs all three of its texts.
+    if (failing.some(({ left }) => !left?.text)) {
+      omit(`hook_${index + 1}`, "hook", failing.flatMap(({ why }) => why), hook.angle);
+      return [];
+    }
+    for (const { name, why, left } of failing) omit(hookField(index, name), left!.what, why, hook.angle);
+    return [{ ...hook, ...Object.fromEntries(failing.map(({ name, left }) => [name, left!.text])) }];
+  });
+  if (!hooks.length) return { usable: false, problems: problems.filter((problem) => problem.field.startsWith("hook_")) };
 
   const copy = draft.copy && { ...draft.copy };
   if (copy) {
     const headline = wrong("headline");
     if (headline.length) {
-      if (!passes("headline", rules.evidence.title)) return { usable: false, problems: headline };
-      copy.headline = rules.evidence.title;
-      omit("headline", "replaced_by_title", headline);
+      const { title } = rules.evidence;
+      const neutral = neutralTitle(rules.evidence);
+      // Best first. Only a title that may not be stated, whatever its length, gives way to another text: its name without
+      // the restricted word, or a line of this brief that passed. A name of one word says little, so it comes last.
+      const titleStands = fieldProblems("headline", title, rules, siblings).every((problem) => problem.length);
+      const instead = ([
+        ["title_words", withNeutralTitle(copy.headline, rules.evidence)],
+        ["replaced_by_title", title],
+        ...(titleStands ? [] : [neutral?.includes(" ") ? neutral : "", ...hooks.map((hook) => hook.on_screen_text), neutral ?? ""])
+          .map((text) => ["replaced_by_neutral", text] as const),
+      ] as const).find(([, text]) => text && passes("headline", text));
+      if (!instead) return { usable: false, problems: headline };
+      copy.headline = instead[1];
+      omit("headline", instead[0], headline);
     }
     for (const field of ["primaryText", "description", "copywriterNote"] as const) {
       const why = wrong(field);
       if (!why.length) continue;
-      const kept = withoutWrongSentences(field, copy[field] ?? "");
-      if (!kept && field === "primaryText") return { usable: false, problems: why };
-      if (field === "copywriterNote") copy.copywriterNote = kept || null;
-      else copy[field] = kept;
-      omit(field, kept ? "sentences" : "field", why);
+      const left = permitted(field, copy[field] ?? "");
+      if (!left.text && field === "primaryText") return { usable: false, problems: why };
+      if (field === "copywriterNote") copy.copywriterNote = left.text || null;
+      else copy[field] = left.text;
+      omit(field, left.text ? left.what : "field", why);
     }
   }
-
-  const hooks = draft.hooks.flatMap((hook, index) => {
-    const failing = HOOK_FIELDS.map((name) => ({ name, why: wrong(hookField(index, name)) })).filter(({ why }) => why.length);
-    const kept = { ...hook };
-    for (const { name, why } of failing) kept[name] = why.some((problem) => problem.rewriteFor) ? "" : withoutWrongSentences(hookField(index, name), hook[name]);
-    // A hook needs all three of its texts.
-    if (failing.some(({ name }) => !kept[name])) {
-      omit(`hook_${index + 1}`, "hook", failing.flatMap(({ why }) => why));
-      return [];
-    }
-    for (const { name, why } of failing) omit(hookField(index, name), "sentences", why);
-    return [kept];
-  });
-  if (!hooks.length) return { usable: false, problems: problems.filter((problem) => problem.field.startsWith("hook_")) };
 
   const pruned = { copy, hooks };
   return { usable: true, draft: pruned, omitted, claims: reviewBrief(pruned, rules).claims };

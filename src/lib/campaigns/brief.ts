@@ -13,6 +13,7 @@ import type {
 import { getAdvantagePlusGuidance } from "@/lib/advantage-plus";
 import { getInternationalStrategies } from "@/lib/market-geography";
 import { offerValidityText } from "@/lib/offer-validity";
+import { OMISSIONS_HEADING } from "@/lib/brief-omissions";
 import { computeBudgetPlan, describeBudgetPlan, type BudgetPlan } from "@/lib/budget-plan";
 import { describeBriefEconomics, type BriefEconomics } from "@/lib/brief-economics";
 import { assessmentTextLines, holdBudgetText, type BriefAssessment } from "@/lib/brief-assessment";
@@ -88,6 +89,8 @@ export interface BuildBriefPdfPayloadParams {
   assessment?: BriefAssessment | null;
   /** Phase 6, task 6: when the earliest offer the copy states ends. */
   offerValidUntil?: string | null;
+  /** Phase 6, task 6: what the ad leaves out and why (lib/brief-omissions.ts). */
+  leftOut?: readonly string[];
 }
 
 function usableCreativeHooks(aiInsights: AiInsights | null | undefined): CreativeHook[] {
@@ -160,6 +163,7 @@ export function buildBriefPdfPayload({
   economics,
   assessment,
   offerValidUntil,
+  leftOut = [],
 }: BuildBriefPdfPayloadParams): BriefPDFParams {
   const cp = storeInsights?.products?.find((p) => p.name === productName);
   const finalProductPrice =
@@ -289,6 +293,7 @@ export function buildBriefPdfPayload({
     productUrl,
     campaignGoal: goal,
     offerValidUntil: offerValidUntil ?? null,
+    leftOut: [...leftOut],
     copy: {
       headline: generatedCopy.headline,
       primaryText: generatedCopy.primaryText,
@@ -465,6 +470,8 @@ export interface BuildBriefTextParams {
   assessment?: BriefAssessment | null;
   /** Phase 6, task 6: when the earliest offer the copy states ends. */
   offerValidUntil?: string | null;
+  /** Phase 6, task 6: what the ad leaves out and why (lib/brief-omissions.ts). */
+  leftOut?: readonly string[];
 }
 
 /** Builds the plain-text campaign brief copied to the clipboard. Pure. */
@@ -479,6 +486,7 @@ export function buildBriefText({
   economics,
   assessment,
   offerValidUntil,
+  leftOut = [],
 }: BuildBriefTextParams): string {
   const monthlyOrders =
     storeInsights?.orders?.orders_last_30_days ?? 0;
@@ -587,6 +595,7 @@ export function buildBriefText({
     "CTA: " + (selectedCta || generatedCopy.cta),
     "",
     ...(offerValidity ? [offerValidity, ""] : []),
+    ...(leftOut.length ? [`${OMISSIONS_HEADING.toUpperCase()}:`, ...leftOut.map((line) => `- ${line}`), ""] : []),
     ...hooksSection,
     "── TARGET AUDIENCE & CAMPAIGN SETTINGS ──",
     `Campaign Type: ${guidance.campaign_type}`,

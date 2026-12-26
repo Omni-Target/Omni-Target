@@ -722,11 +722,11 @@ describe("current performance metrics (task 4 decision, 2026-12-06)", () => {
     expect(prompt).toContain("CONSIDERATION PRODUCT");
     expect(prompt).not.toContain("GATEWAY PRODUCT");
     expect(prompt).not.toContain("NEW LAUNCH BRIEF");
-    expect(prompt).toContain("Store AOV: 999");
+    expect(prompt).toMatch(/Price Position: (?:Less than|About the same as|More than) the store's usual order/);
+    expect(prompt).not.toContain("999");
     expect(prompt).toContain("Top Customer Locations: Abuja (Nigeria)");
     expect(prompt).toContain("Primary Entry Channel: TikTok (55% of historical store orders)");
     expect(prompt).not.toContain("Instagram");
-    expect(prompt).not.toContain("Store AOV: 400");
     // The catalogue facts are the package's, though the current snapshot's mirrored product differs in each.
     expect(prompt).toContain("Product: Ego Pants (Noir)");
     expect(prompt).toContain("Shopify product description: Wide-leg pants with hand-beaded cowrie details.");

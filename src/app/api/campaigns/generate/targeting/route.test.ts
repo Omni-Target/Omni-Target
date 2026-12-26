@@ -81,6 +81,12 @@ const HOOKS = [
   { angle: "Material / Craftsmanship", visual_cue: "Macro shot of the hand-beaded cowrie details.", on_screen_text: "Hand-beaded cowrie details.", primary_text_hook: "A closer view of the hand-beaded cowrie details." },
   { angle: "Identity / Status", visual_cue: "Style the pants with two different tops.", on_screen_text: "One pair. Two looks.", primary_text_hook: `Build a look around ${PRODUCT}.` },
 ];
+/** What a saved brief records of its product: allowed to be advertised, unless a test says otherwise. ILLUSTRATIVE figures. */
+const DECIDED = {
+  economics: { version: 1, status: "computed", currency: "NGN", verdict: "PILOT", reasons: [], notes: [], confidence: { economics: "low", acquisition: "unproven", overall: "low", why: [] },
+    unit: { contribution: 4004, break_even_cpa: 4004, target_cpa: 3007 }, lines: [], budget: { status: "recommended", kind: "pilot", test_budget: 42098, daily_budget: 3019, test_days: 14, binding: "policy" } },
+  assessment: { version: 1, status: "assessed", verdict: "PILOT", market: null, readiness: { status: "READY", holds_budget: false, explanation: "Ready to advertise: every check passes.", checks: [] }, guidance: { given: true } },
+};
 const usage = { input_tokens: 45, output_tokens: 110, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
 const text = (value: string, stop_reason = "end_turn") => ({
   id: "msg", type: "message", role: "assistant", model: STEP_CONFIG.hooks_recovery.model, stop_reason, stop_sequence: null, usage,
@@ -115,7 +121,7 @@ beforeEach(() => {
   model.calls = [];
   records.rows = [];
   save.mockReset().mockResolvedValue(undefined);
-  versions.list = [{ id: "v-1", evidence_package_sha256: null, brief_data: {} }];
+  versions.list = [{ id: "v-1", evidence_package_sha256: null, brief_data: DECIDED }];
   campaign.row = { id: "c-1", product_name: PRODUCT, product_description: "Wide-leg linen pants with hand-beaded cowrie details.", product_price: "10000" };
   stored.load.mockReset().mockResolvedValue(null);
   mirror.source.mockReset().mockResolvedValue(null);
@@ -184,13 +190,29 @@ describe("hooks recovery", () => {
 
   it("tells the model what the merchant wants and what the brief already decided, from the saved brief", async () => {
     campaign.row = { ...campaign.row, brand_name: "KASA", campaign_goal: "Grow Brand Awareness", target_audience: "Women 30 to 50", tone_preference: "Bold & Direct" };
-    versions.list = [{ id: "v-1", evidence_package_sha256: null, brief_data: {
-      economics: { version: 1, status: "unavailable", unavailable_reason: "product_not_in_store_data" }, assessment: { version: 1, status: "unavailable", unavailable_reason: "economics_unavailable" },
-    } }];
     await recover([hooks(HOOKS)]);
-    for (const part of ["Goal: Grow Brand Awareness", "Intended audience: Women 30 to 50", "Tone: Bold & Direct", "Commercial verdict (calculated by Omnitarget): Not calculated"]) {
-      expect(JSON.stringify(model.calls[0].body.messages)).toContain(part);
+    const prompt = JSON.stringify(model.calls[0].body.messages);
+    for (const part of ["Goal: Grow Brand Awareness", "Intended audience: Women 30 to 50", "Tone: Bold & Direct", "Commercial verdict (calculated by Omnitarget): PILOT: a small, limited test", "There is room for a small test only."]) expect(prompt).toContain(part);
+    // In words: none of the brief's recorded figures (owner decision 2026-12-27).
+    expect(prompt).not.toMatch(/4,?004|3,?007|42,?098|3,?019/);
+  });
+
+  it("writes none for a brief whose recorded verdict or readiness rules out a paid ad, or which recorded none: no model call (owner decision 2026-12-27)", async () => {
+    const { economics, assessment } = DECIDED;
+    for (const verdict of ["DO_NOT_LAUNCH", "BLOCKED", "INSUFFICIENT_DATA"]) {
+      versions.list = [{ id: "v-1", evidence_package_sha256: null, brief_data: { economics: { ...economics, verdict }, assessment } }];
+      expectCoded(await recover([hooks(HOOKS)]), "product_not_eligible", 422);
     }
+    versions.list = [{ id: "v-1", evidence_package_sha256: null, brief_data: { economics, assessment: { ...assessment, readiness: { ...assessment.readiness, status: "NOT_READY", holds_budget: true } } } }];
+    expectCoded(await recover([hooks(HOOKS)]), "product_not_eligible", 422);
+    for (const brief_data of [{}, { economics }, { economics: "GO", assessment }]) {
+      versions.list = [{ id: "v-1", evidence_package_sha256: null, brief_data }];
+      const result = await recover([hooks(HOOKS)]);
+      expectCoded(result, "eligibility_unavailable", 503);
+      expect(result.body.message).toContain("Create a new brief to check it.");
+    }
+    expect(model.calls).toHaveLength(0);
+    expect(records.rows).toHaveLength(0);
   });
 
   it("without model access answers model_unavailable (503) before any call or record", async () => {
@@ -236,7 +258,7 @@ describe("hooks recovery reads the product from the server (Phase 6, task 4)", (
   it("a brief made from a package recovers from that package, with no sibling title in the prompt", async () => {
     const sealed = packageFor(WORKSPACE);
     stored.load.mockImplementation(async (sha: string) => (sha === sealed.sha256 ? parseStoredPackage(sealed.canonical) : null));
-    versions.list = [{ id: "v-1", evidence_package_sha256: sealed.sha256, brief_data: { evidencePackage: { sha256: sealed.sha256 } } }];
+    versions.list = [{ id: "v-1", evidence_package_sha256: sealed.sha256, brief_data: { ...DECIDED, evidencePackage: { sha256: sealed.sha256 } } }];
     const result = await recover([hooks(HOOKS)]);
     expect(result.status).toBe(200);
     expect(stored.load).toHaveBeenCalledWith(sealed.sha256);
@@ -259,10 +281,20 @@ describe("hooks recovery reads the product from the server (Phase 6, task 4)", (
     expect(trail()).toEqual([["hooks_recovery", 1, "claims_unsupported"], ["copy_retry", 1, "claims_unsupported"]]);
   });
 
+  it("saves and returns what it left out, so that the brief can say so (owner decision 2026-12-27)", async () => {
+    const sealed = packageFor(WORKSPACE);
+    stored.load.mockResolvedValue(parseStoredPackage(sealed.canonical));
+    versions.list = [{ id: "v-1", evidence_package_sha256: sealed.sha256, brief_data: { ...DECIDED, evidencePackage: { sha256: sealed.sha256 } } }];
+    const result = await recover([hooks([HOOKS[0], HOOKS[1], { ...HOOKS[2], on_screen_text: "Selling fast." }]), corrected({})]);
+    expect(result.body.creative_hooks).toEqual(HOOKS.slice(0, 2));
+    expect(result.body.omitted).toMatchObject([{ field: "hook_3", angle: HOOKS[2].angle, what: "hook", claims: [{ category: "demand" }] }]);
+    expect(save.mock.calls[0][4]).toMatchObject({ omitted: result.body.omitted });
+  });
+
   it("accepts what the merchant typed for the brief as their own statement (task 6)", async () => {
     const sealed = packageFor(WORKSPACE);
     stored.load.mockResolvedValue(parseStoredPackage(sealed.canonical));
-    versions.list = [{ id: "v-1", evidence_package_sha256: sealed.sha256, brief_data: { evidencePackage: { sha256: sealed.sha256 }, merchantDescription: "Handmade, with a pure silk lining." } }];
+    versions.list = [{ id: "v-1", evidence_package_sha256: sealed.sha256, brief_data: { ...DECIDED, evidencePackage: { sha256: sealed.sha256 }, merchantDescription: "Handmade, with a pure silk lining." } }];
     const silk = [{ ...HOOKS[0], visual_cue: "Close-up of the pure silk lining." }, HOOKS[1], HOOKS[2]];
     expect((await recover([hooks(silk)])).body.creative_hooks).toEqual(silk);
     expect(JSON.stringify(model.calls[0].body.messages)).toContain("Merchant's notes for this brief: Handmade, with a pure silk lining.");
@@ -271,7 +303,7 @@ describe("hooks recovery reads the product from the server (Phase 6, task 4)", (
   it("checks an offer against the store as it is now, and saves what the hooks rest on (task 6)", async () => {
     const sealed = packageFor(WORKSPACE);
     stored.load.mockResolvedValue(parseStoredPackage(sealed.canonical));
-    versions.list = [{ id: "v-1", evidence_package_sha256: sealed.sha256, brief_data: { evidencePackage: { sha256: sealed.sha256 } } }];
+    versions.list = [{ id: "v-1", evidence_package_sha256: sealed.sha256, brief_data: { ...DECIDED, evidencePackage: { sha256: sealed.sha256 } } }];
     const offer = [HOOKS[0], HOOKS[1], { ...HOOKS[2], on_screen_text: "Take 20% off." }];
     expect((await recover([hooks(offer), corrected({})])).body.creative_hooks).toEqual(HOOKS.slice(0, 2));   // the mirror could not be read
 
@@ -289,11 +321,11 @@ describe("hooks recovery reads the product from the server (Phase 6, task 4)", (
   });
 
   it("a package that was erased, or is another workspace's, is product_not_found (404) before any model call", async () => {
-    versions.list = [{ id: "v-1", evidence_package_sha256: null, brief_data: { evidencePackage: { sha256: "f".repeat(64) } } }];
+    versions.list = [{ id: "v-1", evidence_package_sha256: null, brief_data: { ...DECIDED, evidencePackage: { sha256: "f".repeat(64) } } }];
     expectCoded(await recover([hooks(HOOKS)]), "product_not_found", 404);
     const other = packageFor("8fe41d08-0000-4000-8000-000000000999");
     stored.load.mockResolvedValue(parseStoredPackage(other.canonical));
-    versions.list = [{ id: "v-1", evidence_package_sha256: other.sha256, brief_data: {} }];
+    versions.list = [{ id: "v-1", evidence_package_sha256: other.sha256, brief_data: DECIDED }];
     expectCoded(await recover([hooks(HOOKS)]), "product_not_found", 404);
     expect(model.calls).toHaveLength(0);
   });

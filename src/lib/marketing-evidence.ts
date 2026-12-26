@@ -2,7 +2,7 @@ import type { StoreMarketingEvidence } from "./store-data";
 
 /**
  * Summarizes Shopify marketing events and integrated ad campaigns
- * into a grounded, actionable context string for the AI prompt.
+ * into a grounded, actionable context string for the AI prompt. It names campaigns, never what they cost.
  */
 export function summarizeMarketingHistory(
   history?: StoreMarketingEvidence[]
@@ -26,11 +26,7 @@ export function summarizeMarketingHistory(
   ];
 
   if (spendCampaigns.length > 0) {
-    const spendSummaries = spendCampaigns.slice(0, 3).map((c) => {
-      const title = c.title || c.channel || "Campaign";
-      const spendText = c.spend ? `Spend: ${c.spend.toLocaleString()} ${c.currency || ""}`.trim() : "";
-      return spendText ? `${title} (${spendText})` : title;
-    });
+    const spendSummaries = spendCampaigns.slice(0, 3).map((c) => c.title || c.channel || "Campaign");
 
     const channelStr = uniqueChannels.length > 0 ? `across ${uniqueChannels.slice(0, 4).join(", ")}` : "";
     return `Prior marketing activity recorded in Shopify ${channelStr}. Recent campaigns with recorded spend: ${spendSummaries.join("; ")}. Use this context knowing the brand has prior paid media experience.`;

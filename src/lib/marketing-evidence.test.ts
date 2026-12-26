@@ -8,7 +8,7 @@ describe("summarizeMarketingHistory", () => {
     expect(summarizeMarketingHistory([])).toContain("first dedicated cold acquisition test");
   });
 
-  it("summarizes campaigns with recorded spend and currency", () => {
+  it("names the campaigns that had spend, and never the amounts (owner decision 2026-12-27)", () => {
     const history: StoreMarketingEvidence[] = [
       {
         id: "1",
@@ -30,8 +30,8 @@ describe("summarizeMarketingHistory", () => {
 
     const result = summarizeMarketingHistory(history);
     expect(result).toContain("Prior marketing activity recorded in Shopify");
-    expect(result).toContain("Spring Promo Meta (Spend: 450,000 NGN)");
-    expect(result).toContain("Google Search Brand (Spend: 120,000 NGN)");
+    expect(result).toContain("Recent campaigns with recorded spend: Spring Promo Meta; Google Search Brand.");
+    expect(result).not.toMatch(/450|120|NGN/);
     expect(result).toContain("prior paid media experience");
   });
 

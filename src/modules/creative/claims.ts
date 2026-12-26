@@ -1,5 +1,6 @@
 import {
-  AWARD_CLAIM, AWARD_EVIDENCE, BARE_MODEL, CLAIM_CATEGORIES, COMPATIBILITY_CLAIM, CONDITION, CREATIVE_RULES_VERSION, DETECTORS, FREE_SERVICE, HANDLING_TIME, IDIOMS, KINDS,
+  AWARD_CLAIM, AWARD_EVIDENCE, BARE_MODEL, CLAIM_CATEGORIES, COMPATIBILITY_CLAIM, CONDITION, COOKING_CARE, CREATIVE_RULES_VERSION, DETECTORS, FOOD_IS_HEATED_IN_IT, FREE_SERVICE, HANDLING_TIME,
+  IDIOMS, IS_ELECTRICAL, KINDS,
   LOAD_IS_A_CAPACITY, MATERIAL_CLAIM, MERCHANT_SOURCES, MODEL_CLAIM, OFFER_GENERIC, OFFER_UNSUPPORTABLE, OFFER_VALUE, ORIGIN_CLAIM, ORIGIN_UNLISTED, ORIGIN_VERBS, OTHER_VERSION, PARTLY,
   PATENT_CLAIM, PATENT_NUMBER, PEOPLE_OF, POLICY_TYPES, QUALITIES, RANKING_CLAIM, RESISTS, SCENERY, STYLED_CATEGORIES, STYLED_WITH, THRESHOLD, UNCONDITIONAL_SCOPE, WATER,
   WATER_IS_A_RATING,
@@ -130,8 +131,48 @@ export function checkClaims(texts: readonly ClaimText[], evidence: ClaimEvidence
 }
 
 /** The restricted words in the product's own title, which the brief must leave out: "Organic" in "The Organic Cotton Tee". */
-export function restrictedTitleWords(evidence: ClaimEvidence): string[] {
-  return checkClaims([{ surface: "headline", text: evidence.title }], evidence).unsupported.map((claim) => claim.claim);
+export function restrictedTitleClaims(evidence: ClaimEvidence): UnsupportedClaim[] {
+  return checkClaims([{ surface: "headline", text: evidence.title }], evidence).unsupported;
+}
+export const restrictedTitleWords = (evidence: ClaimEvidence): string[] => restrictedTitleClaims(evidence).map((claim) => claim.claim);
+
+/**
+ * Words about what a food or a material leaves out. Without its word such a name says something else ("vegan cheese" is not
+ * cheese, nor is "vegan leather" leather), so the name is not shortened.
+ */
+const NAMES_ANOTHER_THING = /\b(?:vegan|vegetarian|plant[\s-]*based|(?:dairy|lactose|gluten|nuts?|allergens?)[\s-]*free)\b/i;
+
+/**
+ * The title without its restricted words, for text that may not state them: "Cotton Tee" for "Organic Cotton Tee". It adds
+ * nothing. Null when no name is left, or when what is left would name another thing. The caller still checks it.
+ */
+export function neutralTitle(evidence: ClaimEvidence): string | null {
+  const restricted = restrictedTitleWords(evidence);
+  if (restricted.some((word) => NAMES_ANOTHER_THING.test(word))) return null;
+  const left = restricted.reduce((title, word) => title.replace(sameWords(word), " "), evidence.title)
+    .replace(/[([]\s*[)\]]/g, " ").replace(/\b(the|an?)\s+[,&/|+-]+\s*/gi, "$1 ").replace(/([,&/|+])\s*(?=[,&/|+])/g, " ")
+    .replace(/\s+/g, " ").replace(/\s+(?=[,)\]])/g, "")
+    .replace(/^(?:[\s,&/|:+-]|(?:and|or|with|from|in|of|for)\s)+|(?:[\s,&/|:+-]|\s(?:and|or|with|from|in|of|for|the|an?))+$/gi, "");
+  return /\p{L}/u.test(left) ? left : null;
+}
+
+/** A text in which the product goes by its neutral title: "soft organic cotton" becomes "soft cotton". Any other use of the word stays, to be found. */
+export function withNeutralTitle(text: string, evidence: ClaimEvidence): string {
+  const restricted = restrictedTitleWords(evidence);
+  const name = neutralTitle(evidence);
+  if (!restricted.length || !name) return text;
+  const article = (given: string | undefined, next: string) => (given ? `${given[0]}${/^[aeiou]/i.test(next) ? "n" : ""} ` : "");
+  let changed = text;
+  for (const word of [...restricted].reverse()) {
+    const [at] = matches(evidence.title, sameWords(word));
+    const next = at && /[\p{L}\p{N}]+/u.exec(restricted.reduce((rest, other) => rest.replace(sameWords(other), " "), evidence.title.slice(at.index! + at[0].length)))?.[0];
+    if (next) {
+      changed = changed.replace(new RegExp(`(?:(?<![\\p{L}\\p{N}])(?<article>an?)\\s+)?${sameWords(word).source}[\\s-]+(?=${escapeRegExp(next)}(?![\\p{L}\\p{N}]))`, "giu"),
+        (...found) => article((found.at(-1) as { article?: string }).article, next));
+    }
+  }
+  changed = changed.replace(sameWords(evidence.title), () => name);
+  return /^\P{L}*\p{Lu}/u.test(text) ? changed.replace(/^\P{L}*\p{Ll}/u, (start) => start.toUpperCase()) : changed;
 }
 
 export function copyClaimTexts(copy: { headline: string; primaryText: string; description: string; copywriterNote: string | null }): ClaimText[] {
@@ -205,6 +246,13 @@ function findClaims(text: string, surface: ClaimSurface, evidence: ClaimEvidence
     const verdict = rating ? UNAVAILABLE : resists(text, match, what, from("durability"));
     if (verdict) add(rating ? "safety" : "durability", match.index!, match[0].length, verdict);
   }
+  for (const care of COOKING_CARE) {
+    for (const match of matches(text, care)) {
+      const ordinary = isForHeatingFood(evidence);
+      const verdict = ordinary ? described(text, match, from("durability"), care) : UNAVAILABLE;
+      if (verdict) add(ordinary ? "durability" : "safety", match.index!, match[0].length, verdict);
+    }
+  }
   for (const match of matches(text, COMPATIBILITY_CLAIM)) add("compatibility", match.index!, match[0].length, compatible(match, from("compatibility")));
   for (const match of matches(text, ORIGIN_CLAIM)) add("origin", match.index!, match[0].length, origin(match, from("origin")));
   for (const match of matches(text, ORIGIN_UNLISTED)) {
@@ -238,6 +286,10 @@ function findClaims(text: string, surface: ClaimSurface, evidence: ClaimEvidence
   return resolve(hits.filter((hit) => !(CLAIM_CATEGORIES[hit.category].routes.includes("title") && inside(hit, names))
     && !("reason" in hit.verdict && STYLED_CATEGORIES.includes(hit.category) && inside(hit, styled))));
 }
+
+/** Cookware, tableware or food storage by its Shopify category, with nothing the merchant says making it electrical. */
+const isForHeatingFood = (evidence: ClaimEvidence): boolean => evidence.category !== null && FOOD_IS_HEATED_IN_IT.test(evidence.category)
+  && ![evidence.category, evidence.title, ...evidence.merchant.map(({ text }) => text)].some((text) => positiveMatches(clean(text), IS_ELECTRICAL).length > 0);
 
 /**
  * One finding per phrase. A claim inside a stricter one that is refused outright adds nothing to it ("certified organic
@@ -289,7 +341,8 @@ function stated(all: readonly Prepared[], pattern: RegExp, also: (statement: str
     const fact_ids = said.filter((one) => one.flag === true
       ? positiveMatches(one.key, pattern).length > 0
       : one.flag === null && one.statements.some((statement) => positiveMatches(statement, pattern).length > 0 && also(statement))).map((one) => one.id);
-    if (fact_ids.length) return { fact_ids, route: source };
+    // What the merchant typed for this brief is their latest word: a plain denial there ends an older statement.
+    if (fact_ids.length) return all.some((one) => one.source === "notes" && one.statements.some((statement) => isContradicted(statement, pattern))) ? { reason: "contradicted" } : { fact_ids, route: source };
     if (said.some((one) => one.statements.some((statement) => isContradicted(statement, pattern) || (against !== undefined && matches(statement, against).length > 0)))) {
       return { reason: "contradicted" };
     }
@@ -379,9 +432,12 @@ function origin(match: RegExpMatchArray, all: readonly Prepared[]): Verdict {
   const act = (verb ?? verb2 ?? "").toLowerCase().replace(/-| /g, "");
   const field = all.filter((one) => /\b(?:origin|made in|manufactured in|country of manufacture)\b/i.test(one.key));
   if (/^(?:leather|linen|wool|cotton|silk|denim|lace|marble|oak|steel|coffee|craftsmanship|craft|fabric|textiles?)$/.test(act)) return stated(all, sameWords(match[0]));
-  const verbs = /^designed$/.test(act) ? "designed" : ORIGIN_VERBS.grown.test(act) ? "(?:grown|sourced|harvested|farmed|picked|imported)" : "(?:hand-?)?(?:made|manufactured|crafted|produced|built|constructed|sewn|woven|knitted|assembled|fabricated|cut|milled|tanned|poured|brewed|roasted|distilled|bottled)";
+  const finished = ORIGIN_VERBS.finished.test(act);
+  const verbs = act === "designed" ? "designed"
+    : finished ? `(?:hand[\\s-]?)?${act.replace(/^hand/, "")}`
+      : ORIGIN_VERBS.grown.test(act) ? "(?:grown|sourced|harvested|farmed|picked|imported)" : `(?:hand-?)?${ORIGIN_VERBS.made}`;
   const said = stated(all, new RegExp(`\\b${verbs}\\s+(?:\\p{L}+\\s+){0,2}(?:in|from)\\s+${places}(?![\\p{L}])${nation ? `|\\b${nation}[\\s-]+${verbs}\\b` : ""}`, "giu"));
-  if ("fact_ids" in said || verbs === "designed") return said;
+  if ("fact_ids" in said || finished || verbs === "designed") return said;
   // A field for the origin holds the place alone.
   return stated(field, new RegExp(`^\\s*${places}\\s*$`, "giu"));
 }

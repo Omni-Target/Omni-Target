@@ -25,8 +25,11 @@ vi.mock("@/lib/api/require-user", () => ({ requireUser: async () => ({ ok: true,
 vi.mock("@/lib/api/rate-limit", () => ({ enforceRateLimit: async () => ({ ok: true }) }));
 vi.mock("@/modules/credits/ledger", () => ({ creditStatusFor: async () => ({ workspaceId: "eval-workspace", isUnlimited: true, balance: 1 }) }));
 vi.mock("@/modules/campaigns/repository", () => ({ getGenerationReceipt: async () => null, getCampaign: async () => null, getBriefVersions: async () => [] }));
-vi.mock("@/modules/economics/brief-run", () => ({ economicsForBrief: async () => null }));
-vi.mock("@/modules/intelligence/assessment-service", () => ({ assessmentForBrief: async () => null }));
+// Every case's product may be advertised (Phase 6, task 6: a brief is written for no other). No figure and no guidance is invented.
+vi.mock("@/modules/economics/brief-run", () => ({ economicsForBrief: async () => ({ version: 1, status: "computed", verdict: "PILOT", currency: null, reasons: [], notes: [] }) }));
+vi.mock("@/modules/intelligence/assessment-service", () => ({
+  assessmentForBrief: async () => ({ version: 1, status: "assessed", verdict: "PILOT", market: null, readiness: { status: "READY", holds_budget: false, explanation: "", checks: [] }, guidance: null }),
+}));
 vi.mock("@/modules/insights/read", async () => {
   const { currentCase: active } = await import("./run-context");
   return {
@@ -88,7 +91,7 @@ const required = (name: string) => {
 function failureCategory(status: number, error: string | null, context: CaseContext, code: string | null = null) {
   if (status === 200) return "accepted";
   if (status === 400 && error === "invalid_request") return "request_refused";
-  if (code === "product_not_found") return "product_not_found";
+  if (code === "product_not_found" || code === "product_not_eligible" || code === "eligibility_unavailable") return code;
   const attempts = context.attempts;
   if (attempts.some((attempt) => attempt.outcome === "refused")) return "spend_guard_refused";
   if (attempts.some((attempt) => attempt.stop_reason === "refusal")) return "model_refusal";

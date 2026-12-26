@@ -1,12 +1,16 @@
-import { describeBriefAssessment, holdBudgetText, type BriefAssessment } from "@/lib/brief-assessment";
+import { countryName, describeBriefAssessment, type BriefAssessment } from "@/lib/brief-assessment";
 import { describeBriefEconomics, type BriefEconomics } from "@/lib/brief-economics";
 import { restrictedTitleWords, type ClaimEvidence } from "@/modules/creative/claims";
 
 /**
  * What the model is told besides the product (Phase 6, task 6; owner decision 2026-12-26): the merchant's campaign, and
  * what Omnitarget's engines have already decided. The decisions are the recorded economics run (Phase 4) and product
- * assessment (Phase 5) in the words the brief itself shows; nothing is calculated here. Each says where it comes from. The
- * model uses them to choose what to write about. It cannot change them, and the claim rules keep amounts out of its text.
+ * assessment (Phase 5) in plain words; nothing is calculated here. Each says where it comes from. The model uses them to
+ * choose what to write about. It cannot change them.
+ *
+ * Words, not figures (owner decision 2026-12-27): no contribution, cost, cost-per-sale limit, budget or spend leaves for the
+ * model provider, and no order count. The exact figures stay in the engine and the saved brief. The one amount a prompt
+ * holds is the product's own published price (evidence-package/prompt.ts).
  */
 export interface CampaignSettings {
   brandName: string;
@@ -17,7 +21,9 @@ export interface CampaignSettings {
   notes: string | null;
 }
 
-export type DecisionTopic = "Commercial verdict" | "Economics per order" | "Advertising budget" | "Readiness" | "Market" | "Where buyers are" | "Other countries" | "Channels" | "Interests";
+export type DecisionTopic =
+  | "Commercial verdict" | "Economics" | "Proof from advertising" | "Room to advertise" | "Readiness" | "Market"
+  | "Where buyers are" | "Other countries" | "Channels" | "Interests" | "Still being worked out";
 export interface Decision {
   topic: DecisionTopic;
   text: string;
@@ -26,31 +32,59 @@ export interface Decision {
 
 export interface BriefContext {
   campaign: CampaignSettings;
-  /** Null when they were not ready in time: the model is told so, and guesses nothing. */
+  /** Null only for a saved brief that recorded none (hooks recovery): the model is told so, and guesses nothing. */
   decisions: readonly Decision[] | null;
 }
 
 const MAX_DECISION_CHARACTERS = 500;
-const SHOWN_FIGURES = ["Contribution before advertising", "Break-even cost per sale", "Target cost per sale"];
 
-export function decisionsFor(economics: BriefEconomics, assessment: BriefAssessment): Decision[] {
-  const money = holdBudgetText(describeBriefEconomics(economics), assessment);
+/** How sure the engine is, in its own classes (modules/economics/recommend.ts). No class is made here. */
+const CONFIDENCE: Readonly<Record<string, string>> = {
+  high: "The evidence for this is strong.", medium: "The evidence for this is fair.", low: "The evidence for this is thin.",
+};
+const ACQUISITION: Readonly<Record<string, string>> = {
+  proven: "Ads for this product have already brought enough sales to judge what one costs.",
+  indicative: "Ads for this product have brought a few sales, too few to judge what one costs.",
+  established_demand: "The product already sells without ads. What a sale from an ad costs is not known.",
+  unproven: "No ad has proved yet that it can sell this product. Expect buyers who do not know it.",
+};
+const TEST_SIZE = { controlled_test: "There is room for a controlled test.", pilot: "There is room for a small test only.", micro_pilot: "There is room for a very small, diagnostic test only." } as const;
+const LIMITED_BY: Readonly<Record<string, string>> = {
+  merchant: "The merchant's own spending limit sets its size.", inventory: "Stock limits it.", portfolio: "The merchant's other campaigns limit it.",
+};
+
+function roomToAdvertise(budget: BriefEconomics["budget"]): string | null {
+  if (budget?.status === "awaiting_authority") return "The merchant has not set a spending limit yet.";
+  if (budget?.status !== "recommended" || !budget.kind) return null;
+  return [TEST_SIZE[budget.kind], LIMITED_BY[budget.binding ?? ""]].filter(Boolean).join(" ");
+}
+
+/**
+ * The decisions the models receive. `complete` is false while the guidance (places, channels, interests) is still being
+ * worked out: the verdict and the readiness are always known, because no brief is written without them (paid-eligibility.ts).
+ */
+export function decisionsFor(economics: BriefEconomics, assessment: BriefAssessment, complete = true): Decision[] {
+  const money = describeBriefEconomics(economics);
   const market = describeBriefAssessment(assessment);
-  const figures = money.figures.filter(([label]) => SHOWN_FIGURES.includes(label)).map(([label, value]) => `${label}: ${value}`);
+  const { geography, channels } = (assessment.guidance?.given && assessment.guidance) || { geography: null, channels: null };
+  const open = assessment.readiness?.checks.filter((check) => check.status !== "pass").map((check) => check.label.toLowerCase()) ?? [];
+  const target = assessment.market?.target_country ?? null;
   const decision = (topic: DecisionTopic, text: string | null | undefined, provenance: Decision["provenance"] = "omnitarget_calculated"): Decision[] =>
     (text?.trim() ? [{ topic, text: text.trim().slice(0, MAX_DECISION_CHARACTERS), provenance }] : []);
   return [
-    ...decision("Commercial verdict", [money.verdict_label, ...money.reasons.slice(0, 3)].join(". ")),
-    ...decision("Economics per order", figures.join("; ")),
-    ...decision("Advertising budget", money.verdict ? money.heading : null),
-    ...decision("Readiness", market.readiness
-      ? [market.readiness.label, ...market.readiness.checks.filter((check) => check.status !== "pass").slice(0, 3).map((check) => `${check.label}: ${check.evidence}`)].join(". ")
-      : market.note),
-    ...decision("Market", market.market),
-    ...decision("Where buyers are", market.locations?.places.slice(0, 5).join("; ")),
-    ...decision("Other countries", market.cross_border.slice(0, 3).join(" ")),
-    ...decision("Channels", market.channels?.lines.slice(0, 4).join("; ")),
+    ...decision("Commercial verdict", money.verdict && [money.verdict_label, ...money.reasons.slice(0, 3)].join(". ")),
+    ...decision("Economics", (economics.unit?.contribution ?? 0) > 0
+      ? `An order pays for its own costs and leaves something for advertising. ${CONFIDENCE[economics.confidence?.economics ?? ""] ?? ""}` : null),
+    ...decision("Proof from advertising", ACQUISITION[economics.confidence?.acquisition ?? ""]),
+    ...decision("Room to advertise", roomToAdvertise(economics.budget)),
+    ...decision("Readiness", market.readiness && `${market.readiness.label}${open.length ? `: ${open.join(", ")}` : ""}.`),
+    ...decision("Market", assessment.market?.status === "serviced" ? `The store sells and delivers in ${countryName(target)}.`
+      : assessment.market?.status === "unknown" ? `Whether the store delivers in ${countryName(target)} is not confirmed.` : null),
+    ...decision("Where buyers are", (geography?.cities.length ? geography.cities : geography?.regions ?? []).slice(0, 5).map((place) => place.name).join(", ")),
+    ...decision("Other countries", geography?.cross_border.filter((place) => place.recommended).slice(0, 3).map((place) => countryName(place.country)).join(", ")),
+    ...decision("Channels", channels?.channels.slice(0, 4).map((channel) => `${channel.label}${channel.status === "supported" ? " (sells the product)" : ""}`).join(", ")),
     ...decision("Interests", market.interests?.names.slice(0, 8).join(", "), "externally_confirmed"),
+    ...decision("Still being worked out", complete ? null : "Where buyers are, which channels sell the product and which interests Meta confirms. You do not have these. Do not guess them."),
   ];
 }
 
@@ -58,8 +92,15 @@ const PROVENANCE = { omnitarget_calculated: "calculated by Omnitarget", external
 
 export function renderDecisions(decisions: readonly Decision[] | null): string {
   if (!decisions?.length) return "Omnitarget's commercial and market decisions for this product are not available to you. Do not guess them.";
-  return `What Omnitarget has decided about this product, from the store's own records. These decisions are final: do not recalculate, question or override them. Use them to judge what the buyer needs to hear, how familiar they are with the store, and what to emphasise. They are for you, not for the ad: never put an amount, a verdict, a place, a channel or a targeting interest from them in any field.
+  return `What Omnitarget has decided about this product, from the store's own records. These decisions are final: do not recalculate, question or override them. Use them to judge what the buyer needs to hear, how familiar they are with the store, and what to emphasise. They are for you, not for the ad: never put a verdict, a place, a channel or a targeting interest from them in any field, and never write or work out a budget, a cost or any other amount.
 ${decisions.map(({ topic, text, provenance }) => `- ${topic} (${PROVENANCE[provenance]}): ${text}`).join("\n")}`;
+}
+
+/** The price beside the store's usual order, without the store's own figure: enough to judge how big a purchase this is. */
+export function pricePosition(price: number | null | undefined, averageOrder: number | null | undefined): string {
+  if (!price || !averageOrder || !(price > 0) || !(averageOrder > 0)) return "Unknown";
+  const ratio = price / averageOrder;
+  return ratio < 0.75 ? "Less than the store's usual order" : ratio > 1.25 ? "More than the store's usual order" : "About the same as the store's usual order";
 }
 
 /** What the merchant wants from this campaign, for the steps whose prompt does not already say it. */

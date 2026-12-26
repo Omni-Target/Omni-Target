@@ -5,6 +5,7 @@ import { loadStoreInsights } from "@/modules/insights/read";
 import { getBriefVersions, getCampaign, saveRecoveredCreativeHooks, tenantFor } from "@/modules/campaigns/repository";
 import { BriefContentError, briefTarget, generateCreativeHooksOnly, siblingCatalog, type BriefWriting } from "@/lib/insights-engine";
 import { decisionsFor } from "@/lib/campaigns/brief-context";
+import { paidEligibility } from "@/lib/campaigns/paid-eligibility";
 import { pruneBrief } from "@/lib/campaigns/brief-repair";
 import { parseBriefAssessment } from "@/lib/brief-assessment";
 import { parseBriefEconomics } from "@/lib/brief-economics";
@@ -31,6 +32,7 @@ function coded(code: FailureCode, requestId: string, message?: string, claims?: 
   return NextResponse.json(failureBody(code, requestId, message, claims), { status: failureStatus(code) });
 }
 const HOOKS_RETRY_MESSAGE = "Creative hooks could not be generated. Your ad copy is safe; retry hooks only.";
+const HOOKS_NOT_CHECKED_MESSAGE = "This brief does not record whether the product is ready for a paid ad, so its hooks cannot be written. Create a new brief to check it.";
 const HOOKS_STYLE_MESSAGE = "The creative hooks did not meet the writing rules. Your ad copy is safe; retry hooks only.";
 
 export const runtime = "nodejs";
@@ -104,13 +106,19 @@ export async function POST(request: Request) {
       const saved = version.brief_data;
       const economics = parseBriefEconomics(saved?.economics);
       const assessment = parseBriefAssessment(saved?.assessment);
+      // Hooks are ad creative too (owner decision 2026-12-27): none is written for a brief whose recorded verdict or readiness
+      // rules out a paid ad, or which recorded none. A new brief checks the product again.
+      const eligibility = paidEligibility(economics, assessment);
+      if (!eligibility.eligible) {
+        return coded(eligibility.code, requestId, eligibility.code === "product_not_eligible" ? eligibility.message : HOOKS_NOT_CHECKED_MESSAGE);
+      }
       context = {
         campaign: {
           brandName: campaign.brand_name || "Not recorded", goal: campaign.campaign_goal || "Drive Website Sales",
           audience: campaign.target_audience || "Broad", tone: campaign.tone_preference || "Let AI decide",
           notes: typeof saved?.merchantDescription === "string" ? saved.merchantDescription : null,
         },
-        decisions: economics && assessment ? decisionsFor(economics, assessment) : null,
+        decisions: decisionsFor(economics!, assessment!),
       };
       // A brief made from a package recovers from that package (task 4); one whose package was erased has no product.
       const marker = version.brief_data?.evidencePackage;
@@ -209,16 +217,18 @@ export async function POST(request: Request) {
     const rulesAt = (now: Date) => ({ evidence: evidenceAt(now), target, catalog });
     const written = await generateCreativeHooksOnly(product, cleanAngleUsed, { rulesAt, context: { campaign, decisions } }, run);
     const checkedAt = new Date();
-    const checked = pruneBrief({ copy: null, hooks: written }, rulesAt(checkedAt));
+    const checked = pruneBrief({ copy: null, hooks: written.hooks }, rulesAt(checkedAt));
     if (!checked.usable) throw BriefContentError.from(checked.problems);
     const creativeHooks = checked.draft.hooks;
+    const omitted = [...written.omitted, ...checked.omitted];
     if (tenant && body.campaignId && body.versionId) {
-      await saveRecoveredCreativeHooks(tenant, body.campaignId, body.versionId, creativeHooks, claimRecord(checked.claims, evidenceAt(checkedAt), current, checkedAt));
+      await saveRecoveredCreativeHooks(tenant, body.campaignId, body.versionId, creativeHooks, { ...claimRecord(checked.claims, evidenceAt(checkedAt), current, checkedAt), omitted });
     }
 
     return NextResponse.json({
       success: true,
       creative_hooks: creativeHooks,
+      omitted,
     });
   } catch (error) {
     console.error("[/api/campaigns/generate/targeting] Error:", error);

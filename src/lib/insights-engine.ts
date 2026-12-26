@@ -26,7 +26,7 @@ import { TEXT_LIMITS } from "@/modules/creative/structure";
 import { CLAIM_GUIDANCE } from "@/modules/creative/claim-rules";
 import type { ClaimEvidence } from "@/modules/creative/claims";
 import { applyCorrections, correctionRequest, openDraft, pruneBrief, reviewBrief, reviewOutcome, type BriefDraft, type BriefRules, type Omission } from "./campaigns/brief-repair";
-import { renderCampaign, renderDecisions, renderNameRule, renderProductFacts, statableOffers, type BriefContext } from "./campaigns/brief-context";
+import { pricePosition, renderCampaign, renderDecisions, renderNameRule, renderProductFacts, statableOffers, type BriefContext } from "./campaigns/brief-context";
 
 // Model access goes through @/platform/ai/gateway (Phase 6, task 3). Every step here answers in structured JSON, checked by
 // the gateway against the contracts in modules/creative (task 5).
@@ -266,7 +266,6 @@ async function generateRawTargetingProfile(
     storeData.orders.top_locations
   );
   const isTier1 = isTier1Market(storeCountry, storeCurrency);
-  const aov = Math.round(storeData.orders.average_order_value);
 
   // Sibling titles stay in code (Phase 6, task 4): the rules find any that appears; the prompt carries none.
 
@@ -313,9 +312,6 @@ async function generateRawTargetingProfile(
   const catalogClaims = (matchedProduct?.catalog_claims || [])
     .map((claim) => `${claim.key}: ${claim.value}`)
     .join("; ") || "None recorded";
-  const economicsEvidence = matchedProduct?.unit_cost != null
-    ? `Recorded average variant unit cost: ${matchedProduct.unit_cost} ${matchedProduct.unit_cost_currency || storeCurrency} (${matchedProduct.unit_cost_coverage || "unknown"} coverage). Price less recorded unit cost: ${matchedProduct.price_less_unit_cost ?? "unknown"}; this is not net profit because shipping, fees, returns, and overhead are not included.`
-    : "No unit cost is recorded in Shopify; do not claim a profitable CPA or margin.";
   const analytics = storeData.prespend?.analytics;
   const funnelEvidence = analytics
     ? `${analytics.window_days}-day ShopifyQL funnel: ${analytics.sessions ?? "unknown"} sessions, ${analytics.sessions_with_cart_additions ?? "unknown"} cart sessions, ${analytics.sessions_that_reached_checkout ?? "unknown"} checkout sessions, ${analytics.sessions_that_completed_checkout ?? "unknown"} completed checkout sessions, ${analytics.conversion_rate ?? "unknown"} conversion rate.`
@@ -341,14 +337,13 @@ Product Performance & Customer Entry Signals:
 - Role in Store: ${productRole}
 - Test Readiness: ${productDecision ? `${productDecision.test_readiness.replaceAll("_", " ")}. ${productDecision.readiness_reasons.join(" ")}` : "Not assessed in this snapshot"}
 - 60-Day Follow-Up: ${productDecision ? productDecision.follow_up_60d.repeat_rate === null ? "No fully observed first-order cohort yet" : `${productDecision.follow_up_60d.buyers_with_another_order} of ${productDecision.follow_up_60d.eligible_first_order_buyers} eligible first-order buyers placed another store order` : "Unavailable"}
-- Post-Entry Cross-Sell Bridge: ${productDecision?.post_entry_bridge?.top_next_product_name ? `${productDecision.post_entry_bridge.top_next_product_buyers} of ${productDecision.post_entry_bridge.repeat_buyers_from_entry} repeat first-time buyers returned for "${productDecision.post_entry_bridge.top_next_product_name}"${productDecision.post_entry_bridge.value_expansion_60d_multiple ? ` (${productDecision.post_entry_bridge.value_expansion_60d_multiple}x 60-day spend expansion)` : ""}` : "No dominant second-order bridge observed yet"}
-- Day-1 First-Order Basket Economics: ${productDecision?.first_order_economics?.basket_multiplier != null ? `First-time buyers check out with an average cart of ${productDecision.first_order_economics.avg_first_order_value} ${storeCurrency} (${productDecision.first_order_economics.basket_multiplier}x unit price)` : "Standard single-item entry"}
+- Post-Entry Cross-Sell Bridge: ${productDecision?.post_entry_bridge?.top_next_product_name ? `${productDecision.post_entry_bridge.top_next_product_buyers} of ${productDecision.post_entry_bridge.repeat_buyers_from_entry} repeat first-time buyers returned for "${productDecision.post_entry_bridge.top_next_product_name}"` : "No dominant second-order bridge observed yet"}
+- First-Order Basket: ${productDecision?.first_order_economics?.basket_multiplier != null ? productDecision.first_order_economics.basket_multiplier > 1.25 ? "First-time buyers usually add other items to this one" : "First-time buyers usually buy this item alone" : "Standard single-item entry"}
 - High-Spend Buyer Association: ${productDecision?.high_value_entry ? `${productDecision.high_value_entry.high_value_first_buyers_with_product} of ${productDecision.high_value_entry.high_value_buyers} high-spend buyers started with this product versus ${productDecision.high_value_entry.all_first_buyers_with_product} of ${productDecision.high_value_entry.eligible_first_buyers} eligible first buyers overall; observational only` : "Insufficient mature cohort"}
 - Return Evidence: ${productDecision?.return_evidence?.processed_return_rate != null ? `${productDecision.return_evidence.processed_return_units} processed returns among ${productDecision.return_evidence.eligible_units} eligible units in a mature cohort; ${productDecision.return_evidence.refunded_units} refunded units recorded separately` : "Unavailable or insufficient sample"}
 - Primary Customer Traffic Channel: ${primaryTrafficSource}
 - Top Store Acquisition Channels: ${storeTopChannels || "Direct / Organic Discovery"}
 - Customer Reorder Habit: ${reorderHabit}
-- Unit Economics Evidence: ${economicsEvidence}
 - Store Funnel Evidence: ${funnelEvidence}
 - Offers you may state, exactly (no others): ${statableOffers(rules.evidence)}
 - Published store policies (names only, so state none of their terms): ${policyNames}
@@ -358,7 +353,7 @@ Store & Market Context:
 - Store Name: ${storeName}
 - Home Market: ${storeCountry} (${isTier1 ? "Tier 1 Domestic Market" : "Dual-Market / Developing Economy"})
 - Currency: ${storeCurrency}
-- Rolling 60-day Average Order Value (AOV): ${aov} ${storeCurrency}
+- Price Position: ${pricePosition(targetProduct.price, storeData.orders.average_order_value)}
 - Monthly Order Volume: ${monthlyOrders} orders/month
 - Assigned Campaign Architecture: ${guidance.campaign_type}
 - Assigned Optimization Event: ${guidance.optimization_event}
@@ -546,13 +541,13 @@ export async function generateTargetingProfile(
   return groundTargetingProfile(await generateRawTargetingProfile(...args), args[0]);
 }
 
-/** The merchant's credit-free retry for a saved brief's hooks: one call, and at most one correction. */
+/** The merchant's credit-free retry for a saved brief's hooks: one call, and at most one correction. With what was left out. */
 export async function generateCreativeHooksOnly(
   product: TargetProduct,
   excludedAngle: string | null,
   writing: BriefWriting,
   run: GenerationRun,
-): Promise<HookOutput[]> {
+): Promise<{ hooks: HookOutput[]; omitted: Omission[] }> {
   const rules = writing.rulesAt(new Date());
   const hooksCall = await callModel("hooks_recovery", {
     system: `Write three distinct Meta feed creative hooks for one product, from what the merchant says about it. Each hook must have a specific opening visual of at most ${TEXT_LIMITS.visualDirectionCharacters} characters, on-screen text of at most eight words, and an opening primary-text line. Use one practical benefit, one construction or material detail the merchant gives, and one styling or identity angle; where the merchant gives no such detail, write about the moment of use instead. Give each hook a different angle. Avoid generic lines such as "Style it your way" or "A closer look at the details". \n\n${CLAIM_GUIDANCE}`,
@@ -571,7 +566,8 @@ export async function generateCreativeHooksOnly(
   }, run);
   const hooks = hooksCall.output.creative_hooks;
   await recordReview(run, hooksCall, openDraft(null, hooks, rules), rules);
-  return (await finishBrief({ copy: null, hooks }, writing, run)).draft.hooks;
+  const { draft, omitted } = await finishBrief({ copy: null, hooks }, writing, run);
+  return { hooks: draft.hooks, omitted };
 }
 
 // ─── Health Scoring Functions ───

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CLAIM_CATEGORIES, CREATIVE_RULES_VERSION, SAFETY_GROUPS, type ClaimCategory } from "./claim-rules";
-import { checkClaims, claimMessage, claimRuleIds, copyClaimTexts, hookClaimTexts, refusal, restrictedTitleWords, type ClaimEvidence, type ClaimSurface } from "./claims";
+import { checkClaims, claimMessage, claimRuleIds, copyClaimTexts, hookClaimTexts, refusal, neutralTitle, restrictedTitleWords, withNeutralTitle, type ClaimEvidence, type ClaimSurface } from "./claims";
 
 /** One product's sources: a description, metafields as [key, value], notes, the title, and current offers and policies. */
 function evidence(description = "", over: Partial<Omit<ClaimEvidence, "merchant">> & { fields?: [string, string][]; notes?: string } = {}): ClaimEvidence {
@@ -107,6 +107,13 @@ describe("merchant-led copy (owner decision 2026-12-26)", () => {
     expect(refused("Oak veneer.", evidence("Legs in oak veneer."))).toEqual([]);
   });
 
+  it("a plain denial in the notes ends what Shopify says, and a plain statement there does not undo a denial", () => {
+    const denied = evidence("Solid oak top. Dishwasher-safe.", { notes: "It is not solid oak, it is oak veneer. Not dishwasher-safe." });
+    for (const text of ["A solid oak top.", "It is dishwasher-safe."]) expect(check(text, denied).unsupported[0]).toMatchObject({ reason: "contradicted" });
+    expect(check("It is dishwasher-safe.", evidence("Not dishwasher-safe.", { notes: "Dishwasher-safe." })).unsupported[0]).toMatchObject({ reason: "contradicted" });
+    expect(refused("A solid oak top.", evidence("Solid oak top.", { notes: "Not a flat-pack. Made for small rooms." }))).toEqual([]);
+  });
+
   it("the more detailed source settles a disagreement, and a contradiction is named as one", () => {
     const leather = evidence("Upper in faux leather.", { title: "Leather Loafer", notes: "Real leather." });
     expect(check("Cut from leather.", leather).unsupported).toEqual([expect.objectContaining({ category: "materials", reason: "contradicted" })]);
@@ -177,9 +184,9 @@ describe("safety claims are refused by every route", () => {
   it("reads safety words strictly unless a rule places them elsewhere", () => {
     for (const phrase of ["a safe choice for the nursery", "drop-proof", "tamper-proof", "rated for winter", "protective shell"]) expect(refused(`It is ${phrase}.`), phrase).toContain("safety");
     for (const phrase of ["Keep the text in the safe zone.", "A foolproof gift.", "Play it safe."]) expect(refused(phrase), phrase).toEqual([]);
-    // How an everyday product is used and cared for is the merchant's to say, and only what they said.
-    for (const place of ["Dishwasher", "Microwave", "Oven", "Freezer"]) {
-      expect(refused(`${place} safe.`, evidence(`${place}-safe.`)), place).toEqual([]);
+    // How an everyday product is cared for is the merchant's to say, and only what they said.
+    for (const place of ["Dishwasher", "Freezer"]) {
+      expect(refused(`${place} safe.`, evidence(`${place}-safe.`, { category: null })), place).toEqual([]);
       expect(refused(`${place} safe.`), place).toEqual(["durability"]);
     }
   });
@@ -291,6 +298,85 @@ describe("figures and units", () => {
   });
 });
 
+describe("care statements (owner decision 2026-12-27)", () => {
+  const KITCHEN = "Home & Garden > Kitchen & Dining";
+  const SKILLET = `${KITCHEN} > Cookware & Bakeware > Cookware > Skillets & Frying Pans`;
+  const CONTAINER = `${KITCHEN} > Food Storage > Food Storage Containers`;
+  const MUG = `${KITCHEN} > Tableware > Drinkware > Mugs`;
+  const KETTLE = `${KITCHEN} > Kitchen Appliances > Electric Kettles`;
+  const care = (copy: string, says: string, category: string | null, over: { title?: string; notes?: string } = {}) => refused(copy, evidence(says, { category, ...over }));
+
+  it.each([
+    ["Microwave-safe.", "Microwave safe.", CONTAINER], ["Microwave-safe.", "Microwave and dishwasher safe.", MUG], ["Microwaveable.", "Microwave-safe.", CONTAINER],
+    ["Oven-safe.", "Non-stick, oven safe.", SKILLET], ["Oven-safe, and easy to clean.", "Oven and broiler safe. For gas, electric and induction hobs.", SKILLET],
+    ["Safe in the oven.", "Oven-safe.", SKILLET], ["Dishwasher-safe.", "Safe for the dishwasher.", KETTLE], ["Freezer-safe.", "Freezer and dishwasher safe.", null],
+  ])("%s when the merchant says %s, in %s", (copy, says, category) => {
+    expect(care(copy, says, category)).toEqual([]);
+    expect(care(copy, "A plain piece.", category, { notes: says })).toEqual([]);
+  });
+
+  it.each([
+    ["an appliance", KETTLE, {}], ["a tool", `${KITCHEN} > Kitchen Tools & Utensils > Kitchen Scales`, {}], ["clothing", "Apparel & Accessories > Clothing", {}],
+    ["a category no closer than the kitchen", KITCHEN, {}], ["an unknown category", null, {}], ["an electrical product filed as cookware", SKILLET, { title: "Electric Skillet" }],
+    ["an electrical product by its description", MUG, { notes: "USB rechargeable, keeps coffee warm." }],
+  ])("microwave-safe and oven-safe stay a safety claim on %s", (_label, category, over) => {
+    for (const copy of ["Microwave-safe.", "Oven-safe.", "Microwave and dishwasher safe.", "Safe for the microwave."]) {
+      expect(care(copy, "Microwave-safe. Oven-safe. Dishwasher-safe.", category, over), copy).toEqual(["safety"]);
+    }
+  });
+
+  it("needs the merchant to say it, of the same place, and not to deny it", () => {
+    expect(care("Microwave-safe.", "Dishwasher-safe.", CONTAINER)).toEqual(["durability"]);
+    expect(care("Microwave and dishwasher safe.", "Dishwasher safe.", CONTAINER)).toEqual(["durability"]);
+    for (const says of ["Not microwave-safe.", "Dishwasher safe. Do not microwave.", "Not oven or microwave safe."]) expect(care("Microwave-safe.", says, CONTAINER), says).toEqual(["durability"]);
+    expect(care("Not microwave-safe.", "Not microwave-safe.", CONTAINER)).toEqual([]);
+  });
+
+  it("opens no other safety, rating or temperature claim", () => {
+    const says = "Oven-safe, microwave-safe. Oven-proof to 260 \u00B0C. Food-safe, food-grade, BPA-free, lead-free, non-toxic. Heatproof. Stovetop safe. IPX4. Fire-resistant. A safe choice.";
+    for (const copy of ["Oven-proof.", "Food-safe.", "Food-grade.", "BPA-free.", "Lead-free.", "Non-toxic.", "Stovetop safe.", "IPX4.", "Fire-resistant.", "A safe choice."]) expect(care(copy, says, SKILLET), copy).toEqual(["safety"]);
+    expect(care("Oven-safe to 260 \u00B0C.", "Oven-safe.", SKILLET)).toEqual(["performance"]);
+    expect(care("Oven-safe to 260 \u00B0C.", "Oven-safe.", SKILLET, { notes: "Oven-safe to 260 \u00B0C." })).toEqual(["performance"]);
+  });
+
+  it("a word that starts with non or no denies only itself", () => {
+    expect(refused("Scratch-resistant leather.", evidence("Non-slip, scratch-resistant leather. No-iron."))).toEqual([]);
+    for (const says of ["Non-leather upper.", "No leather.", "Not leather, suede or silk."]) expect(refused("Cut from leather.", evidence(says)), says).toEqual(["materials"]);
+  });
+});
+
+describe("a restricted word in the product's own title (owner decision 2026-12-27)", () => {
+  const titled = (title: string, description = "A plain piece.") => evidence(description, { title });
+
+  it.each([
+    ["Organic Cotton Tee", "Cotton Tee"], ["The Organic & Fair Trade Cotton Tee", "The Cotton Tee"], ["Recycled Plastic Bottle", "Plastic Bottle"], ["Cotton Tee (Organic)", "Cotton Tee"],
+    ["Certified Organic Honey", "Honey"], ["BPA-Free Lunch Box", "Lunch Box"], ["Ember Oak Desk", "Ember Oak Desk"],
+    // What is left would name another thing.
+    ["Vegan Leather Bag", null], ["Plant-Based Burger", null], ["Certified Organic", null],
+  ])("%s: %s", (title, neutral) => expect(neutralTitle(titled(title))).toBe(neutral));
+
+  it.each([
+    ["Organic Cotton Tee", "The Organic Cotton Tee is cut wide.", "The Cotton Tee is cut wide."], ["Organic Cotton Tee", "Organic cotton, made simple.", "Cotton, made simple."],
+    ["Organic Cotton Tee", "An organic cotton layer.", "A cotton layer."], ["Cotton Tee (Organic)", "Your Cotton Tee Organic is here.", "Your Cotton Tee is here."],
+    ["Recycled Plastic Bottle", "A recycled plastic bottle for the gym.", "A plastic bottle for the gym."],
+    // Any other use of the word is left for the rules to find.
+    ["Organic Cotton Tee", "It is organic.", "It is organic."], ["Vegan Leather Bag", "The Vegan Leather Bag.", "The Vegan Leather Bag."], ["Ember Oak Desk", "An organic desk.", "An organic desk."],
+  ])("%s, in %s", (title, text, shortened) => expect(withNeutralTitle(text, titled(title))).toBe(shortened));
+
+  it("organic is restricted before any material, and is no claim about a shape", () => {
+    for (const said of ["organic linen", "organic flower petals", "organic formula", "organic cotton"]) expect(refused(`Made with ${said}.`, evidence(`Made with ${said}.`)), said).toEqual(["environmental"]);
+    for (const said of ["Organic lines.", "An organic form.", "Organic shapes."]) expect(refused(said, evidence("A vase.")), said).toEqual([]);
+  });
+
+  it.each(["Organic Cotton Tee", "Recycled Plastic Bottle", "Vegan Leather Bag", "Fire-Resistant Blanket"])("%s: the exact title is no ad copy, wherever else the word is said", (title) => {
+    const word = restrictedTitleWords(titled(title))[0];
+    expect(word).toBeTruthy();
+    for (const proof of [titled(title), titled(title, `${title}. ${word}.`), evidence("", { title, notes: `It is ${word}.` })]) {
+      for (const surface of ["headline", "hook_on_screen_text", "writers_note"] as const) expect(refused(title, proof, surface).length, surface).toBeGreaterThan(0);
+    }
+  });
+});
+
 describe("words whose meaning depends on the product", () => {
   it.each([
     ["Apparel & Accessories > Clothing > Outerwear", []],
@@ -321,6 +407,17 @@ describe("names, places and awards", () => {
     expect(refused("Made in Portugal.", evidence("", { fields: [["custom.country_of_origin", "Portugal"]] }))).toEqual([]);
     expect(refused("Made in London.", evidence("Designed in London."))).toEqual(["origin"]);
     expect(refused("Made in Porto Santo.", evidence("Made in Lisbon."))).toEqual(["origin"]);
+  });
+
+  it("reads every way of making as an origin, and finishing work as no more than that", () => {
+    const notes = (text: string) => evidence("Ceramic mug.", { notes: text });
+    for (const said of ["Hand-thrown in Japan", "Blown in Italy", "Hand-carved in Kenya", "Stitched in Portugal", "Hand-painted in Nigeria", "Finished in Italy"]) {
+      expect(refused(`${said}.`, notes(`${said}.`)), said).toContain("origin");
+      expect(refused(`${said}.`, evidence(`${said}.`)), said).toEqual([]);
+    }
+    expect(refused("Stitched in Portugal.", evidence("Made in Portugal."))).toEqual([]);
+    expect(refused("Made in Italy.", evidence("Finished in Italy."))).toEqual(["origin"]);
+    expect(refused("Finished in walnut. Printed in colour. Cast in bronze.", evidence("Finished in walnut. Printed in colour. Cast in bronze."))).toEqual([]);
   });
   it("needs the awarding body and the year, and the copy's own year", () => {
     expect(refused("Award-winning.", evidence("Award-winning design 2023."))).toEqual(["award"]);

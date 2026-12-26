@@ -104,7 +104,7 @@ export const QUALITIES = "scratch|scuff|stain|wrinkle|crease|fade|tear|abrasion|
 export const WATER = "water|splash|shower|weather|rain|dust|snow";
 /** "Safe", "-proof", "rated" and "protective" are safety words unless a rule places them elsewhere. */
 const SAFETY_WORDS = claim(
-  "(?:\\w+[\\s-]+)?(?<!(?:dishwasher|microwave|oven|freezer|play it)[\\s-]*)safe(?:ly|ty)?(?![\\s-]+(?:zones?|areas?|margins?))"
+  "(?:\\w+[\\s-]+)?(?<!(?:dishwasher|microwave|oven|freezer|play it)[\\s-]*)safe(?:ly|ty)?(?![\\s-]+(?:zones?|areas?|margins?)|\\s+(?:for|in|to use in) (?:the |your |use in (?:the )?)?(?:dishwasher|microwave|oven|freezer)s?(?![\\p{L}]))"
   + `|(?!(?:fool|future|${QUALITIES}|${WATER})-?proof)\\w+-?proof(?:ed)?`
   + "|(?:\\w+[\\s-]+)?(?<!(?:top|highest)[\\s-]+)rated",
 );
@@ -173,6 +173,12 @@ const CONSTRUCTION: ReadonlyArray<readonly [pattern: string, evidence?: string]>
   ["precision[\\s-]*(?:milled|machined|cut)"], ["cnc[\\s-]*(?:milled|machined)"],
 ];
 
+/** "Dishwasher-safe", alone or in a list ("microwave, freezer and dishwasher safe"), or "safe in the dishwasher". */
+const careIn = (place: string): string => {
+  const listed = "(?:dishwasher|microwave|oven|freezer|fridge|refrigerator|stove(?:top)?|hob|grill|broiler)";
+  const next = "(?:\\s*[,/&]\\s*|\\s+)(?:(?:and|or|&)\\s+)?";
+  return `${place}(?:${next}${listed}){0,4}[\\s-]*(?:safe|friendly)|safe (?:for|in|to use in) (?:the |your |use in (?:the )?)?(?:${listed}${next}(?:the )?){0,4}${place}`;
+};
 /** Everyday qualities a merchant can state. Those that say what a product withstands are in RESISTS. */
 const DURABILITY: ReadonlyArray<readonly [pattern: string, evidence?: string]> = [
   ["(?:anti|non)[\\s-]*(?:slip|skid|stick|pill(?:ing)?|static|fade)"], ["fade[\\s-]*less"],
@@ -182,8 +188,8 @@ const DURABILITY: ReadonlyArray<readonly [pattern: string, evidence?: string]> =
   ["quick[\\s-]*dry(?:ing)?|fast[\\s-]*drying|dries (?:quickly|fast)", "(?:quick|fast)[\\s-]*dry(?:ing)?|dries (?:quickly|fast)"], ["(?:well[\\s-]*|vacuum[\\s-]*)?insulated", "insulated|insulation"],
   ["noise[\\s-]*cancell?(?:ing|ation)", "noise[\\s-]*cancell?(?:ing|ation)"], ["shape[\\s-]*retain(?:ing)?|(?:holds|keeps|retains) its shape", "shape[\\s-]*retain\\w*|(?:hold|keep|retain)s? its shape"],
   ["machine[\\s-]*wash(?:able)?|washable", "machine[\\s-]*wash(?:able)?|washable"], ["colou?r[\\s-]*(?:fast|safe)"],
-  // Everyday use and care, not a safety rating (D8's list has none of them).
-  ...["dishwasher", "microwave", "oven", "freezer"].map((place) => `${place}[\\s-]*(?:safe|friendly)`).map((said) => [said, said] as const),
+  // Everyday care on any product. "Microwave-safe" and "oven-safe" depend on the product: COOKING_CARE.
+  ...["dishwasher", "freezer"].map(careIn).map((said) => [said, said] as const),
   ["wireless(?:ly)?", "wireless(?:ly)?|bluetooth"], ["cordless"], ["rechargeable", "rechargeable|recharges?"], ["thermal", "thermal"], ["stretch(?:y|able)|(?:two|four|2|4)[\\s-]*way stretch", "stretch(?:y|able)?"],
 ];
 /**
@@ -199,6 +205,17 @@ export const RESISTS = claim(
  * watches, which sit under "Apparel & Accessories > Jewelry". A product whose category is unknown gets this reading too (D8).
  */
 export const WATER_IS_A_RATING = /^(?:Electronics|Cameras & Optics)\b|^Apparel & Accessories > Jewelry\b|\b(?:Watch|Smart|Protective|Electronic|Heated|Lighting)/i;
+/**
+ * "Microwave-safe" and "oven-safe" (owner decision 2026-12-27): care statements on what food is cooked, stored or served in,
+ * and nowhere else. A kitchen appliance, a tool, an unknown category and one no closer than "Kitchen & Dining" keep D8's
+ * safety reading, and so does anything the merchant describes as electrical, whatever its category.
+ */
+export const COOKING_CARE: readonly RegExp[] = [claim(`${careIn("microwave")}|microwav(?:e)?able`), claim(careIn("oven"))];
+export const FOOD_IS_HEATED_IN_IT = /^Home & Garden > Kitchen & Dining > (?:Cookware & Bakeware|Tableware|Food Storage)(?: >|$)/i;
+export const IS_ELECTRICAL = claim(
+  "(?<!\\bgas(?:[\\s,/&]+(?:and|or))?[\\s,/&]+)electric(?:al)?(?![\\s,/&]+(?:(?:and|or) )?(?:gas|ceramic|induction|hobs?|stoves?|stovetops?|cook(?:er|top)s?|ovens?|ranges?|burners?)(?![\\p{L}]))"
+  + "|cordless|rechargeable|batter(?:y|ies)|plug[\\s-]*in|mains[\\s-]*powered|usb(?:-?[abc])?|\\d+ ?(?:w|watts?|v|volts?|mah)|heating element",
+);
 /** Shopify categories in which "holds 20 kg" describes storage. Anywhere else, unknown included, it is a load rating. */
 export const LOAD_IS_A_CAPACITY = /^(?:Luggage & Bags|Office Supplies)(?: >|$)|\b(?:Household Storage|Storage & Organization)\b/i;
 
@@ -236,15 +253,18 @@ export const PEOPLE_OF: Readonly<Record<string, string>> = {
   thai: "thailand", indonesian: "indonesia", turkish: "turkey|t\u00FCrkiye", greek: "greece", polish: "poland", czech: "czechia|czech republic", hungarian: "hungary", romanian: "romania", moroccan: "morocco", egyptian: "egypt",
   tunisian: "tunisia", nigerian: "nigeria", ghanaian: "ghana", kenyan: "kenya", ethiopian: "ethiopia", rwandan: "rwanda", senegalese: "senegal", "south african": "south africa", australian: "australia", european: "europe|eu", african: "africa",
 };
-const MADE = "(?:made|manufactured|handmade|hand-?made|crafted|handcrafted|hand-?crafted|produced|built|constructed|sewn|woven|knitted|assembled|fabricated|cut and sewn|cut|milled|tanned|poured|brewed|roasted|distilled|bottled)";
+const MADE = "(?:made|manufactured|handmade|hand-?made|crafted|handcrafted|hand-?crafted|produced|built|constructed|sewn|woven|knitted|assembled|fabricated|cut and sewn|cut|milled|tanned|poured|brewed|roasted|distilled|bottled"
+  + "|(?:hand-?)?(?:thrown|blown|carved|cast|forged|mou?lded|stitched|tailored|knit|spun|loomed|turned|rolled))";
+/** Work on a product that may have been made elsewhere: "finished in Italy" is never "made in Italy". */
+const FINISHED = "(?:hand-?)?(?:finished|dyed|painted|printed|embroidered|glazed|polished|engraved|decorated|beaded)";
 const GROWN = "(?:grown|sourced|harvested|imported|farmed|picked)";
-export const ORIGIN_VERBS = { made: new RegExp(`^${MADE}$|^crafted$|^built$`, "i"), grown: new RegExp(`^${GROWN}$`, "i") };
+export const ORIGIN_VERBS = { made: MADE, grown: new RegExp(`^${GROWN}$`, "i"), finished: new RegExp(`^${FINISHED}$`, "i") };
 /**
  * Origin. `verb` and `place` are compared apart, so "designed in London" never supports "made in London". The third form
  * takes any capitalised place the list does not hold.
  */
 export const ORIGIN_CLAIM = new RegExp(
-  `(?<![\\p{L}\\p{N}])(?:(?<verb>${MADE}|${GROWN}|designed)(?:\\s+(?:entirely|exclusively|proudly|by hand|lovingly|locally|\\w+ly))?\\s+(?:in|from)\\s+(?<place>${COUNTRIES}|${CITIES})`
+  `(?<![\\p{L}\\p{N}])(?:(?<verb>${MADE}|${FINISHED}|${GROWN}|designed)(?:\\s+(?:entirely|exclusively|proudly|by hand|lovingly|locally|\\w+ly))?\\s+(?:in|from)\\s+(?<place>${COUNTRIES}|${CITIES})`
   + `|(?<people>${Object.keys(PEOPLE_OF).join("|")})[\\s-]+(?<verb2>made|crafted|designed|built|sourced|grown|leather|linen|wool|cotton|silk|denim|lace|marble|oak|steel|coffee|craftsmanship|craft|fabric|textiles?)`
   + `|(?<local>(?:locally|domestically|ethically and locally)[\\s-]+(?:made|sourced|produced|crafted|grown)|(?:made|produced|sourced|crafted) locally|country of origin))(?![\\p{L}\\p{N}])`,
   "giu",
@@ -325,7 +345,7 @@ const CERTIFICATION = claim(
 );
 const ENVIRONMENTAL = claim(
   "eco(?:[\\s-]*(?:friendly|conscious|logical|logically))?|environment(?:ally)?[\\s-]*(?:friendly|conscious|responsible|safe)|sustainab(?:le|ly|ility)|vegan|cruelty[\\s-]*free|not tested on animals|recycl(?:able|ed)|up[\\s-]*cycled|biodegradable|compostable|fair[\\s-]*trade"
-  + "|(?<!certified[\\s-]*)organic(?:ally)?(?![\\s-]*(?:shapes?|forms?|curves?|lines?|silhouettes?|textures?|flow|movement|feel|look|traffic|reach|growth|search|social|discovery|prestige))|carbon[\\s-]*(?:neutral|negative|offset|free)|climate[\\s-]*(?:neutral|positive|friendly)|net[\\s-]*zero|zero[\\s-]*waste|plastic[\\s-]*free|low[\\s-]*impact"
+  + "|(?<!certified[\\s-]*)organic(?:ally)?(?![\\s-]*(?:shapes?|forms?|curves?|lines?|silhouettes?|textures?|flow|movement|feel|look|traffic|reach|growth|search|social|discovery|prestige)\\b)|carbon[\\s-]*(?:neutral|negative|offset|free)|climate[\\s-]*(?:neutral|positive|friendly)|net[\\s-]*zero|zero[\\s-]*waste|plastic[\\s-]*free|low[\\s-]*impact"
   + "|(?:ethical(?:ly)?|responsibl[ey]|consciously|humanely)[\\s-]*(?:made|sourced|produced|manufactured|manufacturing|crafted|sourcing|production|traded|farmed|raised)?|(?:better|good|kind(?:er)?) (?:for|to) the (?:planet|earth|environment)|all[\\s-]*natural|100 ?% natural|plant[\\s-]*based|renewable|living wage",
 );
 const DEMAND = claim(
@@ -379,7 +399,7 @@ Paraphrase freely, and stay faithful. Code compares every field you write with w
 - Give a figure exactly, with its unit. Never contradict what they said.
 - Write the product's title and the brand's name exactly as given.
 Some statements stay out even when the merchant makes them, because an advertising rule or a missing document stands in the way:
-- safety, health, certification or testing, and the environment or ethics ("organic", "vegan" and "recycled" included);
+- safety, health, certification or testing, and the environment or ethics ("organic", "vegan" and "recycled" included). "Food-safe", "BPA-free" and "non-toxic" are safety. Care is not: "dishwasher-safe" and "freezer-safe" are yours when the merchant says them, and so are "microwave-safe" and "oven-safe" on cookware, tableware and food storage, never on an appliance;
 - demand, popularity, scarcity and customer opinion;
 - prices and other amounts of money.
 State where it is made, a figure for performance, a patent or an award only when the Shopify title, description or catalogue claims give it, with the place, the figure and unit, the patent number, or the awarding body and year. For these the notes are not enough.

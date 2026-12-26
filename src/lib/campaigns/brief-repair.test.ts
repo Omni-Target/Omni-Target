@@ -5,9 +5,9 @@ import { applyCorrections, correctionRequest, openDraft, pruneBrief, reviewBrief
 
 /** Targeted correction (Phase 6, task 6; owner decision 2026-12-26): one bad line never costs the merchant the rest of the brief. */
 const TITLE = "Ember Oak Desk";
-const rulesFor = (title = TITLE): BriefRules => ({
-  evidence: claimEvidenceFromSnapshot({ title, brandName: "Ember", description: "Handmade. Solid oak construction. Scratch-resistant surface. Holds 40 kg.", siblingTitles: ["Tidewater Lamp"] }),
-  target: { id: "1", title, description: "Handmade. Solid oak construction.", product_type: "Desks" },
+const rulesFor = (title = TITLE, description = "Handmade. Solid oak construction. Scratch-resistant surface. Holds 40 kg."): BriefRules => ({
+  evidence: claimEvidenceFromSnapshot({ title, brandName: "Ember", description, siblingTitles: ["Tidewater Lamp"] }),
+  target: { id: "1", title, description, product_type: "Desks" },
   catalog: [{ id: "2", title: "Tidewater Lamp" }],
 });
 const RULES = rulesFor();
@@ -114,6 +114,57 @@ describe("what is still wrong is left out, and nothing else", () => {
   });
 });
 
+describe("a restricted word in the product's title costs neither the headline nor the brief (owner decision 2026-12-27)", () => {
+  const PLAIN: CopyOutput = { ...COPY, headline: "Cut wide, worn soft", primaryText: "Pull it on and go. It sits easy all day.", description: "An easy layer for slow mornings.", copywriterNote: null, angleUsed: "Ease" } as CopyOutput;
+  const LINES: HookOutput[] = [
+    { angle: "Problem / Friction", visual_cue: "Hands reach into an open bag.", on_screen_text: "Find it on the first try", primary_text_hook: "Mornings move faster than you do." },
+    { angle: "Identity / Status", visual_cue: "A slow walk through a market.", on_screen_text: "Goes where you go", primary_text_hook: "Out before the city wakes." },
+    { angle: "Usability / Transformation", visual_cue: "One hand, a doorway, morning light.", on_screen_text: "Ready before the kettle boils", primary_text_hook: "One less thing to think about." },
+  ];
+  const fix = (title: string, copy: Partial<CopyOutput>, hooks = LINES) => {
+    const rules = rulesFor(title, `${title}, made for every day.`);
+    return pruned(openDraft({ ...PLAIN, ...copy }, hooks, rules), rules);
+  };
+
+  it.each([
+    // The headline keeps everything but the word.
+    ["Organic Cotton Tee", "Organic cotton, worn soft", "Cotton, worn soft", "title_words"],
+    ["Organic Cotton Tee", "The Organic Cotton Tee", "The Cotton Tee", "title_words"],
+    // The word is used in another way: the name without it.
+    ["Organic Cotton Tee", "Go organic", "Cotton Tee", "replaced_by_neutral"],
+    ["Recycled Plastic Bottle", "A second life, recycled", "Plastic Bottle", "replaced_by_neutral"],
+    // "Leather Bag" would claim leather, so a line of the brief that passed stands in.
+    ["Vegan Leather Bag", "Vegan Leather Bag", "Find it on the first try", "replaced_by_neutral"],
+    ["Certified Organic", "Certified organic, always", "Find it on the first try", "replaced_by_neutral"],
+  ])("%s, headline %s: %s", (title, headline, kept, what) => {
+    const result = fix(title, { headline });
+    expect(result.draft.copy).toEqual({ ...PLAIN, headline: kept });
+    expect(result.draft.copy!.headline).not.toBe(title);
+    expect(result.omitted).toMatchObject([{ field: "headline", what }]);
+    expect(result.claims.unsupported).toEqual([]);
+  });
+
+  it("a headline that already leaves the word out is not touched", () => {
+    expect(fix("Organic Cotton Tee", {})).toMatchObject({ draft: { copy: PLAIN, hooks: LINES }, omitted: [] });
+  });
+
+  it("takes only the word out of the rest of the brief, and a sentence that is about it whole", () => {
+    const result = fix("Organic Cotton Tee", { primaryText: "Soft organic cotton, cut wide. It is organic through and through. Pull it on and go.", description: "An organic cotton layer for slow mornings." },
+      [{ ...LINES[0], on_screen_text: "Organic cotton, no fuss" }, LINES[1], LINES[2]]);
+    expect(result.draft.copy).toMatchObject({ headline: PLAIN.headline, primaryText: "Soft cotton, cut wide. Pull it on and go.", description: "A cotton layer for slow mornings." });
+    expect(result.draft.hooks[0].on_screen_text).toBe("Cotton, no fuss");
+    expect(result.omitted.map(({ field, what }) => [field, what])).toEqual([["hook_1.on_screen_text", "title_words"], ["primaryText", "sentences"], ["description", "title_words"]]);
+  });
+
+  it("no fallback says more than the merchant did", () => {
+    // "Oak" is nowhere in this product's information, so no part of the headline that names it survives.
+    expect(fix("Organic Cotton Tee", { headline: "Organic oak and certified linen" }).draft.copy!.headline).toBe("Cotton Tee");
+    const lines = LINES.map((hook) => ({ ...hook, on_screen_text: "Lab-tested to last" }));
+    const rules = rulesFor("Vegan Leather Bag", "A bag.");
+    expect(pruneBrief(openDraft({ ...PLAIN, headline: "Vegan Leather Bag" }, lines, rules), rules)).toMatchObject({ usable: false });
+  });
+});
+
 describe("the whole brief is refused only when no usable one is left", () => {
   it("no sentence of the primary text can stay", () => {
     expect(pruneBrief(draft({ primaryText: "It is certified. It is scratch-proof." }), RULES)).toMatchObject({ usable: false });
@@ -121,11 +172,6 @@ describe("the whole brief is refused only when no usable one is left", () => {
 
   it("no hook can stay", () => {
     expect(pruneBrief(draft({}, HOOKS.map((hook) => ({ ...hook, on_screen_text: "Lab-tested oak" }))), RULES)).toMatchObject({ usable: false });
-  });
-
-  it("neither the headline nor the title can be stated", () => {
-    const rules = rulesFor("Certified Organic Desk");
-    expect(pruneBrief(openDraft({ ...COPY, headline: "A certified desk" }, HOOKS, rules), rules)).toMatchObject({ usable: false });
   });
 
   it("never for length alone: a headline that is only too long stays when the title is too long to replace it", () => {

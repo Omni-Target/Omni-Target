@@ -22,6 +22,7 @@ import type {
 import { buildBriefPdfPayload, buildBriefText } from "@/lib/campaigns/brief";
 import { savedMaxTestBudget } from "@/lib/budget-plan";
 import { savedOfferValidUntil } from "@/lib/offer-validity";
+import { omissionLines } from "@/lib/brief-omissions";
 import { parseBriefEconomics, type BriefEconomics } from "@/lib/brief-economics";
 import { parseBriefAssessment, type BriefAssessment } from "@/lib/brief-assessment";
 
@@ -45,6 +46,8 @@ interface BriefData {
   /** Phase 6, task 6: what the version's claims rest on, and the record for hooks recovered later. */
   evidence?: unknown;
   recovered_hooks_evidence?: unknown;
+  /** Phase 6, task 6: what was corrected or left out. */
+  corrections?: unknown;
   generatedAt?: string;
   brandName?: string;
   productName?: string;
@@ -171,6 +174,11 @@ export function BriefView({
   const gatewayInsight = bd.gatewayInsight ?? null;
   const isNewLaunch = bd.isNewLaunch ?? false;
   const offerValidUntil = savedOfferValidUntil(bd);
+  const { corrections, recovered_hooks_evidence, recovered_creative_hooks } = bd;
+  const leftOut = useMemo(
+    () => omissionLines({ corrections, recovered_hooks_evidence, recovered_creative_hooks }, productName, aiInsights?.creative_hooks),
+    [corrections, recovered_hooks_evidence, recovered_creative_hooks, productName, aiInsights],
+  );
   const productPrice = bd.productPrice ?? (campaign.product_price ? Number(campaign.product_price) : undefined);
 
   // The copy shown + exported is whichever variation is being viewed.
@@ -262,6 +270,7 @@ export function BriefView({
         economics,
         assessment,
         offerValidUntil,
+        leftOut,
       }),
     [
       maxTestBudget,
@@ -283,6 +292,7 @@ export function BriefView({
       gatewayInsight,
       isNewLaunch,
       offerValidUntil,
+      leftOut,
     ],
   );
 
@@ -308,6 +318,7 @@ export function BriefView({
       economics,
       assessment,
       offerValidUntil,
+      leftOut,
     });
     navigator.clipboard.writeText(briefText);
     setCopiedField("full-brief");
@@ -460,6 +471,7 @@ export function BriefView({
             economics={economics}
             assessment={assessment}
             offerValidUntil={offerValidUntil}
+            leftOut={leftOut}
             recalculating={recalculating}
             onConfirmZeroCost={hasEconomics ? () => void recalculate(undefined, selectedDuration, true) : undefined}
           />

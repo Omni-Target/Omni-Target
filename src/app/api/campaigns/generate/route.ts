@@ -4,6 +4,8 @@ import { buildGenerationContext } from "@/lib/campaigns/insights";
 import { normalizeCopyPunctuation } from "@/lib/campaigns/validate-copy";
 import { pruneBrief, type BriefRules } from "@/lib/campaigns/brief-repair";
 import { decisionsFor, renderNameRule, type BriefContext } from "@/lib/campaigns/brief-context";
+import { paidEligibility } from "@/lib/campaigns/paid-eligibility";
+import type { BriefAssessment } from "@/lib/brief-assessment";
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/api/require-user";
 import { enforceRateLimit } from "@/lib/api/rate-limit";
@@ -76,7 +78,7 @@ import { eligibleCtas, LEGACY_CTAS } from "@/modules/briefs/evidence-package/cta
 import { TEXT_COUNT_RULES_VERSION } from "@/modules/creative/counting";
 import { CTA_MAP_VERSION } from "@/modules/creative/cta";
 import { copyContract } from "@/modules/creative/output-schema";
-import { refusal, type ClaimEvidence, type UnsupportedClaim } from "@/modules/creative/claims";
+import { refusal, restrictedTitleClaims, type ClaimEvidence, type UnsupportedClaim } from "@/modules/creative/claims";
 import { META_API_VERSION } from "@/lib/meta-api";
 import { TIMING_TEMPLATE_VERSION, timingFromOrders } from "@/lib/recommendation-evidence";
 
@@ -107,10 +109,17 @@ const isObject = (value: unknown): value is Record<string, unknown> => !!value &
 const SAME_PRODUCT_REQUIRED = "Voice variations require the same saved product details. Start a new brief if the product changed.";
 
 /**
- * How long the first model call waits for the product's economics and assessment. The assessment asks Meta to confirm
- * interests, one request at a time, so it can be slow; a brief is then written without them, and still saved with them.
+ * How long the brief waits for the product's verdict and readiness, which are database reads. They decide whether it may be
+ * written at all, so a brief never goes on without them: past this, the request ends uncharged.
  */
-const DECISIONS_WAIT_MS = 15_000;
+const ELIGIBILITY_WAIT_MS = 20_000;
+/**
+ * How long the first model call waits for the guidance (places, channels, interests), from the same start. Meta confirms the
+ * interests one request at a time, so it can be slow. A brief is then written without it, and still saved with it.
+ */
+const GUIDANCE_WAIT_MS = 15_000;
+/** How long a refusal waits for the assessment it rests on to be recorded. */
+const REFUSAL_RECORD_WAIT_MS = 3_000;
 
 /** The result, or null when it takes longer than this. The work itself goes on. */
 async function within<T>(work: Promise<T>, ms: number): Promise<T | null> {
@@ -399,15 +408,33 @@ export async function POST(request: Request) {
 
     // Phase 4: the product's economics and budget, from the deterministic engine. Phase 5: then its recorded assessment
     // (readiness; for GO and PILOT, where buyers are, which channels sell it and the interests Meta confirmed). Both are
-    // decided and recorded here, before any model is called. The models read them as finished decisions, to judge what to
-    // write about (task 6, owner decision 2026-12-26); no model calculates or changes one, and the claim rules keep amounts
-    // out of the text. Neither blocks the brief: when they cannot be made, the snapshot says why and carries no amounts.
-    const decided = (async () => {
-      const economics = await economicsForBrief({ userId: userId!, productId: productShopifyId, testDays: 14 });
-      return { economics, assessment: await assessmentForBrief({ userId: userId!, productId: productShopifyId, economics }) };
-    })();
-    const decidedInTime = within(decided, DECISIONS_WAIT_MS);
-    for (const work of [decided, decidedInTime]) work.catch(() => undefined); // both are awaited below, where a failure ends the request
+    // decided and recorded here, once, before any model is called.
+    const decidedFrom = Date.now();
+    let decidedAfterMs = 0;
+    let settle: (assessment: BriefAssessment) => void = () => undefined;
+    const readiness = new Promise<BriefAssessment>((resolve) => { settle = resolve; });
+    const economicsRun = economicsForBrief({ userId: userId!, productId: productShopifyId, testDays: 14 });
+    const decided = economicsRun.then(async (economics) => {
+      const assessment = await assessmentForBrief({ userId: userId!, productId: productShopifyId, economics, onReadiness: settle });
+      decidedAfterMs = Date.now() - decidedFrom;
+      return { economics, assessment };
+    });
+    const settled = Promise.all([economicsRun, Promise.race([readiness, decided.then(({ assessment }) => assessment)])]);
+    const decidedInTime = within(decided, GUIDANCE_WAIT_MS);
+    for (const work of [decided, settled, decidedInTime]) work.catch(() => undefined); // each is awaited below
+
+    // Every brief is for a paid ad, so the product must be one Phases 4 and 5 allow to be advertised (owner decision
+    // 2026-12-27). It is checked here, before any model, image or debit, and a verdict that is missing allows nothing.
+    const [economicsNow, readinessNow] = (await within(settled, ELIGIBILITY_WAIT_MS).catch((error) => {
+      console.error("[Eligibility] The product's economics or readiness could not be read:", error);
+      return null;
+    })) ?? [null, null];
+    const eligibility = paidEligibility(economicsNow, readinessNow);
+    if (!eligibility.eligible) {
+      console.warn("[Eligibility] No brief written", { requestId, code: eligibility.code, verdict: economicsNow?.verdict ?? null, readiness: readinessNow?.readiness?.status ?? null });
+      await within(decided, REFUSAL_RECORD_WAIT_MS).catch(() => undefined);
+      return coded(eligibility.code, requestId, eligibility.message);
+    }
 
     const messageContent: ModelContentBlockParam[] = [];
 
@@ -584,12 +611,16 @@ export async function POST(request: Request) {
 
     // Task 4 (G): the catalogue facts in the prompt are the package's, as captured (a legacy variation's: the saved
     // brief's and the server snapshot's). The merchant's own notes are shown under their own label.
-    const ready = await decidedInTime;
+    // The models read the decisions as finished, in words, to judge what to write about (task 6, owner decisions 2026-12-26
+    // and 2026-12-27). No model calculates or changes one. Without the guidance they are told that it is missing.
+    const inTime = await decidedInTime;
+    const complete = inTime?.assessment.status === "assessed";
+    const decisions = decisionsFor(economicsNow!, complete ? inTime!.assessment : readinessNow!, complete);
     const writing: BriefWriting = {
       rulesAt,
       context: {
         campaign: { brandName, goal: campaignGoal, audience: targetAudience, tone: tonePreference, notes: plan.kind === "package" ? plan.merchantDescription : null },
-        decisions: ready && decisionsFor(ready.economics, ready.assessment),
+        decisions,
       } satisfies BriefContext,
     };
     const settings = {
@@ -597,7 +628,7 @@ export async function POST(request: Request) {
       audience: targetAudience,
       goal: campaignGoal,
       tone: tonePreference,
-      decisions: writing.context.decisions,
+      decisions,
       nameRule: renderNameRule(evidenceAt(new Date())),
       media: isVideo ? "video" as const : imageUrl ? "image" as const : "none" as const,
     };
@@ -715,10 +746,18 @@ export async function POST(request: Request) {
       assessment,
       // Task 6: the claim rules this version was checked under, and what each claim rests on.
       evidence: { ...(plan.kind === "package" ? { rulesVersion: EVIDENCE_RULES_VERSION } : {}), ...claimRecord(final.claims, evidenceAt(checkedAt), current, checkedAt) },
-      // Task 6: the fields the one correction was asked for, what had to be left out and why, and whether the models were
-      // told the economics and the assessment above.
-      corrections: { corrected: finished.corrected, omitted: [...finished.omitted, ...final.omitted] },
-      decisionsGiven: ready !== null,
+      // Task 6: the fields the one correction was asked for, what had to be left out and why, and the words of the product's own
+      // title that no ad states. The brief shows the last two in plain words (lib/brief-omissions.ts).
+      corrections: { corrected: finished.corrected, omitted: [...finished.omitted, ...final.omitted], titleWords: restrictedTitleClaims(evidenceAt(checkedAt)).map(({ claim, category }) => ({ claim, category })) },
+      // Task 6: which of the decisions above the models were given, by topic, and which this brief shows although they came
+      // too late for the models. A reused audience and its hooks were written earlier, without them.
+      decisionContext: {
+        status: complete ? "complete" : "partial",
+        given: decisions.filter(({ topic }) => topic !== "Still being worked out").map(({ topic }) => topic),
+        arrivedLater: complete ? [] : decisionsFor(economics, assessment).map(({ topic }) => topic).filter((topic) => !decisions.some((given) => given.topic === topic)),
+        steps: ["copy", ...(targeting === "generated" ? ["targeting"] : [])],
+        waitLimitMs: GUIDANCE_WAIT_MS, decidedAfterMs,
+      },
       // Task 4: the package this brief was made from, and the merchant's own notes (kept with the brief, not in the
       // package, which records only their fingerprint).
       ...(sealed && plan.kind === "package" ? {

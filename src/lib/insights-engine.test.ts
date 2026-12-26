@@ -177,7 +177,8 @@ it("generateCreativeHooksOnly standalone recovery succeeds and asks for structur
   createMessage.mockReset().mockResolvedValue(answer({ creative_hooks: HOOKS }, { input_tokens: 45, output_tokens: 110 }));
 
   const run = startGenerationRun({ requestId: "r-1", workspaceId: null, userId: null, budgetMs: 45_000 });
-  const recoveredHooks = await generateCreativeHooksOnly(product, null, writingFor(store, product), run);
+  const { hooks: recoveredHooks, omitted } = await generateCreativeHooksOnly(product, null, writingFor(store, product), run);
+  expect(omitted).toEqual([]);
   expect(recoveredHooks).toHaveLength(3);
   expect(createMessage).toHaveBeenCalledTimes(1);
   expect(createMessage.mock.calls[0][0]).toMatchObject({

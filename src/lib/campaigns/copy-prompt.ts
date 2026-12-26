@@ -21,15 +21,15 @@ You will receive key store context in the user prompt:
 - Store Primary Country: shopify_store_country
 - Top Customer Locations: top_customer_locations
 - Product Price: product_price
-- Store AOV: store_aov
+- Price Position: how the price compares with what this store's customers usually spend on an order
 - Store Currency: store_currency
 
 Silently evaluate:
 1. Primary Market Identification:
    Infer the store's primary geographic focus from the country and customer locations.
 2. Consideration & Purchasing Power Calibration:
-   Evaluate the product price against the store AOV AND against real-world consumer purchasing power in that specific market.
-   Remember: A product priced below store AOV can still represent a high-consideration, discerning purchase depending on regional economic context (e.g. comparing Lagos vs. London vs. New York purchasing dynamics). Never rely solely on mathematical price ratios; ground your reasoning in how a real customer in that market perceives the expenditure.
+   Evaluate the product price against its price position AND against real-world consumer purchasing power in that specific market.
+   Remember: A product priced below the store's usual order can still represent a high-consideration, discerning purchase depending on regional economic context (e.g. comparing Lagos vs. London vs. New York purchasing dynamics). Never rely solely on mathematical price ratios; ground your reasoning in how a real customer in that market perceives the expenditure.
 3. Classification into 3 Distinct Tiers:
    - Luxury: High consideration, investment mindset, elite craftsmanship, exclusive aesthetic.
    - Premium Contemporary: Aspirational yet accessible, design-led, high-quality daily rotation, style-conscious.
@@ -93,7 +93,7 @@ Strictly calibrate cadence, rhythm, vocabulary, and sentence structure according
    - Speaks to discerning buyers who value longevity, performance, and distinction over loud hype.
 5. "Let AI decide":
    - Silently select the voice that maximizes ROAS for this specific product's price tier and category:
-     * Luxury & High-AOV products → Minimal & Editorial or Premium & Aspirational.
+     * Luxury & high-priced products → Minimal & Editorial or Premium & Aspirational.
      * Practical utility & daily rotation products → Bold & Direct or Warm & Conversational.
 
 ═══════════════════════════════════════════════════════════════════

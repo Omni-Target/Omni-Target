@@ -40,8 +40,8 @@ export function sameWords(phrase: string): RegExp {
 
 // ── Negation ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Words that turn what follows into a denial or a contrast. "Not only" and "not just" do not. */
-const DENIED_BEFORE = /(?:\b(?:not(?! (?:only|just)\b)|no|never|without|cannot|neither|nor|non|lacks?|excludes?|excluding|except|unlike|instead of|rather than|free (?:of|from)|less|removed)|\b\w+n't)(?:[\s-]+(?!(?:but|just|only|instead)\b)[\w%'&/,-]+){0,4}[\s:-]*$/i;
+/** Words that turn what follows into a denial or a contrast. "Not only" and "not just" do not, and "non-" and "no-" deny only their own word: "non-stick, oven-safe". */
+const DENIED_BEFORE = /\bnon?-?\s*$|(?:\b(?:not(?! (?:only|just)\b)|no(?!-)|never|without|cannot|neither|nor|lacks?|excludes?|excluding|except|unlike|instead of|rather than|free (?:of|from)|less|removed)|\b\w+n't)(?:[\s-]+(?!(?:but|just|only|instead)\b)[\w%'&/,-]+){0,4}[\s:-]*$/i;
 /** An imitation of what follows. It reaches the material it names, not what comes with it: "faux leather bag with a zip". */
 const IMITATED = /\b(?:faux|fake|imitation|artificial|synthetic|simulated|mock|vegan)(?:[\s-]+(?!(?:with|featuring|has|have|plus)\b)[\w%'&/-]+){0,4}[\s:-]*$/i;
 const DENIED_AFTER = /^(?:[\s:="'-]*(?:false|no|none|not|n\/a|0|0 ?%)(?![\w.])|[\s-]*(?:free|look|like|effect|style|substitute|alternative)\b|\s+(?:is|are|was|were|has|have)(?: not\b|n't\b))/i;
