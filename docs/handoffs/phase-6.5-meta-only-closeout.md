@@ -1,5 +1,7 @@
 # Phase 6.5 handoff: the Meta-only baseline
 
+**Phase 6.5 is closed (2026-12-26).**
+
 Written 2026-12-25, updated 2026-12-26. This is a pointer document. The facts are in `architecture/phase-6.5-policy.md` ("Meta-only baseline: ruleset v3"); if the two disagree, that one wins.
 
 ## Where things stand
@@ -11,16 +13,16 @@ Written 2026-12-25, updated 2026-12-26. This is a pointer document. The facts ar
 | Signed records | Merged (PR #118, `e241f9a`): the owner's public key and three signed records |
 | G2 | v1 did not meet the thresholds; that result is kept. There is no G2 result for v3, and no independent policy review of it. No review of any kind is to be asked for (owner, 2026-12-26) |
 | Activation (database) | **Done.** The owner registered, approved and activated v3 on staging on 2026-12-26, 09:50 to 09:51 UTC. Record ID 1, commit `fa6e73f`, SHA-256 `31e3d366…2ddc` |
-| Runtime wiring (code) | Branch `phase6.5/runtime-v3-lock` (PR #119): `activated.json`, `channels.json` naming v3, `service.ts` loading both. **Not in effect until it is merged and deployed** |
+| Runtime wiring (code) | **Done.** Merged (PR #119, `ab6faf4`) and deployed to the staging site: `activated.json`, `channels.json` naming v3, `service.ts` loading both. `ruleset.ts verify --channel meta` answers `ready` at that commit |
 | API exposure | **Off, on purpose.** Both API families are behind flags that no environment sets (see "The APIs stay off") |
 | Merchants | Nothing changes for them. No screen shows a policy result, and the policy endpoints are off |
 | Staging database | At migration 0069. Nothing here needs a migration. 0070, 0070a, 0071 and 0072 are not applied |
-| PR #113 (the brief gate) | Open. Keep it unmerged until the owner approves it. Its state is in the pull request |
+| PR #113 (the brief gate) | Open. Keep it unmerged until the owner approves it. It has conflicted with `staging` since PR #119, in `.env.example` and `scripts/ops/runbooks/release-checklist.md`, so it needs updating and a new CI run first |
 | Production | Not touched |
 
 ## The APIs stay off
 
-The runtime being ready to use v3 is not the same as offering it. The owner deferred both API families on 2026-12-26. Merging the wiring opens neither.
+The runtime being ready to use v3 is not the same as offering it. The owner deferred both API families on 2026-12-26. Merging the wiring opened neither.
 
 | | Owner policy: the six `/api/policy` endpoints | Meta recommendation: `POST /api/meta/recommendation` |
 |---|---|---|
@@ -71,9 +73,9 @@ The mutation test's fixed counts change with the rules. Check why before updatin
 
 ## Next, each needing the owner's go-ahead
 
-1. **The remaining close-out gate:** merge the runtime wiring (`phase6.5/runtime-v3-lock`). This also deploys the staging site. Phase 6.5 closes when CI on `staging` is green, the site is deployed, and `ruleset.ts verify --channel meta` prints `ready` at the new `staging` tip.
-2. PR #113 (the brief gate), on its own approval.
-3. Then Phase 6 from Task 5.
+- **Phase 6 Task 5** is the next eligible task. It has not started.
+- **PR #113** (the brief gate), brought up to date first.
+- **Turning on either API family,** once its conditions above are met.
 
 The commands are in `architecture/policy-approvals/README.md`, "Operating v3".
 

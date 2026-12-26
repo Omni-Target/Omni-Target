@@ -1,6 +1,6 @@
 # Phase 6.5: advertising policy eligibility and intelligence
 
-**Current status (2026-12-26), which replaces the older status below wherever they differ.** The baseline follows Meta's own advertising rules only: owner decision `META-ONLY-2026-12-25` replaces P21. It is ruleset v3, which the product owner registered, approved and activated in the staging database on 2026-12-26. The runtime wiring (the activation lock, `channels.json` naming v3, and `service.ts` loading both) is on branch `phase6.5/runtime-v3-lock`; until it is merged and deployed the service refuses the Meta channel. v1 is unchanged and no longer selected; v2 is unchanged and dormant. The G2 sample was reviewed, and v1 did not meet its thresholds; that result stays on record against v1. v3 has no G2 sample result and no independent policy review, none is planned, and activating it did not need one (owner, 2026-12-26). What is left is the close-out gate in "Activation and runtime wiring".
+**Phase 6.5 is closed (2026-12-26).** This status replaces the older status below wherever they differ. The baseline follows Meta's own advertising rules only: owner decision `META-ONLY-2026-12-25` replaces P21. It is ruleset v3, which the product owner registered, approved and activated in the staging database on 2026-12-26. The runtime wiring (the activation lock, `channels.json` naming v3, and `service.ts` loading both) is merged as `ab6faf4` (PR #119) and deployed to the staging site, and the runtime check answers `ready`. No merchant can reach it yet: both API families that use it are off (see "API exposure"). v1 is unchanged and no longer selected; v2 is unchanged and dormant. The G2 sample was reviewed, and v1 did not meet its thresholds; that result stays on record against v1. v3 has no G2 sample result and no independent policy review, none is planned, and activating it did not need one (owner, 2026-12-26). The closing evidence is in "Activation and runtime wiring".
 
 **Status: Revision 3.2 approved on 2026-12-07, with P21 and P25 as recorded. Task 6.5-1 is complete (PR #99, merged into `staging`). Task 6.5-2 is complete (PR #100, merged into `staging` as `c2d7885`). Task 6.5-3 is complete (migrations 0067 and 0068, both applied to the staging database; PR #101, merged into `staging` as `71ed724`). Task 6.5-4 is complete (no migration; PR #102, merged into `staging` as `96f583e`). Task 6.5-5 is complete (no migration; PR #103, merged into `staging` as `44f699f`). Task 6.5-6 is complete (no migration; PR #104, merged into `staging` as `1b2906d`). Its G2 close-out is the active work package, authorised by the owner on 2026-12-16 (decisions D2, D3, D4, D6, D7 and D8; see the approval record). PR 1 of it is complete: decision D1, migration 0069 and the `policy_operator` role, merged into `staging` as `328e50d` (PR #106), with 0069 applied to staging and verified (49 of 49 checks). PR 2, the private sample evidence, is complete: merged into `staging` as `b9a47c8` (PR #107). OT-ONEOFF-01, a standalone item outside this phase's tasks, changes the policy service and the owner endpoints under approvals RA-3 and RA-6, and its Meta recommendation (PR D; approvals RA-1, OA-2 and OA-3) calls the service (see "OT-ONEOFF-01: changes to the policy modules"). G2 is held at the pre-activation state: staging has no product the sample could draw, no signer or evidence recipient is provisioned, and every ruleset lifecycle operation and the runtime lock stay separately gated. The product owner's G1 decisions of 2026-12-08 are recorded below, including the close-out: G1 is complete except P22, which stays open for the 6.5-6 gate. Physical gaming equipment is excluded from P21-2, and the gambling signal vocabulary keeps only the six exact P21-2 phrases (G1-15-A1). G2 has not taken place: the Meta ruleset is a draft, no database holds it, and nothing activates it. Completing G1 approves no future capability, and each task needs its own authorisation (P24).**
 
@@ -14,7 +14,7 @@
 - **Task 6.5-6 close-out, PR 1** (decision D1: the lifecycle functions move to `policy_operator`, and the `--execute` checkout guard is hardened): branch `phase6.5/pr1-policy-operator-role`, from `staging` at `5385c12`. Migration `0069_policy_operator_role`, applied to staging on 2026-12-16 and verified. Merged into `staging` as `328e50d` (PR #106, head `171d776`) on 2026-12-16; post-merge CI run 49689104955 green. See "Task 6.5-6 close-out, PR 1".
 - **Task 6.5-6 close-out, PR 2** (decisions D2 to D4: the sample report stays private, encrypted and archived; the authority record carries its digest and its exact public summary): branch `phase6.5/pr2-private-evidence`, from `staging` at `328e50d`. No migration. Merged into `staging` as `b9a47c8` (PR #107, head `40b7612`) on 2026-12-16; post-merge CI run 49704947397 green. See "Task 6.5-6 close-out, PR 2".
 - **Meta-only baseline** (ruleset v3, its corpus, tests and source register; the P21 restrictions removed): branch `phase6.5/meta-only-v3`, from `staging` at `fe362be`. No migration. See "Meta-only baseline: ruleset v3", [the source register](phase-6.5-meta-source-register.md) and [the coverage report](phase-6.5-coverage-report.md).
-- **Activation and runtime wiring** (v3's lock, registry entry and loading; both policy API families off by default): branch `phase6.5/runtime-v3-lock`, from `staging` at `e241f9a`, PR #119. No migration. See "Activation and runtime wiring" and "API exposure".
+- **Activation and runtime wiring** (v3's lock, registry entry and loading; both policy API families off by default): branch `phase6.5/runtime-v3-lock`, from `staging` at `e241f9a`. No migration. Merged into `staging` as `ab6faf4` (PR #119, head `e187c34`) on 2026-12-26. See "Activation and runtime wiring" and "API exposure".
 - **Until 2026-12-26 (history): the Meta ruleset was a draft.** Nothing activated it, and no `rulesets/activated.json` existed. The 6.5-4 service calls the engine on demand, but no route, page or job calls the service, and it refuses every database ruleset while no lock is committed. The 6.5-5 owner endpoints resolve the same chain, so until G2 activates a ruleset they show no questions and record no answer or authorisation record. No ruleset is registered in the staging database.
 
 ## Task results
@@ -2560,7 +2560,7 @@ The principal agent ran none of them. It read the state afterwards with the read
 
 **What it doesn't mean.** The signatures are administrative. No independent policy review of v3 took place, and v3 has no G2 sample result; v1's failed sample stays on record against v1. Nothing here is Meta's approval.
 
-**Runtime wiring: branch `phase6.5/runtime-v3-lock`.**
+**Runtime wiring: done, on staging.** Branch `phase6.5/runtime-v3-lock`, merged as `ab6faf4` (PR #119).
 
 - `rulesets/activated.json` holds exactly what `ruleset.ts lock` printed from the database: v3's version, path, commit and SHA-256.
 - `channels.json` names `meta/v3.json`, and its status is `active`. No other channel entry changed. The registry's hash is an input to every assessment key, so it changes; no earlier assessment for Meta exists that this could affect, because the service always refused the channel.
@@ -2569,15 +2569,20 @@ The principal agent ran none of them. It read the state afterwards with the read
 - The finished G2 sample's tools (`sample-governance.ts`) read v1 through a copy of the registry that names it, as the tests for v1 and v2 do.
 - **Checked before the merge:** `ruleset.ts verify --channel meta`, read-only, with this branch's files against staging's real row, prints `ready`.
 
-**What the wiring opens once it is deployed: nothing.** The service can then assess Meta under v3, but no route reaches it. Both API families that could are off by default (see "API exposure" below). Brief generation does not read policy results until PR #113.
+**What the wiring opens: nothing.** The service can assess Meta under v3, but no route reaches it. Both API families that could are off by default (see "API exposure" below). Brief generation does not read policy results until PR #113.
 
-**The remaining close-out gate.** Phase 6.5 closes when all of these are true:
+**The close-out gate: met on 2026-12-26. Phase 6.5 is closed.**
 
-1. The owner approves the merge of `phase6.5/runtime-v3-lock` into `staging`. It also deploys the staging site.
-2. CI on `staging` is green and the site is deployed.
-3. `ruleset.ts verify --channel meta` prints `ready` at the new `staging` tip.
+| Condition | Evidence |
+|---|---|
+| The wiring is merged into `staging` | PR #119, on the owner's approval, at 11:12:40 UTC as `ab6faf4b4168ff6c0f39b29a6934ec7658f6b6a4` |
+| CI on `staging` is green | Run `51939503718` on that commit: Verify (2,493 tests) and Database (535 tests) passed |
+| The staging site is deployed | `dpl_7W7uwEn9Mw1qCUkxfof2GLVjaX3s`, ready and serving that commit. Production was not deployed |
+| The runtime check answers `ready` | `ruleset.ts verify --channel meta`, read-only, from that commit against the staging database at migration 0069. The lock, the registry, the file, the commit and the active database record agree |
 
-Turning on either API family, applying 0070 to 0072 and merging PR #113 are separate decisions and are not part of this gate.
+Closing the phase claims no more than this. v3 has no G2 sample result and no independent policy review, and v1's failed sample stays on record.
+
+Turning on either API family, applying 0070 to 0072 and merging PR #113 are separate decisions. They were not part of this gate, and closing the phase authorises none of them.
 
 **Freshness.** The sources are due for review on 2027-02-05, and their hard limit is 2027-03-07. After it the service refuses the channel until the oldest sources (Shopify's and the Graph API changelog, read 2026-12-07) are read again. A freshness review of an active ruleset still needs a second person's signature (`source_reviewer`); a new version with sources read again does not.
 
@@ -2984,3 +2989,6 @@ A brief rests on a policy assessment, and the assessment on the shop's catalogue
 - **2026-12-26 (activation and runtime wiring):** The product owner registered, approved and activated ruleset v3 on staging with three signed records, and authorised the runtime wiring: the lock, `channels.json` naming v3, and `service.ts` loading both. See "Activation and runtime wiring".
 
   Still separately gated: merging the wiring; applying 0070 to 0072; merging PR #113; anything on production.
+- **2026-12-26 (API exposure and close-out):** The owner deferred both API families that use the ruleset, each behind its own flag, off by default (see "API exposure"). The owner then approved merging PR #119. The close-out gate was met the same day, and Phase 6.5 is closed.
+
+  Still separately gated: turning on either API family; applying 0070 to 0072, including when (OA-6); merging PR #113; Phase 6 Task 5; anything on production.
