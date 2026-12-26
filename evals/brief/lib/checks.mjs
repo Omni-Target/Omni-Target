@@ -20,7 +20,7 @@ const INITIALS = /(?<![\p{L}\p{N}\p{M}])(?:\p{L}\.){2,}/gu;
 const URL_OR_DOMAIN = /(?<![\p{L}\p{N}\p{M}])(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/(?:\S*[^\s.,;:!?…'"”’»)\]])?|[?#]\S*[^\s.,;:!?…'"”’»)\]])?/giu;
 /** A digit, # or * turned into an emoji ("1️⃣"). */
 const KEYCAP = /[0-9#*]\uFE0F?\u20E3/gu;
-const WORD = /[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:(?:['’\u2010\u2011-]|(?<=\p{N})[.,/](?=\p{N}))[\p{L}\p{N}][\p{L}\p{N}\p{M}]*)*/gu;
+const WORD = /[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:(?:['’\u2010\u2011-]|(?<=\p{N})[./](?=\p{N}))[\p{L}\p{N}][\p{L}\p{N}\p{M}]*)*/gu;
 const HAS_WORD = /[\p{L}\p{N}]/u;
 const LINE_BREAK = /\r\n|[\n\r\v\f\u0085\u2028\u2029]/u;
 const SENTENCE_BREAK = /(?<=[.!?…]["'”’»)\]]*)\s+/u;

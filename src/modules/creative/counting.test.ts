@@ -13,7 +13,9 @@ describe("words", () => {
     // Punctuation and emoji are no words; what they stand between still is.
     ["Calm — cool – easy", 3], ["Calm—cool", 2], ["...", 0], ["& / + ×", 0], ["✨", 0], ["Love it ❤️", 2], ["👩🏽‍🎨 made", 1], ["1️⃣ size", 1], ["$45", 1], ["20% off", 2],
     // Numbers, initials and joined words.
-    ["1,000 pieces", 2], ["1.5-litre bottle", 2], ["the U.S. cut", 3], ["black/white", 2], ["rock 'n' roll", 3], ["the makers' mark", 3],
+    ["1.5-litre bottle", 2], ["the U.S. cut", 3], ["black/white", 2], ["rock 'n' roll", 3], ["the makers' mark", 3],
+    // A comma is not one of the approved joiners, between digits included.
+    ["1,000 pieces", 3], ["1,000,000", 3], ["3,5 mm", 3], ["red,blue", 2],
     // Other scripts, with their combining marks.
     ["Ọmọ Yorùbá", 2], ["कपास की कमीज़", 3], ["ÀDÌRẸ", 1],
     ["", 0], ["   \n\t ", 0],

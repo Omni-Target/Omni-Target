@@ -115,7 +115,7 @@ describe("financial figures come only from the economics engine (Phase 4, task 8
     expect(offenders).toEqual([]);
     const route = files.find((file) => file.path === "app/api/campaigns/generate/route.ts")!.text;
     expect(usesAnthropic(route)).toBe(true);
-    const lastModelCall = Math.max(route.lastIndexOf("messages.create("), route.lastIndexOf("callModel("), route.lastIndexOf("generateRecommendations("));
+    const lastModelCall = Math.max(route.lastIndexOf("messages.create("), route.lastIndexOf("callModel("), route.lastIndexOf("generateRecommendations("), route.lastIndexOf("generateCreativeHooksOnly("));
     const economics = route.indexOf("economicsForBrief(");
     expect(lastModelCall).toBeGreaterThan(0);
     expect(economics).toBeGreaterThan(lastModelCall);
@@ -153,7 +153,7 @@ describe("locations, channels and interests never come from the AI (Phase 5, tas
     expect(offenders).toEqual([]);
     const route = text("app/api/campaigns/generate/route.ts");
     expect(usesModel(route)).toBe(true);
-    const lastModelCall = Math.max(route.lastIndexOf("messages.create("), route.lastIndexOf("callModel("), route.lastIndexOf("generateRecommendations("));
+    const lastModelCall = Math.max(route.lastIndexOf("messages.create("), route.lastIndexOf("callModel("), route.lastIndexOf("generateRecommendations("), route.lastIndexOf("generateCreativeHooksOnly("));
     const economics = route.indexOf("economicsForBrief(");
     const assessment = route.indexOf("assessmentForBrief(");
     expect(lastModelCall).toBeGreaterThan(0);
@@ -248,7 +248,7 @@ describe("the brief's product comes from the server, and its package is sealed a
   });
 
   it("seals the package only after the last model call, with the runs recorded after it", () => {
-    const lastModelCall = Math.max(route.lastIndexOf("callModel("), route.lastIndexOf("generateRecommendations("));
+    const lastModelCall = Math.max(route.lastIndexOf("callModel("), route.lastIndexOf("generateRecommendations("), route.lastIndexOf("generateCreativeHooksOnly("));
     const seal = route.indexOf("sealEvidencePackage(");
     expect(seal).toBeGreaterThan(route.indexOf("assessmentForBrief("));
     expect(seal).toBeGreaterThan(lastModelCall);

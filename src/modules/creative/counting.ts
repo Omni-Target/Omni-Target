@@ -3,8 +3,8 @@
  * not used, because its results depend on the ICU data bundled with Node. Raise the version on any change to a result.
  *
  * Words, over NFC text with its whitespace collapsed: a word starts with a letter or digit and may be joined inside by an
- * apostrophe or a hyphen, and between digits by a decimal point, a comma or a slash. A URL or domain, and an abbreviation
- * ("e.g.", "U.S."), is one word. Emoji and standalone punctuation are none.
+ * apostrophe or a hyphen, and between digits by a decimal point or a slash. A comma never joins: "1,000" is two words. A
+ * URL or domain, and an abbreviation ("e.g.", "U.S."), is one word. Emoji and standalone punctuation are none.
  *
  * Sentences, over NFC text with its line breaks kept: a sentence ends at `.`, `!`, `?`, `…` or `...` followed by
  * whitespace or the end of the text, and at the end of a line. Closing quotes and brackets belong to the sentence they
@@ -21,7 +21,7 @@ const INITIALS = /(?<![\p{L}\p{N}\p{M}])(?:\p{L}\.){2,}/gu;
 const URL_OR_DOMAIN = /(?<![\p{L}\p{N}\p{M}])(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/(?:\S*[^\s.,;:!?…'"”’»)\]])?|[?#]\S*[^\s.,;:!?…'"”’»)\]])?/giu;
 /** A digit, # or * turned into an emoji ("1️⃣"). */
 const KEYCAP = /[0-9#*]\uFE0F?\u20E3/gu;
-const WORD = /[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:(?:['’\u2010\u2011-]|(?<=\p{N})[.,/](?=\p{N}))[\p{L}\p{N}][\p{L}\p{N}\p{M}]*)*/gu;
+const WORD = /[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:(?:['’\u2010\u2011-]|(?<=\p{N})[./](?=\p{N}))[\p{L}\p{N}][\p{L}\p{N}\p{M}]*)*/gu;
 const HAS_WORD = /[\p{L}\p{N}]/u;
 const LINE_BREAK = /\r\n|[\n\r\v\f\u0085\u2028\u2029]/u;
 const SENTENCE_BREAK = /(?<=[.!?…]["'”’»)\]]*)\s+/u;

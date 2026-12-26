@@ -1554,8 +1554,7 @@ An independent audit of PR #96 found four issues. This records what was changed 
 - **A malformed answer** (not JSON, a missing or extra property, a value outside the list) is `output_invalid`: recorded once with its cost, not repaired and not retried. The log says where the problem is, never the text.
 - **The prompt version** in each record is now a hash of the system prompt and the response schema, so it changes with the buttons offered. The evidence package records the same hash.
 
-**Counting.** The approved rules, with three readings the specification leaves open:
-- a thousands comma joins a number ("1,000" is one word);
+**Counting.** The approved rules. A comma never joins, between digits included: "1,000 pieces" is 3 words. Two readings the specification leaves open:
 - a URL's path does not take the full stop that ends its sentence;
 - a lone initial ("size M.") does end a sentence; two or more ("U.S.") do not, so "Made in the U.S. Built well." counts as one sentence.
 
@@ -1595,7 +1594,12 @@ An independent audit of PR #96 found four issues. This records what was changed 
 - **Targeting with a malformed answer is now `output_invalid`**, not `targeting_unusable`. Both are 502 and uncharged. `targeting_unusable` remains for ages that cannot be used (under 18, out of order, not whole).
 - **More copy will need its retry.** In the Task 2 baseline, 3.1% of primary texts and 1.5% of descriptions were over a limit, and those briefs were saved anyway. Such copy is now regenerated once, then refused.
 - **Get Offer is stricter than the approved rule** in one point: the product itself must also be buyable.
-- **A variation that reuses its saved hooks keeps them as saved**, even if one is over a new limit. Only its timing is written again.
+- **A variation checks its saved hooks before using them:** the listed angles, exactly three, distinct angles, no empty text, and the text limits.
+  - Hooks that pass are used as saved, with no model call.
+  - Hooks that break a rule are not used or cut. They get the single `hooks_recovery` attempt a new brief already gets, inside the same time budget. The saved audience and budget stay. If that attempt fails, the request ends with its code: nothing is saved or charged.
+  - In the Task 2 baseline, 4.6% of accepted briefs had an on-screen text over the limit, so a few older briefs will use this. The attempt cost about $0.007 there.
+  - Hooks the merchant already recovered for a version are the ones reused, as on the brief page.
+  - The earlier version is never changed. Claims in saved hooks are not checked again here; that is Task 6.
 - **The merchant's own button picker is unchanged:** the review step still offers all seven. The rule covers what the model may choose.
 - **The first call with a new schema is slower** while the provider compiles it, and each set of buttons is its own schema.
 - **`buildVerifiedFallbackHooks`** (`validate-brief.ts`) is left with only its tests using it.
@@ -1606,7 +1610,7 @@ An independent audit of PR #96 found four issues. This records what was changed 
 |---|---|
 | `tsc --noEmit` | clean |
 | ESLint on the changed files | 0 errors, 2 warnings, both there before |
-| Affected unit tests: `src/platform`, `src/modules/{creative,briefs,meta-recommendation}`, `src/app/api/{campaigns,generate-brief,meta}`, `src/lib`, `src/components`, `evals/brief` | 95 files, 1,321 tests passed |
+| Affected unit tests: `src/platform`, `src/modules/{creative,briefs,meta-recommendation}`, `src/app/api/{campaigns,generate-brief,meta}`, `src/lib`, `src/components`, `evals/brief` | 95 files, 1,352 tests passed |
 | `src/modules/policy`, `scripts/ops/policy` (they build evidence packages) | 675 tests passed |
 | `eval.sh ci` (scorer, no network) | 39 probes, 6 fixtures, 0 failures |
 | `pnpm build` (CI placeholders) | succeeds |
@@ -1624,6 +1628,7 @@ An independent audit of PR #96 found four issues. This records what was changed 
 - **2026-12-06:** Task 4 audit remediation authorised on the Task 4 branch: the price fix, the evidence-drift investigation and the two P2 records. Merging PR #96 and applying 0066 still each need separate approval. Tasks 5 and 6 are not authorised.
 - **2026-12-06:** the product owner decided the evidence-drift policy: current product-performance metrics, with source-snapshot provenance on every version. The original package's facts stay immutable (see "Audit remediation"). Its implementation is Task 4 work on the Task 4 branch. Merging PR #96 and applying 0066 still each need separate approval.
 - **2026-12-26:** Task 5 authorised: implementation and one PR into `staging`, with no live model call, paid evaluation, database access, migration or deployment. Merging needs separate approval. Task 6 is not authorised.
+- **2026-12-26:** independent review of PR #121: commas no longer join numbers, and saved hooks are checked before a variation reuses them. `TEXT_COUNT_RULES_VERSION` stays 1, because no brief has been counted with the earlier reading.
 - **The first approval (2026-12-03) covers Task 1, the audit and plan, only.** Implementation tasks 2–12 each need their own authorisation. The staging-only and production restrictions remain binding.
 
 ## Possible future extension: other model providers (not Phase 6)

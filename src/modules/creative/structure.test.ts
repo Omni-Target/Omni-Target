@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { copyLimitErrors, hookLimitErrors, ruleIds, TEXT_LIMITS } from "./structure";
+import { copyLimitErrors, hookLimitErrors, hookSetErrors, ruleIds, TEXT_LIMITS } from "./structure";
 
 // The approved limits on generated text (Phase 6, task 5; I3). Over a limit is refused, never cut.
 
@@ -10,7 +10,7 @@ const HOOK = { angle: "Problem / Friction", on_screen_text: "Too hot to think", 
 const hook = (changes: Partial<typeof HOOK>) => ruleIds(hookLimitErrors([{ ...HOOK, ...changes }]));
 
 it("holds the approved limits", () => {
-  expect(TEXT_LIMITS).toEqual({ headlineWords: 8, primaryTextSentences: { min: 2, max: 3 }, descriptionWords: 19, hookOnScreenWords: 8, visualDirectionCharacters: 300 });
+  expect(TEXT_LIMITS).toEqual({ headlineWords: 8, primaryTextSentences: { min: 2, max: 3 }, descriptionWords: 19, hooks: 3, hookOnScreenWords: 8, visualDirectionCharacters: 300 });
 });
 
 describe("copy", () => {
@@ -57,5 +57,26 @@ describe("hooks", () => {
     const broken = hookLimitErrors([long, HOOK, { ...long, angle: "Identity / Status", visual_cue: "x".repeat(301) }]);
     expect(broken).toHaveLength(3);
     expect(ruleIds(broken)).toEqual(["hook_on_screen_words", "visual_direction_characters"]);
+  });
+});
+
+describe("a set of hooks", () => {
+  const full = (angle: string, changes = {}) => ({ ...HOOK, angle, primary_text_hook: "See the weave.", ...changes });
+  const SET = [full("Problem / Friction"), full("Identity / Status"), full("Material / Craftsmanship")];
+  const set = (hooks: typeof SET) => ruleIds(hookSetErrors(hooks));
+
+  it("is exactly three, with distinct angles", () => {
+    expect(set(SET)).toEqual([]);
+    expect(set([])).toEqual(["hook_count"]);
+    expect(set(SET.slice(0, 2))).toEqual(["hook_count"]);
+    expect(set([...SET, full("Offer / Risk Reversal")])).toEqual(["hook_count"]);
+    expect(set([SET[0], SET[0], SET[2]])).toEqual(["hook_angles_distinct"]);
+  });
+
+  it("has no empty text, and every hook within its limits", () => {
+    expect(set([full("Problem / Friction", { visual_cue: " " }), SET[1], SET[2]])).toEqual(["hook_text_missing"]);
+    expect(set([full("Problem / Friction", { primary_text_hook: "" }), SET[1], SET[2]])).toEqual(["hook_text_missing"]);
+    expect(set([SET[0], SET[1], full("Material / Craftsmanship", { on_screen_text: words(9), visual_cue: "x".repeat(301) })]))
+      .toEqual(["hook_on_screen_words", "visual_direction_characters"]);
   });
 });

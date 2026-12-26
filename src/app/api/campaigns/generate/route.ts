@@ -31,12 +31,13 @@ import { boundBriefEvidence } from "@/modules/briefs/evidence";
 import sharp from "sharp";
 import {
   CreativeHookGenerationError,
+  generateCreativeHooksOnly,
   generateRecommendations,
 } from "@/lib/insights-engine";
 import type { MetaRecommendations } from "@/lib/insights-engine";
 import { TargetingGenerationError, assertUsableRecommendations } from "@/lib/campaigns/generation-guard";
 import { assessmentForBrief } from "@/modules/intelligence/assessment-service";
-import { reusableRecommendationsFromVersions } from "@/lib/campaigns/reuse-insights";
+import { checkReusedHooks, reusableRecommendationsFromVersions } from "@/lib/campaigns/reuse-insights";
 import { canonicalRegenerationProduct } from "@/lib/campaigns/regeneration-product";
 import type { StoreData, StoreProduct, TargetProduct } from "@/lib/store-data";
 
@@ -668,15 +669,31 @@ export async function POST(request: Request) {
     const angleUsed = finalCopy.angleUsed.trim();
 
     // A voice change keeps the product and campaign settings. Reuse the saved
-    // audience, budget and hooks instead of regenerating the full profile.
+    // audience, budget and usable hooks instead of regenerating the full profile.
     // A package-backed brief checks targeting and hooks against the package's sibling titles (task 4).
     // Launch timing is code's (task 5), so a reused profile gets today's, from the version recorded with this brief.
-    const recommendations = reusableRecommendations
-      ? { ...reusableRecommendations, timing: timingFromOrders(targetingSnapshot) }
-      : await generateRecommendations(
-          targetingSnapshot, undefined, userId, targetProductOverride, angleUsed, run,
-          plan.kind === "package" ? plan.draft.code_only.sibling_titles : undefined,
+    const siblingTitles = plan.kind === "package" ? plan.draft.code_only.sibling_titles : undefined;
+    let recommendations: MetaRecommendations;
+    if (reusableRecommendations) {
+      recommendations = { ...reusableRecommendations, timing: timingFromOrders(targetingSnapshot) };
+      // Saved hooks may be older than the rules this version records, so they are held to them first (task 5). Hooks that
+      // break one get the one hooks recovery a new brief gets, and the audience and budget stay as saved. If that fails
+      // too it throws, and the request ends before the commit. The saved version itself is never changed.
+      const reused = checkReusedHooks(reusableRecommendations.creative_hooks);
+      if (reused.hooks) {
+        recommendations.creative_hooks = reused.hooks;
+      } else {
+        console.warn("[Creative Hooks] Saved hooks do not meet the current rules; generating them once:", reused.broken);
+        recommendations.creative_hooks = await generateCreativeHooksOnly(
+          targetingSnapshot, targetProductOverride, angleUsed, userId, run, siblingTitles,
         );
+        recommendations.creative_hooks_status = "generated";
+      }
+    } else {
+      recommendations = await generateRecommendations(
+        targetingSnapshot, undefined, userId, targetProductOverride, angleUsed, run, siblingTitles,
+      );
+    }
     // AI-03: never charge for a brief whose AI targeting or hooks fell back to
     // generic defaults. Throws before the commit (the only credit debit).
     if (!reusableRecommendations) assertUsableRecommendations(recommendations);

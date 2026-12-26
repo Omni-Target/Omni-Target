@@ -9,6 +9,7 @@ export const TEXT_LIMITS = Object.freeze({
   headlineWords: 8,
   primaryTextSentences: Object.freeze({ min: 2, max: 3 }),
   descriptionWords: 19,
+  hooks: 3,
   hookOnScreenWords: 8,
   visualDirectionCharacters: 300,
 });
@@ -55,6 +56,18 @@ export function hookLimitErrors(hooks: ReadonlyArray<{ angle: string; on_screen_
     }
     return broken;
   });
+}
+
+/**
+ * Whether a whole set of hooks meets the rules: exactly three, with distinct angles and no empty text, each within its
+ * limits. Used for hooks saved with an earlier version, which may be older than these rules.
+ */
+export function hookSetErrors(hooks: ReadonlyArray<{ angle: string; on_screen_text: string; visual_cue: string; primary_text_hook: string }>): BrokenRule[] {
+  const broken: BrokenRule[] = [];
+  if (hooks.length !== TEXT_LIMITS.hooks) broken.push({ id: "hook_count", message: `${hooks.length} hooks; exactly ${TEXT_LIMITS.hooks} required.` });
+  if (new Set(hooks.map((hook) => hook.angle)).size !== hooks.length) broken.push({ id: "hook_angles_distinct", message: "Two hooks share an angle." });
+  if (hooks.some((hook) => !hook.visual_cue.trim() || !hook.primary_text_hook.trim())) broken.push({ id: "hook_text_missing", message: "A hook has an empty text." });
+  return [...broken, ...hookLimitErrors(hooks)];
 }
 
 /** Each broken rule's ID once, for the attempt's record. */

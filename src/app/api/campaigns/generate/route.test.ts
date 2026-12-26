@@ -889,29 +889,94 @@ describe("current performance metrics with snapshot provenance (task 4 decision,
     expect(committed.facts).toEqual(capturedPackage.facts);
     expect(args.p_evidence.canonical).not.toMatch(/Consideration|performanceMetrics/);
   });
+});
 
-  it("a variation that reuses its saved targeting makes only the copy call, and says so", async () => {
+describe("a variation that reuses its saved targeting and hooks (Task 5)", () => {
+  const TARGETING_SAVED = { locations: [], age_min: 30, age_max: 52, age_reasoning: "Saved buyers.", gender: "Women", interests: [] };
+  const OVER_LIMIT = hooksWith({ on_screen_text: "Room in every single step you take all day" });
+  /** One saved version with these hooks, from a package unless `legacy`. */
+  function save(creative_hooks: unknown, { legacy = false, ...briefData }: Record<string, unknown> = {}) {
     const captured = storedPackage();
     mirror.stored.mockImplementation(async (sha: string) => (sha === captured.sha256 ? parseStoredPackage(captured.canonical) : null));
     campaigns.campaign = { id: CAMPAIGN_ID, product_name: PRODUCT, product_description: DESCRIPTION, product_price: "10000.00", campaign_goal: "Drive Website Sales" };
     const aiInsights = {
-      creative_hooks: HOOKS,
-      targeting: { locations: [], age_min: 25, age_max: 44, age_reasoning: "Core buyers.", gender: "All", interests: [] },
-      budget: { recommended_duration_days: 14, reasoning: "Test budget.", currency: "NGN" },
-      advantage_plus_guidance: {},
+      creative_hooks, targeting: TARGETING_SAVED,
+      budget: { recommended_duration_days: 14, reasoning: "Test budget.", currency: "NGN" }, advantage_plus_guidance: {},
     };
     campaigns.versions = [{
-      attempt_number: 1, evidence_package_sha256: captured.sha256,
-      brief_data: { productName: PRODUCT, goal: "Drive Website Sales", evidencePackage: { sha256: captured.sha256 }, merchantDescription: null, aiInsights },
+      attempt_number: 1, evidence_package_sha256: legacy ? null : captured.sha256,
+      brief_data: {
+        productName: PRODUCT, goal: "Drive Website Sales", aiInsights,
+        ...(legacy ? {} : { evidencePackage: { sha256: captured.sha256 }, merchantDescription: null }), ...briefData,
+      },
     }];
+    return JSON.stringify(campaigns.versions);
+  }
+
+  it("makes only the copy call when the saved hooks meet today's rules, and says so", async () => {
+    save(HOOKS);
     const result = await generate([GOOD_COPY], variation());
     expect(result.status).toBe(200);
     expect(model.calls).toHaveLength(1);
     const context = commit.mock.calls[0][0].p_context;
     expect(context.performanceMetrics).toMatchObject({ kind: "package", targeting: "reused" });
-    // The saved hooks are kept as they are; the timing is written again, under the version this brief records (task 5).
+    // The saved hooks are kept as they are; the timing is written again, under the version this brief records.
     expect(context.aiInsights.creative_hooks).toEqual(HOOKS);
     expect(context.aiInsights.timing.peak_days).toEqual(["Friday"]);
     expect(context.creativeRules.timingTemplate).toBe(1);
+  });
+
+  it.each<[string, unknown]>([
+    ["over the on-screen limit", OVER_LIMIT],
+    ["over the visual direction limit", hooksWith({ visual_cue: "The wide-leg cut in motion. ".padEnd(301, "x") })],
+    ["only two", HOOKS.slice(0, 2)],
+    ["four", [...HOOKS, { ...HOOKS[0], angle: "Contrarian / Curiosity" }]],
+    ["sharing an angle", hooksWith({ angle: HOOKS[1].angle })],
+    ["missing", []],
+  ])("saved hooks that are %s are generated once by the hooks recovery; the audience stays as saved", async (_label, hooks) => {
+    const before = save(hooks);
+    const result = await generate([GOOD_COPY, hooksOnly(HOOKS)], variation());
+    expect(result.status).toBe(200);
+    expect(trail()).toEqual([["copy", 1, "ok"], ["hooks_recovery", 1, "ok"]]);
+    const { p_context: context, p_response: response } = commit.mock.calls[0][0];
+    for (const saved of [context.aiInsights.creative_hooks, response.creative_hooks, response.aiInsights.creative_hooks]) expect(saved).toEqual(HOOKS);
+    expect(context.aiInsights).toMatchObject({ creative_hooks_status: "generated", targeting: TARGETING_SAVED });
+    expect(context.performanceMetrics.targeting).toBe("reused");
+    // The earlier version is history: it keeps the hooks it was saved with.
+    expect(JSON.stringify(campaigns.versions)).toBe(before);
+  });
+
+  it("fails closed when the one recovery fails too: coded, nothing saved or charged, no further attempt", async () => {
+    for (const [recovery, code, http] of [
+      [hooksOnly(OVER_LIMIT), "style_rules_failed", 422], [hooksOnly([]), "hooks_unusable", 502], [text("{}"), "output_invalid", 502],
+      [text("", "refusal"), "model_refused", 422], [new APIConnectionTimeoutError(), "model_timeout", 503],
+    ] as const) {
+      records.rows = [];
+      const before = save(OVER_LIMIT);
+      expectCoded(await generate([GOOD_COPY, recovery, hooksOnly(HOOKS)], variation()), code, http);
+      expect(trail()).toEqual([["copy", 1, "ok"], ["hooks_recovery", 1, code]]);
+      expect(JSON.stringify(campaigns.versions)).toBe(before);
+    }
+  });
+
+  it("uses the hooks the merchant already recovered for that version, without another call", async () => {
+    save([], { recovered_creative_hooks: HOOKS });
+    expect((await generate([GOOD_COPY], variation())).status).toBe(200);
+    expect(model.calls).toHaveLength(1);
+    expect(commit.mock.calls[0][0].p_context.aiInsights).toMatchObject({ creative_hooks: HOOKS, creative_hooks_status: "generated" });
+  });
+
+  it("holds a legacy brief's saved hooks to the same rules", async () => {
+    save(OVER_LIMIT, { legacy: true });
+    expect((await generate([copyWith({ cta: "Learn More" }), hooksOnly(HOOKS)], variation())).status).toBe(200);
+    expect(trail()).toEqual([["copy", 1, "ok"], ["hooks_recovery", 1, "ok"]]);
+    expect(commit.mock.calls[0][0].p_context.aiInsights.creative_hooks).toEqual(HOOKS);
+  });
+
+  it("never sends the recovery another product's title or the saved hooks", async () => {
+    save(OVER_LIMIT);
+    await generate([GOOD_COPY, hooksOnly(HOOKS)], variation());
+    expect(promptOf(model.calls[1])).not.toContain(SIBLING);
+    expect(promptOf(model.calls[1])).not.toContain("Room in every single step");
   });
 });
