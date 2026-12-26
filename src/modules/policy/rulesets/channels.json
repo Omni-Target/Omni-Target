@@ -1,12 +1,12 @@
 {
  "schema_version": 1,
- "status": "draft",
+ "status": "active",
  "note": "Governed file: changed only by PR with the rule owner's approval. Its hash is an input to every assessment. Channel ids match src/modules/intelligence/channels.ts.",
  "channels": [
   {
    "channel": "meta",
    "mode": "required",
-   "ruleset": "meta/v1.json",
+   "ruleset": "meta/v3.json",
    "meaning": "Generation and guidance need an active, valid, approved and fresh Meta ruleset."
   },
   {

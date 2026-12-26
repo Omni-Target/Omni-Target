@@ -1,17 +1,18 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { PolicyProductEvidence } from "./contract";
-import { CORPUS_ASSESSED_AT, corpusAnswers, corpusEvidence, registryAt, type CorpusProduct } from "./corpus/harness";
+import { CORPUS_ASSESSED_AT, corpusAnswers, corpusEvidence, type CorpusProduct } from "./corpus/harness";
 import { decide, type PolicyContext } from "./decision";
 import { targetingFor, unresolvedAreaQuestions } from "./engine";
+import { prepareRegistry } from "./registry";
 import { loadRuleset, rulesetContentSha256 } from "./ruleset";
 import { prepareTaxonomy } from "./taxonomy";
 
 /**
- * The Meta ruleset v3 DRAFT: the Meta-only baseline (owner decision META-ONLY-2026-12-25). These tests hold it to that
+ * The Meta ruleset v3: the Meta-only baseline (owner decision META-ONLY-2026-12-25). These tests hold it to that
  * decision: every restriction is traced to Meta's own text, no Omnitarget restriction is left, and a product Meta allows
- * under a condition is pending, not prohibited. It is not in channels.json and no product decision reads it. Its corpus
+ * under a condition is pending, not prohibited. It is the version channels.json and the activation lock name. Its corpus
  * (corpus/meta-v3) runs in the corpus, harness, property and mutation tests. Every product here is synthetic.
  */
 const root = process.cwd();
@@ -29,8 +30,7 @@ const load = (content: Json, purpose: "corpus_evaluation" | "guidance" = "corpus
 const state = load(v3);
 if (state.kind !== "ready") throw new Error(`v3 did not load: ${JSON.stringify(state)}`);
 const ruleset = state.ruleset;
-// The committed registry points at v1. Only this test's copy points at the draft.
-const context: PolicyContext = { registry: registryAt(channels, 3), ruleset: state };
+const context: PolicyContext = { registry: prepareRegistry(channels), ruleset: state };
 
 const DEFAULTS: CorpusProduct = {
   category_id: null, title: "", description: "Sold by this shop.", description_truncated: false, product_type: "", vendor: "", tags: [], option_names: ["Title"],
@@ -51,12 +51,13 @@ const run = (product: CorpusProduct, answers: Answers = {}) => {
 const TEE = "aa-1-13-8";
 const rules = v3.rules as Json[];
 
-describe("the v3 draft stays a draft, and the earlier versions stay as they were", () => {
-  it("is not in the channel registry, is not activated, and cannot serve guidance", () => {
-    expect(JSON.stringify(channels)).toContain("meta/v1.json");
-    expect(JSON.stringify(channels)).not.toContain("v3.json");
-    expect(existsSync(join(root, "src/modules/policy/rulesets/activated.json"))).toBe(false);
+describe("v3 is the version in use, its file is the one the owner signed for, and the earlier versions stay as they were", () => {
+  it("is the registry's Meta ruleset; its file keeps its content and draft metadata, because the active lifecycle is recorded in the database", () => {
+    expect(JSON.stringify(channels)).toContain("meta/v3.json");
+    expect(JSON.stringify(channels)).not.toMatch(/v[12]\.json/);
+    expect(rulesetContentSha256(v3)).toBe("31e3d3661f728e8deb7cbef214323766852ad92cb4c7f4c5c2bb1a90a4ec2ddc");
     expect(v3).toMatchObject({ version: 3, status: "draft", approval: { approver: "product owner", author_is_approver: false }, changes_from_v1: { derived_from: "meta/v1.json" } });
+    // Without the database's active state, the file alone cannot serve guidance.
     expect(load(v3, "guidance").kind).toBe("invalid");
   });
 

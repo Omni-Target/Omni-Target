@@ -5,6 +5,7 @@ import { buildEvidencePackage, parseStoredPackage, type EvidenceSource } from "@
 import { canonicalJson, sha256Hex } from "@/modules/briefs/evidence-package/canonical";
 import type { Logger } from "@/platform/logger";
 import { addMonthsUtc } from "./answers";
+import { registryAt } from "./corpus/harness";
 import { applicableQuestions, unresolvedAreaQuestions } from "./engine";
 import { buildPolicyEvidenceExtension, engineEvidence, type MirrorProduct, type MirrorReads, type MirrorVariant } from "./extension";
 import { factFingerprint, isKnownFactKey } from "./facts";
@@ -13,7 +14,6 @@ import {
   recordPolicyAnswer, recordPolicyAuthorisation, revokePolicyAnswer, revokePolicyAuthorisation, truncationRuleHolds,
   type AnswerSubmission, type OwnerResult, type OwnerSession, type PolicyOwnerDeps,
 } from "./owner";
-import { prepareRegistry } from "./registry";
 import {
   PolicyDatabaseError, type ActiveRulesetRow, type AnswerRow, type AnswerToRecord, type AuthorisationToRecord, type PolicyOwnerRepository, type StoredAuthorisationRow,
   type StoredPackage,
@@ -26,12 +26,13 @@ import { prepareTaxonomy } from "./taxonomy";
  * Phase 6.5, task 6.5-5: the owner's questions, answers and authorisation records. In-memory ports keep the 0067
  * functions' rules (the owner check, the product and package checks, automatic supersession, revocation, the
  * authorisation checks), so both the module's own checks and the functions' are exercised. The ruleset is the committed
- * v1 file as an in-memory "active" fixture: nothing is registered, approved or activated anywhere. Synthetic products only.
+ * v1 file as an in-memory "active" fixture: v1 itself is not registered, approved or activated anywhere. Synthetic products only.
  */
 const read = (path: string): unknown => JSON.parse(readFileSync(join(process.cwd(), "src/modules/policy", path), "utf8"));
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const V1 = read("rulesets/meta/v1.json") as Json;
-const registry = prepareRegistry(read("rulesets/channels.json"));
+// The committed registry names v3. These tests run v1's file, so their copy of the registry names v1.
+const registry = registryAt(read("rulesets/channels.json"), 1);
 const taxonomy = prepareTaxonomy(read("taxonomy/2026-08.json"));
 if (!taxonomy.ok || !registry.ok) throw new Error("governed files do not load");
 const TAXONOMY_SHA = taxonomy.taxonomy.sha256;
@@ -326,11 +327,12 @@ describe("the questions asked about a product (Phase 6.5, task 6.5-5)", () => {
     expect(world.writes).toEqual([]);
   });
 
-  it("serves only the governed active ruleset: none active, none activated in the lock (today's state) or another taxonomy fail closed", async () => {
+  it("serves only the governed active ruleset: none active, one the committed lock and registry do not name (v1) or another taxonomy fail closed", async () => {
     const { world, deps, tee } = setup();
     world.rulesets = [];
     expect(code(await questions(deps, tee))).toBe("policy_ruleset_missing");
     world.rulesets = [rowFor(META)];
+    // The committed files name v3, so a v1 row is refused.
     const unlocked: PolicyOwnerDeps = { ...deps, governance: committedGovernance };
     expect(code(await questions(unlocked, tee))).toBe("policy_ruleset_invalid");
     const submission = { productId: tee, channel: "meta", questionId: "composition_origin", questionVersion: 1, answer: ["none"], evidencePackageSha256: "0".repeat(64), factFingerprint: "0".repeat(64) };

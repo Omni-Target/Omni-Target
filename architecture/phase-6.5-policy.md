@@ -1,6 +1,6 @@
 # Phase 6.5: advertising policy eligibility and intelligence
 
-**Current status (2026-12-26), which replaces the older status below wherever they differ.** The baseline follows Meta's own advertising rules only: owner decision `META-ONLY-2026-12-25` replaces P21. It is ruleset v3, a draft. v1 is unchanged and is still the version `channels.json` names; v2 is unchanged and dormant. No ruleset is registered, approved in the lifecycle or activated, so no merchant sees a policy result. The G2 sample was reviewed, and v1 did not meet its thresholds; that result stays on record against v1. No further review of any kind is planned, and activating v3 no longer needs one (owner, 2026-12-26). What is left is the rule owner's signed steps, listed in "Meta-only baseline: ruleset v3".
+**Current status (2026-12-26), which replaces the older status below wherever they differ.** The baseline follows Meta's own advertising rules only: owner decision `META-ONLY-2026-12-25` replaces P21. It is ruleset v3, which the product owner registered, approved and activated in the staging database on 2026-12-26. The runtime wiring (the activation lock, `channels.json` naming v3, and `service.ts` loading both) is on branch `phase6.5/runtime-v3-lock`; until it is merged and deployed the service refuses the Meta channel. v1 is unchanged and no longer selected; v2 is unchanged and dormant. The G2 sample was reviewed, and v1 did not meet its thresholds; that result stays on record against v1. v3 has no G2 sample result and no independent policy review, none is planned, and activating it did not need one (owner, 2026-12-26). What is left is the close-out gate in "Activation and runtime wiring".
 
 **Status: Revision 3.2 approved on 2026-12-07, with P21 and P25 as recorded. Task 6.5-1 is complete (PR #99, merged into `staging`). Task 6.5-2 is complete (PR #100, merged into `staging` as `c2d7885`). Task 6.5-3 is complete (migrations 0067 and 0068, both applied to the staging database; PR #101, merged into `staging` as `71ed724`). Task 6.5-4 is complete (no migration; PR #102, merged into `staging` as `96f583e`). Task 6.5-5 is complete (no migration; PR #103, merged into `staging` as `44f699f`). Task 6.5-6 is complete (no migration; PR #104, merged into `staging` as `1b2906d`). Its G2 close-out is the active work package, authorised by the owner on 2026-12-16 (decisions D2, D3, D4, D6, D7 and D8; see the approval record). PR 1 of it is complete: decision D1, migration 0069 and the `policy_operator` role, merged into `staging` as `328e50d` (PR #106), with 0069 applied to staging and verified (49 of 49 checks). PR 2, the private sample evidence, is complete: merged into `staging` as `b9a47c8` (PR #107). OT-ONEOFF-01, a standalone item outside this phase's tasks, changes the policy service and the owner endpoints under approvals RA-3 and RA-6, and its Meta recommendation (PR D; approvals RA-1, OA-2 and OA-3) calls the service (see "OT-ONEOFF-01: changes to the policy modules"). G2 is held at the pre-activation state: staging has no product the sample could draw, no signer or evidence recipient is provisioned, and every ruleset lifecycle operation and the runtime lock stay separately gated. The product owner's G1 decisions of 2026-12-08 are recorded below, including the close-out: G1 is complete except P22, which stays open for the 6.5-6 gate. Physical gaming equipment is excluded from P21-2, and the gambling signal vocabulary keeps only the six exact P21-2 phrases (G1-15-A1). G2 has not taken place: the Meta ruleset is a draft, no database holds it, and nothing activates it. Completing G1 approves no future capability, and each task needs its own authorisation (P24).**
 
@@ -14,7 +14,8 @@
 - **Task 6.5-6 close-out, PR 1** (decision D1: the lifecycle functions move to `policy_operator`, and the `--execute` checkout guard is hardened): branch `phase6.5/pr1-policy-operator-role`, from `staging` at `5385c12`. Migration `0069_policy_operator_role`, applied to staging on 2026-12-16 and verified. Merged into `staging` as `328e50d` (PR #106, head `171d776`) on 2026-12-16; post-merge CI run 49689104955 green. See "Task 6.5-6 close-out, PR 1".
 - **Task 6.5-6 close-out, PR 2** (decisions D2 to D4: the sample report stays private, encrypted and archived; the authority record carries its digest and its exact public summary): branch `phase6.5/pr2-private-evidence`, from `staging` at `328e50d`. No migration. Merged into `staging` as `b9a47c8` (PR #107, head `40b7612`) on 2026-12-16; post-merge CI run 49704947397 green. See "Task 6.5-6 close-out, PR 2".
 - **Meta-only baseline** (ruleset v3, its corpus, tests and source register; the P21 restrictions removed): branch `phase6.5/meta-only-v3`, from `staging` at `fe362be`. No migration. See "Meta-only baseline: ruleset v3", [the source register](phase-6.5-meta-source-register.md) and [the coverage report](phase-6.5-coverage-report.md).
-- **The Meta ruleset is a draft.** Nothing activates it, and no `rulesets/activated.json` exists. The 6.5-4 service calls the engine on demand, but no route, page or job calls the service, and it refuses every database ruleset while no lock is committed. The 6.5-5 owner endpoints resolve the same chain, so until G2 activates a ruleset they show no questions and record no answer or authorisation record. No ruleset is registered in the staging database.
+- **Activation and runtime wiring** (v3's lock, registry entry and loading): branch `phase6.5/runtime-v3-lock`, from `staging` at `e241f9a`. No migration. See "Activation and runtime wiring".
+- **Until 2026-12-26 (history): the Meta ruleset was a draft.** Nothing activated it, and no `rulesets/activated.json` existed. The 6.5-4 service calls the engine on demand, but no route, page or job calls the service, and it refuses every database ruleset while no lock is committed. The 6.5-5 owner endpoints resolve the same chain, so until G2 activates a ruleset they show no questions and record no answer or authorisation record. No ruleset is registered in the staging database.
 
 ## Task results
 
@@ -343,7 +344,7 @@ The product owner is the approver. The principal agent drafted the ruleset and r
 - verification of crypto trading-platform authorisations; no workflow exists;
 - the 6.5-6 staging sample and its design.
 
-`rulesets.test.ts` asserts this list, and that no `rulesets/activated.json` exists.
+`rulesets.test.ts` asserts this list, and that the activation lock never names v1.
 
 **Staging sample (planning only, no action taken).**
 - The owner prefers a bounded, representative dev-store sample to a bulk re-sync of omni-beta's 99,927 products. The sample is subject to 6.5-6's sampling design.
@@ -1430,7 +1431,7 @@ None of this satisfies E1. Nothing calls the service yet, so no merchant flow is
   - name no metaobject field, since field types are not mirrored (see "Metaobject field types");
   - record a source review time;
   - load for guidance: active, and not approved by its author.
-- **The lock file is not committed.** The specification creates `rulesets/activated.json` at activation. The accepted 6.5-1 tests and this document treat its absence as "nothing is activated" while the ruleset is a draft. Task 4 therefore commits no lock. The service's committed governance has an empty lock (`NO_ACTIVATED_RULESETS`), so any active database ruleset is refused as `policy_ruleset_invalid`. Task 6.5-6 commits the lock at activation and loads it in `committedGovernance`. A Verify test checks that every entry of a committed lock hashes to its file.
+- **The lock file is not committed (until 2026-12-26; see "Activation and runtime wiring").** The specification creates `rulesets/activated.json` at activation. The accepted 6.5-1 tests and this document treat its absence as "nothing is activated" while the ruleset is a draft. Task 4 therefore commits no lock. The service's committed governance has an empty lock (`NO_ACTIVATED_RULESETS`), so any active database ruleset is refused as `policy_ruleset_invalid`. Task 6.5-6 commits the lock at activation and loads it in `committedGovernance`. A Verify test checks that every entry of a committed lock hashes to its file.
 - **Freshness (P6, FR22).**
   - The sources' warning and hard limit are measured from the database's oldest source review (`policy_ruleset_oldest_source_review`, 0067), using the content's `review_warning_days` (60) and `hard_limit_days` (90).
   - A no-change review restores freshness without changing content.
@@ -1745,7 +1746,7 @@ The numbers are in [the coverage report](phase-6.5-coverage-report.md).
 
 #### The operator command
 
-Run from a checkout: `pnpm exec tsx --tsconfig scripts/ops/policy/tsconfig.json scripts/ops/policy/ruleset.ts <command> …`.
+Run from a checkout: `node node_modules/.pnpm/node_modules/tsx/dist/cli.mjs --tsconfig scripts/ops/policy/tsconfig.json scripts/ops/policy/ruleset.ts <command> …`. (`pnpm exec tsx` is not found in a clean clone, because `tsx` is not a direct dependency.)
 
 | Command | What it does |
 |---|---|
@@ -1892,6 +1893,7 @@ No review file was written, because the sample was empty.
 4. **Every operation needs a record signed by the rule owner, not only activation and freshness review.** Registration, approval and retirement need one too. Approval also needs the corpus gate.
 5. **The lock is committed by a PR after activation.** Between activation and that merge, the service refuses the active ruleset (fail closed).
    - That PR also changes `committedGovernance`, which still uses `NO_ACTIVATED_RULESETS`, to import the committed `rulesets/activated.json`.
+   - Done on 2026-12-26 for v3 (see "Activation and runtime wiring").
    - This task does not make that change: a build cannot import a lock file that does not exist yet, and committing an empty lock would contradict the 6.5-1 tests, which treat its absence as "nothing activated".
 6. **The rule owner's identity** is the name the reviewed file's `approval.approver` gives ("product owner"). As first delivered, the command only compared that name with `--actor` and the record, and could not authenticate a person. **Superseded by the PR #104 remediation:** the rule owner is now authenticated by signature, under the key the trust root assigns to that name.
 
@@ -2364,7 +2366,7 @@ A page for the two reviewers to label the sample, in place of editing JSON by ha
 
 **Superseded on 2026-12-25 by the Meta-only baseline (ruleset v3), and dormant.** The file and its corpus stay as they are. G2-AM-3 has no next sample to apply to. The rest of this section is as written on 2026-12-24.
 
-**State:** `rulesets/meta/v2.json` is a draft. `channels.json` still names v1, so no product decision reads v2. It is not registered, approved in the lifecycle or activated.
+**State:** `rulesets/meta/v2.json` is a draft. `channels.json` has never named v2 (it names v3 since 2026-12-26), so no product decision reads it. It is not registered, approved in the lifecycle or activated.
 
 **Why.** v1 asks its questions by category. Every garment is asked which species it is made of and what its design shows, whatever its listing says. The questions protect against a few products and are put to all of them.
 
@@ -2409,7 +2411,7 @@ The corpus structure, harness, property and mutation tests run for both versions
 
 **Decision (`META-ONLY-2026-12-25`).** Omnitarget's baseline follows Meta's Advertising Standards and published advertising requirements. It adds no prohibition of its own. This replaces P21, and P22's place in the close-out: the owner approved the policy direction and asked for no further external review, reviewer questionnaire, sample or policy-content approval. Omnitarget-specific hardening is a later phase.
 
-**State.** `rulesets/meta/v3.json`, canonical SHA-256 `31e3d3661f728e8deb7cbef214323766852ad92cb4c7f4c5c2bb1a90a4ec2ddc`, is a draft. It is not in `channels.json`, not registered, not approved in the lifecycle and not activated. No product decision reads it.
+**State.** `rulesets/meta/v3.json`, canonical SHA-256 `31e3d3661f728e8deb7cbef214323766852ad92cb4c7f4c5c2bb1a90a4ec2ddc`, is active in the staging database since 2026-12-26 and is the version `channels.json` names. The file keeps its `"status": "draft"`, which is part of the signed content; the lifecycle is recorded in the database. See "Activation and runtime wiring".
 
 #### What each result means
 
@@ -2498,9 +2500,9 @@ The loader refuses such a requirement without words to ask on, without an outcom
 
 | Version | Policy | State | SHA-256 |
 |---|---|---|---|
-| v1 | Meta's rules plus P21 | Draft; the version `channels.json` names; unchanged | `177f37a1…6144` |
+| v1 | Meta's rules plus P21 | Draft; never registered; unchanged; no longer named by `channels.json` | `177f37a1…6144` |
 | v2 | v1, asking fewer questions (V2-1 to V2-3) | Draft, dormant; unchanged | `4ab4b5ec…3c1f` |
-| v3 | Meta's rules only | Draft; the baseline this decision asks for | `31e3d366…2ddc` |
+| v3 | Meta's rules only | Active on staging since 2026-12-26; the version `channels.json` and the lock name | `31e3d366…2ddc` |
 
 v3 is generated from v1, not from v2. It uses the engine feature merged with v2, and its word lists started from those written for v2. `ruleset-v3.test.ts` pins the v1 and v2 hashes.
 
@@ -2542,14 +2544,46 @@ The owner ruled out another reviewer, sample or reconciliation, and asked for a 
 
 **Database.** No migration is needed. `policy_activate_ruleset` (0067) never asked for sample evidence: it checks the approved state, author and approver, the commit, the hash, freshness and the limitations statement, and 0069 lets only `policy_operator` call it. `ruleset.db.test.ts` takes a Meta-only ruleset through the whole lifecycle under those functions.
 
-#### What activation still needs
+#### Activation and runtime wiring (2026-12-26; no migration)
 
-1. Merge this change into `staging`, where the ruleset commit must be.
-2. The rule owner adds their public key to the trust root, and signs three records: register, approve and activate. All of it can go in one pull request.
-3. The rule owner runs the three commands. The steps are in [the policy-approvals README](policy-approvals/README.md), "Operating v3".
-4. A last pull request commits `rulesets/activated.json`, points `channels.json` at v3 and loads both in `service.ts`. Until then the service refuses the Meta channel.
+These are two separate steps. Activation is a state in the database, which only the rule owner's signed command can make. The wiring is code. The service answers for Meta only when both agree.
 
-Steps 2 and 3 are the owner's alone. The sources' hard freshness limit is 2027-03-07. After it, activation is refused until the oldest sources (Shopify's and the Graph API changelog, read 2026-12-07) are read again. A freshness review of an active ruleset still needs a second person's signature (`source_reviewer`); a new version with sources read again does not.
+**Activation: done, on staging only.** PR #117 merged v3 (`fa6e73f`), and PR #118 merged the owner's public key and three signed records (`e241f9a`). The product owner then ran the three commands from a clean clone:
+
+| Operation | At (UTC) | Result |
+|---|---|---|
+| Register | 2026-12-26 09:50:33 | Database record ID 1, Meta v3, commit `fa6e73f7574a7f94d81ef1df96d690123bf3b225` |
+| Approve | 2026-12-26 09:51:02 | Approver: product owner; reference `meta-v3-approve.json@e241f9a…` |
+| Activate | 2026-12-26 09:51:29 | Active, SHA-256 `31e3d3661f728e8deb7cbef214323766852ad92cb4c7f4c5c2bb1a90a4ec2ddc`, limitations recorded |
+
+The principal agent ran none of them. It read the state afterwards with the read-only `status` and `lock` commands: v3 is the only registered ruleset, and the grants on the five functions are exactly 0069's.
+
+**What it doesn't mean.** The signatures are administrative. No independent policy review of v3 took place, and v3 has no G2 sample result; v1's failed sample stays on record against v1. Nothing here is Meta's approval.
+
+**Runtime wiring: branch `phase6.5/runtime-v3-lock`.**
+
+- `rulesets/activated.json` holds exactly what `ruleset.ts lock` printed from the database: v3's version, path, commit and SHA-256.
+- `channels.json` names `meta/v3.json`, and its status is `active`. No other channel entry changed. The registry's hash is an input to every assessment key, so it changes; no earlier assessment for Meta exists that this could affect, because the service always refused the channel.
+- `service.ts` loads the lock through `prepareLock`, and v3's file next to v1's. v1 stays readable but can't be selected.
+- **The fail-closed checks did not change.** The database row, the registry, the lock, the commit and the file's content must all agree, and the sources must be fresh. A v1 row, another commit, an edited file or a wrong hash is refused as `policy_ruleset_invalid`.
+- The finished G2 sample's tools (`sample-governance.ts`) read v1 through a copy of the registry that names it, as the tests for v1 and v2 do.
+- **Checked before the merge:** `ruleset.ts verify --channel meta`, read-only, with this branch's files against staging's real row, prints `ready`.
+
+**What the wiring opens once it is deployed.** No page calls these endpoints yet, but a signed-in user can.
+
+- The owner endpoints (`/api/policy/*`) answer for Meta under v3.
+- `POST /api/meta/recommendation` passes its channel check. If a product then reaches the policy check with no usable stored evidence package, capture needs 0070, which is not applied to staging. The request ends in the same 503 `policy_channel_unavailable` as before, but only after recording an economics run and a Phase 5 assessment, which can include Meta interest research.
+- Brief generation is not gated until PR #113.
+
+**The remaining close-out gate.** Phase 6.5 closes when all of these are true:
+
+1. The owner approves the merge of `phase6.5/runtime-v3-lock` into `staging`. It also deploys the staging site.
+2. CI on `staging` is green and the site is deployed.
+3. `ruleset.ts verify --channel meta` prints `ready` at the new `staging` tip.
+
+Applying 0070 to 0072 and merging PR #113 are separate decisions and are not part of this gate.
+
+**Freshness.** The sources are due for review on 2027-02-05, and their hard limit is 2027-03-07. After it the service refuses the channel until the oldest sources (Shopify's and the Graph API changelog, read 2026-12-07) are read again. A freshness review of an active ruleset still needs a second person's signature (`source_reviewer`); a new version with sources read again does not.
 
 #### Where hardening could go later
 
@@ -2915,3 +2949,6 @@ A brief rests on a policy assessment, and the assessment on the shop's catalogue
   - the signed owner operations for registration, approval and activation stay required.
 
   It replaces the "activation evidence" item the entry above left open. Still separately gated: merging the pull request; the trust root; registration, approval and activation; the registry change; applying 0070 to 0072; merging PR #113.
+- **2026-12-26 (activation and runtime wiring):** The product owner registered, approved and activated ruleset v3 on staging with three signed records, and authorised the runtime wiring: the lock, `channels.json` naming v3, and `service.ts` loading both. See "Activation and runtime wiring".
+
+  Still separately gated: merging the wiring; applying 0070 to 0072; merging PR #113; anything on production.

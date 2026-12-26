@@ -3,11 +3,10 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { answerSnapshot } from "./answers";
 import type { AssessmentRequest, PolicyAnswerRecord, PolicyAuthorisationRecord, PolicyProductEvidence } from "./contract";
-import { CORPUS_ASSESSED_AT, corpusAnswers, corpusEvidence, type CorpusFile, type CorpusProduct } from "./corpus/harness";
+import { CORPUS_ASSESSED_AT, corpusAnswers, corpusEvidence, registryAt, type CorpusFile, type CorpusProduct } from "./corpus/harness";
 import { decide, type PolicyContext, type PolicyResult } from "./decision";
 import { categoryCoverage, evaluatePolicy, targetingFor } from "./engine";
 import { factFingerprint, KNOWN_FACT_KEYS } from "./facts";
-import { prepareRegistry } from "./registry";
 import { loadRuleset, rulesetContentSha256 } from "./ruleset";
 import { prepareTaxonomy } from "./taxonomy";
 
@@ -19,7 +18,8 @@ const root = process.cwd();
 const read = (path: string): unknown => JSON.parse(readFileSync(join(root, "src/modules/policy", path), "utf8"));
 const content = read("rulesets/meta/v1.json") as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const taxonomy = prepareTaxonomy(read("taxonomy/2026-08.json"));
-const registry = prepareRegistry(read("rulesets/channels.json"));
+// The committed registry names v3. These tests run v1's file, so their copy of the registry names v1.
+const registry = registryAt(read("rulesets/channels.json"), 1);
 const loadContext = (c: unknown): PolicyContext => ({
   registry,
   ruleset: loadRuleset({ kind: "loaded", path: "meta/v1.json", content: c, recorded_sha256: rulesetContentSha256(c), lifecycle: "draft", purpose: "corpus_evaluation" }, taxonomy),

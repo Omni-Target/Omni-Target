@@ -593,7 +593,7 @@ describe("activating a Meta-only ruleset (owner decision META-ONLY-2026-12-25): 
     expect(JSON.stringify(plan.call.summary)).not.toMatch(/second_reviewer|sample|g2/i);
   });
 
-  it("passes its own corpus while the committed registry still names another version", () => {
+  it("passes its own corpus only on a registry that names it", () => {
     const state = loadRuleset({ kind: "loaded", path: "meta/v3.json", content: v3, recorded_sha256: V3_SHA, lifecycle: "draft", purpose: "corpus_evaluation" }, prepareTaxonomy(read("taxonomy/2026-08.json")));
     if (state.kind !== "ready") throw new Error(state.kind);
     const files = readdirSync(join(process.cwd(), "src/modules/policy/corpus/meta-v3")).map((name) => ({ name, content: read(`corpus/meta-v3/${name}`) as CorpusFile }));

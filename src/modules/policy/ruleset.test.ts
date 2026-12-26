@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { registryAt } from "./corpus/harness";
 import { decide } from "./decision";
-import { prepareRegistry } from "./registry";
 import { loadRuleset, RULE_BASES, rulesetContentSha256, type RulesetSource } from "./ruleset";
 import { prepareTaxonomy, taxonomySnapshotSha256 } from "./taxonomy";
 
@@ -190,7 +190,8 @@ describe("requirements_when_signalled (ruleset v2)", () => {
 // The re-hash test clones, hashes and loads 204 rulesets: about 2 s alone, several times that on a busy CI runner, so the
 // default 5 s per test is too tight (it timed out on CI run 48813028086).
 describe("FR24: every rule is sourced", { timeout: 60_000 }, () => {
-  const registry = prepareRegistry(read("rulesets/channels.json"));
+  // A registry that names v1, so that a refusal below is the ruleset's own fault and not a mismatch with the committed v3.
+  const registry = registryAt(read("rulesets/channels.json"), 1);
   const product = {
     product_id: 1, category_id: "aa-1-13-8", category_name: null, title: "Plain cotton crew-neck tee", description_excerpt: "", description_truncated: false,
     product_type: "", tags: [], vendor: "", option_names: ["Title"], shopify_updated_at: "2026-12-01T00:00:00.000Z", is_bundle: false,
