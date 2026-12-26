@@ -34,13 +34,20 @@ const check = (o: { root?: TrustRoot; role?: "rule_owner" | "p22_second_reviewer
   });
 
 describe("the committed trust root", () => {
-  it("is provisioned with no key, so every signature check fails closed until the owner adds one", () => {
+  it("lists the product owner's key as rule_owner and nobody else's, so any other key's signature is refused", () => {
     const committed = parseTrustRoot(JSON.parse(readFileSync(join(process.cwd(), TRUST_ROOT_PATH), "utf8")));
-    expect(committed).toEqual({ ok: true, root: { signers: [] } });
-    if (!committed.ok) return;
-    const result = check({ root: committed.root });
-    expect(result).toMatchObject({ ok: false, problem: expect.stringMatching(/names no key for rule_owner product owner; the owner must provision it/) });
+    if (!committed.ok) throw new Error(committed.problems.join("; "));
+    expect(committed.root.signers).toMatchObject([
+      { person: "product owner", principal: "rule-owner", roles: ["rule_owner"], fingerprint: "SHA256:g+chqUqyUxsDkcvd0Lpf0gMPB0bkFlKZJbqL6pL9teQ" },
+    ]);
+    // The test's own key signs as the product owner: the committed root doesn't know it.
+    expect(check({ root: committed.root })).toMatchObject({ ok: false, problem: expect.stringMatching(/the signature is not rule_owner product owner's/) });
     expect(personFor(committed.root, "p22_second_reviewer")).toBeNull();
+    expect(personFor(committed.root, "source_reviewer")).toBeNull();
+  });
+
+  it("with no key, fails every signature check closed", () => {
+    expect(check({ root: { signers: [] } })).toMatchObject({ ok: false, problem: expect.stringMatching(/names no key for rule_owner product owner; the owner must provision it/) });
   });
 
   it("refuses a missing, malformed or ambiguous trust root", () => {

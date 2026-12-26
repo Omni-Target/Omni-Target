@@ -1,0 +1,13 @@
+{
+  "schema": "omnitarget.policy.ruleset-authority.v3",
+  "operation": "register",
+  "channel": "meta",
+  "version": 3,
+  "ruleset_path": "meta/v3.json",
+  "ruleset_commit": "fa6e73f7574a7f94d81ef1df96d690123bf3b225",
+  "content_sha256": "31e3d3661f728e8deb7cbef214323766852ad92cb4c7f4c5c2bb1a90a4ec2ddc",
+  "author": "principal agent (Claude), for the rule owner",
+  "rule_owner": "product owner",
+  "signed_at": "2026-12-26T09:14:19Z",
+  "expires_at": "2027-01-25T09:14:19Z"
+}
