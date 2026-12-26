@@ -151,7 +151,7 @@ export function BriefView({
       return {
         ...bd.aiInsights,
         creative_hooks: recoveredHooks ?? bd.creative_hooks ?? bd.aiInsights.creative_hooks,
-        creative_hooks_status: recoveredHooks?.length === 3
+        creative_hooks_status: recoveredHooks?.length
           ? "generated"
           : bd.aiInsights.creative_hooks_status,
         advantage_plus_guidance:
@@ -161,7 +161,7 @@ export function BriefView({
     if (recoveredHooks || bd.creative_hooks || bd.advantage_plus_guidance) {
       return {
         creative_hooks: recoveredHooks ?? bd.creative_hooks,
-        creative_hooks_status: recoveredHooks?.length === 3 ? "generated" : undefined,
+        creative_hooks_status: recoveredHooks?.length ? "generated" : undefined,
         advantage_plus_guidance: bd.advantage_plus_guidance,
       } as AiInsights;
     }
@@ -331,8 +331,8 @@ export function BriefView({
         }),
       });
       const result = await response.json();
-      if (!response.ok || !Array.isArray(result.creative_hooks) || result.creative_hooks.length !== 3) {
-        throw new Error(result.error || "Could not generate three usable hooks. Please try again.");
+      if (!response.ok || !Array.isArray(result.creative_hooks) || result.creative_hooks.length === 0) {
+        throw new Error(result.error || "Could not generate usable hooks. Please try again.");
       }
       setLocalRecoveredHooks((current) => ({ ...current, [activeVersionId]: result.creative_hooks }));
       queryClient.invalidateQueries({ queryKey: BRIEFS_QUERY_KEY });

@@ -109,16 +109,17 @@ describe("financial figures come only from the economics engine (Phase 4, task 8
     expect(offenders).toEqual([]);
   });
 
-  it("no file that calls a language model imports the economics engine, except the brief route, which runs it after every model call", () => {
+  it("no file that calls a language model imports the economics engine, except the brief route, which runs it before any model call", () => {
     const offenders = files.filter((file) => usesAnthropic(file.text) && /@\/modules\/economics\//.test(file.text) && file.path !== "app/api/campaigns/generate/route.ts")
       .map((file) => file.path);
     expect(offenders).toEqual([]);
     const route = files.find((file) => file.path === "app/api/campaigns/generate/route.ts")!.text;
     expect(usesAnthropic(route)).toBe(true);
-    const lastModelCall = Math.max(route.lastIndexOf("messages.create("), route.lastIndexOf("callModel("), route.lastIndexOf("generateRecommendations("), route.lastIndexOf("generateCreativeHooksOnly("));
-    const economics = route.indexOf("economicsForBrief(");
-    expect(lastModelCall).toBeGreaterThan(0);
-    expect(economics).toBeGreaterThan(lastModelCall);
+    // Merchant-led revision (2026-12-26): the decisions are made once, by the engines, before a model writes; it reads them as context.
+    expect(route.match(/economicsForBrief\(/g)).toHaveLength(1);
+    expect(route.indexOf("economicsForBrief(")).toBeLessThan(route.indexOf("callModel("));
+    // The engine that calls the models gets the results as text and cannot reach the engines.
+    expect(imports(files.find((file) => file.path === "lib/insights-engine.ts")!.text).filter((specifier) => /modules\/(economics|intelligence)/.test(specifier))).toEqual([]);
   });
 });
 
@@ -147,17 +148,16 @@ describe("locations, channels and interests never come from the AI (Phase 5, tas
     expect(files.some((file) => file.path === "lib/meta-interest-resolver.ts" || /meta-interest-resolver/.test(file.text))).toBe(false);
   });
 
-  it("no file that calls a language model uses the intelligence module, except the brief route, which assesses after every model call", () => {
+  it("no file that calls a language model uses the intelligence module, except the brief route, which assesses before any model call", () => {
     const offenders = files.filter((file) => usesModel(file.text) && /@\/modules\/intelligence\//.test(file.text) && file.path !== "app/api/campaigns/generate/route.ts")
       .map((file) => file.path);
     expect(offenders).toEqual([]);
     const route = text("app/api/campaigns/generate/route.ts");
     expect(usesModel(route)).toBe(true);
-    const lastModelCall = Math.max(route.lastIndexOf("messages.create("), route.lastIndexOf("callModel("), route.lastIndexOf("generateRecommendations("), route.lastIndexOf("generateCreativeHooksOnly("));
     const economics = route.indexOf("economicsForBrief(");
     const assessment = route.indexOf("assessmentForBrief(");
-    expect(lastModelCall).toBeGreaterThan(0);
-    expect(assessment).toBeGreaterThan(lastModelCall);
+    expect(route.match(/assessmentForBrief\(/g)).toHaveLength(1);
+    expect(assessment).toBeLessThan(route.indexOf("callModel("));
     expect(assessment).toBeGreaterThan(economics);   // it quotes the run the economics engine has just recorded
   });
 });

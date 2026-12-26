@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import type { StoreData } from "./store-data";
+import type { BriefWriting } from "./insights-engine";
 
 const createMessage = vi.hoisted(() => vi.fn());
 vi.mock("@anthropic-ai/sdk", () => ({
@@ -14,12 +15,24 @@ vi.mock("@/platform/ai/records", () => ({
   settleAttempt: async (id: string | null, outcome: string) => { records.settled.push([id, outcome]); },
 }));
 
-import { generateCreativeHooksOnly, generateRecommendations, generateTargetingProfile } from "./insights-engine";
+import { briefTarget, generateCreativeHooksOnly, generateRecommendations, generateTargetingProfile, siblingCatalog } from "./insights-engine";
+import { startGenerationRun } from "@/platform/ai/gateway";
 
 const DEMOGRAPHICS = { gender: "All", demographic_justification: "Broad.", age_min: 25, age_max: 44, age_reasoning: "Core buyers." };
 /** A finished structured answer (Phase 6, task 5). */
 const answer = (value: unknown, usage = { input_tokens: 100, output_tokens: 30 }) =>
   ({ usage, stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(value) }] });
+/** The brief a step writes for: the product's own words, no offer and no policy. */
+const writingFor = (store: StoreData, product: StoreData["products"][number]): BriefWriting => ({
+  rulesAt: () => ({
+    target: briefTarget(product), catalog: siblingCatalog(store),
+    evidence: {
+      title: product.name, category: null, merchant: [{ id: "description", source: "catalogue", key: null, text: product.description ?? "" }],
+      offers: { facts: [], unavailable: null }, policies: { facts: [], unavailable: null },
+    },
+  }),
+  context: { campaign: { brandName: "KASA", goal: "Drive Website Sales", audience: "Broad", tone: "Let AI decide", notes: null }, decisions: null },
+});
 const HOOKS = [
   {
     angle: "Problem / Friction",
@@ -41,7 +54,7 @@ const HOOKS = [
   },
 ];
 
-it("auto-recovers verified creative hooks when first-pass hooks are missing or rejected by validator", async () => {
+it("for a brief, returns the hooks as written, so that one correction covers them and the copy together", async () => {
   const product: StoreData["products"][number] = {
     id: "pants-1",
     name: "Ego Pants (Noir)",
@@ -72,25 +85,19 @@ it("auto-recovers verified creative hooks when first-pass hooks are missing or r
     generated_at: "2026-09-26T00:00:00.000Z",
   } as StoreData;
 
-  // First call (Advantage+ unified profile) returns empty hooks
-  // Second call (auto-recovery via generateCreativeHooksOnly) returns 3 verified hooks
-  createMessage
-    .mockReset()
-    .mockResolvedValueOnce(answer({ demographics: DEMOGRAPHICS, creative_hooks: [] }))
-    .mockResolvedValueOnce(answer({ creative_hooks: HOOKS }));
+  createMessage.mockReset().mockResolvedValueOnce(answer({ demographics: DEMOGRAPHICS, creative_hooks: HOOKS.slice(0, 2) }));
 
-  const profile = await generateTargetingProfile(store, 1, 50, null, product);
+  const profile = await generateTargetingProfile(store, 1, 50, null, product, null, undefined, writingFor(store, product));
 
-  // Both calls occurred seamlessly without requiring manual user retry
-  expect(createMessage).toHaveBeenCalledTimes(2);
-  // Each went through the gateway: one record per attempt, in order, and the model's empty hooks were settled.
-  expect(records.rows.slice(-2).map((row) => [row.step, row.attempt, row.outcome])).toEqual([["targeting", 1, "ok"], ["hooks_recovery", 1, "ok"]]);
-  expect(profile.creative_hooks).toHaveLength(3);
-  expect(profile.creative_hooks_status).toBe("generated");
-  expect(profile.creative_hooks[0].angle).toBe("Problem / Friction");
+  expect(createMessage).toHaveBeenCalledTimes(1);
+  // One record, and what the rules found in the first answer: a hook is missing.
+  expect(records.rows.slice(-1).map((row) => [row.step, row.attempt, row.outcome])).toEqual([["targeting", 1, "ok"]]);
+  expect(records.settled.at(-1)).toEqual([`record-${records.rows.length}`, "hooks_unusable"]);
+  expect(profile.creative_hooks).toEqual(HOOKS.slice(0, 2));
+  expect(profile.generation_status).toBe("generated");
 });
 
-it("falls back gracefully when both initial pass and auto-recovery fail validation", async () => {
+it("without a brief (the retired endpoint), leaves out what breaks a rule and falls back when nothing is left, in one call", async () => {
   const product: StoreData["products"][number] = {
     id: "pants-1",
     name: "Ego Pants (Noir)",
@@ -121,16 +128,15 @@ it("falls back gracefully when both initial pass and auto-recovery fail validati
     generated_at: "2026-09-26T00:00:00.000Z",
   } as StoreData;
 
-  // Both calls return invalid/empty hooks
-  createMessage.mockReset()
-    .mockResolvedValueOnce(answer({ demographics: { ...DEMOGRAPHICS, age_min: 13 }, creative_hooks: [] }))
-    .mockResolvedValueOnce(answer({ creative_hooks: [] }));
+  createMessage.mockReset().mockResolvedValueOnce(answer({ demographics: DEMOGRAPHICS, creative_hooks: [{ ...HOOKS[0], on_screen_text: "Certified organic linen." }, HOOKS[1], HOOKS[2]] }));
+  expect((await generateTargetingProfile(store, 1, 50, null, product)).creative_hooks).toEqual(HOOKS.slice(1));
+
+  createMessage.mockReset().mockResolvedValueOnce(answer({ demographics: { ...DEMOGRAPHICS, age_min: 13 }, creative_hooks: [] }));
 
   const profile = await generateTargetingProfile(store, 1, 50, null, product);
 
-  expect(createMessage).toHaveBeenCalledTimes(2);
-  // The recovery attempt completed but its hooks failed validation: its record says so.
-  expect(records.settled.at(-1)).toEqual([`record-${records.rows.length}`, "hooks_unusable"]);
+  expect(createMessage).toHaveBeenCalledTimes(1);
+  expect(records.settled.at(-1)).toEqual([`record-${records.rows.length}`, "targeting_unusable"]);
   expect(profile.generation_status).toBe("fallback");   // an age under 18 is never used
   expect(profile.demographics).toMatchObject({ gender: "All", age_min: 25, age_max: 44 });
   expect(profile.creative_hooks_status).toBe("fallback");
@@ -170,7 +176,8 @@ it("generateCreativeHooksOnly standalone recovery succeeds and asks for structur
 
   createMessage.mockReset().mockResolvedValue(answer({ creative_hooks: HOOKS }, { input_tokens: 45, output_tokens: 110 }));
 
-  const recoveredHooks = await generateCreativeHooksOnly(store, product);
+  const run = startGenerationRun({ requestId: "r-1", workspaceId: null, userId: null, budgetMs: 45_000 });
+  const recoveredHooks = await generateCreativeHooksOnly(product, null, writingFor(store, product), run);
   expect(recoveredHooks).toHaveLength(3);
   expect(createMessage).toHaveBeenCalledTimes(1);
   expect(createMessage.mock.calls[0][0]).toMatchObject({

@@ -161,7 +161,7 @@ it("runs the brief-generation baseline over the common dataset", async () => {
     });
     if (context.attempts.some((attempt) => /run_not_open|task_allocation|run_limit|phase_limit|journal_/.test(attempt.error ?? ""))) stopped = true;
 
-    const commit = context.commit as { p_copy?: Record<string, string | null>; p_response?: Record<string, unknown>; p_evidence?: { sha256?: string } | null } | null;
+    const commit = context.commit as { p_copy?: Record<string, string | null>; p_response?: Record<string, unknown>; p_context?: { corrections?: { omitted?: Array<{ what: string }> } }; p_evidence?: { sha256?: string } | null } | null;
     const copy = commit?.p_copy ? {
       headline: commit.p_copy.headline, primaryText: commit.p_copy.primary_text, description: commit.p_copy.description,
       cta: commit.p_copy.cta, copywriterNote: commit.p_copy.copywriter_note, angleUsed: commit.p_response?.angleUsed ?? null,
@@ -174,6 +174,8 @@ it("runs the brief-generation baseline over the common dataset", async () => {
       failure_category: failureCategory(status, error, context, typeof reply.code === "string" ? reply.code : null), latency_ms: Date.now() - started,
       copy, hooks: commit?.p_response?.creative_hooks ?? null,
       steps, copy_first_pass: status === 200 && !steps.copy_retry, hooks_recovered: Boolean(steps.hooks_recovery),
+      // What the correction could not fix, and the brief went out without (merchant-led revision, 2026-12-26).
+      omissions: commit?.p_context?.corrections?.omitted?.map((one) => one.what) ?? null,
       cost_micros: context.attempts.reduce((sum, attempt) => sum + attempt.settled_micros, 0),
       reserved_micros: context.attempts.reduce((sum, attempt) => sum + attempt.reserved_micros, 0),
       stop_reasons: context.attempts.map((attempt) => attempt.stop_reason),

@@ -1,7 +1,5 @@
 import type { MetaRecommendations } from "@/lib/insights-engine";
 import { HOOKS_CONTRACT, type HookOutput } from "@/modules/creative/output-schema";
-import { hookSetErrors, ruleIds } from "@/modules/creative/structure";
-import { checkClaims, claimRuleIds, hookClaimTexts, type ClaimEvidence } from "@/modules/creative/claims";
 
 /** A voice change should reuse the product's saved audience, budget and hooks. */
 export function reusableRecommendationsFromVersions(
@@ -29,23 +27,22 @@ export function reusableRecommendationsFromVersions(
 
 /** Hooks the merchant recovered for a saved version replace its own, as the brief page shows them. */
 function withRecoveredHooks(insights: MetaRecommendations, recovered: unknown): MetaRecommendations {
-  return Array.isArray(recovered) && recovered.length === 3
+  return Array.isArray(recovered) && recovered.length > 0
     ? { ...insights, creative_hooks: recovered, creative_hooks_status: "generated" }
     : insights;
 }
 
 /**
- * Whether saved hooks may go into a new version (Phase 6, tasks 5 and 6). They may be older than today's rules, and an offer
- * or a policy they state may have changed, so they are held to both here: the contract's shape and angles, exactly three,
- * distinct angles, the text limits, and every claim against the evidence as it is now. Hooks that break one are not
- * repaired or cut; the result names what they break, never their text.
+ * The hooks a version can start from (Phase 6, tasks 5 and 6): those with today's shape and an angle that still exists,
+ * which every newly written hook has. Saved ones may be older than today's rules, and an offer they state may have ended, so the new version corrects or
+ * leaves out what breaks one, and writes any that are missing (`finishBrief`). The saved version itself never changes.
  */
-export function checkReusedHooks(saved: unknown, evidence: ClaimEvidence): { hooks: HookOutput[] } | { hooks: null; broken: string[] } {
-  const answer = HOOKS_CONTRACT.check({ creative_hooks: saved });
-  if (!answer.ok) return { hooks: null, broken: answer.issues };
-  const hooks = answer.value.creative_hooks;
-  const broken = [...ruleIds(hookSetErrors(hooks)), ...claimRuleIds(checkClaims(hookClaimTexts(hooks), evidence))];
-  return broken.length ? { hooks: null, broken } : { hooks };
+export function wellFormedHooks(saved: unknown): HookOutput[] {
+  if (!Array.isArray(saved)) return [];
+  return saved.flatMap((hook) => {
+    const answer = HOOKS_CONTRACT.check({ creative_hooks: [hook] });
+    return answer.ok ? answer.value.creative_hooks : [];
+  });
 }
 
 /**

@@ -111,8 +111,8 @@ export const ANGLE_DISPLAY_MAP: Record<string, { label: string; focus: string }>
     focus: "Speaks to the buyer's identity and personal aesthetic",
   },
   "Offer / Risk Reversal": {
-    label: "Risk-Free Confidence",
-    focus: "Removes purchase hesitation and doubt",
+    label: "Offer & Terms",
+    focus: "Leads on an offer or store policy that is live in your Shopify store",
   },
 };
 
@@ -566,7 +566,11 @@ export async function buildBriefHTML(
           .map((h) => ANGLE_DISPLAY_MAP[h.angle]?.label || h.angle)
           .filter(Boolean)
       : ["Craft & Quality", "The Problem Solver", "Everyday Fit & Wear"];
-  const angleSummaryStr = `${actualAngleLabels.length} Angles (${actualAngleLabels.join(", ")})`;
+  const angleSummaryStr = `${actualAngleLabels.length} ${actualAngleLabels.length === 1 ? "Angle" : "Angles"} (${actualAngleLabels.join(", ")})`;
+
+  // A brief can hold fewer than three hooks: name only the angles it has.
+  const otherAngles = hooks.length > 0 ? actualAngleLabels.slice(1).map((label, index) => `<strong>Angle ${index + 2} (${esc(label)})</strong>`) : [];
+  const otherAnglesHTML = otherAngles.length > 0 ? `${otherAngles.join(" or ")} from Page 3` : "a new opening visual";
 
   const summaryHTML = `
   <section class="flight-deck">
@@ -616,7 +620,7 @@ export async function buildBriefHTML(
           <span class="cheat-val">${esc(optimizationEvent === "AddToCart" ? "Add to Cart" : optimizationEvent === "InitiateCheckout" ? "Initiate Checkout" : optimizationEvent)} · Website</span>
         </div>
         <div class="cheat-cell">
-          <span class="cheat-label">Target Audience (Age &amp; Gender)</span>
+          <span class="cheat-label">AI-Suggested Audience (Age &amp; Gender)</span>
           <span class="cheat-val">${esc(audienceDisplay)}</span>
         </div>
         <div class="cheat-cell">
@@ -675,12 +679,12 @@ export async function buildBriefHTML(
     </div>
 
     <div class="clip-row">
-      <div class="clip-card" style="flex: 2;">
+      ${cleanDescription ? `<div class="clip-card" style="flex: 2;">
         <div class="clip-head">
           <span class="clip-tag">✂ COPY FOR META: LINK DESCRIPTION</span>
         </div>
         <div class="clip-body clip-selectable muted-prose">${esc(cleanDescription)}</div>
-      </div>
+      </div>` : ""}
       <div class="clip-card" style="flex: 1;">
         <div class="clip-head">
           <span class="clip-tag">🎯 META BUTTON: CALL TO ACTION</span>
@@ -712,7 +716,7 @@ export async function buildBriefHTML(
         (h, i) => {
           const display = ANGLE_DISPLAY_MAP[h.angle] || {
             label: h.angle,
-            focus: "Proven Advantage+ creative angle",
+            focus: "Creative angle to test",
           };
           return `
       <div class="hook-box">
@@ -747,8 +751,8 @@ export async function buildBriefHTML(
       .join("");
 
     creativeHooksHTML = card(
-      "3 Creative angles to test",
-      `<p class="section-intro">3 distinct creative angles tailored to your product's appeal and customer motivations. Test each angle in your campaign to discover which resonates best with your audience.</p>
+      hooks.length === 1 ? "1 Creative angle to test" : `${Math.min(hooks.length, 3)} Creative angles to test`,
+      `<p class="section-intro">Creative angles tailored to your product's appeal and customer motivations. Test each angle in your campaign to discover which resonates best with your audience.</p>
       ${noteHTML ? `<div style="margin-bottom:12px;">${noteHTML}</div>` : ""}
       <div class="hooks-grid">${hooksCards}</div>`,
       ICONS.hooks,
@@ -973,14 +977,14 @@ export async function buildBriefHTML(
 
     <div class="two-col">
       ${field(
-        "Suggested starting age",
+        "AI-suggested starting age",
         `<span class="stat-inline">${ageMin}–${ageMax}</span>`
       )}
-      ${field("Suggested gender", `<span class="stat-inline">${esc(genderLabel === "All" ? "Men & Women" : genderLabel)}</span>`)}
+      ${field("AI-suggested gender", `<span class="stat-inline">${esc(genderLabel === "All" ? "Men & Women" : genderLabel)}</span>`)}
     </div>
     <div style="font-size:10px; color:#475569; margin-top:4px; line-height:1.45; background:#f8fafc; border-left:3px solid #cbd5e1; padding:5px 8px; border-radius:4px;">
-      <span style="font-weight:600; color:#334155;">💡 Suggested starting age:</span>
-      Shopify does not track customer age. We recommend ${ageMin}–${ageMax} as an initial test range based on your product price point, giving Meta a clean starting window while its algorithm learns from live delivery.
+      <span style="font-weight:600; color:#334155;">💡 About this age and gender:</span>
+      They are the AI's suggestions, not measured from your customers: Shopify does not track customer age. Change them if you know your buyers better.
     </div>
 
     ${assessedTargetingHTML !== null ? "" : legacyInterestsHTML}`,
@@ -1096,7 +1100,7 @@ export async function buildBriefHTML(
     {
       level: "Ad level" as const,
       title: "Creative & Copy",
-      instructions: `Upload your product photos or vertical video. Copy and paste your Primary Text, Headline, and Description from Page 2. Set your Call to Action button to '${copy.cta || "Shop Now"}'. Publish after the website event check is complete.`,
+      instructions: `Upload your product photos or vertical video. Copy and paste your Primary Text${cleanDescription ? ", Headline, and Description" : " and Headline"} from Page 2. Set your Call to Action button to '${copy.cta || "Shop Now"}'. Publish after the website event check is complete.`,
     },
   ];
 
@@ -1190,7 +1194,7 @@ export async function buildBriefHTML(
           <p class="decision-meaning">People are scrolling past without clicking. The opening 3-second visual or headline hook isn't stopping thumbs in the feed.</p>
           <div class="decision-action">
             <strong>What to do next:</strong>
-            <p style="margin-top:2px;">Don't start over or delete your campaign. Keep your audience settings, pause this ad visual, and test <strong>Angle 2 (${esc(actualAngleLabels[1] || "Craft & Quality")})</strong> or <strong>Angle 3 (${esc(actualAngleLabels[2] || "Everyday Fit")})</strong> from Page 3 to find the visual that catches attention.</p>
+            <p style="margin-top:2px;">Don't start over or delete your campaign. Keep your audience settings, pause this ad visual, and test ${otherAnglesHTML} to find the visual that catches attention.</p>
           </div>
         </div>
       </div>

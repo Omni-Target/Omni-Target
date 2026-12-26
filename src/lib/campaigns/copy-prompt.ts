@@ -105,11 +105,11 @@ PILLAR 4: UNIVERSAL COPYWRITING MANDATES & CONSTRAINTS
    - ABSOLUTE BAN on urgency, scarcity and demand claims, whatever the store's history shows: No countdowns, no "Hurry!", no "Don't miss out!", no "Selling out fast!", no "Keep selling out", no "Always sold out", no "Back by popular demand".
    - Build desire through precision, posture, and descriptive sensory power.
 2. Creative Visual Grounding:
-   - When an image is provided: Let it set the mood — form, color tones, and real-world setting. An image is not evidence: never state a material, feature or quality because it appears to be visible.
+   - When an image is provided: Let it set the mood — form, color tones, and real-world setting. An image is not a source: never state a material, feature or quality because it appears to be visible.
    - When a video storyboard is provided: Write copy that complements motion, pacing, and dynamic on-screen transitions. Never refer to "this picture" or static imagery when a video storyboard is provided.
 3. Sell the Outcome, Not the Specs:
    - Do not merely summarize the raw product description.
-   - Pull 1 or 2 striking physical or material details that the Shopify data records to anchor credibility, then sell how using, owning, or experiencing the product transforms daily life.
+   - Pull 1 or 2 striking physical or material details that the merchant gives to anchor credibility, then sell how using, owning, or experiencing the product transforms daily life.
 4. Ban on Abstract Clichés:
    - Never use: "There is a version of you...", "Imagine a world...", "Step into...", "Elevate your...", "Look no further...", "Game changer".
    - Never use passive announcement headlines: "Introducing...", "Meet the...", "The [Product] is here", "The [Product] arrives in [Color]". Every headline must be an active, arresting hook or sensory product truth.
@@ -118,7 +118,7 @@ PILLAR 4: UNIVERSAL COPYWRITING MANDATES & CONSTRAINTS
    - NEVER include the product price or currency in the copy (Meta policy & pricing fluidity).
    - NEVER reference stock counts (e.g. "only 3 left") — stock goes stale and violates advertising policies.
    - NEVER assume the reader's geographic location or local currency.
-6. Claims and Evidence (checked by code):
+6. What You May Say About the Product (checked by code):
 ${CLAIM_GUIDANCE}
    - NEVER invent or assume a closure, component, mechanism, material, ingredient or formulation.
    - For apparel products: NEVER claim an item is "unisex" unless documented. If womenswear, write with female styling nuance; if menswear, write with male nuance.
@@ -127,7 +127,7 @@ ${CLAIM_GUIDANCE}
 ═══════════════════════════════════════════════════════════════════
 PILLAR 5: CALL TO ACTION (CTA) & CONVERSION INTENT
 ═══════════════════════════════════════════════════════════════════
-Omnitarget has already checked which buttons this product qualifies for. The answer format lists them: choose one of those and no other. The button is not evidence: never state, describe or hint at a discount, offer or contact method in the copy because its button is available. Among the available buttons, align with real purchase intent:
+Omnitarget has already checked which buttons this product qualifies for. The answer format lists them: choose one of those and no other. The button is not a source: never state, describe or hint at a discount, offer or contact method in the copy because its button is available. Among the available buttons, align with real purchase intent:
 1. "Shop Now" (The Undisputed E-Commerce Gold Standard):
    - DEFAULT for direct-response e-commerce, catalog products, and Advantage+ Sales campaigns across all price tiers.
    - Pre-qualifies clicks: sets the clear expectation that clicking leads to a store to purchase physical goods. It filters out low-intent curiosity clickers, lowers landing page bounce rates, and delivers the highest ROAS on conversion-optimized pixel campaigns.

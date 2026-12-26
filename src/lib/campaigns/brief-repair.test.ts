@@ -1,0 +1,141 @@
+import { describe, expect, it } from "vitest";
+import type { CopyOutput, HookOutput } from "@/modules/creative/output-schema";
+import { claimEvidenceFromSnapshot } from "@/modules/briefs/evidence-package/claim-evidence";
+import { applyCorrections, correctionRequest, openDraft, pruneBrief, reviewBrief, reviewOutcome, type BriefDraft, type BriefRules } from "./brief-repair";
+
+/** Targeted correction (Phase 6, task 6; owner decision 2026-12-26): one bad line never costs the merchant the rest of the brief. */
+const TITLE = "Ember Oak Desk";
+const rulesFor = (title = TITLE): BriefRules => ({
+  evidence: claimEvidenceFromSnapshot({ title, brandName: "Ember", description: "Handmade. Solid oak construction. Scratch-resistant surface. Holds 40 kg.", siblingTitles: ["Tidewater Lamp"] }),
+  target: { id: "1", title, description: "Handmade. Solid oak construction.", product_type: "Desks" },
+  catalog: [{ id: "2", title: "Tidewater Lamp" }],
+});
+const RULES = rulesFor();
+const COPY: CopyOutput = {
+  headline: "A desk built from solid oak", primaryText: "Handmade from solid oak. The surface is scratch-resistant.", description: "A handmade oak desk.",
+  cta: "Shop Now", copywriterNote: "It leads with the material.", angleUsed: "Material: solid oak",
+} as CopyOutput;
+const HOOKS: HookOutput[] = [
+  { angle: "Problem / Friction", visual_cue: "Hands clear a cluttered table at dawn.", on_screen_text: "Clear the morning mess", primary_text_hook: "Every paper finds its place before coffee." },
+  { angle: "Material / Craftsmanship", visual_cue: "Slow pan along the grain.", on_screen_text: "Handmade from solid oak", primary_text_hook: "Run a palm along the grain." },
+  { angle: "Identity / Status", visual_cue: "A writer sits down in a sunlit studio.", on_screen_text: "For people who write daily", primary_text_hook: "Your best chapter deserves a proper seat." },
+];
+const draft = (copy: Partial<CopyOutput> = {}, hooks: HookOutput[] = HOOKS): BriefDraft => openDraft({ ...COPY, ...copy }, hooks, RULES);
+const withHook = (index: number, change: Partial<HookOutput>) => HOOKS.map((hook, at) => (at === index ? { ...hook, ...change } : hook));
+const fieldsOf = (one: BriefDraft) => [...new Set(reviewBrief(one, RULES).problems.map((problem) => problem.field))];
+const pruned = (one: BriefDraft, rules = RULES) => {
+  const result = pruneBrief(one, rules);
+  if (!result.usable) throw new Error(`refused: ${result.problems.map((problem) => problem.ruleId).join()}`);
+  return result;
+};
+
+it("finds nothing wrong with a brief that says what the merchant says, and changes nothing in it", () => {
+  expect(reviewBrief(draft(), RULES).problems).toEqual([]);
+  expect(reviewOutcome([])).toBeNull();
+  expect(pruned(draft())).toMatchObject({ draft: { copy: COPY, hooks: HOOKS }, omitted: [] });
+});
+
+describe("the review", () => {
+  it.each<[string, Partial<CopyOutput>, HookOutput[], string]>([
+    ["the headline", { headline: "A certified oak desk" }, HOOKS, "headline"],
+    ["the primary text", { primaryText: "Handmade from solid oak. The surface is scratch-proof." }, HOOKS, "primaryText"],
+    ["one hook's visual direction", {}, withHook(1, { visual_cue: "Overlay: tested for 10 years." }), "hook_2.visual_cue"],
+    ["another product's name", { description: "It pairs with the Tidewater Lamp." }, HOOKS, "description"],
+  ])("names %s alone", (_label, copy, hooks, field) => {
+    expect(fieldsOf(draft(copy, hooks))).toEqual([field]);
+  });
+
+  it("asks only for the wrong fields, and shows the rest as text to leave alone", () => {
+    const one = draft({ headline: "A certified oak desk" });
+    const request = correctionRequest(one, reviewBrief(one, RULES).problems);
+    expect(request.match(/^id: /gm)).toEqual(["id: "]);
+    expect(request).toMatch(/^Correct this field\./);
+    expect(request).toContain(`primaryText: ${JSON.stringify(COPY.primaryText)}`);
+  });
+});
+
+describe("the correction", () => {
+  const one = draft({ headline: "A certified oak desk" });
+  const { problems } = reviewBrief(one, RULES);
+
+  it("replaces only what was asked for: an unknown field and an empty text change nothing", () => {
+    const fixed = applyCorrections(one, problems, [{ id: "headline", text: "Solid oak, made by hand" }, { id: "description", text: "Rewritten." }, { id: "hook_9.visual_cue", text: "x" }], RULES);
+    expect(fixed.copy).toEqual({ ...COPY, headline: "Solid oak, made by hand" });
+    expect(fixed.hooks).toEqual(HOOKS);
+    expect(applyCorrections(one, problems, [{ id: "headline", text: "  " }], RULES).copy!.headline).toBe("A certified oak desk");
+  });
+
+  it("replaces a repeated hook as a whole, under an unused angle, or not at all", () => {
+    const repeated = draft({}, withHook(2, { angle: "Problem / Friction" }));
+    const found = reviewBrief(repeated, RULES).problems;
+    expect([...new Set(found.map((problem) => problem.field))]).toEqual(["hook_3.on_screen_text", "hook_3.primary_text_hook", "hook_3.visual_cue"]);
+    const whole = [{ id: "hook_3.on_screen_text", text: "Built for the way you write" }, { id: "hook_3.primary_text_hook", text: "Sit down and begin." }, { id: "hook_3.visual_cue", text: "A pen meets paper." }];
+    const fixed = applyCorrections(repeated, found, whole, RULES);
+    expect(fixed.hooks[2]).toMatchObject({ on_screen_text: "Built for the way you write", visual_cue: "A pen meets paper." });
+    expect(new Set(fixed.hooks.map((hook) => hook.angle)).size).toBe(3);
+    expect(applyCorrections(repeated, found, whole.slice(0, 2), RULES).hooks[2]).toEqual(repeated.hooks[2]);
+  });
+});
+
+describe("what is still wrong is left out, and nothing else", () => {
+  it("one sentence of the primary text", () => {
+    const result = pruned(draft({ primaryText: "Handmade from solid oak. It is scratch-proof. The surface is scratch-resistant." }));
+    expect(result.draft.copy).toEqual(COPY);
+    expect(result.omitted).toMatchObject([{ field: "primaryText", what: "sentences", ruleIds: ["claim_durability"] }]);
+  });
+
+  it("the description or the note, whole when none of it can stay", () => {
+    const result = pruned(draft({ description: "A certified oak desk.", copywriterNote: "It leads on the lab tests." }));
+    expect(result.draft.copy).toEqual({ ...COPY, description: "", copywriterNote: null });
+    expect(result.omitted.map(({ field, what }) => [field, what])).toEqual([["description", "field"], ["copywriterNote", "field"]]);
+  });
+
+  it("the headline, which becomes the product's exact title", () => {
+    const result = pruned(draft({ headline: "A certified oak desk" }));
+    expect(result.draft.copy!.headline).toBe(TITLE);
+    expect(result.omitted).toMatchObject([{ field: "headline", what: "replaced_by_title" }]);
+  });
+
+  it("one hook: the other two stay as they were", () => {
+    const result = pruned(draft({}, withHook(1, { on_screen_text: "Lab-tested solid oak" })));
+    expect(result.draft).toEqual({ copy: COPY, hooks: [HOOKS[0], HOOKS[2]] });
+    expect(result.omitted).toMatchObject([{ field: "hook_2", what: "hook" }]);
+  });
+
+  it("of more than three hooks, the unsound one", () => {
+    const spare: HookOutput = { angle: "Contrarian / Curiosity", visual_cue: "An empty room.", on_screen_text: "Lab-tested solid oak", primary_text_hook: "Look again." };
+    expect(draft({}, [spare, ...HOOKS]).hooks).toEqual(HOOKS);
+  });
+
+  it("a primary text of one sentence is worth a correction, but is no reason to leave it out", () => {
+    const one = draft({ primaryText: "Handmade from solid oak." });
+    expect(reviewOutcome(reviewBrief(one, RULES).problems)).toEqual({ outcome: "style_rules_failed", ruleIds: ["primary_text_sentences"] });
+    expect(pruned(one)).toMatchObject({ draft: { copy: { primaryText: "Handmade from solid oak." } }, omitted: [] });
+  });
+});
+
+describe("the whole brief is refused only when no usable one is left", () => {
+  it("no sentence of the primary text can stay", () => {
+    expect(pruneBrief(draft({ primaryText: "It is certified. It is scratch-proof." }), RULES)).toMatchObject({ usable: false });
+  });
+
+  it("no hook can stay", () => {
+    expect(pruneBrief(draft({}, HOOKS.map((hook) => ({ ...hook, on_screen_text: "Lab-tested oak" }))), RULES)).toMatchObject({ usable: false });
+  });
+
+  it("neither the headline nor the title can be stated", () => {
+    const rules = rulesFor("Certified Organic Desk");
+    expect(pruneBrief(openDraft({ ...COPY, headline: "A certified desk" }, HOOKS, rules), rules)).toMatchObject({ usable: false });
+  });
+
+  it("never for length alone: a headline that is only too long stays when the title is too long to replace it", () => {
+    const long = "Ember Oak Writing Desk with Hidden Drawer and Brass Legs";
+    const rules = rulesFor(long);
+    const headline = "A solid oak desk made by hand for people who write daily";
+    expect(pruned(openDraft({ ...COPY, headline }, HOOKS, rules), rules).draft.copy!.headline).toBe(headline);
+    expect(pruned(openDraft({ ...COPY, headline: "A certified oak desk" }, HOOKS, rules), rules).draft.copy!.headline).toBe(long);
+    const more = ["before the first coffee of the day", "planed, sanded and oiled by hand", "in any room with a good window"];
+    const wordy = HOOKS.map((hook, index) => ({ ...hook, on_screen_text: `${hook.on_screen_text}, ${more[index]}` }));
+    expect(pruned(draft({}, wordy)).draft.hooks).toHaveLength(3);
+  });
+});

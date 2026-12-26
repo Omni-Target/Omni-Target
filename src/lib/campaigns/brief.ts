@@ -94,7 +94,7 @@ function usableCreativeHooks(aiInsights: AiInsights | null | undefined): Creativ
   const status = aiInsights?.creative_hooks_status ?? aiInsights?.generation_status;
   if (status === "fallback") return [];
   const hooks = aiInsights?.creative_hooks ?? [];
-  if (hooks.length !== 3 || hooks.some((hook) =>
+  if (hooks.some((hook) =>
     hook.on_screen_text === "A closer look at the details." ||
     hook.on_screen_text === "Style it your way."
   )) return [];
@@ -256,7 +256,7 @@ export function buildBriefPdfPayload({
       level: "Ad level",
       title: "Creative Assets & Hook Deployment",
       instructions:
-        "Upload creative variations for each of the 3 Creative Hooks. Paste the primary text, headline, and link description, applying the visual cue and on-screen text overlays.",
+        "Upload a creative variation for each creative hook. Paste the primary text, headline, and link description, applying the visual cue and on-screen text overlays.",
     },
   ];
 
@@ -583,9 +583,7 @@ export function buildBriefText({
     "PRIMARY TEXT:",
     generatedCopy.primaryText,
     "",
-    "DESCRIPTION:",
-    generatedCopy.description,
-    "",
+    ...(generatedCopy.description ? ["DESCRIPTION:", generatedCopy.description, ""] : []),
     "CTA: " + (selectedCta || generatedCopy.cta),
     "",
     ...(offerValidity ? [offerValidity, ""] : []),
@@ -594,8 +592,8 @@ export function buildBriefText({
     `Campaign Type: ${guidance.campaign_type}`,
     `Optimization Event: ${guidance.optimization_event}`,
     `Optimization Strategy: ${guidance.optimization_reasoning}`,
-    `Suggested Age: ${guidance.seed_audience_suggestions?.age_min ?? 25} — ${guidance.seed_audience_suggestions?.age_max ?? 44}`,
-    `Suggested Gender: ${guidance.seed_audience_suggestions?.gender ?? "All"}`,
+    `AI-Suggested Age (not customer data): ${guidance.seed_audience_suggestions?.age_min ?? 25} — ${guidance.seed_audience_suggestions?.age_max ?? 44}`,
+    `AI-Suggested Gender (not customer data): ${guidance.seed_audience_suggestions?.gender ?? "All"}`,
     // Phase 5: a brief with a recorded assessment shows only its located buyers, channels and Meta-confirmed interests.
     // Briefs saved before it keep the AI's suggestions they stored.
     ...(assessed

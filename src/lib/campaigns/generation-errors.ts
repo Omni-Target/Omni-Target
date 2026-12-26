@@ -1,21 +1,27 @@
 import type { UnsupportedClaim } from "@/modules/creative/claims";
+import { reviewOutcome, type FieldProblem } from "./brief-repair";
 
 /**
  * Brief-generation failure types that mean "nothing was saved or charged".
- * Kept dependency-free so guards and tests can import them without loading
- * the insights engine (which initialises the database client on import).
+ * Kept free of the insights engine (which initialises the database client on
+ * import), so guards and tests can import them alone.
  */
-export class CreativeHookGenerationError extends Error {
-  /**
-   * `style_rules_failed`: usable hooks that still broke a text limit after the one recovery (Phase 6, task 5).
-   * `claims_unsupported`: hooks that still stated something the evidence does not support, and what (task 6).
-   */
+
+/**
+ * No usable brief was left after the one correction (Phase 6, tasks 5 and 6): nothing that could stand as the headline or
+ * the primary text, or no hook. The code says what stood in the way, and `claims` what could not be stated.
+ */
+export class BriefContentError extends Error {
   constructor(
     readonly code: "hooks_unusable" | "style_rules_failed" | "claims_unsupported" = "hooks_unusable",
     readonly claims: readonly UnsupportedClaim[] = [],
   ) {
-    super("Product-specific creative hooks could not be generated.");
-    this.name = "CreativeHookGenerationError";
+    super("No usable brief was left after its correction.");
+    this.name = "BriefContentError";
+  }
+
+  static from(problems: readonly FieldProblem[]): BriefContentError {
+    return new BriefContentError(reviewOutcome(problems)?.outcome, problems.flatMap(({ claim }) => (claim ? [claim] : [])));
   }
 }
 

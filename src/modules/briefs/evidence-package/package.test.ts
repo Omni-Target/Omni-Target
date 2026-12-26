@@ -451,9 +451,9 @@ describe("the request contract (task 4, A)", () => {
 });
 
 describe("the copy prompt from the package (task 4, G)", () => {
-  const settings = { brandName: "KASA", audience: "Broad", goal: "Drive Website Sales", tone: "Let AI decide", media: "none" as const };
+  const settings = { brandName: "KASA", audience: "Broad", goal: "Drive Website Sales", tone: "Let AI decide", media: "none" as const, decisions: null, nameRule: "" };
 
-  it("states the package's facts, the merchant's notes apart, and nothing as verified", () => {
+  it("states the package's facts, the merchant's notes under their own label, and nothing as verified", () => {
     const pkg = build({ merchantDescription: "Cut for the heat." });
     const prompt = renderCopyPrompt(copyPromptInputFromPackage(pkg, settings, "Cut for the heat.", metricsFor(pkg)));
     expect(prompt).toContain("Product: Ego Pants (Noir)");
@@ -464,7 +464,7 @@ describe("the copy prompt from the package (task 4, G)", () => {
     expect(prompt).not.toContain("499.50");
     expect(prompt).toContain("Store Primary Country: Nigeria");
     expect(prompt).toContain("Variants in the Shopify catalogue: S, M (not available for sale)");
-    expect(prompt).toContain("Merchant's notes for this brief (context only: state nothing from them as a product fact unless the Shopify description or catalogue claims above also state it): Cut for the heat.");
+    expect(prompt).toContain("Merchant's notes for this brief (their own words, and as good a source as the Shopify description): Cut for the heat.");
     expect(prompt).toContain("Omnitarget's calculation from this store's paid orders classifies this product as a GATEWAY PRODUCT");
     expect(prompt).toContain("NEW LAUNCH BRIEF");
     expect(prompt).not.toMatch(/\bverified\b|\bproven\b/i);
@@ -570,7 +570,7 @@ describe("the product's price for targeting (task 4 remediation)", () => {
   });
 
   it("is the copy prompt's price range too: saleable variants only, Unknown when none", () => {
-    const settings = { brandName: "KASA", audience: "Broad", goal: "Drive Website Sales", tone: "Let AI decide", media: "none" as const };
+    const settings = { brandName: "KASA", audience: "Broad", goal: "Drive Website Sales", tone: "Let AI decide", media: "none" as const, decisions: null, nameRule: "" };
     const copyPrompt = (pkg: EvidencePackage) => renderCopyPrompt(copyPromptInputFromPackage(pkg, settings, null, metricsFor(pkg)));
     const mixed = copyPrompt(withVariants([variant(1, "10", false), variant(2, "25.50", true), variant(3, "30", true), variant(4, "99", false)]));
     expect(mixed).toContain("Product Price: 25.50–30.00 NGN");
@@ -580,7 +580,7 @@ describe("the product's price for targeting (task 4 remediation)", () => {
 });
 
 describe("current performance metrics (task 4 decision, 2026-12-06)", () => {
-  const settings = { brandName: "KASA", audience: "Broad", goal: "Drive Website Sales", tone: "Let AI decide", media: "none" as const };
+  const settings = { brandName: "KASA", audience: "Broad", goal: "Drive Website Sales", tone: "Let AI decide", media: "none" as const, decisions: null, nameRule: "" };
   const decision = snapshot.products[0].product_decision!;
   /** The fixture snapshot with its one product patched (null: the product is not in it) and its order aggregates patched. */
   const snapshotWith = (patch: Record<string, unknown> | null, orders: Record<string, unknown> = {}) => ({

@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import {
   validateBrief,
   sanitizeLeakedTokens,
-  finalizeCreativeHooks,
   buildRecordedFactHooks,
   getForbiddenSiblingProducts,
   withoutSiblingTitles,
@@ -256,35 +255,6 @@ describe("validateBrief", () => {
     };
     const sanitized = sanitizeLeakedTokens(response, targetProduct, catalog);
     expect(JSON.stringify(sanitized)).not.toMatch(/Silk-Blazer/i);
-  });
-
-  it("falls back instead of turning a sibling pairing into a self-pairing ad", () => {
-    const product = { ...targetProduct, description: "Cotton pants with a clean silhouette." };
-    const hooks = buildRecordedFactHooks(product, catalog)!;
-    hooks[0].primary_text_hook = "Pair with the Silk Blazer.";
-    expect(finalizeCreativeHooks({ target_product_title: product.title, creative_hooks: hooks }, product, catalog)).toBeNull();
-  });
-
-  it("rejects a partial final hook set, or one whose wording is banned", () => {
-    const product = { ...targetProduct, description: "Linen pants with cowrie details." };
-    const partial: GeneratedBriefResponse = {
-      target_product_title: product.title,
-      creative_hooks: [{
-        angle: "Material / Craftsmanship",
-        visual_cue: "Close-up of the pants",
-        on_screen_text: "Pure silk fabric.",
-        primary_text_hook: "Discover pure silk in Ego Pants.",
-      }],
-    };
-    expect(finalizeCreativeHooks(partial, product, catalog)).toBeNull();
-    const complete = buildRecordedFactHooks(product, catalog)!;
-    complete[0].primary_text_hook = "Look no further, this is a game changer.";
-    expect(finalizeCreativeHooks({ target_product_title: product.title, creative_hooks: complete }, product, catalog)).toBeNull();
-    expect(finalizeCreativeHooks(
-      { target_product_title: 7, creative_hooks: complete } as unknown as GeneratedBriefResponse,
-      product,
-      catalog,
-    )).toBeNull();
   });
 
   it("builds and validates three hooks from a recorded product detail", () => {

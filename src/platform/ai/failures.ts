@@ -34,8 +34,8 @@ export const FAILURE_MESSAGES: Readonly<Record<FailureCode, string>> = Object.fr
   model_refused: "The AI declined to write this brief. No credit was charged.",
   output_truncated: "The AI's answer was cut off before it finished. Please try again. No credit was charged.",
   output_invalid: "The AI returned an answer we could not use. Please try again. No credit was charged.",
-  claims_unsupported: "We could not validate the product claims in this copy. Please retry. No credit was charged.",
-  style_rules_failed: "The copy did not meet the writing rules. Please retry. No credit was charged.",
+  claims_unsupported: "This brief could not be written without wording it may not use. Please retry. No credit was charged.",
+  style_rules_failed: "This brief could not be written within the writing rules. Please retry. No credit was charged.",
   targeting_unusable: "Audience targeting could not be generated. Please retry. No credit was charged.",
   hooks_unusable: "Creative hooks could not be generated. Please retry. No credit was charged.",
   policy_gate_busy: "Your store's data was being updated, so this brief was not saved. Please try again in a moment. No credit was charged.",
@@ -48,7 +48,7 @@ export interface FailureBody {
   error: string;
   charged: false;
   requestId: string | null;
-  /** With `claims_unsupported`: each claim that no evidence supports, where it is, and what would support it (task 6). */
+  /** With `claims_unsupported`: the wording that could not stay, where it is, and what it would need (task 6). */
   claims?: readonly RefusedClaim[];
 }
 

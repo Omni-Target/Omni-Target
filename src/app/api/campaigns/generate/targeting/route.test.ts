@@ -88,6 +88,9 @@ const text = (value: string, stop_reason = "end_turn") => ({
 });
 const hooks = (creative_hooks: unknown[], stop_reason = "end_turn") => text(JSON.stringify({ creative_hooks }), stop_reason);
 
+/** The answer to the one correction: the new text of each field, by its ID. */
+const corrected = (fields: Record<string, string>) => text(JSON.stringify({ corrections: Object.entries(fields).map(([id, value]) => ({ id, text: value })) }));
+
 async function recover(script: unknown[], extra: Record<string, unknown> = {}) {
   model.script = [...script];
   const response = await POST(new Request("http://test.invalid/api/campaigns/generate/targeting", {
@@ -148,11 +151,11 @@ describe("hooks recovery", () => {
     expect(trail()).toEqual([["hooks_recovery", 1, "model_refused"]]);
   });
 
-  it("hooks that fail validation are hooks_unusable (502), with the copy-is-safe message", async () => {
-    const result = await recover([hooks([])]);
+  it("no usable hook after the one correction is hooks_unusable (502), with the copy-is-safe message", async () => {
+    const result = await recover([hooks([]), corrected({}), hooks(HOOKS)]);
     expectCoded(result, "hooks_unusable", 502);
     expect(result.body.message).toBe("Creative hooks could not be generated. Your ad copy is safe; retry hooks only.");
-    expect(trail()).toEqual([["hooks_recovery", 1, "hooks_unusable"]]);
+    expect(trail()).toEqual([["hooks_recovery", 1, "hooks_unusable"], ["copy_retry", 1, "hooks_unusable"]]);
   });
 
   it.each([
@@ -165,13 +168,28 @@ describe("hooks recovery", () => {
     expect(trail()).toEqual([["hooks_recovery", 1, "output_invalid"]]);
   });
 
-  it("hooks over a text limit are style_rules_failed (422): not cut to fit, not saved, not tried again", async () => {
-    for (const change of [{ on_screen_text: "Room in every single step you take all day" }, { visual_cue: "The wide-leg cut in motion. ".padEnd(301, "x") }]) {
-      records.rows = [];
-      const result = await recover([hooks([{ ...HOOKS[0], ...change }, HOOKS[1], HOOKS[2]]), hooks(HOOKS)]);
-      expectCoded(result, "style_rules_failed", 422);
-      expect(result.body.message).toBe("The creative hooks did not meet the writing rules. Your ad copy is safe; retry hooks only.");
-      expect(trail()).toEqual([["hooks_recovery", 1, "style_rules_failed"]]);
+  it("a hook over a text limit is corrected alone; without a correction the other two are saved", async () => {
+    const over = [{ ...HOOKS[0], on_screen_text: "Room in every single step you take all day" }, HOOKS[1], HOOKS[2]];
+    const fixed = await recover([hooks(over), corrected({ "hook_1.on_screen_text": HOOKS[0].on_screen_text })]);
+    expect(fixed.body.creative_hooks).toEqual(HOOKS);
+    expect(trail()).toEqual([["hooks_recovery", 1, "style_rules_failed"], ["copy_retry", 1, "ok"]]);
+    for (const answer of [corrected({}), new APIConnectionTimeoutError()]) {
+      save.mockClear();
+      const result = await recover([hooks(over), answer]);
+      expect(result.status).toBe(200);
+      expect(result.body.creative_hooks).toEqual(HOOKS.slice(1));
+      expect(save).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("tells the model what the merchant wants and what the brief already decided, from the saved brief", async () => {
+    campaign.row = { ...campaign.row, brand_name: "KASA", campaign_goal: "Grow Brand Awareness", target_audience: "Women 30 to 50", tone_preference: "Bold & Direct" };
+    versions.list = [{ id: "v-1", evidence_package_sha256: null, brief_data: {
+      economics: { version: 1, status: "unavailable", unavailable_reason: "product_not_in_store_data" }, assessment: { version: 1, status: "unavailable", unavailable_reason: "economics_unavailable" },
+    } }];
+    await recover([hooks(HOOKS)]);
+    for (const part of ["Goal: Grow Brand Awareness", "Intended audience: Women 30 to 50", "Tone: Bold & Direct", "Commercial verdict (calculated by Omnitarget): Not calculated"]) {
+      expect(JSON.stringify(model.calls[0].body.messages)).toContain(part);
     }
   });
 
@@ -227,13 +245,27 @@ describe("hooks recovery reads the product from the server (Phase 6, task 4)", (
     expect(prompt).not.toContain(SIBLING);
   });
 
-  it("refuses hooks whose claims the product's data does not support, naming them, and saves nothing (task 6)", async () => {
-    const silk = [{ ...HOOKS[0], visual_cue: "Overlay: pure silk." }, HOOKS[1], HOOKS[2]];
-    const result = await recover([hooks(silk), hooks(HOOKS)]);
-    expectCoded(result, "claims_unsupported", 422);
-    expect(result.body.message).toBe('Your Shopify data does not support: "pure silk". Your ad copy is safe; retry hooks only.');
-    expect(result.body.claims).toEqual([expect.objectContaining({ surface: "hook_visual_direction", claim: "pure silk", category: "materials" })]);
-    expect(trail()).toEqual([["hooks_recovery", 1, "claims_unsupported"]]);
+  it("leaves out a hook that states what the merchant did not, and saves nothing when none is left (task 6)", async () => {
+    const silk = { visual_cue: "Overlay: pure silk." };
+    const one = await recover([hooks([{ ...HOOKS[0], ...silk }, HOOKS[1], HOOKS[2]]), corrected({ "hook_1.visual_cue": "Overlay: pure silk, close up." })]);
+    expect(one.status).toBe(200);
+    expect(one.body.creative_hooks).toEqual(HOOKS.slice(1));
+    save.mockClear();
+    records.rows = [];
+    const none = await recover([hooks(HOOKS.map((hook) => ({ ...hook, ...silk }))), corrected({}), hooks(HOOKS)]);
+    expectCoded(none, "claims_unsupported", 422);
+    expect(none.body.message).toMatch(/"pure silk".*Your ad copy is safe; retry hooks only\.$/);
+    expect(none.body.claims).toContainEqual(expect.objectContaining({ surface: "hook_visual_direction", claim: "pure silk", category: "materials" }));
+    expect(trail()).toEqual([["hooks_recovery", 1, "claims_unsupported"], ["copy_retry", 1, "claims_unsupported"]]);
+  });
+
+  it("accepts what the merchant typed for the brief as their own statement (task 6)", async () => {
+    const sealed = packageFor(WORKSPACE);
+    stored.load.mockResolvedValue(parseStoredPackage(sealed.canonical));
+    versions.list = [{ id: "v-1", evidence_package_sha256: sealed.sha256, brief_data: { evidencePackage: { sha256: sealed.sha256 }, merchantDescription: "Handmade, with a pure silk lining." } }];
+    const silk = [{ ...HOOKS[0], visual_cue: "Close-up of the pure silk lining." }, HOOKS[1], HOOKS[2]];
+    expect((await recover([hooks(silk)])).body.creative_hooks).toEqual(silk);
+    expect(JSON.stringify(model.calls[0].body.messages)).toContain("Merchant's notes for this brief: Handmade, with a pure silk lining.");
   });
 
   it("checks an offer against the store as it is now, and saves what the hooks rest on (task 6)", async () => {
@@ -241,7 +273,7 @@ describe("hooks recovery reads the product from the server (Phase 6, task 4)", (
     stored.load.mockResolvedValue(parseStoredPackage(sealed.canonical));
     versions.list = [{ id: "v-1", evidence_package_sha256: sealed.sha256, brief_data: { evidencePackage: { sha256: sealed.sha256 } } }];
     const offer = [HOOKS[0], HOOKS[1], { ...HOOKS[2], on_screen_text: "Take 20% off." }];
-    expectCoded(await recover([hooks(offer)]), "claims_unsupported", 422);   // the mirror could not be read
+    expect((await recover([hooks(offer), corrected({})])).body.creative_hooks).toEqual(HOOKS.slice(0, 2));   // the mirror could not be read
 
     const pkg = parseStoredPackage(sealed.canonical);
     mirror.source.mockResolvedValue({

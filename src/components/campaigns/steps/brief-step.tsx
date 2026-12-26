@@ -170,14 +170,16 @@ export function BriefStep({
               copiedField={copiedField}
               onCopy={onCopy}
             />
-            <CopyField
-              label="Description"
-              value={generatedCopy.description}
-              fieldKey="brief-desc"
-              copiedField={copiedField}
-              onCopy={onCopy}
-              emphasis="muted"
-            />
+            {generatedCopy.description && (
+              <CopyField
+                label="Description"
+                value={generatedCopy.description}
+                fieldKey="brief-desc"
+                copiedField={copiedField}
+                onCopy={onCopy}
+                emphasis="muted"
+              />
+            )}
             <CopyField
               label="Call to action"
               value={selectedCta || generatedCopy.cta}

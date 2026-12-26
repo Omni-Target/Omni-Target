@@ -252,14 +252,16 @@ export function ReviewStep({
                   onCopy={onCopy}
                   emphasis="strong"
                 />
-                <CopyField
-                  label="Link description"
-                  value={generatedCopy.description}
-                  fieldKey="description"
-                  copiedField={copiedField}
-                  onCopy={onCopy}
-                  emphasis="muted"
-                />
+                {generatedCopy.description && (
+                  <CopyField
+                    label="Link description"
+                    value={generatedCopy.description}
+                    fieldKey="description"
+                    copiedField={copiedField}
+                    onCopy={onCopy}
+                    emphasis="muted"
+                  />
+                )}
               </div>
               <div className="mt-5">
                 <CtaSelector selectedCta={selectedCta} onSelect={onSelectCta} />
@@ -346,7 +348,7 @@ export function ReviewStep({
             </>
           ) : hooksLoading ? (
             <>
-              <Loader2 className="size-4 animate-spin" /> Adding your 3 creative angles…
+              <Loader2 className="size-4 animate-spin" /> Adding your creative angles…
             </>
           ) : (
             <>

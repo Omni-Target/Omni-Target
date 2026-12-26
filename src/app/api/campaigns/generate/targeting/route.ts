@@ -3,11 +3,15 @@ import { requireUser } from "@/lib/api/require-user";
 import { enforceRateLimit } from "@/lib/api/rate-limit";
 import { loadStoreInsights } from "@/modules/insights/read";
 import { getBriefVersions, getCampaign, saveRecoveredCreativeHooks, tenantFor } from "@/modules/campaigns/repository";
-import { CreativeHookGenerationError, generateCreativeHooksOnly } from "@/lib/insights-engine";
+import { BriefContentError, briefTarget, generateCreativeHooksOnly, siblingCatalog, type BriefWriting } from "@/lib/insights-engine";
+import { decisionsFor } from "@/lib/campaigns/brief-context";
+import { pruneBrief } from "@/lib/campaigns/brief-repair";
+import { parseBriefAssessment } from "@/lib/brief-assessment";
+import { parseBriefEconomics } from "@/lib/brief-economics";
 import type { StoreData, StoreProduct } from "@/lib/store-data";
 import { claimEvidenceFromPackage, claimEvidenceFromSnapshot, claimRecord } from "@/modules/briefs/evidence-package/claim-evidence";
 import { loadEvidenceSource, loadStoredEvidencePackage } from "@/modules/briefs/evidence-package/repository";
-import { checkClaims, hookClaimTexts, refusal } from "@/modules/creative/claims";
+import { refusal } from "@/modules/creative/claims";
 import { targetingInputsFromPackage } from "@/modules/briefs/evidence-package/targeting";
 import type { EvidencePackage } from "@/modules/briefs/evidence-package/types";
 import { randomUUID } from "node:crypto";
@@ -82,6 +86,7 @@ export async function POST(request: Request) {
     let savedProductDescription: string | null = null;
     let savedProductPrice: string | number | null = null;
     let evidencePackage: EvidencePackage | null = null;
+    let context: BriefWriting["context"] | null = null;
     if (body.campaignId && body.versionId) {
       tenant = await tenantFor(userId);
       const campaign = tenant ? await getCampaign(tenant, body.campaignId) : null;
@@ -95,6 +100,18 @@ export async function POST(request: Request) {
       }
       savedProductDescription = campaign.product_description;
       savedProductPrice = campaign.product_price;
+      // The campaign, and Omnitarget's decisions, as the brief itself recorded them (task 6): nothing is calculated again.
+      const saved = version.brief_data;
+      const economics = parseBriefEconomics(saved?.economics);
+      const assessment = parseBriefAssessment(saved?.assessment);
+      context = {
+        campaign: {
+          brandName: campaign.brand_name || "Not recorded", goal: campaign.campaign_goal || "Drive Website Sales",
+          audience: campaign.target_audience || "Broad", tone: campaign.tone_preference || "Let AI decide",
+          notes: typeof saved?.merchantDescription === "string" ? saved.merchantDescription : null,
+        },
+        decisions: economics && assessment ? decisionsFor(economics, assessment) : null,
+      };
       // A brief made from a package recovers from that package (task 4); one whose package was erased has no product.
       const marker = version.brief_data?.evidencePackage;
       const sha = typeof version.evidence_package_sha256 === "string" ? version.evidence_package_sha256
@@ -168,8 +185,9 @@ export async function POST(request: Request) {
     const run = startGenerationRun({
       requestId, workspaceId: tenant?.workspaceId ?? null, userId: userId ?? null, budgetMs: MODEL_BUDGET_MS.hooks, startedAt,
     });
-    // Task 6: what the hooks may claim. Catalogue facts are the package's, or for a legacy brief the snapshot's; offers and
-    // store policies are the mirror's as it is now, and none may be stated when it cannot be read.
+    // Task 6: what the hooks may say. What the merchant says about the product is the package's and the notes typed for the
+    // brief, or for a legacy brief the snapshot's; offers and store policies are the mirror's as it is now, and none may be
+    // stated when it cannot be read.
     const pkg = evidencePackage;
     const current = pkg && tenant
       ? await loadEvidenceSource(tenant.workspaceId, userId!, pkg.product.shopify_id).catch((error) => {
@@ -177,22 +195,25 @@ export async function POST(request: Request) {
         return null;
       })
       : null;
-    const evidenceAt = (now: Date) => (pkg ? claimEvidenceFromPackage(pkg, current, now) : claimEvidenceFromSnapshot({
+    const { campaign, decisions } = context!;
+    const evidenceAt = (now: Date) => (pkg ? claimEvidenceFromPackage(pkg, current, now, { brandName: campaign.brandName, notes: campaign.notes }) : claimEvidenceFromSnapshot({
       title: productName,
+      brandName: campaign.brandName,
       description: matchedProduct?.description,
       catalogClaims: matchedProduct?.catalog_claims,
       siblingTitles: storeProducts.filter((product) => product !== matchedProduct).map((product) => product.name),
     }));
-    const creativeHooks = await generateCreativeHooksOnly(
-      packageInputs?.snapshot ?? storeSnapshot, packageInputs?.product ?? legacyProduct, cleanAngleUsed, userId, run,
-      evidencePackage?.code_only.sibling_titles, evidenceAt(new Date()),
-    );
+    const product = packageInputs?.product ?? legacyProduct;
+    const target = briefTarget(product);
+    const catalog = siblingCatalog(packageInputs?.snapshot ?? storeSnapshot, pkg?.code_only.sibling_titles);
+    const rulesAt = (now: Date) => ({ evidence: evidenceAt(now), target, catalog });
+    const written = await generateCreativeHooksOnly(product, cleanAngleUsed, { rulesAt, context: { campaign, decisions } }, run);
     const checkedAt = new Date();
-    const evidence = evidenceAt(checkedAt);
-    const claims = checkClaims(hookClaimTexts(creativeHooks), evidence);
-    if (claims.unsupported.length) throw new CreativeHookGenerationError("claims_unsupported", claims.unsupported);
+    const checked = pruneBrief({ copy: null, hooks: written }, rulesAt(checkedAt));
+    if (!checked.usable) throw BriefContentError.from(checked.problems);
+    const creativeHooks = checked.draft.hooks;
     if (tenant && body.campaignId && body.versionId) {
-      await saveRecoveredCreativeHooks(tenant, body.campaignId, body.versionId, creativeHooks, claimRecord(claims, evidence, current, checkedAt));
+      await saveRecoveredCreativeHooks(tenant, body.campaignId, body.versionId, creativeHooks, claimRecord(checked.claims, evidenceAt(checkedAt), current, checkedAt));
     }
 
     return NextResponse.json({
@@ -202,11 +223,11 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error("[/api/campaigns/generate/targeting] Error:", error);
     if (error instanceof ModelCallError) return coded(error.code, requestId);
-    if (error instanceof CreativeHookGenerationError && error.code === "claims_unsupported") {
+    if (error instanceof BriefContentError && error.code === "claims_unsupported") {
       const { message, claims } = refusal(error.claims, "Your ad copy is safe; retry hooks only.");
       return coded("claims_unsupported", requestId, message, claims);
     }
-    if (error instanceof CreativeHookGenerationError && error.code === "style_rules_failed") {
+    if (error instanceof BriefContentError && error.code === "style_rules_failed") {
       return coded("style_rules_failed", requestId, HOOKS_STYLE_MESSAGE);
     }
     return coded("hooks_unusable", requestId, HOOKS_RETRY_MESSAGE);
