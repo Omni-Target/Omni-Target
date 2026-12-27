@@ -1961,7 +1961,7 @@ Check B found two problems: a restricted statement passed when it was said anoth
 | Hooks sharing "your", "with", "when" | Ordinary words counted as repeated content. The product's own noun does not count either |
 | "The board is waxed", in the middle of a sentence | The rule against announcements matched any "the ... is" |
 
-**Checked without a model.** The saved first drafts of Check B went through both versions. All four briefs with a missed claim are now caught. Of the 25 needless corrections, 24 are gone; the one left is "Why carry more than four slots?", which reads "more than four" as a figure. Of the same 66 drafts, 31 need no correction (24 before). This measures the rules on text already written, not what the model writes with the new prompts. The second live evaluation measures that.
+**Checked without a model.** The saved first drafts of Check B went through both versions. All four briefs with a missed claim are now caught. Of the 25 needless corrections, 24 are gone; the one left is "Why carry more than four slots?", which reads "more than four" as a figure. Of the same 66 drafts, 31 need no correction (24 before). This measures the rules on text already written, not what the model writes with the new prompts. The second live evaluation measured that, on `c2c336b`, and missed two of its criteria: the results are recorded with Checks A and B.
 
 **Limits:**
 
@@ -1969,7 +1969,7 @@ Check B found two problems: a restricted statement passed when it was said anoth
 - For a product with no Shopify category whose text never says what it is, a visual direction can treat the product's own noun as a prop. Customer text is not affected.
 - Words the merchant uses and D8 restricts ("organic", "recycled", "tested") are still corrected. That is the approved limit, not a mistake of the rules.
 
-**The second evaluation** repeats Check B: the same 66 briefs, model and repetitions. The prompts differ in the lines above. Thirteen invented probe products (`evals/brief/dataset/task6-probes.json`) run and score apart from it. Both share one $5 allocation in the spend guard.
+**The second evaluation** repeats Check B: the same 66 briefs, model and repetitions. The prompts differ in the lines above, and in what Task 10 removed from the targeting prompt after Check B. Thirteen invented probe products (`evals/brief/dataset/task6-probes.json`) run and score apart from it. Both share one $5 allocation in the spend guard.
 
 **Verification (local):** the affected tests only.
 
