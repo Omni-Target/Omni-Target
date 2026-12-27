@@ -7,7 +7,7 @@
 #   up | down                      create or remove the networks and the two egress containers
 #   probe [prepare|run|score|all]  run the network experiments; results in evals/brief/.local/probes/
 #   prepare                        extract staging catalogue fixtures (needs EVAL_EXPECT_DB_REF)
-#   ledger <init|status|summary|usage>
+#   ledger <init|allocate|status|summary|usage>
 #   run <run-id>                   run the baseline (spend guarded)
 #   structure <run-id>             send each of the app's four answer formats twice (spend guarded)
 #   formats <structure-id> <run-id>  judge Check A from those probes and a run's full briefs (no network, no key)
@@ -121,7 +121,7 @@ score() {
   mkdir -p "$LOCAL/scores/$run_id"
   plan_json="$(plan)"
   docker run --rm --network none "${HARDEN[@]}" "${PROMPTFOO_ENV[@]}" -e PROMPTFOO_FAILED_TEST_EXIT_CODE=0 -e EVAL_SCORE_MODE=baseline \
-    -e EVAL_OUTPUTS=/work/run/outputs.jsonl -e EVAL_STAGING_FIXTURES=/work/evals/brief/.local/fixtures/staging-catalogue.json \
+    -e EVAL_DATASET -e EVAL_OUTPUTS=/work/run/outputs.jsonl -e EVAL_STAGING_FIXTURES=/work/evals/brief/.local/fixtures/staging-catalogue.json \
     -e PROBE_PLAN="$plan_json" -v "$EVAL":/work/evals/brief:ro -v "$ROOT/node_modules":/work/node_modules:ro \
     -v "$LOCAL/runs/$run_id":/work/run:ro -v "$LOCAL/scores/$run_id":/work/out -w /work "$IMG" \
     sh evals/brief/bin/stage-score.sh

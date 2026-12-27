@@ -80,6 +80,23 @@ describe("hard limits", () => {
     expect(guard.status().totals.tasks.task2).toBe(10 * MICROS_PER_USD);
   });
 
+  it("adds an allocation approved after the journal began, holds every run to it, and never changes one", () => {
+    const guard = createSpendGuard({ journalPath });
+    guard.init({
+      limits: { phase: PHASE_LIMIT_MICROS, run: RUN_LIMIT_MICROS }, allocations: { task6: 10 * MICROS_PER_USD },
+      carried: { phase: 0, tasks: {} }, source: "test",
+    });
+    expect(refusalOf(() => guard.startRun({ run_id: "r1", task: "task6_repeat" }))).toBe("task_without_allocation");
+    guard.allocate({ task: "task6_repeat", amount_micros: TASK_ALLOCATIONS_MICROS.task6_repeat });
+    guard.startRun({ run_id: "r1", task: "task6_repeat" });
+    guard.reserve({ run_id: "r1", attempt_id: "a1", model: "m", amount_micros: 4 * MICROS_PER_USD });
+    guard.startRun({ run_id: "probes", task: "task6_repeat" });
+    expect(refusalOf(() => guard.reserve({ run_id: "probes", attempt_id: "b1", model: "m", amount_micros: MICROS_PER_USD + 1 }))).toBe("task_allocation");
+    expect(refusalOf(() => guard.allocate({ task: "task6_repeat", amount_micros: 50 * MICROS_PER_USD }))).toBe("allocation_exists");
+    expect(refusalOf(() => guard.allocate({ task: "task6", amount_micros: 50 * MICROS_PER_USD }))).toBe("allocation_exists");
+    expect(guard.status().allocations).toEqual({ task6: 10 * MICROS_PER_USD, task6_repeat: 5 * MICROS_PER_USD });
+  });
+
   it("enforces $25 per run and $150 overall, including spending carried from earlier machines", () => {
     const guard = createSpendGuard({ journalPath });
     init(guard, { phase: 140 * MICROS_PER_USD, tasks: { task11: 40 * MICROS_PER_USD } });

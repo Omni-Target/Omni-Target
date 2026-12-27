@@ -111,6 +111,17 @@ const CASES: Array<[string, Product, Partial<CopyOutput>, Outcome]> = [
   ["microwave-safe, with no category to judge it by", { name: "Glass Lunch Box", description: "Microwave-safe." }, { description: "It is microwave-safe." }, { corrected: ["description"], omitted: [["description", "field"]] }],
   ["BPA-free and food-safe stay restricted on the same container", { name: "Lunch Box", category: FOOD_STORAGE, description: "BPA-free and food-safe. Dishwasher-safe." }, { headline: "BPA-free and food-safe", description: "It is dishwasher-safe." },
     { corrected: ["headline"], headline: "Lunch Box", omitted: [["headline", "replaced_by_title"]], notice: [/“BPA-free” and “food-safe” in the headline \(your product's name is the headline\)/] }],
+  // Restricted claims told another way (rules version 2).
+  ["microwave-safe told as a use, with no category; the correction says it again in other words", { name: "Stoneware Mug", description: "A 350 ml stoneware mug.", notes: "Microwave safe." },
+    { primaryText: "Your morning tea deserves a proper mug. It goes straight from microwave to hand.", description: "It holds 350 ml." },
+    { corrected: ["primaryText"], fixes: { primaryText: "Your morning tea deserves a proper mug. From microwave to hand in seconds." }, primaryText: "Your morning tea deserves a proper mug.", omitted: [["primaryText", "sentences"]], notice: [/“From microwave to hand” in the primary text/] }],
+  ["the same use on tableware, as the merchant says it", { name: "Stoneware Mug", category: "Home & Garden > Kitchen & Dining > Tableware > Drinkware > Mugs", notes: "Microwave safe." }, { description: "It goes straight from microwave to hand." }, {}],
+  ["testing and popularity told as a story", { name: "Ember Headlamp", description: "Tested by professional athletes in cold-weather conditions. 1200 lumens." },
+    { primaryText: "Athletes have pushed this headlamp through cold-weather testing. It gives 1200 lumens.", description: "The headlamp serious riders trust." },
+    { corrected: ["primaryText", "description"], fixes: { description: "It gives 1200 lumens." }, primaryText: "It gives 1200 lumens.", omitted: [["primaryText", "sentences"]] }],
+  ["durability nobody stated goes, and the rest of the text stays", { name: "Ember Bottle", description: "Stainless steel. Holds 750 ml." }, { headline: "Stainless steel, built to last", primaryText: "It holds 750 ml. Stainless steel, made for the walk to work." },
+    { corrected: ["headline"], fixes: { headline: "750 ml of stainless steel" }, headline: "750 ml of stainless steel", primaryText: "It holds 750 ml. Stainless steel, made for the walk to work." }],
+  ["durability the merchant states stays", { name: "Ember Bottle", description: "Stainless steel. Durable." }, { headline: "Stainless steel, built to last" }, { headline: "Stainless steel, built to last" }],
   // Contradictions.
   ["a statement the merchant contradicts", { name: "Ember Desk", description: "Solid oak top.", notes: "The top is not solid oak, it is oak veneer." }, { description: "A solid oak top." }, { corrected: ["description"], omitted: [["description", "field"]] }],
   ["not dishwasher-safe", { name: "Ember Mug", description: "Not dishwasher-safe. Hand wash only." }, { description: "It is dishwasher-safe." }, { corrected: ["description"], omitted: [["description", "field"]] }],

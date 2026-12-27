@@ -90,7 +90,7 @@ Strictly calibrate cadence, rhythm, vocabulary, and sentence structure according
 4. "Premium & Aspirational":
    - High-status elevation, timeless heirloom mindset, and quiet luxury posture.
    - Celebrate heritage, meticulous craft, premium materials, and uncompromised quality integrity.
-   - Speaks to discerning buyers who value longevity, performance, and distinction over loud hype.
+   - Speaks to discerning buyers who value care and distinction over loud hype.
 5. "Let AI decide":
    - Silently select the voice that maximizes ROAS for this specific product's price tier and category:
      * Luxury & high-priced products → Minimal & Editorial or Premium & Aspirational.

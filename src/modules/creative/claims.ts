@@ -1,8 +1,8 @@
 import {
-  AWARD_CLAIM, AWARD_EVIDENCE, BARE_MODEL, CLAIM_CATEGORIES, COMPATIBILITY_CLAIM, CONDITION, COOKING_CARE, CREATIVE_RULES_VERSION, DETECTORS, FOOD_IS_HEATED_IN_IT, FREE_SERVICE, HANDLING_TIME,
+  ABOUT_OTHERS, AWARD_CLAIM, AWARD_EVIDENCE, BARE_MODEL, CLAIM_CATEGORIES, COMPATIBILITY_CLAIM, CONDITION, COOKING_CARE, CREATIVE_RULES_VERSION, DETECTORS, FOOD_IS_HEATED_IN_IT, FREE_SERVICE, HANDLING_TIME,
   IDIOMS, IS_ELECTRICAL, KINDS,
   LOAD_IS_A_CAPACITY, MATERIAL_CLAIM, MERCHANT_SOURCES, MODEL_CLAIM, OFFER_GENERIC, OFFER_UNSUPPORTABLE, OFFER_VALUE, ORIGIN_CLAIM, ORIGIN_IN, ORIGIN_MANNER, ORIGIN_VERBS, ORIGIN_WHERE, OTHER_VERSION, PARTLY,
-  PATENT_CLAIM, PATENT_NUMBER, PEOPLE_OF, POLICY_TYPES, QUALITIES, RANKING_CLAIM, RESISTS, SCENERY, STYLED_CATEGORIES, STYLED_WITH, THRESHOLD, UNCONDITIONAL_SCOPE, WATER,
+  PATENT_CLAIM, PATENT_NUMBER, PEOPLE_OF, POLICY_TYPES, PROP, QUALITIES, RANKING_CLAIM, RESISTS, SCENERY, STYLED_CATEGORIES, STYLED_WITH, THRESHOLD, UNCONDITIONAL_SCOPE, WATER,
   WATER_IS_A_RATING, placeNamed,
   type ClaimCategory, type EvidenceRoute, type MerchantSource,
 } from "./claim-rules";
@@ -246,10 +246,11 @@ function findClaims(text: string, surface: ClaimSurface, evidence: ClaimEvidence
     const verdict = rating ? UNAVAILABLE : resists(text, match, what, from("durability"));
     if (verdict) add(rating ? "safety" : "durability", match.index!, match[0].length, verdict);
   }
-  for (const care of COOKING_CARE) {
-    for (const match of matches(text, care)) {
+  for (const { said, used, ofThePlace } of COOKING_CARE) {
+    const either = new RegExp(`${said.source}|${used.source}`, "giu");
+    for (const match of matches(text, ofThePlace.test(evidence.title) ? said : either)) {
       const ordinary = isForHeatingFood(evidence);
-      const verdict = ordinary ? described(text, match, from("durability"), care) : UNAVAILABLE;
+      const verdict = ordinary ? described(text, match, from("durability"), either) : UNAVAILABLE;
       if (verdict) add(ordinary ? "durability" : "safety", match.index!, match[0].length, verdict);
     }
   }
@@ -275,18 +276,36 @@ function findClaims(text: string, surface: ClaimSurface, evidence: ClaimEvidence
 
   if (!internal) {
     const free = matches(text, IDIOMS);
-    for (const match of matches(text, /\d[\d.,/:]*(?<=\d)(?: ?%)?(?:[\s-]*[\p{L}]+)?/gu)) {
+    // A small word after a figure says nothing of what it counts: "sizes 8 to 14".
+    for (const match of matches(text, /\d[\d.,/:]*(?<=\d)(?: ?%)?(?:[\s-]*(?!(?:to|and|or|through|up|in|with|for)(?![\p{L}]))[\p{L}]+)?/gu)) {
       if (!taken(match.index!, match[0].length) && !free.some((span) => contains(span, { ...match, 0: /^\d[\d.,/:]*/.exec(match[0])![0], index: match.index }))) {
-        add("statement", match.index!, match[0].length, figure(text, match, from("statement")));
+        add("statement", match.index!, match[0].length, optionCount(match[0], evidence) ?? figure(text, match, from("statement")));
       }
     }
   }
 
   const names = [evidence.title, evidence.brand ?? ""].filter((name) => name.trim()).flatMap((name) => matches(text, sameWords(clean(name.trim()))));
-  const styled = matches(text, STYLED_WITH);
+  const elsewhere = [...matches(text, STYLED_WITH), ...matches(text, ABOUT_OTHERS)];
+  const ofAnotherThing = (hit: Hit) => STYLED_CATEGORIES.includes(hit.category) && (inside(hit, elsewhere) || (surface === "hook_visual_direction" && isOfAProp(text, hit, evidence)));
   const inside = (hit: Hit, spans: readonly RegExpMatchArray[]) => spans.some((span) => span.index! <= hit.start && hit.end <= span.index! + span[0].length);
   return resolve(hits.filter((hit) => !(CLAIM_CATEGORIES[hit.category].routes.includes("title") && inside(hit, names))
-    && !("reason" in hit.verdict && STYLED_CATEGORIES.includes(hit.category) && inside(hit, styled))));
+    && !("reason" in hit.verdict && (ofAnotherThing(hit) || (surface === "writers_note" && ABOUT_THE_WRITING.test(text.slice(hit.end)))))));
+}
+
+/** The writer's note on what the copy says: "rather than inventing ethical claims". The copy itself is checked apart. */
+const ABOUT_THE_WRITING = /^[\s-]+(?:claims?|wording|language)\b/i;
+
+/**
+ * In a visual direction, a word that belongs to something else in the picture: "a clean velvet tray" beside the earrings, "a
+ * backpack side pocket" for the bottle. A thing the merchant names, or the product's category, is taken for the product.
+ */
+function isOfAProp(text: string, hit: Hit, evidence: ClaimEvidence): boolean {
+  const before = text.slice(0, hit.start);
+  const own = [evidence.title, evidence.category ?? "", ...evidence.merchant.map((said) => said.text)].join(" ");
+  const owner = new RegExp(`\\b(${PROP})(?:'s)?\\s+$`, "i").exec(before)?.[1];
+  const thing = /\b(?:an?|another|someone's|their|his|her)\s+(?:[\w-]+,?\s+){0,3}$/i.test(before)
+    ? new RegExp(`^[\\s-]+(?:[\\w-]+\\s+)?(${PROP})\\b`, "i").exec(text.slice(hit.end))?.[1] : undefined;
+  return [owner, thing].some((prop) => prop !== undefined && !shares(prop, own));
 }
 
 /** Cookware, tableware or food storage by its Shopify category, with nothing the merchant says making it electrical. */
@@ -355,7 +374,7 @@ function stated(all: readonly Prepared[], pattern: RegExp, also: (statement: str
 const LOADED = "(?:(?:cheap|stiff|sweaty|synthetic|scratchy|heavy|plastic|fussy|fiddly|bulky|tight|thin|any|a|an|the|more)\\s+){0,2}";
 const DENIAL = new RegExp(`\\b(?:not|no|never|without|ditch(?:ing)?|skip(?:s|ping)?|forget(?:ting)?|goodbye to|free of|zero|neither|nor)\\s+${LOADED}$`, "i");
 /** Words about the alternatives, not the product: "unlike plastic", "a flimsy plastic bottle", "ordinary cotton". */
-const ALTERNATIVE = new RegExp(`\\b(?:unlike|instead of|rather than|(?:flimsy|ordinary|generic|typical|conventional|regular|cheap|disposable|mass-produced|average|other)[,]?)\\s+(?:\\w+[,]?\\s+)?${LOADED}$`, "i");
+const ALTERNATIVE = new RegExp(`\\b(?:unlike|instead of|rather than|(?:flimsy|ordinary|generic|typical|conventional|regular|cheap|disposable|mass-produced|average|other|another|leak(?:ing|y)|sweating|dripping|soggy|broken|torn|tarnished|worn[\\s-]out|sagging|saggy)[,]?)\\s+(?:\\w+[,]?\\s+)?${LOADED}$`, "i");
 
 /**
  * A described quality. A denial ("no polyester") or a contrast with the alternatives claims nothing about the product, so
@@ -421,7 +440,7 @@ function compatible(match: RegExpMatchArray, all: readonly Prepared[]): Verdict 
     const verdict = stated(all, sameWords(match[0]));
     return verdict === NOT_FOUND ? { reason: "names_nothing" } : verdict;
   }
-  const pattern = new RegExp(sameWords(name).source.replace("(?:e?s)?", ""), "giu");
+  const pattern = new RegExp(sameWords(name.replace(/\bgen(?:eration)?\b/gi, "gen")).source.replace("(?:e?s)?", "").replace(/\bgen\b/, "gen(?:eration)?"), "giu");
   return stated(all, pattern, (statement) => positiveMatches(statement, pattern).some((found) => !OTHER_VERSION.test(statement.slice(found.index! + found[0].length))));
 }
 
@@ -605,7 +624,7 @@ function measurements(
         add(storage ? "performance" : "safety", start, length, storage ? measured(quantity, "load", from("performance")) : UNAVAILABLE);
       } else {
         const category = timed || /^(?:decibel|celsius|fahrenheit|lumen|rpm|mph|kph)$/.test(quantity.dimension) || measure?.name === "battery" || measure?.name === "charging" ? "performance" : "dimensions";
-        add(category, start, length, measured(quantity, measure?.name ?? null, from(category)));
+        add(category, start, length, (quantity.comparator === "" ? optionCount(part.text.slice(quantity.start, quantity.end), evidence) : null) ?? measured(quantity, measure?.name ?? null, from(category)));
       }
     }
   }
@@ -614,6 +633,22 @@ function measurements(
       add("performance", match.index!, match[0].length, stated(from("performance"), new RegExp(`(?<![\\d.])${escapeRegExp(String(numberOf(match[1])))} ?(?:%|percent)\\s+${sameWords(match[2]).source}`, "giu")));
     }
   }
+}
+
+const IS_A_SIZE = /^(?:(?:size|eu|uk|us)\s*)?(?:\d+(?:[.,/-]\d+)?|x{0,4}[sl]|m|[2-6]xl|(?:extra[\s-]+)?(?:small|large)|medium|one size)$/i;
+
+/** "Two quiet shades" and "4 sizes" count the merchant's own options, when there are exactly so many. Null when it counts nothing they list. */
+function optionCount(phrase: string, evidence: ClaimEvidence): Verdict | null {
+  const [, figure, noun] = /^\s*([\d.]+|[\p{L}-]+?)[\s-]+(?:[\p{L}-]+[\s-]+)?(sizes?|colou?rs?|colou?rways?|shades?|scents?|flavou?rs?|finish(?:es)?|styles?|options?)$/iu.exec(phrase) ?? [];
+  if (!noun) return null;
+  const options = evidence.merchant.filter((said) => said.source === "title" && said.key === null && said.text !== evidence.title);
+  // Shopify names a variant by its options in order: "Sand / Small".
+  const lists = options.map((said) => said.text.split(" / ")).reduce<Array<Set<string>>>((all, values) => {
+    values.forEach((value, index) => (all[index] ??= new Set()).add(value.trim().toLowerCase()));
+    return all;
+  }, []);
+  const counted = lists.some((values) => values.size === numberOf(figure) && (/^option/i.test(noun) || /^size/i.test(noun) === [...values].every((value) => IS_A_SIZE.test(value))));
+  return counted ? { fact_ids: options.map((said) => said.id), route: "title" } : null;
 }
 
 /** The same figure and unit in one statement and, where the copy says what the figure measures, measuring the same thing. */
@@ -638,6 +673,7 @@ const overlaps = (hits: readonly Hit[], category: ClaimCategory, match: RegExpMa
   hits.some((hit) => hit.category === category && hit.start < match.index! + match[0].length && match.index! < hit.end);
 /** The scenery is the product itself: "on the oak table" in a brief for an oak table. */
 const shares = (place: string, title: string) => {
-  const last = place.toLowerCase().split(/[\s-]+/).at(-1)!;
-  return title.toLowerCase().split(/[^\p{L}]+/u).some((word) => word.length > 2 && (word === last || `${word}s` === last || word === `${last}s`));
+  const one = (word: string) => word.replace(/(?<=ss|x|ch|sh)es$|(?<!s)s$/, "");
+  const last = one(place.toLowerCase().split(/[\s-]+/).at(-1)!);
+  return title.toLowerCase().split(/[^\p{L}]+/u).some((word) => word.length > 2 && one(word) === last);
 };
