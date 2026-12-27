@@ -2179,8 +2179,8 @@ Goal: the same or better briefs, much faster, at an average of at most $0.03 for
 | Step | What | Paid test | State |
 |---|---|---|---|
 | 1 | Record how long each stage takes | None | Merged (PR #128) |
-| 2 | The application's own delays: repeated reads, independent reads side by side, usage records, earlier media. The staging functions' region is left for the owner | None | Implemented, in review, together with V1 |
-| V1 | Briefs from a video: frames that really reach the model, or a clear stop | None | Implemented, in review, together with step 2 |
+| 2 | The application's own delays: repeated reads, independent reads side by side, usage records, earlier media. The staging functions' region is left for the owner | None | Merged, together with V1 (PR #129). Not yet measured with a whole brief |
+| V1 | Briefs from a video: frames that really reach the model, or a clear stop | None | Merged, together with step 2 (PR #129). Not yet tried with an upload on staging |
 | 3 | Copy and correction without hidden thinking; a correction may answer `keep`; three small rule fixes | Yes | Not started |
 | 4 | One short read of the finished ad, Sonnet and Haiku compared on saved examples first | Yes | Not started |
 | 5 | The hooks start as soon as the copy's angle is known | Yes | Not started |
@@ -2255,7 +2255,14 @@ Goal: the same or better briefs, much faster, at an average of at most $0.03 for
 - A video the browser cannot open is refused at upload, with advice to save it as MP4 (H.264).
 - Videos uploaded before this change have no frames and must be uploaded again.
 
-**Not verified yet:** a whole brief after these changes, and an upload of a video on staging. Each needs the owner's approval.
+**Merged and live on staging (2026-12-27).** PR #129 is merge commit `02b46745f4fa5390cefb8eedd264b456e2e1d0dd`. CI on that commit passed (run `52112188026`, Verify and Database). `staging.app.omnitarget.co` serves deployment `dpl_CQmsunvGxu8UujMvuoT4pUbQMYqq`, state Ready.
+
+**Not verified yet:** a whole brief after these changes, and an upload of a video on staging. The figures above are for database reads only, so whether a merchant's wait is shorter is still open.
+
+**Three measured briefs were approved for this (two with a photo, one with a video) and none was made.** No credit and no model cost was used; the total spent stays $0.14. Two things stand in the way:
+
+- **The campaign pages cannot be reached.** The test store's Shopify access had expired, and Shopify refused to renew it. Its stored product snapshot is schema 9, and the app reads only schema 10, so it needs a new one, which needs that access. Until the store is reconnected, Products and Campaigns lead back to the dashboard. After that, the worker that builds snapshots has to run once; staging has no hosted one.
+- **No suitable product for the video brief was found.** Media counts are stored for only 100 of the store's products, and the kind of media for none. The one product likely to have a video has a DO_NOT_LAUNCH verdict (it would lose money on each sale), so the route refuses it before any model call.
 
 **Left for the owner:**
 
