@@ -39,3 +39,21 @@ export function currentCase(): CaseContext {
   if (!context) throw new Error("model call outside an evaluation case");
   return context;
 }
+
+/** The app's own generation records (@/platform/ai/records), one per attempt, kept beside the guard's attempts instead of in the database. */
+export const localRecords = {
+  insertAttempt: async (row: Record<string, unknown>) => {
+    const { caseKey, appUsage } = currentCase();
+    const id = `${caseKey}:r${appUsage.length + 1}`;
+    appUsage.push({ id, ...row });
+    return id;
+  },
+  settleAttempt: async (id: string | null, outcome: string, failedRuleIds: string[] | null) => {
+    const row = currentCase().appUsage.find((item) => (item as { id?: string }).id === id) as Record<string, unknown> | undefined;
+    if (row && row.outcome === "ok") Object.assign(row, { outcome, failed_rule_ids: failedRuleIds });
+  },
+};
+
+/** The guard's attempts with what the app made of each answer. A case's calls follow one another, so both lists are in the same order. */
+export const attemptRecords = ({ attempts, appUsage }: CaseContext) =>
+  attempts.map((attempt, index) => ({ ...attempt, app_outcome: (appUsage[index] as { outcome?: string } | undefined)?.outcome ?? null }));

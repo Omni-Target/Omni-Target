@@ -3,6 +3,7 @@
 // or any output: they are read from .env.local here and handed to `docker run` through the child's environment.
 //   launch.mjs prepare            (requires EVAL_EXPECT_DB_REF: the staging project reference, named by the operator)
 //   launch.mjs run <run-id>       (requires the local spend journal: bin/ledger.mjs init)
+//   launch.mjs structure <run-id> (Check A: each answer format, sent directly; the same container and spend guard)
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -46,8 +47,8 @@ if (command === "prepare") {
     PREP_DB_PASSWORD: decodeURIComponent(db.password), PREP_DB_NAME: db.pathname.replace(/^\//, "") || "postgres",
     PREP_SERVERNAME: ALLOWED.prepare.host, PREP_OUT: "/work/evals/brief/.local/fixtures/staging-catalogue.json",
   });
-} else if (command === "run") {
-  if (!runId || !/^[\w.-]+$/.test(runId)) fail("usage: launch.mjs run <run-id>");
+} else if (command === "run" || command === "structure") {
+  if (!runId || !/^[\w.-]+$/.test(runId)) fail(`usage: launch.mjs ${command} <run-id>`);
   if (!existsSync(join(LOCAL, "ledger/journal.jsonl"))) fail("no spend journal: run `node evals/brief/bin/ledger.mjs init` first");
   if (!process.env.ANTHROPIC_API_KEY) fail("ANTHROPIC_API_KEY is not set in .env.local");
   const outDir = join(LOCAL, "runs", runId);
@@ -67,11 +68,11 @@ if (command === "prepare") {
     "-v", `${outDir}:/work/evals/brief/.local/runs/${runId}`, "-v", `${join(LOCAL, "ledger")}:/work/evals/brief/.local/ledger`,
     "-v", `${join(ROOT, "node_modules")}:/work/node_modules:ro`, "-v", `${join(ROOT, "package.json")}:/work/package.json:ro`,
     "-v", `${join(ROOT, "tsconfig.json")}:/work/tsconfig.json:ro`, "-w", "/work", NODE_IMAGE,
-    "node", "node_modules/vitest/vitest.mjs", "run", "--config", "evals/brief/vitest.run.config.mjs", "--configLoader", "native",
+    "node", "node_modules/vitest/vitest.mjs", "run", "--config", "evals/brief/vitest.run.config.mjs", "--configLoader", "native", `evals/brief/stages/${command}.eval.ts`,
   ], {
     EVAL_RUN_ID: runId, EVAL_OUT_DIR: `/work/evals/brief/.local/runs/${runId}`, EVAL_JOURNAL: "/work/evals/brief/.local/ledger/journal.jsonl",
     EVAL_STAGING_FIXTURES: "/work/evals/brief/.local/fixtures/staging-catalogue.json", EVAL_SOURCE_COMMIT: sourceCommit,
   });
 } else {
-  fail("usage: launch.mjs prepare | run <run-id>");
+  fail("usage: launch.mjs prepare | run <run-id> | structure <run-id>");
 }

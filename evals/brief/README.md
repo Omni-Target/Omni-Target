@@ -89,6 +89,21 @@ The hard limits are $25 per run, $150 for Phase 6, and $10 for Task 2. Before ev
 - **Everything else stays local.** Raw model outputs, attempt records, Promptfoo output, the journal and probe logs all stay in `.local/`, which is gitignored. Only aggregate numbers are committed.
 - **At evaluation closure (Phase 6 Task 12)**, delete `.local/`, keeping the journal until spending has been reconciled.
 
+## Check A: do the live answers keep the app's formats?
+
+The brief route never asks for the hooks-only format, and asks for the correction only when a draft breaks a rule. So Check A has two halves, both in the run container and under the spend guard, charged to `task5`:
+
+1. `structure` sends each of the four formats twice, through the app's own function for that step (`stages/structure-probes.ts`): 8 calls, and at most one correction after each of the two hooks probes.
+2. `run` with `EVAL_TASK=task5 EVAL_MAX_CASES=3` writes three full briefs with invented products: 6 to 9 calls.
+
+The gateway may repeat a call once after a transient failure, so the most is 38 calls. `formats` then judges both (`lib/format-check.mjs`):
+
+- **fail:** a format was rejected, or an answer was cut off, unreadable, refused or later than the app allows;
+- **pass:** nothing failed, every format has two good answers, and all three briefs were written;
+- **inconclusive:** anything else, such as an outage. It is not a pass.
+
+For both checks probe with `probe run` and `probe score`. `probe all` also opens a connection to the staging pooler.
+
 ## Commands
 
 ```sh
@@ -97,6 +112,8 @@ bash evals/brief/bin/eval.sh probe all                # network experiments → 
 EVAL_EXPECT_DB_REF=<staging project ref> bash evals/brief/bin/eval.sh prepare
 bash evals/brief/bin/eval.sh ledger init              # once per machine, from spend-ledger.json
 EVAL_REPS_SYNTHETIC=2 bash evals/brief/bin/eval.sh run <run-id>
+bash evals/brief/bin/eval.sh structure <run-id>       # Check A: each of the four answer formats, sent twice
+bash evals/brief/bin/eval.sh formats <structure-id> <run-id>  # Check A's verdict → .local/scores/<structure-id>/formats.json
 bash evals/brief/bin/eval.sh score <run-id>           # → .local/scores/<run-id>/aggregate.json
 bash evals/brief/bin/eval.sh ledger summary           # update the committed amounts
 bash evals/brief/bin/eval.sh down
