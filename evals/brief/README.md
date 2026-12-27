@@ -51,7 +51,7 @@ The commands inside the score and CI containers are `bin/stage-score.sh` and `bi
 
 ## Spending (D4, D12)
 
-The hard limits are $25 per run, $150 for Phase 6, and each task's own allocation (`config.mjs`). A journal keeps the allocations it began with; `ledger allocate` adds one approved later and never changes one it holds. The repeat of the Task 6 evaluation has $5 for all its runs together (`task6_repeat`), and copy without thinking has $1.70 (`step3_thinking`). Before every model attempt, including retries, the run stage does three things:
+The hard limits are $25 per run, $150 for Phase 6, and each task's own allocation (`config.mjs`). A journal keeps the allocations it began with; `ledger allocate` adds one approved later and never changes one it holds. The repeat of the Task 6 evaluation has $5 for all its runs together (`task6_repeat`), copy without thinking has $1.70 (`step3_thinking`), and the closing evaluation is proposed with $2.50 (`closeout`). Before every model attempt, including retries, the run stage does three things:
 1. It counts the input tokens with Anthropic's token-counting endpoint.
 2. It reserves the worst case: the counted input at the dearest cache-write rate, plus the full output cap, which includes thinking.
 3. It writes the reservation to the journal, flushed to disk before the call.
@@ -129,6 +129,36 @@ bash evals/brief/bin/eval.sh paired verdict <baseline-run> <candidate-run>  # af
 - **The probes** are only read, with their own `sheets`. The gates are for the common dataset.
 - The sheets hold staging product text and never leave `.local/`.
 
+## The evaluation that closes Phase 6
+
+One run and one rating, for tasks 6, 9 and 11 together. The set `closeout` holds 60 cases, each written once:
+
+| Cases | What they test |
+|---|---|
+| 39 of the common set (27 invented, 12 from the staging catalogue) | The two targets Task 6 missed, on the same products as before |
+| 13 Task 6 probes | Text that provokes those mistakes |
+| 4 with a brand voice (`dataset/closeout-probes.json`) | Words to avoid, one default tone each, no em-dash |
+| 4 with Meta limits (the same file) | The wording rules and the minimum age, given to the brief as the gate gives them |
+
+A case may name a `voice` and `meta` limits. The scorer then looks for the avoided words, the forbidden wording and an audience that is too young. The policy decision itself is not measured here: every case is allowed.
+
+Only the `run` line calls a model. It needs the owner's approval of its budget first:
+
+```sh
+bash evals/brief/bin/eval.sh ledger allocate          # once: adds the closeout budget to the journal
+EVAL_TASK=closeout EVAL_DATASET=closeout bash evals/brief/bin/eval.sh run <final-run>
+EVAL_DATASET=closeout bash evals/brief/bin/eval.sh score <final-run>
+bash evals/brief/bin/eval.sh rating pages task6-repeat-20261227 <final-run>   # → .local/rating/<final-run>/
+bash evals/brief/bin/eval.sh rating result task6-repeat-20261227 <final-run>  # after both people have finished
+```
+
+**The rating.** Two people score the same 20 products, each on their own page. A page is one file that opens in a browser and needs no network. It shows what the merchant says and two briefs, one from the saved earlier run and one from the final run, and asks for five scores from 1 to 5 for each.
+
+- Each page has its own order and its own sides. It never says that one brief is older. Both briefs are shown without em-dashes, because only the earlier version wrote them.
+- Only invented products are shown, so a page can be sent to someone.
+- `key.json` holds the seed and the sides. Nobody opens it before both have finished: `result` refuses until both files are complete.
+- The result gives each version's average on every line, for each person too, and how far the two agree (Krippendorff's alpha for ordered scores).
+
 ## Commands
 
 ```sh
@@ -142,6 +172,7 @@ bash evals/brief/bin/eval.sh structure <run-id>       # Check A: each of the fou
 bash evals/brief/bin/eval.sh formats <structure-id> <run-id>  # Check A's verdict → .local/scores/<structure-id>/formats.json
 bash evals/brief/bin/eval.sh score <run-id>           # → .local/scores/<run-id>/aggregate.json
 bash evals/brief/bin/eval.sh paired sheets <baseline-run> <candidate-run>  # see "Copy without thinking"
+bash evals/brief/bin/eval.sh rating pages <earlier-run> <final-run>  # see "The evaluation that closes Phase 6"
 bash evals/brief/bin/eval.sh ledger summary           # update the committed amounts
 bash evals/brief/bin/eval.sh down
 bash evals/brief/bin/eval.sh ci                       # what Verify runs: no-network probe + scorer fixtures

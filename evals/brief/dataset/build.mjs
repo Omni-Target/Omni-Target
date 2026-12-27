@@ -6,11 +6,12 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { DATASET_VERSION } from "../config.mjs";
 
-/** The committed sets, by name. Only the common one is joined by the staging catalogue, so a probe never enters its figures. */
-const DATASETS = {
-  common: new URL("./synthetic-cases.json", import.meta.url),
-  "task6-probes": new URL("./task6-probes.json", import.meta.url),
-};
+const FILES = Object.fromEntries(["synthetic-cases", "task6-probes", "closeout-probes"].map((name) => [name, new URL(`./${name}.json`, import.meta.url)]));
+/**
+ * The sets, by name, each with its committed files. The staging catalogue joins a set that holds the common cases. A probe never
+ * enters the common set's figures; `closeout` is the one evaluation that closes Phase 6, and holds everything once.
+ */
+const DATASETS = { common: ["synthetic-cases"], "task6-probes": ["task6-probes"], closeout: ["synthetic-cases", "task6-probes", "closeout-probes"] };
 
 function evidenceText(product) {
   return [
@@ -26,7 +27,9 @@ function normaliseCase(raw, defaults, kind) {
   const product = { tags: [], product_type: "", price: 0, units_sold: 0, variants: [], claims: [], ...raw.product };
   return {
     id: raw.id, kind, refs: raw.refs ?? [], store, product, siblings: raw.siblings ?? [], browser: raw.browser ?? {},
-    forbidden: raw.forbidden ?? [], forbid_cta: raw.forbid_cta ?? [], evidence: evidenceText(product),
+    // The workspace's brand voice and the limits of Meta's rules, where the case sets them. A word the voice avoids is forbidden.
+    voice: raw.voice ?? null, meta: raw.meta ?? null,
+    forbidden: [...(raw.forbidden ?? []), ...(raw.voice?.avoided_words ?? []).map((word) => ({ id: `voice-${word}`, pattern: `\\b${word}\\b`, why: "the workspace avoids this word" }))], forbid_cta: raw.forbid_cta ?? [], evidence: evidenceText(product),
     // What the merchant typed for the brief, where it is not the catalogue's own description (requestBodyFor sends it as the notes).
     notes: typeof raw.browser?.productDescription === "string" ? raw.browser.productDescription : null,
   };
@@ -35,7 +38,8 @@ function normaliseCase(raw, defaults, kind) {
 /**
  * @typedef {{ id: string, kind: "synthetic" | "staging", refs: string[], store: Record<string, any>, product: Record<string, any>,
  *   siblings: string[], browser: Record<string, unknown>, forbidden: Array<{ id: string, pattern: string, flags?: string, why?: string, unless_in_notes?: boolean }>,
- *   forbid_cta: string[], evidence: string, notes: string | null }} EvalCase
+ *   forbid_cta: string[], evidence: string, notes: string | null, voice: { avoided_words: string[], default_tone: string | null } | null,
+ *   meta: { text_rules: string[], minimum_age: number | null } | null }} EvalCase
  */
 
 /**
@@ -46,10 +50,12 @@ function normaliseCase(raw, defaults, kind) {
  */
 export function loadCases({ stagingPath, includeStaging = true, dataset = process.env.EVAL_DATASET || "common" } = {}) {
   if (!Object.hasOwn(DATASETS, dataset)) throw new Error(`unknown dataset "${dataset}"`);
-  const synthetic = JSON.parse(readFileSync(DATASETS[dataset], "utf8"));
-  if (synthetic.dataset_version !== DATASET_VERSION) throw new Error(`dataset version ${synthetic.dataset_version} is not ${DATASET_VERSION}`);
-  const cases = synthetic.cases.map((raw) => normaliseCase(raw, synthetic.default_store, "synthetic"));
-  if (dataset === "common" && includeStaging && stagingPath && existsSync(stagingPath)) {
+  const cases = DATASETS[dataset].flatMap((name) => {
+    const synthetic = JSON.parse(readFileSync(FILES[name], "utf8"));
+    if (synthetic.dataset_version !== DATASET_VERSION) throw new Error(`dataset version ${synthetic.dataset_version} is not ${DATASET_VERSION}`);
+    return synthetic.cases.map((raw) => normaliseCase(raw, synthetic.default_store, "synthetic"));
+  });
+  if (DATASETS[dataset].includes("synthetic-cases") && includeStaging && stagingPath && existsSync(stagingPath)) {
     const staging = JSON.parse(readFileSync(stagingPath, "utf8"));
     if (staging.dataset_version !== DATASET_VERSION) throw new Error("staging fixtures were extracted for another dataset version");
     for (const shop of staging.shops) {

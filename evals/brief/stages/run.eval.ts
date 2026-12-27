@@ -36,16 +36,30 @@ vi.mock("@/modules/economics/brief-run", () => ({ economicsForBrief: async () =>
 vi.mock("@/modules/intelligence/assessment-service", () => ({
   assessmentForBrief: async () => ({ version: 1, status: "assessed", verdict: "PILOT", market: null, readiness: { status: "READY", holds_budget: false, explanation: "", checks: [] }, guidance: null }),
 }));
-// The Meta gate (OT-ONEOFF-01) runs over a policy service that allows every case without limits: this evaluation measures the
-// writing, not the policy decision, and the dataset's products have no policy record.
+// The Meta gate (OT-ONEOFF-01) runs over a policy service that allows every case, with the limits the case names: this evaluation
+// measures the writing under those limits, not the policy decision, and the dataset's products have no policy record.
 vi.mock("@/modules/policy/service", async () => {
-  const { assessed } = await import("@/modules/meta-gate/__fixtures__/policy");
-  return { defaultPolicyServiceDeps: () => ({}), policyChannelReadiness: async () => ({ kind: "ready" }), assessProductPolicy: async () => assessed() };
+  const { assessed, minAge, textRule } = await import("@/modules/meta-gate/__fixtures__/policy");
+  const { currentCase: active } = await import("./run-context");
+  const limits = () => { const { meta } = active(); return [...(meta?.text_rules ?? []).map((rule) => textRule(rule)), ...(meta?.minimum_age ? [minAge(meta.minimum_age)] : [])]; };
+  return { defaultPolicyServiceDeps: () => ({}), policyChannelReadiness: async () => ({ kind: "ready" }), assessProductPolicy: async () => assessed({ constraints: limits() }) };
 });
 vi.mock("@/modules/intelligence/repository", () => ({ shopAssessmentContext: async () => ({ context: null }) }));
 // What the route reads at once, without a database: the snapshot and the credits as above. Economics and the assessment are given.
 vi.mock("@/modules/workspaces/current", () => ({ currentWorkspaceFor: async () => ({ workspace_id: "eval-workspace", status: "active", shop_domain: "eval.invalid" }) }));
-vi.mock("@/modules/workspaces/brand-voice", async () => ({ brandVoiceFor: async () => (await import("@/modules/creative/brand-voice")).DEFAULT_BRAND_VOICE }));
+vi.mock("@/modules/workspaces/brand-voice", async () => {
+  const { DEFAULT_BRAND_VOICE, parseBrandVoice } = await import("@/modules/creative/brand-voice");
+  const { currentCase: active } = await import("./run-context");
+  return {
+    brandVoiceFor: async () => {
+      const { voice } = active();
+      if (!voice) return DEFAULT_BRAND_VOICE;
+      const parsed = parseBrandVoice({ emDashesAllowed: false, avoidedWords: voice.avoided_words, defaultTone: voice.default_tone });
+      if (!parsed.ok) throw new Error(`the case's brand voice is invalid: ${parsed.error}`);
+      return parsed.voice;
+    },
+  };
+});
 vi.mock("@/lib/campaigns/brief-reads", async () => {
   const { loadStoreInsights } = await import("@/modules/insights/read");
   const { creditStatusFor } = await import("@/modules/credits/ledger");
@@ -161,7 +175,7 @@ it("runs the brief-generation baseline over the common dataset", async () => {
     const snapshot = snapshotFor(evalCase);
     const evidenceSource = evidenceSourceFor(evalCase, { workspaceId: "eval-workspace", shopKey: 1 });
     const { body, dropped } = requestBodyFor(evalCase, randomUUID());
-    const context: CaseContext = { caseKey, snapshot, evidenceSource, attemptCounter: 0, attempts: [], rawOutputs: [], appUsage: [], commit: null };
+    const context: CaseContext = { caseKey, snapshot, evidenceSource, voice: evalCase.voice, meta: evalCase.meta, attemptCounter: 0, attempts: [], rawOutputs: [], appUsage: [], commit: null };
     const started = Date.now();
     let status = -1;
     let reply: Record<string, unknown> = {};
@@ -178,7 +192,7 @@ it("runs the brief-generation baseline over the common dataset", async () => {
     });
     if (context.attempts.some((attempt) => /run_not_open|task_allocation|run_limit|phase_limit|journal_/.test(attempt.error ?? ""))) stopped = true;
 
-    const commit = context.commit as { p_copy?: Record<string, string | null>; p_response?: Record<string, unknown>; p_context?: { corrections?: { corrected?: Array<{ field: string; ruleIds: string[] }>; kept?: Array<{ field: string; reason: string; claims: unknown[] }>; omitted?: Array<{ what: string }> } }; p_evidence?: { sha256?: string } | null } | null;
+    const commit = context.commit as { p_copy?: Record<string, string | null>; p_response?: Record<string, unknown>; p_context?: { aiInsights?: { targeting?: { age_min?: number } }; corrections?: { corrected?: Array<{ field: string; ruleIds: string[] }>; kept?: Array<{ field: string; reason: string; claims: unknown[] }>; omitted?: Array<{ what: string }> } }; p_evidence?: { sha256?: string } | null } | null;
     const copy = commit?.p_copy ? {
       headline: commit.p_copy.headline, primaryText: commit.p_copy.primary_text, description: commit.p_copy.description,
       cta: commit.p_copy.cta, copywriterNote: commit.p_copy.copywriter_note, angleUsed: commit.p_response?.angleUsed ?? null,
@@ -196,6 +210,8 @@ it("runs the brief-generation baseline over the common dataset", async () => {
       corrected: commit?.p_context?.corrections?.corrected ?? null,
       kept: commit?.p_context?.corrections?.kept ?? null,
       omissions: commit?.p_context?.corrections?.omitted?.map((one) => one.what) ?? null,
+      // The audience's minimum age, for a case whose product Meta's rules restrict.
+      age_min: commit?.p_context?.aiInsights?.targeting?.age_min ?? null,
       cost_micros: context.attempts.reduce((sum, attempt) => sum + attempt.settled_micros, 0),
       reserved_micros: context.attempts.reduce((sum, attempt) => sum + attempt.reserved_micros, 0),
       stop_reasons: context.attempts.map((attempt) => attempt.stop_reason),

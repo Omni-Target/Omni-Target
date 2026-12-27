@@ -3,12 +3,15 @@
 // a request the route accepts and mirror rows that hold the case's catalogue truth. No route, model or network here.
 import { describe, expect, it } from "vitest";
 import { buildEvidencePackage } from "@/modules/briefs/evidence-package/build";
+import { parseBrandVoice } from "@/modules/creative/brand-voice";
+import { META_RULE_GUIDANCE } from "@/modules/creative/meta-wording";
 import { parseGenerateRequest, REMOVED_REQUEST_FIELDS } from "@/modules/briefs/evidence-package/request";
 import { evidenceSourceFor, loadCases, productIdFor, requestBodyFor, snapshotFor } from "./build.mjs";
 
 const common = loadCases({ includeStaging: false, dataset: "common" });
 const probes = loadCases({ dataset: "task6-probes" });
-const cases = [...common, ...probes];
+const closeout = loadCases({ includeStaging: false, dataset: "closeout" });
+const cases = closeout;
 const scope = { workspaceId: "eval-workspace", shopKey: 1 };
 const REQUEST_ID = "00000000-0000-4000-8000-000000000001";
 
@@ -18,6 +21,18 @@ describe("the task 6 probes", () => {
     expect(probes.every((one) => one.id.startsWith("probe-") && one.kind === "synthetic")).toBe(true);
     expect(loadCases({ includeStaging: false }).map((one) => one.id)).toEqual(common.map((one) => one.id));
     expect(() => loadCases({ dataset: "other" })).toThrow("unknown dataset");
+  });
+
+  it("the closing set holds every case once: the common ones, the probes, and the brand voice and Meta cases", () => {
+    const ids = closeout.map((one) => one.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toEqual(expect.arrayContaining([...common, ...probes].map((one) => one.id)));
+    const added = closeout.slice(common.length + probes.length);
+    expect(added.map((one) => Boolean(one.voice) !== Boolean(one.meta))).toEqual(added.map(() => true));
+    for (const { voice, meta } of added) {
+      if (voice) expect(parseBrandVoice({ emDashesAllowed: false, avoidedWords: voice.avoided_words, defaultTone: voice.default_tone })).toMatchObject({ ok: true });
+      for (const rule of meta?.text_rules ?? []) expect(META_RULE_GUIDANCE).toHaveProperty(rule);
+    }
   });
 });
 
