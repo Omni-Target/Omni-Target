@@ -2188,7 +2188,7 @@ Goal: the same or better briefs, much faster, at an average of at most $0.03 for
 | 6 | Shorter prompts, smaller images, cache duration | Yes | Not started |
 | End | One full evaluation | Yes | Not started |
 
-**Spending.** At most $10 in total for all paid tests of this plan, video, retries and failed calls included. Spent so far: $1.96. Seven measured briefs cost $0.43: three before step 2 ($0.14), three after it ($0.20) and one after the video fix of PR #131 ($0.10). Step 3's evaluation cost $1.53.
+**Spending.** At most $10 in total for all paid tests of this plan, video, retries and failed calls included. Spent so far: $1.9609. Seven measured briefs cost $0.43: three before step 2 ($0.14), three after it ($0.20) and one after the video fix of PR #131 ($0.10). Step 3's evaluation cost $1.53.
 
 **Quality gates for steps 3 to 6:**
 
@@ -2430,7 +2430,7 @@ Every saved draft was checked again under both versions, without a model. Six fi
   - **Need separate approval:** every merge, any change to what the merchant reads (the shorter gender and age wording included), fewer video frames before the video evaluation, any new paid service, any migration.
   - Creating new images or videos is not part of this phase or of Phase 7.
 - **2026-12-27:** the product owner authorised step 3: one PR into `staging`, with a paid evaluation of at most $1.70 inside the $10. The evaluation runs only after the review, the owner's approval of the merge, and a verified staging deployment. The model default does not change if quality fails or is inconclusive.
-- **2026-12-27:** PR #132 merged (`6742162a`) on the product owner's approval. The evaluation then failed the restricted-claims gate, so the default stays and the attempt is closed. No other optimisation step is started.
+- **2026-12-27:** PR #132 merged (`6742162a`) on the product owner's approval, and its changes are live on staging. `main` and production were not changed. The evaluation then failed the restricted-claims gate for the copy, so the default model setting stays as it was and the attempt is closed. Steps 4 and 5 are not started.
 - **The first approval (2026-12-03) covers Task 1, the audit and plan, only.** Implementation tasks 2–12 each need their own authorisation. The staging-only and production restrictions remain binding.
 
 ## Possible future extension: other model providers (not Phase 6)
