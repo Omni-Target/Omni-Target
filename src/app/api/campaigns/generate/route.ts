@@ -5,6 +5,7 @@ import { normalizeCopyPunctuation } from "@/lib/campaigns/validate-copy";
 import { pruneBrief, type BriefRules } from "@/lib/campaigns/brief-repair";
 import { decisionsFor, renderNameRule, type BriefContext } from "@/lib/campaigns/brief-context";
 import { paidEligibility } from "@/lib/campaigns/paid-eligibility";
+import { startTimings } from "@/lib/campaigns/generation-timings";
 import type { BriefAssessment } from "@/lib/brief-assessment";
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/api/require-user";
@@ -42,7 +43,8 @@ import {
 } from "@/lib/insights-engine";
 import type { BriefWriting, MetaRecommendations } from "@/lib/insights-engine";
 import { TargetingGenerationError, assertUsableTargeting } from "@/lib/campaigns/generation-guard";
-import { assessmentForBrief } from "@/modules/intelligence/assessment-service";
+import { assessmentForBrief, type InterestResearchTiming } from "@/modules/intelligence/assessment-service";
+import { createLogger } from "@/platform/logger";
 import { reusableRecommendationsFromVersions, wellFormedHooks } from "@/lib/campaigns/reuse-insights";
 import { canonicalRegenerationProduct } from "@/lib/campaigns/regeneration-product";
 import type { StoreData, StoreProduct, TargetProduct } from "@/lib/store-data";
@@ -81,6 +83,8 @@ import { copyContract } from "@/modules/creative/output-schema";
 import { refusal, restrictedTitleClaims, type ClaimEvidence, type UnsupportedClaim } from "@/modules/creative/claims";
 import { META_API_VERSION } from "@/lib/meta-api";
 import { TIMING_TEMPLATE_VERSION, timingFromOrders } from "@/lib/recommendation-evidence";
+
+const log = createLogger({ module: "brief-generation" });
 
 // Credit-gating: check balance before generation
 
@@ -147,6 +151,10 @@ function claimsRefused(unsupported: readonly UnsupportedClaim[], requestId: stri
 export async function POST(request: Request) {
   // Every model call shares one deadline, measured from the request's arrival (task 3, AI-04).
   const startedAt = Date.now();
+  // How long each stage takes. Measured only: no decision below reads it.
+  const timings = startTimings(startedAt);
+  let interestResearch: InterestResearchTiming | null = null;
+  let visuals: { kind: "image" | "video" | "none"; sent: number } | null = null;
   let failureRequestId: string | null = null;
   const authResult = await requireUser();
   if (!authResult.ok) return authResult.response;
@@ -406,6 +414,8 @@ export async function POST(request: Request) {
     const siblings = siblingCatalog(targetingSnapshot, plan.kind === "package" ? plan.draft.code_only.sibling_titles : undefined);
     const rulesAt = (now: Date): BriefRules => ({ evidence: evidenceAt(now), target, catalog: siblings });
 
+    timings.end("preparation");
+    timings.begin("eligibility");
     // Phase 4: the product's economics and budget, from the deterministic engine. Phase 5: then its recorded assessment
     // (readiness; for GO and PILOT, where buyers are, which channels sell it and the interests Meta confirmed). Both are
     // decided and recorded here, once, before any model is called.
@@ -415,7 +425,7 @@ export async function POST(request: Request) {
     const readiness = new Promise<BriefAssessment>((resolve) => { settle = resolve; });
     const economicsRun = economicsForBrief({ userId: userId!, productId: productShopifyId, testDays: 14 });
     const decided = economicsRun.then(async (economics) => {
-      const assessment = await assessmentForBrief({ userId: userId!, productId: productShopifyId, economics, onReadiness: settle });
+      const assessment = await assessmentForBrief({ userId: userId!, productId: productShopifyId, economics, onReadiness: settle, onInterestResearch: (timing) => { interestResearch = timing; } });
       decidedAfterMs = Date.now() - decidedFrom;
       return { economics, assessment };
     });
@@ -435,7 +445,9 @@ export async function POST(request: Request) {
       await within(decided, REFUSAL_RECORD_WAIT_MS).catch(() => undefined);
       return coded(eligibility.code, requestId, eligibility.message);
     }
+    timings.end("eligibility");
 
+    if (imageUrl) timings.begin("media");
     const messageContent: ModelContentBlockParam[] = [];
 
     // Max base64 size we'll send to Anthropic (4.5 MB leaves headroom under the 5 MB API limit)
@@ -608,12 +620,15 @@ export async function POST(request: Request) {
     if (lastVisualBlock?.type === "image") {
       lastVisualBlock.cache_control = { type: "ephemeral" };
     }
+    timings.end("media");
+    // How many images the copy call really gets: a photo or a video that could not be read is left out of the call.
+    visuals = { kind: isVideo ? "video" : imageUrl ? "image" : "none", sent: messageContent.length };
 
     // Task 4 (G): the catalogue facts in the prompt are the package's, as captured (a legacy variation's: the saved
     // brief's and the server snapshot's). The merchant's own notes are shown under their own label.
     // The models read the decisions as finished, in words, to judge what to write about (task 6, owner decisions 2026-12-26
     // and 2026-12-27). No model calculates or changes one. Without the guidance they are told that it is missing.
-    const inTime = await decidedInTime;
+    const inTime = await timings.time("guidance_wait", () => decidedInTime);
     const complete = inTime?.assessment.status === "assessed" && !inTime.assessment.failed_steps?.includes("guidance");
     const decisions = decisionsFor(economicsNow!, complete ? inTime!.assessment : readinessNow!, complete);
     const writing: BriefWriting = {
@@ -656,6 +671,7 @@ export async function POST(request: Request) {
     // summary of the primary psychological claim the copy leads on. That field
     // is then passed to the hooks engine so the brief's 3 hooks cover genuinely
     // different territory rather than converging on the same gateway angle.
+    timings.begin("copy");
     const copyCall = await callModel("copy", {
       system: COPY_SYSTEM,
       messages: [{ role: "user", content: messageContent }],
@@ -679,6 +695,7 @@ export async function POST(request: Request) {
     // The gateway has checked the answer's shape. What the rules find in it is recorded now, so first-pass acceptance stays
     // measurable; it is corrected below, together with the hooks.
     await recordReview(run, copyCall, { copy: normalizeCopyPunctuation(copyCall.output), hooks: [] }, rulesAt(new Date()));
+    timings.end("copy");
 
     // ── Step 2: Generate targeting profile with copy angle as exclusion ──────
     // The hooks engine receives the copy's angle as an explicit exclusion so its 3 hooks are forced to cover
@@ -692,7 +709,7 @@ export async function POST(request: Request) {
     if (reusableRecommendations) {
       recommendations = { ...reusableRecommendations, timing: timingFromOrders(targetingSnapshot) };
     } else {
-      recommendations = await generateRecommendations(targetingSnapshot, undefined, userId, targetProductOverride, angleUsed, run, writing);
+      recommendations = await timings.time("targeting", () => generateRecommendations(targetingSnapshot, undefined, userId, targetProductOverride, angleUsed, run, writing));
       // AI-03: never charge for a brief whose AI targeting fell back to generic defaults. Throws before the commit (the
       // only credit debit).
       assertUsableTargeting(recommendations);
@@ -701,9 +718,10 @@ export async function POST(request: Request) {
     // ── Step 3: Correct what breaks a rule, and only that (task 6) ───────────
     // One call at most, for the copy and the hooks together. What is still wrong after it is left out; without a usable
     // headline, primary text or hook it throws, and the request ends before the commit. Text is never cut inside a sentence.
-    const finished = await finishBrief({ copy: copyCall.output, hooks: wellFormedHooks(recommendations.creative_hooks) }, writing, run);
+    const finished = await timings.time("correction", () => finishBrief({ copy: copyCall.output, hooks: wellFormedHooks(recommendations.creative_hooks) }, writing, run));
 
-    const { economics, assessment } = await decided;
+    const { economics, assessment } = await timings.time("record_wait", () => decided);
+    timings.begin("final_check");
     // The last check, on everything the brief will show, against the evidence as it is now: an offer may have ended since.
     // What it returns is what the brief records: each claim, and the facts it rests on.
     const checkedAt = new Date();
@@ -715,6 +733,8 @@ export async function POST(request: Request) {
     const sealed = plan.kind === "package" ? sealEvidencePackage(plan.draft, { economics, assessment }) : null;
     const packageProductId = plan.kind === "package" ? plan.draft.product.shopify_id : null;
     const generatedAt = new Date().toISOString();
+    timings.end("final_check");
+    const { version: timingsVersion, elapsedMs: beforeSaveMs, stages } = timings.report();
     const context = {
       schemaVersion: 2,
       // When this version was generated. The snapshot's own times are in performanceMetrics.snapshot, never here.
@@ -724,6 +744,8 @@ export async function POST(request: Request) {
       // api_usage_log). No copy or product text is in the summary.
       model: message.model,
       generation: generationSummary(run, MODEL_ROUTING_VERSION, PRICE_VERSION),
+      // How long each stage took up to the save. The save and the whole time are in the request's log line.
+      timings: { version: timingsVersion, beforeSaveMs, stages, interestResearch, visuals },
       brandName, productName, productPrice: targetProductOverride.price ?? undefined, goal: campaignGoal,
       generatedCopy: finalCopy, selectedCta: finalCopy.cta,
       aiInsights: recommendations,
@@ -765,7 +787,7 @@ export async function POST(request: Request) {
         merchantDescription: plan.merchantDescription,
       } : {}),
     };
-    const result = await commitBriefGeneration({
+    const result = await timings.time("save", () => commitBriefGeneration({
       p_workspace: workspaceId, p_user_id: userId!, p_request_id: requestId, p_request_hash: requestHash,
       p_campaign_id: isRegeneration ? body.campaignId! : null,
       p_campaign: {
@@ -791,7 +813,7 @@ export async function POST(request: Request) {
         advantage_plus_guidance: recommendations.advantage_plus_guidance,
       },
       p_evidence: sealed ? { sha256: sealed.sha256, canonical: sealed.canonical } : null,
-    });
+    }));
     return NextResponse.json(result);
   } catch (error) {
     console.error("Campaign API Generation Error:", error);
@@ -858,5 +880,13 @@ export async function POST(request: Request) {
       { error: "Something went wrong generating your brief. Please try again." },
       { status: 500 }
     );
+  } finally {
+    // One line for every request that asked for a brief, saved or not. `unfinished` says where one that stopped was.
+    if (failureRequestId) {
+      const report = timings.report();
+      log.info("Brief generation timings", {
+        requestId: failureRequestId, workspaceId, saved: report.stages.save !== undefined && report.unfinished.length === 0, ...report, interestResearch, visuals,
+      });
+    }
   }
 }
