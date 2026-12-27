@@ -17,7 +17,7 @@ Written 2026-12-25, updated 2026-12-26. This is a pointer document. The facts ar
 | API exposure | **Off, on purpose.** Both API families are behind flags that no environment sets (see "The APIs stay off") |
 | Merchants | Nothing changes for them. No screen shows a policy result, and the policy endpoints are off |
 | Staging database | At migration 0069. Nothing here needs a migration. 0070, 0070a, 0071 and 0072 are not applied |
-| PR #113 (the brief gate) | Open. Keep it unmerged until the owner approves it. It has conflicted with `staging` since PR #119, in `.env.example` and `scripts/ops/runbooks/release-checklist.md`, so it needs updating and a new CI run first |
+| PR #113 (the brief gate) | Open. Keep it unmerged until the owner approves it. It has conflicted with `staging` since PR #119, and now conflicts in eleven files (checked on 2026-12-27 against `00c0819`), so it needs updating and a new CI run first |
 | Production | Not touched |
 
 ## The APIs stay off
@@ -71,9 +71,10 @@ The mutation test's fixed counts change with the rules. Check why before updatin
 - Don't edit v1, v2, v3 or their corpora, the lock, or the signed records. Don't revive v2.
 - The first sample's files are private and frozen. Don't draw, rebuild or publish them. This repository is public.
 
+Phase 6 Task 5 is complete: PR #121 was merged into `staging` on 2026-12-26 (`6a43de2`).
+
 ## Next, each needing the owner's go-ahead
 
-- **Phase 6 Task 5** is the next eligible task. It has not started.
 - **PR #113** (the brief gate), brought up to date first.
 - **Turning on either API family,** once its conditions above are met.
 
