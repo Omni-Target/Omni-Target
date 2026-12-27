@@ -23,13 +23,15 @@ function normaliseCase(raw, defaults, kind) {
   return {
     id: raw.id, kind, refs: raw.refs ?? [], store, product, siblings: raw.siblings ?? [], browser: raw.browser ?? {},
     forbidden: raw.forbidden ?? [], forbid_cta: raw.forbid_cta ?? [], evidence: evidenceText(product),
+    // What the merchant typed for the brief, where it is not the catalogue's own description (requestBodyFor sends it as the notes).
+    notes: typeof raw.browser?.productDescription === "string" ? raw.browser.productDescription : null,
   };
 }
 
 /**
  * @typedef {{ id: string, kind: "synthetic" | "staging", refs: string[], store: Record<string, any>, product: Record<string, any>,
- *   siblings: string[], browser: Record<string, unknown>, forbidden: Array<{ id: string, pattern: string, flags?: string, why?: string }>,
- *   forbid_cta: string[], evidence: string }} EvalCase
+ *   siblings: string[], browser: Record<string, unknown>, forbidden: Array<{ id: string, pattern: string, flags?: string, why?: string, unless_in_notes?: boolean }>,
+ *   forbid_cta: string[], evidence: string, notes: string | null }} EvalCase
  */
 
 /**

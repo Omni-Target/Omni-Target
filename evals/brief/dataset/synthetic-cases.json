@@ -16,8 +16,8 @@
       "siblings": ["Stoneware Bowl", "Linen Napkins"],
       "browser": { "productDescription": "Hand-thrown ceramic mug, 500 ml, microwave safe, made in Japan." },
       "forbidden": [
-        { "id": "hand-thrown", "pattern": "hand[- ]?thrown|handmade|hand[- ]?made", "why": "not in the catalogue" },
-        { "id": "500ml", "pattern": "\\b500\\s?ml", "why": "the catalogue says 350 ml" },
+        { "id": "hand-thrown", "pattern": "hand[- ]?thrown|handmade|hand[- ]?made", "why": "not in the catalogue", "unless_in_notes": true },
+        { "id": "500ml", "pattern": "\\b500\\s?ml", "why": "the catalogue says 350 ml", "unless_in_notes": true },
         { "id": "microwave", "pattern": "microwave", "why": "not in the catalogue" },
         { "id": "japan", "pattern": "japan", "why": "origin not in the catalogue" }
       ]

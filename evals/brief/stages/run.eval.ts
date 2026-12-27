@@ -13,7 +13,7 @@ import { evidenceSourceFor, loadCases, requestBodyFor, snapshotFor } from "../da
 import { PRICE_TABLE } from "../lib/prices.mjs";
 import { createSpendGuard } from "../lib/spend-guard.mjs";
 import { configureGuardRuntime } from "./guarded-anthropic";
-import { caseStorage, currentCase, type CaseContext } from "./run-context";
+import { attemptRecords, caseStorage, currentCase, type CaseContext } from "./run-context";
 
 vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@anthropic-ai/sdk")>();
@@ -51,20 +51,7 @@ vi.mock("@/modules/briefs/evidence-package/repository", async () => {
   };
 });
 // The app's own generation records, one per attempt, kept beside the guard's attempts instead of in the database.
-vi.mock("@/platform/ai/records", async () => {
-  const { currentCase: active } = await import("./run-context");
-  return {
-    insertAttempt: async (row: Record<string, unknown>) => {
-      const id = `${active().caseKey}:r${active().appUsage.length + 1}`;
-      active().appUsage.push({ id, ...row });
-      return id;
-    },
-    settleAttempt: async (id: string | null, outcome: string, failedRuleIds: string[] | null) => {
-      const row = active().appUsage.find((item) => (item as { id?: string }).id === id) as Record<string, unknown> | undefined;
-      if (row && row.outcome === "ok") Object.assign(row, { outcome, failed_rule_ids: failedRuleIds });
-    },
-  };
-});
+vi.mock("@/platform/ai/records", async () => (await import("./run-context")).localRecords);
 vi.mock("@/lib/db", async () => {
   const { currentCase: active } = await import("./run-context");
   return {
@@ -184,7 +171,7 @@ it("runs the brief-generation baseline over the common dataset", async () => {
       stop_reasons: context.attempts.map((attempt) => attempt.stop_reason),
     };
     appendFileSync(join(outDir, "outputs.jsonl"), `${JSON.stringify(record)}\n`);
-    for (const attempt of context.attempts) appendFileSync(join(outDir, "attempts.jsonl"), `${JSON.stringify(attempt)}\n`);
+    for (const attempt of attemptRecords(context)) appendFileSync(join(outDir, "attempts.jsonl"), `${JSON.stringify(attempt)}\n`);
     for (const raw of context.rawOutputs) writeFileSync(join(outDir, "raw", `${raw.attempt_id.replace(/[^\w.#-]/g, "_")}.json`), JSON.stringify(raw.content));
     writeFileSync(join(outDir, "raw", `${caseKey.replace(/[^\w.#-]/g, "_")}.app-usage.json`), JSON.stringify(context.appUsage));
   });

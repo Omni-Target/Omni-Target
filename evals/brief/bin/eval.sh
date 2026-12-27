@@ -9,6 +9,8 @@
 #   prepare                        extract staging catalogue fixtures (needs EVAL_EXPECT_DB_REF)
 #   ledger <init|status|summary|usage>
 #   run <run-id>                   run the baseline (spend guarded)
+#   structure <run-id>             send each of the app's four answer formats twice (spend guarded)
+#   formats <structure-id> <run-id>  judge Check A from those probes and a run's full briefs (no network, no key)
 #   score <run-id>                 score a run with Promptfoo, then aggregate
 #   ci                             CI check: no-network probe, then the scorer on the committed fixtures
 set -euo pipefail
@@ -143,7 +145,9 @@ case "$command" in
   prepare) node "$EVAL/bin/launch.mjs" prepare ;;
   ledger) node "$EVAL/bin/ledger.mjs" "$@" ;;
   run) node "$EVAL/bin/launch.mjs" run "$@" ;;
+  structure) node "$EVAL/bin/launch.mjs" structure "$@" ;;
+  formats) node "$EVAL/bin/format-check.mjs" "$@" ;;
   score) score "$@" ;;
   ci) ci ;;
-  *) sed -n '2,15p' "$0"; exit 2 ;;
+  *) sed -n '2,17p' "$0"; exit 2 ;;
 esac
