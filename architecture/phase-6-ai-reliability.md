@@ -1949,7 +1949,7 @@ Check B found two problems: a restricted statement passed when it was said anoth
 | "The size people reach for" | Other people choosing, trusting or returning to the product. Demand and customer opinion have no source |
 | "Built to last", "made to outlast", "sturdy" | One group: made to last, endure or hold up. It is an everyday quality, so the merchant's own statement supports it |
 
-**Why the model kept writing "built to last".** Three of our own prompts asked for it: a tone line that named "value longevity", the advice to "address quality confidence" when buyers open a product and do not buy, and a material angle that said nothing about conclusions from a material. All three now ask only for what the merchant says. The writing guidance names the usual invented qualities as facts, and says that a restricted statement must not be reworded.
+**Why the model kept writing "built to last".** Two of our own prompts invited it: a tone line for buyers who "value longevity, performance", and the advice to "address quality confidence" when people open a product and do not buy. The material angle left room for it, because it did not say that a material proves no quality. All three now ask only for what the merchant says. The writing guidance names the usual invented qualities as facts, and says that a restricted statement must not be reworded.
 
 **No longer corrected:**
 
