@@ -1,20 +1,20 @@
 # Phase 6.5: Meta policy coverage and close-out report
 
-**Status on 2026-12-26.** The baseline is ruleset v3, which follows Meta's own advertising rules only (owner decision `META-ONLY-2026-12-25`). Part 1 covers it. Part 2 is the v1 report of 2026-12-15, kept as it was written.
+**Status on 2026-12-26: Phase 6.5 is closed.** The baseline is ruleset v3, which follows Meta's own advertising rules only (owner decision `META-ONLY-2026-12-25`). Part 1 covers it. Part 2 is the v1 report of 2026-12-15, kept as it was written.
 
 | Question | Answer |
 |---|---|
 | Is the Meta-only baseline implemented? | Yes: ruleset v3, its corpus, tests and source register |
-| Do its tests pass? | Yes, locally and in CI on `staging` (PR #117 and PR #118) |
+| Do its tests pass? | Yes, locally and in CI on `staging` (PR #117, PR #118 and PR #119) |
 | Did G2 pass? | No. The sample was reviewed, and v1 did not meet the thresholds. That result stays on record against v1. There is no G2 result for v3 |
 | Is another external review planned? | No (owner, 2026-12-25 and 2026-12-26). Activating v3 no longer needs one |
 | Has anyone independent reviewed v3's policy content? | No. The owner decided the direction (`META-ONLY-2026-12-25`), and each rule quotes Meta's own page so that it can be checked. The signed lifecycle steps are administrative and are not a review |
 | Is any ruleset registered or activated? | Yes, v3 only. The product owner registered, approved and activated it in the staging database on 2026-12-26, with three signed records |
-| Is v3 in use on the staging site? | Only once the runtime wiring is merged and deployed: the activation lock, the registry naming v3, and the service loading both (branch `phase6.5/runtime-v3-lock`). Until then the service refuses every Meta result |
-| Can a merchant reach it? | No, by the owner's decision. Both API families that use it are off by default, and stay off after the wiring is deployed ([the Phase 6.5 record](phase-6.5-policy.md), "API exposure") |
+| Is v3 in use on the staging site? | Yes, by the runtime: the activation lock, the registry naming v3 and the service loading both are merged (PR #119, `ab6faf4`) and deployed, and the runtime check answers `ready` |
+| Can a merchant reach it? | No, by the owner's decision. Both API families that use it are off ([the Phase 6.5 record](phase-6.5-policy.md), "API exposure") |
 | Production? | Not touched |
 
-The activation, the wiring and the remaining close-out gate are in [the Phase 6.5 record](phase-6.5-policy.md), "Activation and runtime wiring".
+The activation, the wiring and the closing evidence are in [the Phase 6.5 record](phase-6.5-policy.md), "Activation and runtime wiring".
 
 **This report after the activation.** The signed activation record names this file by its hash (`c5520b64…8b79`) as it stood at commit `e241f9a`. That version is the evidence and stays in git. Only status lines changed since: no figure, limitation or statement did.
 
@@ -121,7 +121,7 @@ The nine G2 gates applied to v1, and v1 did not pass them. They are kept for any
 | Fresh sources | **Met on 2026-12-26;** hard limit 2027-03-07 |
 | Author and approver differ | **Met and enforced** by the command and the database |
 | Registration, approval and activation signed by the rule owner | **Met on 2026-12-26:** three signed records, [in the policy-approvals folder](policy-approvals/README.md) |
-| The runtime uses exactly the activated ruleset | **Open: the remaining close-out gate.** The lock, registry and service change must be merged, deployed and checked on `staging` |
+| The runtime uses exactly the activated ruleset | **Met on 2026-12-26:** the lock, registry and service change are merged and deployed, and `ruleset.ts verify` answers `ready` at `ab6faf4` |
 
 # Part 2: the v1 report of 2026-12-15, as written
 
