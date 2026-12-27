@@ -1,49 +1,74 @@
+import type { OperationKind, OperationRecorder } from "@/platform/spans";
+
 /**
- * How long each stage of writing a brief takes (Phase 6, generation performance, step 1). It only measures: nothing reads a
- * timing to decide anything, and there are no amounts, names or product text in it.
+ * Where the time of one brief goes (Phase 6, generation performance). It only measures: nothing reads a timing to decide
+ * anything, and there are no amounts, names of products or text in it.
  *
- * Stages are separate spans, not one running clock, because stages may overlap. What a brief can know about itself before it is
- * saved is saved with it (`context.timings`); the save itself and the whole time are only in the log line of the request.
+ * Two views of the same clock, never to be added together:
+ *  - `stages` follow one another without a gap, so they add up to the whole. A stage is what the brief was waiting for.
+ *  - `operations` are the single requests to the database, Meta, the media host and the model. They overlap each other and
+ *    the stages. `busy` counts, for each kind, the time at least one of them was running: two at once count once.
+ *
+ * Version 1 (PR #128) had gaps between its stages, and no operations.
+ *
+ * What a brief can know about itself before it is saved is saved with it (`context.timings`); the save itself, the whole time
+ * and the single operations are only in the log line of the request.
  */
-export const TIMINGS_VERSION = 1;
+export const TIMINGS_VERSION = 2;
 
 export type GenerationStage =
-  /** From the request's arrival: sign-in, limits, store data, credits, the request itself, receipt, and the product with its evidence. */
+  /** From the request's arrival: sign-in, limits, the request itself, credits, store data, and the product with its evidence. */
   | "preparation"
   /** Economics and readiness, up to the decision that the product may be advertised. */
   | "eligibility"
-  /** Fetching and preparing the product image or the video's frames. */
+  /** Only the time the brief still had to wait for the photo or the video's frames. */
   | "media"
   /** Only the time the copy still had to wait for places, channels and Meta's interests. */
   | "guidance_wait"
+  /** Writing the copy's prompt. */
+  | "prompt"
   | "copy"
   /** The audience and the hooks. */
   | "targeting"
   /** Checking the draft against the rules, and the one correction when it needs one. */
   | "correction"
-  /** Only the time the finished text still had to wait for the assessment and its record. */
+  /** Only the time the finished text still had to wait for the assessment and the usage records. */
   | "record_wait"
   /** The last check, and putting the brief and its evidence together. */
   | "final_check"
   /** The one transaction that saves the brief and charges for it. */
   | "save";
 
-export interface StageTiming { /** From the request's arrival. */ startMs: number; ms: number }
+/** From the request's arrival. */
+export interface Span { startMs: number; ms: number }
+export interface Operation extends Span { kind: OperationKind; name: string; /** Still running when the report was made. */ open?: true }
+
+export interface BusyTime {
+  count: number;
+  /** The time at least one was running. */
+  ms: number;
+}
 
 export interface TimingsReport {
   version: number;
   /** From the request's arrival to this report. */
   elapsedMs: number;
-  stages: Partial<Record<GenerationStage, StageTiming>>;
-  /** Stages begun and not ended: where a request that saved nothing stopped. */
-  unfinished: GenerationStage[];
+  stages: Partial<Record<GenerationStage, Span>>;
+  busy: Partial<Record<OperationKind, BusyTime>>;
+  /** The time no model call was running. */
+  outsideModelMs: number;
+  /** The time nothing in `operations` was running: the application's own work, and the little that is not listed (sign-in). */
+  ownWorkMs: number;
+  operations: Operation[];
+  /** The stage that never ended: where a request that saved nothing stopped. */
+  unfinished: GenerationStage | null;
 }
 
-export interface GenerationTimings {
-  begin(stage: GenerationStage): void;
-  end(stage: GenerationStage): void;
-  /** Times the work. When it throws, the stage stays unfinished, and the error is passed on as it is. */
-  time<T>(stage: GenerationStage, work: () => Promise<T>): Promise<T>;
+export interface GenerationTimings extends OperationRecorder {
+  /** Ends the stage the brief is in and begins this one. */
+  enter(stage: GenerationStage): void;
+  /** Ends the last stage. Without it, the brief stopped in the stage it was in. */
+  finish(): void;
   report(): TimingsReport;
 }
 
@@ -60,50 +85,73 @@ export type GenerationOutcome =
   | "not_eligible"
   /** Turned away for another known reason before the eligibility check, such as no store, no credits or an unknown product. */
   | "refused"
-  /** An error, a model or a rule stopped it, or the save did not go through. */
+  /** An error, unreadable media, a model or a rule stopped it, or the save did not go through. */
   | "failed";
 
 const REFUSED_WITH: Readonly<Record<number, GenerationOutcome>> = { 400: "invalid_request", 401: "unauthenticated", 429: "rate_limited" };
 
 /** Read from the answer that was sent, so an exit added later is classified too. `status` is missing when the route threw. */
-export function generationOutcome(report: TimingsReport, answer: { status?: number; replayed: boolean }): GenerationOutcome {
+export function generationOutcome(report: Pick<TimingsReport, "unfinished" | "stages">, answer: { status?: number; replayed: boolean }): GenerationOutcome {
   const { status, replayed } = answer;
   if (replayed) return "replayed";
-  if (report.stages.save && !report.unfinished.length) return "saved";
+  if (report.stages.save && !report.unfinished) return "saved";
   if (status === undefined || status < 400 || status >= 500) return "failed";
-  if (report.unfinished.includes("preparation")) return REFUSED_WITH[status] ?? "refused";
-  return report.unfinished.includes("eligibility") ? "not_eligible" : "failed";
+  if (report.unfinished === "preparation") return REFUSED_WITH[status] ?? "refused";
+  return report.unfinished === "eligibility" ? "not_eligible" : "failed";
 }
 
-/** Starts with `preparation` running since the request arrived. */
+/** The time covered by at least one of the spans. */
+function covered(spans: readonly Span[]): number {
+  let total = 0;
+  let until = 0;
+  for (const { startMs, ms } of [...spans].sort((a, b) => a.startMs - b.startMs)) {
+    total += Math.max(0, startMs + ms - Math.max(startMs, until));
+    until = Math.max(until, startMs + ms);
+  }
+  return total;
+}
+
+/** Starts in `preparation`, which began when the request arrived. */
 export function startTimings(startedAt: number, now: () => number = () => Date.now()): GenerationTimings {
+  // The system clock can be set back while a request runs. Time here never does.
+  let latest = 0;
+  const elapsed = () => (latest = Math.max(latest, now() - startedAt));
   const stages: TimingsReport["stages"] = {};
-  const running = new Map<GenerationStage, number>([["preparation", startedAt]]);
-  const span = (from: number, to: number): StageTiming => ({ startMs: Math.max(0, from - startedAt), ms: Math.max(0, to - from) });
-  const begin = (stage: GenerationStage) => { running.set(stage, now()); };
-  const end = (stage: GenerationStage) => {
-    const from = running.get(stage);
-    if (from === undefined) return;
-    running.delete(stage);
-    stages[stage] = span(from, now());
+  const operations: Array<{ kind: OperationKind; name: string; startMs: number; endMs: number | null }> = [];
+  let current: { stage: GenerationStage; startMs: number } | null = { stage: "preparation", startMs: 0 };
+  const close = (at: number) => {
+    if (current) stages[current.stage] = { startMs: current.startMs, ms: at - current.startMs };
+    current = null;
   };
   return {
-    begin,
-    end,
-    async time(stage, work) {
-      begin(stage);
-      const result = await work();
-      end(stage);
-      return result;
+    enter(stage) {
+      const at = elapsed();
+      close(at);
+      current = { stage, startMs: at };
+    },
+    finish() { close(elapsed()); },
+    operation(kind, name) {
+      const entry = { kind, name, startMs: elapsed(), endMs: null as number | null };
+      operations.push(entry);
+      return () => { entry.endMs = elapsed(); };
     },
     report() {
-      const at = now();
-      const unfinished = [...running].map(([stage, from]) => [stage, span(from, at)] as const);
+      const at = elapsed();
+      const listed = operations.map(({ kind, name, startMs, endMs }): Operation => ({ kind, name, startMs, ms: (endMs ?? at) - startMs, ...(endMs === null ? { open: true } : {}) }));
+      const busy: TimingsReport["busy"] = {};
+      for (const kind of new Set(listed.map((operation) => operation.kind))) {
+        const own = listed.filter((operation) => operation.kind === kind);
+        busy[kind] = { count: own.length, ms: covered(own) };
+      }
       return {
         version: TIMINGS_VERSION,
-        elapsedMs: Math.max(0, at - startedAt),
-        stages: { ...stages, ...Object.fromEntries(unfinished) },
-        unfinished: unfinished.map(([stage]) => stage),
+        elapsedMs: at,
+        stages: { ...stages, ...(current ? { [current.stage]: { startMs: current.startMs, ms: at - current.startMs } } : {}) },
+        busy,
+        outsideModelMs: at - (busy.model?.ms ?? 0),
+        ownWorkMs: at - covered(listed),
+        operations: listed,
+        unfinished: current?.stage ?? null,
       };
     },
   };

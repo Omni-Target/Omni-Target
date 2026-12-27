@@ -14,6 +14,7 @@ import { ModelCallError, type ModelFailureCode } from "./failures";
 import { MAX_TRANSIENT_RETRIES, MIN_ATTEMPT_MS, MODEL_PRICES, MODEL_ROUTING_VERSION, PRICE_VERSION, RETRY_WAIT_MS, STEP_CONFIG, type ModelStep } from "./models";
 import { insertAttempt, settleAttempt } from "./records";
 import { readOutput } from "./structured-output";
+import { timed } from "../spans";
 
 /**
  * The only way the application calls a model (Phase 6, task 3; AI-04, F6, F8, F9; D5, D6, D14). A caller names a step
@@ -31,7 +32,7 @@ import { readOutput } from "./structured-output";
  */
 
 export type { GenerationRun } from "./attempts";
-export { generationSummary, startGenerationRun } from "./attempts";
+export { generationSummary, recordsWritten, startGenerationRun } from "./attempts";
 export type { ModelContentBlockParam, ModelMessage, ModelMessageParam, ModelRequest } from "./client";
 export { modelAccessConfigured } from "./client";
 export { FAILURE_MESSAGES, failureBody, failureStatus, ModelCallError, type FailureCode, type RefusedClaim } from "./failures";
@@ -61,7 +62,8 @@ export interface ModelCallResult<T = unknown> {
   output: T;
   step: ModelStep;
   attempt: number;
-  recordId: string | null;
+  /** Still being written when the run defers its records. */
+  recordId: string | null | Promise<string | null>;
   /** This attempt's position in `run.attempts`. */
   summaryIndex: number;
 }
@@ -128,7 +130,7 @@ export async function callModel<T>(
     let message: ModelMessage | null = null;
     let failure: Classified | null = null;
     try {
-      message = await deps.client().messages.create(body, { timeout, maxRetries: 0 });
+      message = await timed("model", step, () => deps.client().messages.create(body, { timeout, maxRetries: 0 }));
     } catch (error) {
       failure = classifyError(error);
     }
@@ -139,7 +141,7 @@ export async function callModel<T>(
     const served = message?.model ?? null;
     const cost = message ? costUsd(served && MODEL_PRICES[served] ? served : config.model, message.usage) : null;
 
-    const recordId = await deps.record({
+    const written = deps.record({
       request_id: run.requestId,
       workspace_id: run.workspaceId,
       user_id: run.userId,
@@ -159,6 +161,8 @@ export async function callModel<T>(
       outcome,
       failed_rule_ids: null,
     });
+    run.pendingRecords?.push(written);
+    const recordId = run.pendingRecords ? written : await written;
     const summaryIndex = run.attempts.push({ step, attempt, model: served, outcome, latencyMs, costUsd: cost }) - 1;
 
     if (failure) {
@@ -189,5 +193,7 @@ export async function settleModelAttempt(
 ): Promise<void> {
   const summary = run.attempts[result.summaryIndex];
   if (summary && summary.outcome === "ok") summary.outcome = outcome;
-  await deps.settle(result.recordId, outcome, failedRuleIds);
+  const settled = Promise.resolve(result.recordId).then((id) => deps.settle(id, outcome, failedRuleIds));
+  if (run.pendingRecords) run.pendingRecords.push(settled);
+  else await settled;
 }

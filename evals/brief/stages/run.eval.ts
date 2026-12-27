@@ -30,6 +30,16 @@ vi.mock("@/modules/economics/brief-run", () => ({ economicsForBrief: async () =>
 vi.mock("@/modules/intelligence/assessment-service", () => ({
   assessmentForBrief: async () => ({ version: 1, status: "assessed", verdict: "PILOT", market: null, readiness: { status: "READY", holds_budget: false, explanation: "", checks: [] }, guidance: null }),
 }));
+// What the route reads at once, without a database: the snapshot and the credits as above. Economics and the assessment are given.
+vi.mock("@/modules/workspaces/current", () => ({ currentWorkspaceFor: async () => ({ workspace_id: "eval-workspace", status: "active", shop_domain: "eval.invalid" }) }));
+vi.mock("@/lib/campaigns/brief-reads", async () => {
+  const { loadStoreInsights } = await import("@/modules/insights/read");
+  const { creditStatusFor } = await import("@/modules/credits/ledger");
+  return {
+    startStoreReads: (userId: string) => ({ shopDomain: "eval.invalid", shopKey: Promise.resolve(1), insights: loadStoreInsights(userId), credits: creditStatusFor(userId) }),
+    startProductReads: async () => null,
+  };
+});
 vi.mock("@/modules/insights/read", async () => {
   const { currentCase: active } = await import("./run-context");
   return {

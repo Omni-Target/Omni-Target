@@ -1,6 +1,8 @@
 import "server-only";
 import type { AssessmentStep, BriefAssessment } from "@/lib/brief-assessment";
 import type { BriefEconomics } from "@/lib/brief-economics";
+import type { StoreData } from "@/lib/store-data";
+import { allStarted } from "@/platform/started";
 import { getMetaAccessForShop } from "@/modules/credentials/meta";
 import { shopKeyFor } from "@/modules/ingestion/repository";
 import { readShopInsights } from "@/modules/insights/repository";
@@ -8,7 +10,7 @@ import type { ProductQuality } from "@/modules/quality/rules";
 import { currentWorkspaceFor } from "@/modules/workspaces/current";
 import { createLogger } from "@/platform/logger";
 import { ASSESSMENT_VERSION, assessProduct, guidanceAllowed, type AssessmentInputs, type ProductAssessment } from "./assessment";
-import { researchProductInterests, type ProductInterestResearch } from "./interest-research";
+import { researchProductInterests, type InterestResearchPorts, type ProductInterestResearch } from "./interest-research";
 import * as repo from "./repository";
 import { toBriefAssessment, unavailableAssessment } from "./snapshot";
 
@@ -23,13 +25,57 @@ import { toBriefAssessment, unavailableAssessment } from "./snapshot";
 const log = createLogger({ module: "product-assessment" });
 
 /** What Omnitarget can see of the shop's purchase tracking: its own Meta connection and pixel. Unknown when unreadable. */
-async function metaTracking(shopDomain: string): Promise<AssessmentInputs["readiness"]["tracking"]> {
+async function metaTracking(reading: Promise<repo.MetaShopAccess>): Promise<AssessmentInputs["readiness"]["tracking"]> {
   try {
-    const access = await getMetaAccessForShop(shopDomain);
+    const access = await reading;
     return { meta_connected: access !== null, pixel_set: Boolean(access?.pixelId) };
   } catch {
     return { meta_connected: null, pixel_set: null };
   }
+}
+
+/** The shop and the product an assessment is of. */
+export interface AssessedProduct { shopKey: number; shopDomain: string; productId: number }
+
+/**
+ * The reads an assessment needs, under way. They only read the database, so a brief may start them before the product's
+ * verdict is known. Meta is never asked from here: that waits for the verdict.
+ */
+export interface AssessmentReads {
+  asOf: Date;
+  readiness: {
+    page: ReturnType<typeof repo.productPageFacts>;
+    shop: ReturnType<typeof repo.shopAssessmentContext>;
+    /** The product's quality as the store's snapshot has it. Null when it has none, or could not be read. */
+    quality: Promise<ProductQuality | null>;
+    metaAccess: Promise<repo.MetaShopAccess>;
+  };
+  guidance: {
+    geography: ReturnType<typeof repo.productGeographyEvidence>;
+    channels: ReturnType<typeof repo.productChannelEvidence>;
+    interestEvidence: ReturnType<typeof repo.productInterestEvidence>;
+    interestResearch: ReturnType<typeof repo.latestInterestResearch>;
+  };
+}
+
+/** `snapshot`: the shop's own, when the caller is reading it already. */
+export function startReadinessReads({ shopKey, shopDomain, productId }: AssessedProduct, snapshot?: Promise<{ data: StoreData | null } | null>): AssessmentReads["readiness"] {
+  return allStarted({
+    page: repo.productPageFacts(shopKey, productId),
+    shop: repo.shopAssessmentContext(shopKey),
+    quality: (snapshot ?? readShopInsights(shopKey)).then(
+      (insights) => (insights?.data?.products.find((p) => String(p.id) === String(productId))?.quality ?? null) as ProductQuality | null, () => null),
+    metaAccess: getMetaAccessForShop(shopDomain),
+  });
+}
+
+export function startGuidanceReads({ shopKey, productId }: AssessedProduct, asOf: Date): AssessmentReads["guidance"] {
+  return allStarted({
+    geography: repo.productGeographyEvidence(shopKey, [productId], asOf),
+    channels: repo.productChannelEvidence(shopKey, [productId], asOf),
+    interestEvidence: repo.productInterestEvidence(shopKey, [productId]),
+    interestResearch: repo.latestInterestResearch(shopKey, [productId]),
+  });
 }
 
 /** The guidance or the recording failed after the readiness was settled: what stands, and what is missing. */
@@ -50,21 +96,18 @@ export interface InterestResearchTiming { ms: number; reason: ProductInterestRes
  */
 export async function assessAndRecordProduct(params: {
   shopKey: number; shopDomain: string; productId: number; economicsRunId: string; requestedBy: string; now?: Date;
+  /** The same product's reads, already started. `now` is then theirs. */
+  reads?: AssessmentReads;
   onReadiness?: (assessment: ProductAssessment) => void;
   onInterestResearch?: (timing: InterestResearchTiming) => void;
 }): Promise<{ id: string; inputs: AssessmentInputs; assessment: ProductAssessment }> {
   const { shopKey, productId } = params;
-  const now = params.now ?? new Date();
+  const now = params.reads?.asOf ?? params.now ?? new Date();
   const recommendation = await repo.recordedRecommendation(shopKey, params.economicsRunId, productId);
   if (!recommendation) throw new Error("no recorded recommendation for the product in that run");
-  const [page, shop, insights, tracking] = await Promise.all([
-    repo.productPageFacts(shopKey, productId),
-    repo.shopAssessmentContext(shopKey),
-    readShopInsights(shopKey).catch(() => null),
-    metaTracking(params.shopDomain),
-  ]);
+  const reading = params.reads?.readiness ?? startReadinessReads(params);
+  const [page, shop, quality, tracking] = await Promise.all([reading.page, reading.shop, reading.quality, metaTracking(reading.metaAccess)]);
   if (!page) throw new Error("the product is not in the synced store data");
-  const quality = (insights?.data.products.find((p) => String(p.id) === String(productId))?.quality ?? null) as ProductQuality | null;
   const settled: AssessmentInputs = {
     version: ASSESSMENT_VERSION, product_id: productId, assessed_at: now.toISOString(), recommendation,
     readiness: { product: page.product, quality, policies: shop.policies, tracking }, geography: null, channels: null, interests: null,
@@ -77,10 +120,16 @@ export async function assessAndRecordProduct(params: {
     try {
       const researchFrom = Date.now();
       let researched: InterestResearchTiming["reason"] = null;
+      const guidance = params.reads?.guidance ?? startGuidanceReads(params, now);
+      const ports: InterestResearchPorts = {
+        ...repo.interestResearchPorts(),
+        evidence: () => guidance.interestEvidence, latest: () => guidance.interestResearch,
+        tokens: () => repo.interestSearchTokens(shopKey, reading.metaAccess),
+      };
       const [geography, channels, interests] = await Promise.all([
-        repo.productGeographyEvidence(shopKey, [productId], now),
-        repo.productChannelEvidence(shopKey, [productId], now),
-        researchProductInterests(repo.interestResearchPorts(), shopKey, [productId], { requestedBy: params.requestedBy })
+        guidance.geography,
+        guidance.channels,
+        researchProductInterests(ports, shopKey, [productId], { requestedBy: params.requestedBy })
           .then((r) => { researched = r[0]?.reason ?? null; return r[0] ?? null; })
           .finally(() => params.onInterestResearch?.({ ms: Date.now() - researchFrom, reason: researched })),
       ]);
@@ -121,9 +170,11 @@ export async function assessAndRecordProduct(params: {
 export async function assessmentForBrief(params: {
   userId: string; productId: unknown; economics: BriefEconomics | null | undefined; onReadiness?: (assessment: BriefAssessment) => void;
   onInterestResearch?: (timing: InterestResearchTiming) => void;
+  /** The user's own shop, already resolved, and this product's reads, already started. */
+  started?: { shopKey: number; shopDomain: string; assessment: AssessmentReads };
 }): Promise<BriefAssessment> {
-  const workspace = await currentWorkspaceFor(params.userId);
-  if (!workspace || workspace.status !== "active" || !workspace.shop_domain) return unavailableAssessment("shop_not_connected");
+  const shopDomain = params.started ? params.started.shopDomain : await connectedShopDomain(params.userId);
+  if (shopDomain === null) return unavailableAssessment("shop_not_connected");
   const productId = Number(params.productId);
   if (params.productId === null || params.productId === undefined || !Number.isSafeInteger(productId) || productId <= 0) {
     return unavailableAssessment("product_not_identified");
@@ -131,10 +182,10 @@ export async function assessmentForBrief(params: {
   const runId = params.economics?.status === "computed" ? params.economics.run_id : undefined;
   if (!runId) return unavailableAssessment("economics_unavailable");
   try {
-    const shopKey = await shopKeyFor(workspace.shop_domain);
+    const shopKey = params.started ? params.started.shopKey : await shopKeyFor(shopDomain);
     if (shopKey === null) return unavailableAssessment("shop_not_connected");
-    const { id, assessment } = await assessAndRecordProduct({ shopKey, shopDomain: workspace.shop_domain, productId, economicsRunId: runId,
-      requestedBy: params.userId, onReadiness: (early) => params.onReadiness?.(toBriefAssessment(early, null)), onInterestResearch: params.onInterestResearch });
+    const { id, assessment } = await assessAndRecordProduct({ shopKey, shopDomain, productId, economicsRunId: runId,
+      requestedBy: params.userId, reads: params.started?.assessment, onReadiness: (early) => params.onReadiness?.(toBriefAssessment(early, null)), onInterestResearch: params.onInterestResearch });
     return toBriefAssessment(assessment, id);
   } catch (error) {
     if (error instanceof AssessmentIncompleteError) {
@@ -144,4 +195,10 @@ export async function assessmentForBrief(params: {
     log.error("Product assessment failed", { productId }, error);
     return unavailableAssessment("assessment_error");
   }
+}
+
+/** The shop of the user's current workspace, or null when it has none it may use. */
+async function connectedShopDomain(userId: string): Promise<string | null> {
+  const workspace = await currentWorkspaceFor(userId);
+  return (workspace?.status === "active" && workspace.shop_domain) || null;
 }

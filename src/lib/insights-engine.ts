@@ -19,7 +19,7 @@ import type {
   CreativeHook,
   AdvantagePlusGuidance,
 } from "./brief-pdf-types";
-import { type TargetProductContext, type CatalogItem, withoutSiblingTitles } from "./validate-brief";
+import { type TargetProductContext, type CatalogItem, siblingTitlesIn, withoutSiblingTitles } from "./validate-brief";
 import { CORRECTIONS_CONTRACT, HOOKS_CONTRACT, TARGETING_CONTRACT, type HookOutput } from "@/modules/creative/output-schema";
 import { TEXT_LIMITS } from "@/modules/creative/structure";
 import { CLAIM_GUIDANCE } from "@/modules/creative/claim-rules";
@@ -69,8 +69,7 @@ export function briefTarget(product: TargetProduct): TargetProductContext {
  */
 function withoutNamesOf(catalog: readonly CatalogItem[], title: string, texts: readonly (string | undefined)[]): (text: string) => string {
   const all = texts.filter(Boolean).join("\n");
-  const named = catalog.map((item) => item.title)
-    .filter((sibling) => withoutSiblingTitles(all, title, [sibling]) !== all)
+  const named = siblingTitlesIn(all, title, catalog.map((item) => item.title))
     .sort((a, b) => b.length - a.length);
   return (text) => withoutSiblingTitles(text, title, named).trim();
 }
@@ -732,7 +731,8 @@ export interface MetaRecommendations {
 
 export async function generateRecommendations(
   storeData: StoreData,
-  dynamicExchangeRates?: Record<string, number>,
+  /** Already read, or being read. Read here when not given. */
+  dynamicExchangeRates?: Record<string, number> | Promise<Record<string, number>>,
   userId?: string | null,
   targetProductOverride?: TargetProduct,
   excludedAngle?: string | null,
@@ -741,10 +741,7 @@ export async function generateRecommendations(
   writing?: BriefWriting,
 ): Promise<MetaRecommendations> {
   const storeCurrency = storeData.store.currency || "USD";
-  const fx = dynamicExchangeRates
-    ? { rates: dynamicExchangeRates, source: "provided" as const, fetched_at: null }
-    : await fetchExchangeRateSnapshot();
-  const rates = fx.rates;
+  const rates = await dynamicExchangeRates ?? (await fetchExchangeRateSnapshot()).rates;
   const exchangeRate = rates[storeCurrency];
   if (!Number.isFinite(exchangeRate) || exchangeRate <= 0) throw new Error(`No reliable exchange rate for ${storeCurrency}`);
   const monthlyOrders =

@@ -79,7 +79,15 @@ function textsOf(draft: BriefDraft): Array<{ field: string; text: string }> {
 }
 
 const claimText = (field: string, text: string): ClaimText => ({ field, surface: SURFACES[kindOf(field)], text });
-const siblingNames = (rules: BriefRules) => getForbiddenSiblingProducts(rules.target, rules.catalog).map((item) => item.title);
+/** The names no text may use, worked out once for a brief's product and catalogue, which stay the same while it is written. */
+const forbiddenNames = new WeakMap<CatalogItem[], { target: TargetProductContext; names: readonly string[] }>();
+function siblingNames({ target, catalog }: BriefRules): readonly string[] {
+  const known = forbiddenNames.get(catalog);
+  if (known?.target === target) return known.names;
+  const names = getForbiddenSiblingProducts(target, catalog).map((item) => item.title);
+  forbiddenNames.set(catalog, { target, names });
+  return names;
+}
 
 /** What one field breaks: what it may not say, then its limits. An omitted description or note breaks nothing. */
 function fieldProblems(field: string, text: string, rules: BriefRules, siblings: readonly string[]): FieldProblem[] {

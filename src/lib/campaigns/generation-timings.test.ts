@@ -7,62 +7,78 @@ function clock(at = 1_000) {
 }
 
 describe("the timings of a brief", () => {
-  it("measures each stage from the request's arrival, and counts what came before the first one ends", () => {
+  it("measures the stages from the request's arrival, one after another without a gap: they add up to the whole", () => {
     const { now, pass } = clock();
     const timings = startTimings(700, now); // 300 ms had passed when the clock was started
     pass(100);
-    timings.end("preparation");
+    timings.enter("eligibility");
     pass(5);
-    timings.begin("copy");
+    timings.enter("copy");
     pass(4_000);
-    timings.end("copy");
+    timings.finish();
+    pass(9);
+    const report = timings.report();
+    expect(report).toEqual({
+      version: 2, elapsedMs: 4_414, unfinished: null, busy: {}, outsideModelMs: 4_414, ownWorkMs: 4_414, operations: [],
+      stages: { preparation: { startMs: 0, ms: 400 }, eligibility: { startMs: 400, ms: 5 }, copy: { startMs: 405, ms: 4_000 } },
+    });
+    expect(Object.values(report.stages).reduce((sum, { ms }) => sum + ms, 0)).toBe(4_405);
+  });
+
+  it("lists operations that overlap, and never counts the same moment twice", () => {
+    const { now, pass } = clock();
+    const timings = startTimings(now(), now);
+    const snapshot = timings.operation("db", "shop_insights");
+    pass(100);
+    const credits = timings.operation("db", "workspace_credit_status");
+    pass(50);
+    credits();
+    const photo = timings.operation("media", "photo");
+    pass(150);
+    snapshot();
+    pass(100);
+    photo();
+    pass(40); // Nothing but the application itself.
+    timings.enter("copy");
+    const copy = timings.operation("model", "copy");
+    pass(2_000);
+    copy();
+    pass(10);
+    timings.operation("db", "api_usage_log"); // Still being written.
+    pass(20);
     expect(timings.report()).toEqual({
-      version: 1, elapsedMs: 4_405, unfinished: [],
-      stages: { preparation: { startMs: 0, ms: 400 }, copy: { startMs: 405, ms: 4_000 } },
+      version: 2, elapsedMs: 2_470, unfinished: "copy",
+      stages: { preparation: { startMs: 0, ms: 440 }, copy: { startMs: 440, ms: 2_030 } },
+      // 300 ms and 20 ms: the 50 ms of the credits lie inside the snapshot's.
+      busy: { db: { count: 3, ms: 320 }, media: { count: 1, ms: 250 }, model: { count: 1, ms: 2_000 } },
+      outsideModelMs: 470,
+      ownWorkMs: 50,
+      operations: [
+        { kind: "db", name: "shop_insights", startMs: 0, ms: 300 },
+        { kind: "db", name: "workspace_credit_status", startMs: 100, ms: 50 },
+        { kind: "media", name: "photo", startMs: 150, ms: 250 },
+        { kind: "model", name: "copy", startMs: 440, ms: 2_000 },
+        { kind: "db", name: "api_usage_log", startMs: 2_450, ms: 20, open: true },
+      ],
     });
   });
 
-  it("measures stages that overlap", () => {
+  it("never reports a negative time when the system clock is set back", () => {
     const { now, pass } = clock();
     const timings = startTimings(now(), now);
-    timings.end("preparation");
-    timings.begin("copy");
-    pass(1_000);
-    timings.begin("targeting");
-    pass(2_000);
-    timings.end("copy");
-    pass(500);
-    timings.end("targeting");
-    expect(timings.report()).toMatchObject({ elapsedMs: 3_500, stages: { copy: { startMs: 0, ms: 3_000 }, targeting: { startMs: 1_000, ms: 2_500 } } });
-  });
-
-  it("returns the work's own result, and passes its own error on with the stage left unfinished", async () => {
-    const { now, pass } = clock();
-    const timings = startTimings(now(), now);
-    timings.end("preparation");
-    expect(await timings.time("copy", async () => { pass(10); return "text"; })).toBe("text");
-    const failure = new Error("the save failed");
-    await expect(timings.time("save", async () => { pass(20); throw failure; })).rejects.toBe(failure);
-    pass(1);
-    expect(timings.report()).toMatchObject({ elapsedMs: 31, unfinished: ["save"], stages: { copy: { ms: 10 }, save: { startMs: 10, ms: 21 } } });
-  });
-
-  it("ignores the end of a stage that never began, and never reports a negative time when the system clock goes back", () => {
-    const { now, pass } = clock();
-    const timings = startTimings(now(), now);
-    timings.end("media");
+    const read = timings.operation("db", "shops");
     pass(-50);
-    timings.end("preparation");
-    expect(timings.report()).toEqual({ version: 1, elapsedMs: 0, unfinished: [], stages: { preparation: { startMs: 0, ms: 0 } } });
+    read();
+    timings.enter("eligibility");
+    expect(timings.report()).toMatchObject({ elapsedMs: 0, ownWorkMs: 0, stages: { preparation: { startMs: 0, ms: 0 }, eligibility: { startMs: 0, ms: 0 } }, operations: [{ ms: 0 }] });
   });
 });
 
 describe("how a request ended", () => {
   const stoppedIn = (stage: GenerationStage | null) => {
     const timings = startTimings(0, () => 1);
-    if (stage !== "preparation") timings.end("preparation");
-    if (stage && stage !== "preparation") timings.begin(stage);
-    if (!stage) { timings.begin("save"); timings.end("save"); }
+    if (stage !== "preparation") timings.enter(stage ?? "save");
+    if (!stage) timings.finish();
     return timings.report();
   };
 

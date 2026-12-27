@@ -1,19 +1,50 @@
 import "server-only";
 import { ECONOMICS_CALC_VERSION } from "./contribution";
 import { acquisitionFromCampaigns, commitmentsFromCampaigns, evaluateCampaign, normaliseCampaigns, type CampaignFeedback } from "./feedback";
-import { resolveMerchantInputs, resolveVariantInputs } from "./inputs";
+import { resolveMerchantInputs, resolveVariantInputs, type StoredMerchantInputs } from "./inputs";
+import type { EconomicsPolicy } from "./policy";
 import type { ProductRecommendation } from "./recommend";
 import { adCampaignsWithResults, campaignReconciliationEvidence, economicsInputs, economicsPolicy, economicsRun, productEconomicsEvidence, recordAdCampaignEvaluations,
   recordEconomicsRun, refundMaturityDays,
   storeRefundLag } from "./repository";
 import { recordedRows, runEconomics, runSummary, type EconomicsRunResult } from "./run";
-import { assessServiceability } from "@/modules/intelligence/serviceability";
+import { assessServiceability, type ShopMarketContext } from "@/modules/intelligence/serviceability";
 import { shopMarketContext } from "@/modules/intelligence/repository";
-import type { ProductEvidence } from "./evidence";
+import type { EconomicsEvidence, ProductEvidence } from "./evidence";
 
 /** Whether a product is shipped: true if any variant is, false if none is, null when not known. */
 const requiresShipping = (p: ProductEvidence): boolean | null =>
   p.variants.some((v) => v.requires_shipping === true) ? true : p.variants.length > 0 && p.variants.every((v) => v.requires_shipping === false) ? false : null;
+
+/** Everything a run of the engine reads, as it was at `asOf`. */
+export interface EconomicsReads {
+  asOf: Date;
+  policy: EconomicsPolicy;
+  stored: StoredMerchantInputs;
+  evidence: EconomicsEvidence;
+  campaigns: unknown[];
+  /** Null when it could not be read: whether the products can be delivered is then not known. */
+  market: ShopMarketContext | null;
+}
+
+const productIdsOf = (ids: readonly number[]) => [...new Set(ids)].slice(0, 200);
+
+/**
+ * Reads it: the active policy, the merchant's inputs, the evidence, tracked campaigns and the shop's markets. Only the evidence
+ * waits for another read, because the policy sets its windows. It writes nothing, so a brief may start it early.
+ */
+export async function readEconomics(params: { shopKey: number; productIds: readonly number[]; asOf: Date; market?: Promise<ShopMarketContext | null> }): Promise<EconomicsReads> {
+  const { shopKey, asOf } = params;
+  const ids = productIdsOf(params.productIds);
+  const evidenceUnder = async (policy: EconomicsPolicy) => {
+    // Policy version 2: refund maturity follows how long this store's refunds actually take.
+    const lag = policy.settings.refund_lag_min_refunds !== undefined ? await storeRefundLag(shopKey, asOf, policy.settings.sales_window_days) : null;
+    return { policy, evidence: await productEconomicsEvidence(shopKey, ids, asOf, policy, refundMaturityDays(policy.settings, lag)) };
+  };
+  const [{ policy, evidence }, stored, campaigns, market] = await Promise.all([
+    economicsPolicy().then(evidenceUnder), economicsInputs(shopKey, ids), adCampaignsWithResults(shopKey), (params.market ?? shopMarketContext(shopKey)).catch(() => null)]);
+  return { asOf, policy, stored, evidence, campaigns, market };
+}
 
 /**
  * Runs the economics engine for a shop's products and records the run (Phase 4, tasks 6–7). Everything is read
@@ -30,20 +61,17 @@ export async function runAndRecordEconomics(params: {
   targetMarketServiced?: boolean | null;
   /** Phase 5: the country the products are to be advertised in; the shop's own country when not given. */
   targetCountry?: string | null;
-}): Promise<{ runId: string; policyVersion: number; result: EconomicsRunResult }> {
-  const asOf = params.asOf ?? new Date();
-  const ids = [...new Set(params.productIds)].slice(0, 200);
+  /** The same shop's and products' reads, already started. `asOf` is then theirs. */
+  reads?: Promise<EconomicsReads>;
+}): Promise<{ runId: string; policyVersion: number; result: EconomicsRunResult; asOf: Date }> {
+  const ids = productIdsOf(params.productIds);
   if (!ids.length) throw new Error("runAndRecordEconomics: no products");
-  const policy = await economicsPolicy();
-  // Policy version 2: refund maturity follows how long this store's refunds actually take.
-  const lag = policy.settings.refund_lag_min_refunds !== undefined ? await storeRefundLag(params.shopKey, asOf, policy.settings.sales_window_days) : null;
-  const maturity = refundMaturityDays(policy.settings, lag);
-  const [stored, evidence, rawCampaigns] = await Promise.all([
-    economicsInputs(params.shopKey, ids), productEconomicsEvidence(params.shopKey, ids, asOf, policy, maturity), adCampaignsWithResults(params.shopKey)]);
+  const { asOf, policy, stored, evidence, campaigns: rawCampaigns, market } = await (params.reads
+    ?? readEconomics({ shopKey: params.shopKey, productIds: ids, asOf: params.asOf ?? new Date() }));
   if (!evidence.products.length) throw new Error("runAndRecordEconomics: none of the products exist");
   if (!evidence.currency) throw new Error("runAndRecordEconomics: the shop's currency is not known");
   const campaigns = normaliseCampaigns(rawCampaigns);
-  const marketContext = params.targetMarketServiced == null ? await shopMarketContext(params.shopKey).catch(() => null) : null;
+  const marketContext = params.targetMarketServiced == null ? market : null;
   const resolve = (productId: number) => resolveMerchantInputs(stored, productId, { now: asOf, staleDays: policy.settings.merchant_inputs_stale_days });
   const result = runEconomics({
     evidence,
@@ -62,7 +90,7 @@ export async function runAndRecordEconomics(params: {
     as_of: asOf.toISOString(), calc_version: ECONOMICS_CALC_VERSION, policy_version: policy.version, trigger: params.trigger,
     requested_by: params.requestedBy, portfolio: result.portfolio, summary: runSummary(result),
   }, recordedRows(result));
-  return { runId, policyVersion: policy.version, result };
+  return { runId, policyVersion: policy.version, result, asOf };
 }
 
 /** Judges each active campaign against fresh economics and the recommendations that authorised it. */

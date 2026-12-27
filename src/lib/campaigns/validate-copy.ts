@@ -1,4 +1,5 @@
 import { validateFactualClaims, type ProductFactualEvidence } from "./factual-claims";
+import { canHold, wordsOf } from "./name-words";
 
 interface CopyOutput {
   headline?: string;
@@ -131,13 +132,24 @@ function copyWordingErrors(copy: CopyOutput, forbiddenProductNames: readonly str
   return [...errors, ...wordingErrors(allText, forbiddenProductNames)];
 }
 
+/** Each name's words, worked out once for a list: one brief is checked against the same list many times. */
+const listedWords = new WeakMap<readonly string[], string[][]>();
+function wordsOfNames(names: readonly string[]): string[][] {
+  let words = listedWords.get(names);
+  if (!words) listedWords.set(names, words = names.map((name) => [...wordsOf(name)]));
+  return words;
+}
+
 /**
  * The wording rules for a text customers read: no other product named, and none of the phrases the system prompt bans.
  * What the text claims is checked apart, by modules/creative/claims.ts (Phase 6, task 6).
  */
 export function wordingErrors(allText: string, forbiddenProductNames: readonly string[] = []): string[] {
   const errors: string[] = [];
-  for (const productName of forbiddenProductNames) {
+  const held = wordsOf(allText);
+  const names = wordsOfNames(forbiddenProductNames);
+  for (const [index, productName] of forbiddenProductNames.entries()) {
+    if (!canHold(held, names[index])) continue;
     const normalized = productName.trim();
     if (normalized.length < 4) continue;
     const escaped = normalized.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

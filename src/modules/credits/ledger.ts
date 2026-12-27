@@ -1,6 +1,6 @@
 import "server-only";
 import { supabaseAdmin } from "@/platform/supabase";
-import { currentWorkspaceFor } from "@/modules/workspaces/current";
+import { currentWorkspaceFor, type CurrentWorkspace } from "@/modules/workspaces/current";
 
 /**
  * Workspace credits (Phase 1, task 5). Every change to a balance is one entry
@@ -46,8 +46,9 @@ export interface CreditStatus {
 const NO_WORKSPACE: CreditStatus = { workspaceId: null, shopDomain: null, balance: 0, unlimitedUntil: null, isUnlimited: false };
 
 /** Balance and unlimited access of the user's current workspace (none: zero). */
-export async function creditStatusFor(userId: string, preferredWorkspace?: string | null): Promise<CreditStatus> {
-  const workspace = await currentWorkspaceFor(userId, preferredWorkspace);
+export async function creditStatusFor(userId: string, preferredWorkspace?: string | null,
+  /** The user's current workspace, when this request has read it already. */ known?: CurrentWorkspace | null): Promise<CreditStatus> {
+  const workspace = known !== undefined ? known : await currentWorkspaceFor(userId, preferredWorkspace);
   if (!workspace) return NO_WORKSPACE;
   const status = await rpc<{ balance: number; unlimited_until: string | null; is_unlimited: boolean }>(
     "workspace_credit_status", { p_workspace: workspace.workspace_id, p_actor: userId });

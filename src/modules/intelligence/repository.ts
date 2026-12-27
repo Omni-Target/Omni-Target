@@ -125,21 +125,25 @@ export async function recordInterestResearch(shopKey: number, research: NewInter
  * The tokens interest search may use, in order: the merchant's connected Meta user token (its workspace's, when the
  * workspace may operate), then the app token (META_APP_ID|META_APP_SECRET). Search is read only with either.
  */
-export async function interestSearchTokens(shopKey: number): Promise<InterestSearchToken[]> {
+export async function interestSearchTokens(shopKey: number, /** The shop's own Meta access, when the caller has read it. */ known?: Promise<MetaShopAccess>): Promise<InterestSearchToken[]> {
   const tokens: InterestSearchToken[] = [];
-  const { data: shop } = await supabaseAdmin.from("shops").select("myshopify_domain").eq("shop_key", shopKey).maybeSingle();
-  if (shop?.myshopify_domain) {
-    try {
-      const access = await getMetaAccessForShop(String(shop.myshopify_domain));
-      if (access?.userToken) tokens.push({ kind: "merchant", token: access.userToken });
-    } catch (err) {
-      log.warn("Merchant Meta token unavailable for interest search", { shopKey }, err);
-    }
+  try {
+    const access = await (known ?? metaAccessOf(shopKey));
+    if (access?.userToken) tokens.push({ kind: "merchant", token: access.userToken });
+  } catch (err) {
+    log.warn("Merchant Meta token unavailable for interest search", { shopKey }, err);
   }
   const appId = process.env.META_APP_ID;
   const appSecret = process.env.META_APP_SECRET;
   if (appId && appSecret) tokens.push({ kind: "app", token: `${appId}|${appSecret}` });
   return tokens;
+}
+
+export type MetaShopAccess = Awaited<ReturnType<typeof getMetaAccessForShop>>;
+
+async function metaAccessOf(shopKey: number): Promise<MetaShopAccess> {
+  const { data: shop } = await supabaseAdmin.from("shops").select("myshopify_domain").eq("shop_key", shopKey).maybeSingle();
+  return shop?.myshopify_domain ? getMetaAccessForShop(String(shop.myshopify_domain)) : null;
 }
 
 /** The database and Meta ports interest research runs with in the app. */
@@ -148,6 +152,6 @@ export function interestResearchPorts(): InterestResearchPorts {
     evidence: productInterestEvidence,
     latest: (shopKey, productIds) => latestInterestResearch(shopKey, productIds),
     record: recordInterestResearch,
-    tokens: interestSearchTokens,
+    tokens: (shopKey) => interestSearchTokens(shopKey),
   };
 }

@@ -1,3 +1,4 @@
+import { canHold, wordsOf } from "./campaigns/name-words";
 import { wordingErrors } from "./campaigns/validate-copy";
 
 export interface TargetProductContext {
@@ -57,9 +58,11 @@ export function tokenize(text: string): Set<string> {
   );
 }
 
+const titleWords = (title: string): string[] => title.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+
 function siblingTitlePattern(title: string): RegExp | null {
-  const words = title.toLowerCase().match(/[a-z0-9]+/g);
-  if (!words?.length) return null;
+  const words = titleWords(title);
+  if (!words.length) return null;
   return new RegExp(`\\b${words.join("[^a-z0-9]+")}\\b`, "gi");
 }
 
@@ -86,13 +89,21 @@ export function withoutSiblingTitles(description: string, title: string, sibling
   return productEvidenceDescription({ id: "", title, description }, siblingTitles.map((sibling, index) => ({ id: `sibling-${index}`, title: sibling })));
 }
 
+/** Which of these names `withoutSiblingTitles` takes out of the text. One pass over a shop's thousands of names. */
+export function siblingTitlesIn(text: string, title: string, siblingTitles: readonly string[]): string[] {
+  const held = wordsOf(text);
+  return siblingTitles.filter((sibling) => canHold(held, titleWords(sibling)) && withoutSiblingTitles(text, title, [sibling]) !== text);
+}
+
 function productEvidenceDescription(
   targetProduct: TargetProductContext,
   catalog: CatalogItem[],
 ): string {
   let description = targetProduct.description || "";
   const targetTokens = tokenize(targetProduct.title);
+  const held = wordsOf(description);
   for (const sibling of catalog) {
+    if (!canHold(held, titleWords(sibling.title))) continue;
     if (sibling.id === targetProduct.id ||
         sibling.title.trim().toLowerCase() === targetProduct.title.trim().toLowerCase()) continue;
     const words = Array.from(tokenize(sibling.title));
@@ -311,8 +322,11 @@ export function sanitizeLeakedTokens(
     let visual_cue = hook.visual_cue || "";
     let on_screen_text = (hook.on_screen_text || "").replace(/!+/g, ".").replace(/\.\.+/g, ".");
     let primary_text_hook = (hook.primary_text_hook || "").replace(/!+/g, ".").replace(/\.\.+/g, ".");
+    // The product's own title, put in place of a sibling's, can hold a later sibling's words.
+    const held = wordsOf(`${visual_cue} ${on_screen_text} ${primary_text_hook} ${targetProduct.title}`);
 
     for (const sibling of verifiableSiblings) {
+      if (!canHold(held, titleWords(sibling.title))) continue;
       // Match the same title words across spaces or punctuation.
       const regex = siblingTitlePattern(sibling.title);
       if (!regex) continue;

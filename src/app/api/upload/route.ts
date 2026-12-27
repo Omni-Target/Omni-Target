@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/api/require-user";
 import { enforceRateLimit } from "@/lib/api/rate-limit";
 import { apiError, apiServerError } from "@/lib/api/response";
+import { isVideoUrl, VIDEO_FRAME_PERCENTS, videoFramePath } from "@/lib/campaigns/video-frames";
 
 const ALLOWED_CONTENT_TYPES = [
   "image/jpeg",
@@ -37,6 +38,12 @@ function sanitizeFilename(name: string): string {
   return cleaned.length > 0 ? cleaned : "file";
 }
 
+/** Lets the browser store one file of this kind under this key, for a short time. */
+const presign = (key: string, contentType: string, expiresIn: number) =>
+  getSignedUrl(s3Client, new PutObjectCommand({ Bucket: process.env.R2_BUCKET_NAME, Key: key, ContentType: contentType }), { expiresIn });
+
+const VIDEO_EXTENSIONS: Readonly<Record<string, string>> = { "video/mp4": ".mp4", "video/quicktime": ".mov", "video/webm": ".webm" };
+
 export async function POST(request: Request) {
   const authResult = await requireUser();
   if (!authResult.ok) return authResult.response;
@@ -64,19 +71,20 @@ export async function POST(request: Request) {
   const { filename, contentType } = parsed.data;
 
   // Scope uploads under the owning user and use a sanitized basename.
-  const objectKey = `uploads/${userId}/${Date.now()}-${sanitizeFilename(filename)}`;
+  const name = `uploads/${userId}/${Date.now()}-${sanitizeFilename(filename)}`;
+  // A brief tells a video from a photo by its address.
+  const extension = VIDEO_EXTENSIONS[contentType];
+  const objectKey = extension && !isVideoUrl(name) ? `${name}${extension}` : name;
 
   try {
-    const command = new PutObjectCommand({
-      Bucket: process.env.R2_BUCKET_NAME,
-      Key: objectKey,
-      ContentType: contentType,
-    });
-
-    const presignedUrl = await getSignedUrl(s3Client, command, { expiresIn: 60 });
+    const presignedUrl = await presign(objectKey, contentType, 60);
     const publicUrl = `${process.env.R2_PUBLIC_URL}/${objectKey}`;
+    // The video's still frames, taken by the browser, go beside it: a brief can only look at images.
+    const frameUploadUrls = extension
+      ? await Promise.all(VIDEO_FRAME_PERCENTS.map((_, index) => presign(videoFramePath(objectKey, index), "image/jpeg", 300)))
+      : [];
 
-    return NextResponse.json({ presignedUrl, objectKey, publicUrl });
+    return NextResponse.json({ presignedUrl, objectKey, publicUrl, frameUploadUrls });
   } catch (error) {
     return apiServerError("upload", error, "Failed to generate upload URL");
   }

@@ -3,7 +3,7 @@ import type { BriefEconomics } from "@/lib/brief-economics";
 import { shopKeyFor } from "@/modules/ingestion/repository";
 import { currentWorkspaceFor } from "@/modules/workspaces/current";
 import { saveEconomicsInputs, zeroCostVariantIds } from "./repository";
-import { runAndRecordEconomics } from "./service";
+import { runAndRecordEconomics, type EconomicsReads } from "./service";
 import { toBriefEconomics, unavailableEconomics } from "./snapshot";
 
 /**
@@ -20,10 +20,11 @@ export async function economicsForBrief(params: {
   /** The merchant confirms that the product's variants with a zero Shopify unit cost really cost nothing. Recorded per
    *  variant, with who and when; a variant whose cost is later entered, or a new zero-cost variant, is not covered. */
   confirmZeroCost?: boolean;
+  /** The user's own shop, already resolved, and this product's reads, already started. The reads are made again when
+   *  `testLimit` or `confirmZeroCost` saves something first. */
+  started?: { shopKey: number; economics: Promise<EconomicsReads> };
 }): Promise<BriefEconomics> {
-  const workspace = await currentWorkspaceFor(params.userId);
-  if (!workspace || workspace.status !== "active" || !workspace.shop_domain) return unavailableEconomics("shop_not_connected");
-  const shopKey = await shopKeyFor(workspace.shop_domain);
+  const shopKey = params.started ? params.started.shopKey : await connectedShopKey(params.userId);
   if (shopKey === null) return unavailableEconomics("shop_not_connected");
   const productId = Number(params.productId);
   if (!Number.isSafeInteger(productId) || productId <= 0) return unavailableEconomics("product_not_identified");
@@ -40,9 +41,8 @@ export async function economicsForBrief(params: {
         ? { product_id: productId, key: "ad_test_limit", state: "cleared" }
         : { product_id: productId, key: "ad_test_limit", value: params.testLimit, state: "merchant_entered" }], params.userId);
     }
-    const asOf = new Date();
-    const { runId, policyVersion, result } = await runAndRecordEconomics({ shopKey, productIds: [productId], trigger: "brief",
-      requestedBy: params.userId, testDays: params.testDays, asOf });
+    const { runId, policyVersion, result, asOf } = await runAndRecordEconomics({ shopKey, productIds: [productId], trigger: "brief",
+      requestedBy: params.userId, testDays: params.testDays, reads: params.testLimit === undefined && !params.confirmZeroCost ? params.started?.economics : undefined });
     const recommendation = result.recommendations.find((r) => r.product_id === productId)?.output;
     if (!recommendation) return unavailableEconomics("product_not_in_store_data");
     return toBriefEconomics(recommendation, { runId, policyVersion, computedAt: asOf.toISOString() });
@@ -53,4 +53,10 @@ export async function economicsForBrief(params: {
     console.error("Brief economics failed", message);
     return unavailableEconomics("engine_error");
   }
+}
+
+/** The shop of the user's current workspace, or null when it has none it may use. */
+async function connectedShopKey(userId: string): Promise<number | null> {
+  const workspace = await currentWorkspaceFor(userId);
+  return workspace && workspace.status === "active" && workspace.shop_domain ? shopKeyFor(workspace.shop_domain) : null;
 }

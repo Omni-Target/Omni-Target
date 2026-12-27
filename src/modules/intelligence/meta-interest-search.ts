@@ -1,4 +1,5 @@
 import { META_API_VERSION, META_GRAPH_BASE } from "@/lib/meta-api";
+import { timed } from "@/platform/spans";
 import { INTEREST_RULES, type MetaAnswer, type MetaInterest, type MetaRequest } from "./interests";
 
 /**
@@ -50,12 +51,14 @@ export function metaInterestAsker(token: string, options: { fetchImpl?: typeof f
   return async (request: MetaRequest): Promise<MetaAnswer> => {
     const base = { request, api_version: META_API_VERSION };
     try {
-      const response = await fetchFn(metaInterestUrl(request), {
-        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
-        signal: AbortSignal.timeout(options.timeoutMs ?? 8_000),
+      const { response, answeredAt, body } = await timed("meta", request.kind, async () => {
+        const response = await fetchFn(metaInterestUrl(request), {
+          headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+          signal: AbortSignal.timeout(options.timeoutMs ?? 8_000),
+        });
+        const answeredAt = now().toISOString();
+        return { response, answeredAt, body: (await response.json().catch(() => null)) as { data?: unknown; error?: Record<string, unknown> } | null };
       });
-      const answeredAt = now().toISOString();
-      const body = (await response.json().catch(() => null)) as { data?: unknown; error?: Record<string, unknown> } | null;
       const error = body?.error;
       if (!response.ok || error) {
         return { ...base, answered_at: answeredAt, ok: false, http_status: response.status, data: [],
