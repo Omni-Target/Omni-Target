@@ -102,25 +102,3 @@ export function assessShopifyMarketReadiness(
     evidence,
   };
 }
-
-export function summarizeShopifyReadiness(
-  prespend: StorePrespendIntelligence | undefined,
-): string {
-  if (!prespend) return "Shopify operational-readiness data is unavailable.";
-  const activeMarkets = prespend.markets
-    .filter((market) => market.status.toUpperCase() === "ACTIVE")
-    .flatMap((market) => market.countries);
-  const shippingCountries = prespend.shipping_zones
-    .filter((zone) => zone.active_methods > 0)
-    .flatMap((zone) => zone.countries);
-  const fulfillmentCount = prespend.fulfillment_locations.filter(
-    (location) =>
-      location.fulfills_online_orders && location.has_active_inventory,
-  ).length;
-
-  return [
-    `Active Shopify market countries: ${activeMarkets.length ? [...new Set(activeMarkets)].join(", ") : "none recorded"}`,
-    `Countries with an active shipping method: ${shippingCountries.length ? [...new Set(shippingCountries)].join(", ") : "none recorded"}`,
-    `Online fulfillment locations with active inventory: ${fulfillmentCount}`,
-  ].join("\n");
-}

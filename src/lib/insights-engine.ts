@@ -12,7 +12,6 @@ import {
 import { fetchExchangeRateSnapshot } from "./exchange-rates";
 import { withdrawnEngineBudget } from "./budget-plan";
 import { getAdvantagePlusGuidance } from "./advantage-plus";
-import { summarizeShopifyReadiness } from "./shopify-readiness";
 import { summarizeMarketingHistory } from "./marketing-evidence";
 import { compareProductsForTest, selectGatewayTestCandidate } from "./gateway-decision";
 import { getEffectiveStoreCountry, isTier1Market } from "./market-geography";
@@ -62,6 +61,18 @@ export function briefTarget(product: TargetProduct): TargetProductContext {
     price: product.price ?? undefined,
     url: (product as { url?: string }).url,
   };
+}
+
+/**
+ * Takes the other products' names out of a text of the merchant's. A shop can have thousands of products, so one pass over
+ * all the texts finds the names that appear at all. The longest goes first: "Oak Bench" before "Oak".
+ */
+function withoutNamesOf(catalog: readonly CatalogItem[], title: string, texts: readonly (string | undefined)[]): (text: string) => string {
+  const all = texts.filter(Boolean).join("\n");
+  const named = catalog.map((item) => item.title)
+    .filter((sibling) => withoutSiblingTitles(all, title, [sibling]) !== all)
+    .sort((a, b) => b.length - a.length);
+  return (text) => withoutSiblingTitles(text, title, named).trim();
 }
 
 /** The rest of the shop's products, whose names no brief may use: a package's own titles, else the snapshot's. */
@@ -118,7 +129,7 @@ Under Meta's 2026 Advantage+ system:
 SECTION 2: STRICT SINGLE-SKU ISOLATION & ANTI-HALLUCINATION MANDATE
 ═══════════════════════════════════════════════════════════════════
 Every brief is commissioned for exactly ONE target product (the "Target Product").
-1. Zero Sibling Contamination: You must never mention, reference, or imply any other product, collection item, accessory, or SKU from the store's broader catalog. If forbidden sibling products are listed in the user prompt, none of their names or identifiers may appear in any field of your output, even partially.
+1. Zero Sibling Contamination: You must never mention, reference, or imply any other product, collection item, accessory, or SKU from the store's broader catalog. None of their names or identifiers may appear in any field of your output, even partially.
 2. Specificity Over Fluff: Base all visual cues and copy hooks on what the merchant says about the target product (its materials, form, finish, textures, mechanisms, utility, or craft details) and on the moment of using it. Do not invent features or assume unstated accessories.
 3. Zero Customer Review / Social Proof Fabrication: Never fabricate or invent customer reviews, buyer quotes, or specific customer complaints (e.g. 'customers complained that...', 'everyone told us...', 'reviews say...'). Frame hooks around the physical attributes the merchant describes, or the moment of use. Never present a customer quote or complaint.
 4. Claims:
@@ -243,22 +254,32 @@ async function generateRawTargetingProfile(
   const rules = writing?.rulesAt(new Date()) ?? ownRules(targetProductCtx, siblingCatalog(storeData));
 
   const targetProductTitle = targetProduct.name;
+  // Matched product & attribution signals
+  const matchedProduct = storeData.products?.find(
+    (p) =>
+      (p.id && targetProductCtx.id && p.id.toString() === targetProductCtx.id.toString()) ||
+      p.name.trim().toLowerCase() === targetProductTitle.trim().toLowerCase()
+  );
+
+  // Other products' names stay in code (Phase 6, tasks 4 and 10): the rules find any that appears, and every text of the
+  // merchant's that can hold one goes into the prompt without it.
+  const aboutThisProduct = withoutNamesOf(rules.catalog, targetProductTitle, [
+    targetProduct.description, ...(targetProduct.tags || []), ...(matchedProduct?.catalog_claims || []).map((claim) => claim.value),
+    ...(storeData.prespend?.marketing_history || []).map((item) => item.title),
+  ]);
   const targetProductDescription =
-    targetProduct.description || "None provided";
+    aboutThisProduct(targetProduct.description || "") || "None provided";
   const targetProductType =
     targetProduct.product_type ||
     (targetProduct as { collection?: string }).collection ||
     "General";
   const targetProductTags =
-    (targetProduct.tags || []).join(", ") || "None";
+    (targetProduct.tags || []).map(aboutThisProduct).filter(Boolean).join(", ") || "None";
   // The target's own price only: when none is recorded the prompt says so (never the store's average order value).
   const targetProductPrice =
     typeof targetProduct.price === "number" && Number.isFinite(targetProduct.price) && targetProduct.price > 0
       ? `${targetProduct.price} ${storeCurrency}`
       : "Not recorded";
-  const targetProductUrl =
-    (targetProduct as { url?: string }).url ||
-    `https://${storeData.store.domain || "store.com"}`;
   const storeName = storeData.store.name;
   const storeCountry = getEffectiveStoreCountry(
     storeData.store.country,
@@ -266,15 +287,6 @@ async function generateRawTargetingProfile(
     storeData.orders.top_locations
   );
   const isTier1 = isTier1Market(storeCountry, storeCurrency);
-
-  // Sibling titles stay in code (Phase 6, task 4): the rules find any that appears; the prompt carries none.
-
-  // Matched product & attribution signals
-  const matchedProduct = storeData.products?.find(
-    (p) =>
-      (p.id && targetProductCtx.id && p.id.toString() === targetProductCtx.id.toString()) ||
-      p.name.trim().toLowerCase() === targetProductTitle.trim().toLowerCase()
-  );
 
   const productDecision = matchedProduct?.product_decision;
   let productRole: string = productDecision
@@ -310,17 +322,17 @@ async function generateRawTargetingProfile(
     .map((c) => `${c.channel} (${c.percentage}%)`)
     .join(", ");
   const catalogClaims = (matchedProduct?.catalog_claims || [])
+    .map((claim) => ({ key: claim.key, value: aboutThisProduct(claim.value) }))
+    .filter((claim) => claim.value)
     .map((claim) => `${claim.key}: ${claim.value}`)
     .join("; ") || "None recorded";
   const analytics = storeData.prespend?.analytics;
   const funnelEvidence = analytics
     ? `${analytics.window_days}-day ShopifyQL funnel: ${analytics.sessions ?? "unknown"} sessions, ${analytics.sessions_with_cart_additions ?? "unknown"} cart sessions, ${analytics.sessions_that_reached_checkout ?? "unknown"} checkout sessions, ${analytics.sessions_that_completed_checkout ?? "unknown"} completed checkout sessions, ${analytics.conversion_rate ?? "unknown"} conversion rate.`
     : "ShopifyQL funnel analytics unavailable; do not invent store-specific funnel benchmarks.";
-  const operationalReadiness = summarizeShopifyReadiness(storeData.prespend);
-  const policyNames = storeData.prespend?.policies
-    .map((policy) => policy.title || policy.type)
-    .join(", ") || "None recorded";
-  const marketingEvidence = summarizeMarketingHistory(storeData.prespend?.marketing_history);
+  const marketingEvidence = summarizeMarketingHistory(
+    storeData.prespend?.marketing_history?.map((item) => ({ ...item, title: item.title && aboutThisProduct(item.title) })),
+  );
 
   const prompt = `Target Product Context:
 - Product Title: ${targetProductTitle}
@@ -328,7 +340,6 @@ async function generateRawTargetingProfile(
 - Category: ${targetProductType}
 - Tags (internal merchant labels, never state them as product facts): ${targetProductTags}
 - Price: ${targetProductPrice}
-- Product URL: ${targetProductUrl}
 - Catalogue claims recorded in Shopify metafields and metaobjects: ${catalogClaims}
 - Options: ${rules.evidence.merchant.filter(({ source, text }) => source === "title" && text !== rules.evidence.title).map(({ text }) => text).join(", ") || "None"}
 ${renderNameRule(rules.evidence)}
@@ -337,7 +348,7 @@ Product Performance & Customer Entry Signals:
 - Role in Store: ${productRole}
 - Test Readiness: ${productDecision ? `${productDecision.test_readiness.replaceAll("_", " ")}. ${productDecision.readiness_reasons.join(" ")}` : "Not assessed in this snapshot"}
 - 60-Day Follow-Up: ${productDecision ? productDecision.follow_up_60d.repeat_rate === null ? "No fully observed first-order cohort yet" : `${productDecision.follow_up_60d.buyers_with_another_order} of ${productDecision.follow_up_60d.eligible_first_order_buyers} eligible first-order buyers placed another store order` : "Unavailable"}
-- Post-Entry Cross-Sell Bridge: ${productDecision?.post_entry_bridge?.top_next_product_name ? `${productDecision.post_entry_bridge.top_next_product_buyers} of ${productDecision.post_entry_bridge.repeat_buyers_from_entry} repeat first-time buyers returned for "${productDecision.post_entry_bridge.top_next_product_name}"` : "No dominant second-order bridge observed yet"}
+- Post-Entry Cross-Sell Bridge: ${productDecision?.post_entry_bridge?.top_next_product_name ? `${productDecision.post_entry_bridge.top_next_product_buyers} of ${productDecision.post_entry_bridge.repeat_buyers_from_entry} repeat first-time buyers returned for the same other product` : "No dominant second-order bridge observed yet"}
 - First-Order Basket: ${productDecision?.first_order_economics?.basket_multiplier != null ? productDecision.first_order_economics.basket_multiplier > 1.25 ? "First-time buyers usually add other items to this one" : "First-time buyers usually buy this item alone" : "Standard single-item entry"}
 - High-Spend Buyer Association: ${productDecision?.high_value_entry ? `${productDecision.high_value_entry.high_value_first_buyers_with_product} of ${productDecision.high_value_entry.high_value_buyers} high-spend buyers started with this product versus ${productDecision.high_value_entry.all_first_buyers_with_product} of ${productDecision.high_value_entry.eligible_first_buyers} eligible first buyers overall; observational only` : "Insufficient mature cohort"}
 - Return Evidence: ${productDecision?.return_evidence?.processed_return_rate != null ? `${productDecision.return_evidence.processed_return_units} processed returns among ${productDecision.return_evidence.eligible_units} eligible units in a mature cohort; ${productDecision.return_evidence.refunded_units} refunded units recorded separately` : "Unavailable or insufficient sample"}
@@ -346,7 +357,6 @@ Product Performance & Customer Entry Signals:
 - Customer Reorder Habit: ${reorderHabit}
 - Store Funnel Evidence: ${funnelEvidence}
 - Offers you may state, exactly (no others): ${statableOffers(rules.evidence)}
-- Published store policies (names only, so state none of their terms): ${policyNames}
 - Shopify Marketing History & Ad Activity: ${marketingEvidence}
 
 Store & Market Context:
@@ -357,8 +367,6 @@ Store & Market Context:
 - Monthly Order Volume: ${monthlyOrders} orders/month
 - Assigned Campaign Architecture: ${guidance.campaign_type}
 - Assigned Optimization Event: ${guidance.optimization_event}
-- Shopify Operational Readiness:
-${operationalReadiness}
 
 Instructions for this generation:
 1. Product Role: This is ${targetProductTitle}, acting as ${productRole}. Frame your angles around the core emotional or practical trigger that compels cold prospects to buy for the first time.

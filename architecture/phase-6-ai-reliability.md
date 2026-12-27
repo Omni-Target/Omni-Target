@@ -824,6 +824,11 @@ Each task has one PR into `staging` and regression tests that fail on the old co
   - stored copy equals rendered copy; the AirPods, iPhone, 4K and URL test replaces `brief.test.ts:862-889`;
   - targeting input tokens fall by about the size of the list;
   - no sibling leaks.
+- **Result (2026-12-27; no migration, no model call):**
+  - **Rendering.** The brief page's HTML, which the PDF is printed from, only escapes stored text. `fixPunctuationSpacing` is gone. The headline, primary text, description, writer's note, hooks and timing text appear as stored, with their line breaks where the merchant copies them. The replaced test covers AirPods, iPhone, 4K and web addresses. A brief saved earlier with two words run together now shows them that way.
+  - **Other products.** Their names are taken out of what the targeting prompt quotes from the shop: the description, tags, catalogue claims and marketing campaign titles. The product that buyers most often return for is counted, not named. What the merchant types for the brief is still sent as written, and the copy prompt was not in scope.
+  - **Size.** The sibling list itself left in Task 4: average targeting input was 9,237 tokens in the 2026-12-04 baseline and 6,653 on 2026-12-27. This task also removes what the model has no use for: the countries of active markets and shipping zones, the names of store policies, and the product's web address. On the 39 evaluation products that is 205 characters of about 4,000 in each prompt. Those products have no country lists, so a shop that ships widely saves more.
+  - **Not measured:** the effect on what the model writes. No paid call was approved for it.
 
 **Task 11: tier benchmark, blinded human evaluation and routing rules (D5, I6).**
 - **Acceptance:**

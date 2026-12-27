@@ -127,18 +127,6 @@ function tagList(items: string[], tone: Tone = "neutral"): string {
     .join("");
 }
 
-function fixPunctuationSpacing(text: string): string {
-  if (!text) return "";
-  return text
-    .replace(/\.(?!(?:com|co|org|net|io|ng|uk|us)\b)([a-zA-Z])/g, ". $1")
-    .replace(/,([a-zA-Z])/g, ", $1")
-    .replace(/:([a-zA-Z])/g, ": $1")
-    .replace(/;([a-zA-Z])/g, "; $1")
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .replace(/ {2,}/g, " ")
-    .trim();
-}
-
 function field(label: string, value: string, large = false): string {
   return `<div class="field"><div class="field-label">${esc(label)}</div><div class="field-value${large ? " field-value-lg" : ""}">${value}</div></div>`;
 }
@@ -653,11 +641,7 @@ export async function buildBriefHTML(
   </section>`;
 
   // ── Ad Copy (Card 2) ──
-  const cleanHeadline = fixPunctuationSpacing(copy.headline);
-  const cleanPrimaryText = fixPunctuationSpacing(copy.primaryText);
-  const cleanDescription = fixPunctuationSpacing(copy.description);
-  const cleanCopywriterNote = fixPunctuationSpacing(copy.copywriterNote ?? "");
-
+  // Stored text is printed as it was written, only escaped: "AirPods", "4K" and a web address stay whole (Phase 6, task 10).
   const offerValidity = offerValidityText(params.offerValidUntil);
   const adCopyHTML = card(
     "Copy-paste ready ad assets",
@@ -670,22 +654,22 @@ export async function buildBriefHTML(
       <div class="clip-head">
         <span class="clip-tag">✂ COPY FOR META: PRIMARY TEXT</span>
       </div>
-      <div class="clip-body clip-selectable">${esc(cleanPrimaryText)}</div>
+      <div class="clip-body clip-selectable">${esc(copy.primaryText)}</div>
     </div>
 
     <div class="clip-card">
       <div class="clip-head">
         <span class="clip-tag">✂ COPY FOR META: HEADLINE</span>
       </div>
-      <div class="clip-body clip-selectable headline">${esc(cleanHeadline)}</div>
+      <div class="clip-body clip-selectable headline">${esc(copy.headline)}</div>
     </div>
 
     <div class="clip-row">
-      ${cleanDescription ? `<div class="clip-card" style="flex: 2;">
+      ${copy.description ? `<div class="clip-card" style="flex: 2;">
         <div class="clip-head">
           <span class="clip-tag">✂ COPY FOR META: LINK DESCRIPTION</span>
         </div>
-        <div class="clip-body clip-selectable muted-prose">${esc(cleanDescription)}</div>
+        <div class="clip-body clip-selectable muted-prose">${esc(copy.description)}</div>
       </div>` : ""}
       <div class="clip-card" style="flex: 1;">
         <div class="clip-head">
@@ -702,10 +686,10 @@ export async function buildBriefHTML(
   );
 
   // ── Copywriter's Strategic Positioning ──
-  const noteHTML = cleanCopywriterNote
+  const noteHTML = copy.copywriterNote
     ? engineLogic(
         "Creative Hook Strategy & Positioning",
-        `<p>${esc(cleanCopywriterNote)}</p>`
+        `<p>${esc(copy.copywriterNote)}</p>`
       )
     : "";
 
@@ -732,19 +716,15 @@ export async function buildBriefHTML(
         <div class="hook-body">
           <div class="hook-row">
             <span class="hook-label">What to film</span>
-            <span class="hook-val">${esc(fixPunctuationSpacing(h.visual_cue))}</span>
+            <span class="hook-val">${esc(h.visual_cue)}</span>
           </div>
           <div class="hook-row">
             <span class="hook-label">Text on screen</span>
-            <span class="hook-val hook-overlay">&ldquo;${esc(
-              fixPunctuationSpacing(h.on_screen_text)
-            )}&rdquo;</span>
+            <span class="hook-val hook-overlay">&ldquo;${esc(h.on_screen_text)}&rdquo;</span>
           </div>
           <div class="hook-row">
             <span class="hook-label">First 3 seconds</span>
-            <span class="hook-val hook-opening">&ldquo;${esc(
-              fixPunctuationSpacing(h.primary_text_hook)
-            )}&rdquo;</span>
+            <span class="hook-val hook-opening">&ldquo;${esc(h.primary_text_hook)}&rdquo;</span>
           </div>
         </div>
       </div>`;
@@ -765,8 +745,6 @@ export async function buildBriefHTML(
   }
 
   // ── Target Audience & Campaign Settings (Card 4) ──
-  const cleanOptimizationReasoning = fixPunctuationSpacing(optimizationReasoning);
-
   type LocItem = { source?: string; name?: string; city?: string };
 
   const provenDomesticLocs = domesticLocs.filter(
@@ -967,7 +945,7 @@ export async function buildBriefHTML(
     `
     ${engineLogic(
       `Optimization Goal · ${optimizationEvent === "AddToCart" ? "Add to Cart" : optimizationEvent}`,
-      `<p><strong>Why this goal:</strong> ${esc(cleanOptimizationReasoning || "Purchase is the sales-goal hypothesis. Verify the selected website event in Meta Events Manager before publishing; Shopify order counts do not establish Meta event volume.")}</p>
+      `<p><strong>Why this goal:</strong> ${esc(optimizationReasoning || "Purchase is the sales-goal hypothesis. Verify the selected website event in Meta Events Manager before publishing; Shopify order counts do not establish Meta event volume.")}</p>
        ${
          optimizationEvent === "AddToCart"
            ? `<p style="margin-top:8px; color:#fde68a;"><strong>💡 Quality Check:</strong> Compare observed cart, checkout and completed-checkout sessions during the test. A cart addition alone is not a purchase; review delivery fees, payment issues, sizing and return-policy clarity before changing the event.</p>`
@@ -1023,12 +1001,10 @@ export async function buildBriefHTML(
   );
 
   // ── Timing & Sales Expectations (Card 6) ──
-  const cleanTimingReasoning = fixPunctuationSpacing(
+  const cleanTimingReasoning =
     timing.reasoning ||
-      "Keep your ads running 24/7 without turning them on and off. Meta gets smarter over the week as it learns who clicks and buys. Slower weekdays are normal warm-ups that introduce your brand to shoppers so they are ready to purchase during your peak buying days."
-  );
-  const rawTimingLaunch = fixPunctuationSpacing(timing.launch_recommendation || "");
-  let cleanTimingLaunch = rawTimingLaunch;
+      "Keep your ads running 24/7 without turning them on and off. Meta gets smarter over the week as it learns who clicks and buys. Slower weekdays are normal warm-ups that introduce your brand to shoppers so they are ready to purchase during your peak buying days.";
+  let cleanTimingLaunch = timing.launch_recommendation || "";
   if (cleanTimingLaunch) {
     const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
     for (const d of days) {
@@ -1102,7 +1078,7 @@ export async function buildBriefHTML(
     {
       level: "Ad level" as const,
       title: "Creative & Copy",
-      instructions: `Upload your product photos or vertical video. Copy and paste your Primary Text${cleanDescription ? ", Headline, and Description" : " and Headline"} from Page 2. Set your Call to Action button to '${copy.cta || "Shop Now"}'. Publish after the website event check is complete.`,
+      instructions: `Upload your product photos or vertical video. Copy and paste your Primary Text${copy.description ? ", Headline, and Description" : " and Headline"} from Page 2. Set your Call to Action button to '${copy.cta || "Shop Now"}'. Publish after the website event check is complete.`,
     },
   ];
 
@@ -1300,7 +1276,7 @@ export async function buildBriefHTML(
   .clip-head{ display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
   .clip-tag{ font-size:8px; font-weight:800; letter-spacing:1px; text-transform:uppercase; color:#475569; background:#e2e8f0; padding:2px 7px; border-radius:4px; font-family:monospace; }
   .clip-body{ font-size:11.5px; line-height:1.65; color:#0f172a; }
-  .clip-selectable{ user-select:all; -webkit-user-select:all; }
+  .clip-selectable{ white-space:pre-wrap; user-select:all; -webkit-user-select:all; }
   .clip-row{ display:flex; gap:10px; }
   @media(max-width:600px){ .clip-row{ flex-direction:column; } }
 
