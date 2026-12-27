@@ -2689,7 +2689,7 @@ The last row covers any update Shopify reports for the product, a stock change i
 
 **Closed for good:** `/api/store/insights` now answers 410 like `/api/generate-brief`. A search found no caller of either in the app, so `LEGACY_AI_ENDPOINTS_ENABLED` is removed.
 
-**Cost in time.** The gate adds database reads before the first model call (the `eligibility` stage of the timing line) and beside the wait for the records after the last. It has not been measured on staging; the first gated brief's timing line will show it. The merchant's Meta check, which makes the same assessment, took 7 to 15 s a product there on 2026-12-27, with the functions in the United States and the database in Ireland. So the gate may add several seconds until they are closer together.
+**Cost in time.** The gate adds database reads before the first model call (the `eligibility` stage of the timing line) and beside the wait for the records after the last. It has not been measured on staging; the first gated brief's timing line will show it. The merchant's Meta check, which makes the same assessment, gives an idea: since 2026-12-27, when the staging functions moved from the United States to Dublin, near the database, its median is 1.3 s, and 1.7 s when it also stores the product's evidence (4.2 s and 7.0 s before the move).
 
 **Release order.** 0072 and the application need each other: the application before it cannot save a brief once 0072 is applied, and the one after it cannot save hooks or confirmations without it.
 
