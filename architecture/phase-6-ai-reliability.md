@@ -2179,8 +2179,8 @@ Goal: the same or better briefs, much faster, at an average of at most $0.03 for
 | Step | What | Paid test | State |
 |---|---|---|---|
 | 1 | Record how long each stage takes | None | Merged (PR #128) |
-| 2 | The application's own delays: repeated reads, independent reads side by side, usage records, earlier media. The staging functions' region is left for the owner | None | Implemented, in review, together with V1 |
-| V1 | Briefs from a video: frames that really reach the model, or a clear stop | None | Implemented, in review, together with step 2 |
+| 2 | The application's own delays: repeated reads, independent reads side by side, usage records, earlier media. The staging functions' region is left for the owner | None | Merged, together with V1 (PR #129). Three whole briefs measured |
+| V1 | Briefs from a video: frames that really reach the model, or a clear stop | None | Merged, together with step 2 (PR #129). One brief from an uploaded video made on staging |
 | 3 | Copy and correction without hidden thinking; a correction may answer `keep`; three small rule fixes | Yes | Not started |
 | 4 | One short read of the finished ad, Sonnet and Haiku compared on saved examples first | Yes | Not started |
 | 5 | The hooks start as soon as the copy's angle is known | Yes | Not started |
@@ -2188,7 +2188,7 @@ Goal: the same or better briefs, much faster, at an average of at most $0.03 for
 | 6 | Shorter prompts, smaller images, cache duration | Yes | Not started |
 | End | One full evaluation | Yes | Not started |
 
-**Spending.** At most $10 in total for all paid tests of this plan, video, retries and failed calls included. Spent so far: $0.14, for the three briefs of the first measurements.
+**Spending.** At most $10 in total for all paid tests of this plan, video, retries and failed calls included. Spent so far: $0.34, for six measured briefs: three before step 2 ($0.14) and three after it ($0.20).
 
 **Quality gates for steps 3 to 6:**
 
@@ -2256,7 +2256,57 @@ Goal: the same or better briefs, much faster, at an average of at most $0.03 for
 - A video the browser cannot open is refused at upload, with advice to save it as MP4 (H.264).
 - Videos uploaded before this change have no frames and must be uploaded again.
 
-**Not verified yet:** a whole brief after these changes, and an upload of a video on staging. Each needs the owner's approval.
+**Merged and live on staging (2026-12-27).** PR #129 is merge commit `02b46745f4fa5390cefb8eedd264b456e2e1d0dd`. CI on that commit passed (run `52112188026`, Verify and Database). `staging.app.omnitarget.co` serves deployment `dpl_CQmsunvGxu8UujMvuoT4pUbQMYqq`, state Ready.
+
+**Measured after the change (2026-12-27).** Two briefs for the same product, with its own photo and the same choices as before, made through the campaign pages. Both were saved on the first attempt, for one credit each.
+
+| | Before, first | Before, again | After, first | After, again |
+|---|---|---|---|---|
+| Whole route | 48.5 s | 56.8 s | 50.4 s | 43.5 s |
+| Model calls | 26.2 s | 34.9 s | 37.4 s | 33.2 s |
+| **Everything else** | **22.3 s** | **21.9 s** | **13.0 s** | **10.3 s** |
+| Click to finished brief on the page | Not measured | Not measured | 52.8 s | 45.1 s |
+| Words the copy call wrote, in tokens | 1,246 | 2,198 | 2,690 | 2,212 |
+| Cost | $0.0593 | $0.0388 | $0.0734 | $0.0388 |
+
+Where the time went in the two new briefs. The stages follow one another and add up to the route:
+
+| Stage | First | Again |
+|---|---|---|
+| Preparation (mostly database reads) | 6.3 s | 5.4 s |
+| Eligibility | 1.4 s | 0.5 s |
+| Photo, fetched during the stages before | 0 s | 0 s |
+| Waiting for guidance (stored Meta research was used again) | 2.5 s | 1.3 s |
+| Writing the prompt | 0.4 s | 0.4 s |
+| Copy | 31.1 s | 27.4 s |
+| Audience and hooks | 7.2 s | 6.3 s |
+| Correction, records and last check | 0.5 s | 0.6 s |
+| Save | 1.0 s | 1.5 s |
+
+- **The application's own part is about half of what it was:** 9 to 12 s less.
+- **The merchant's whole wait is not reliably shorter yet.** The model takes three quarters of it, and its time varied by about as much (11 s) as was saved. The first new brief was slower than the first old one, because its copy call wrote more than twice as much.
+- **A warm cache** made the second brief 47% cheaper. It does not explain its shorter time: the copy call also wrote less.
+- These are single runs, not statistics. The store's snapshot was also rebuilt between the two pairs, and is larger now.
+
+**A brief from an uploaded video works on staging (2026-12-27).** The owner supplied a ten-second upright MP4 for the same product. It was uploaded through the campaign pages, and one brief was made from it, saved on the first attempt for one credit.
+
+| Upload, in the browser | |
+|---|---|
+| Taking the ten frames | 1.3 s |
+| Asking for the upload addresses | 1.3 s |
+| Storing the video (5.1 MB) and ten frames (0.7 MB) | 33.3 s, on a slow connection |
+| File chosen to ready | 36.3 s |
+
+- **All ten frames were stored** (675 by 1200, in the video's order), read by the route in 0.8 s while other work ran, and sent to the copy call. They added no waiting.
+- **The brief:** route 45.7 s, model calls 34.3 s, everything else 11.4 s. Preparation 5.9 s, eligibility 1.0 s, guidance 1.7 s, prompt 0.4 s, copy 27.4 s, audience and hooks 7.7 s, correction, records and last check 0.4 s, save 1.2 s. Click to finished page 48.1 s. Cost $0.0880 with a cold cache.
+- **The copy follows the footage.** The hooks do not: the audience and hooks call gets no images, for photos as well.
+- **A claim was taken from the footage.** The copy stated as a product fact something printed on the packaging in the video, which the store's data does not say. The prompt named only images as "not a source", and no claim rule knows this kind of statement. The prompt is corrected in PR #131; the effect on real briefs is not measured yet.
+
+**Found on the way:**
+
+- **A store cannot be connected on the hosted staging site.** The Shopify app allows the return addresses of the live site and of `localhost` only. The test store was reconnected through a local copy of the app. Staging and the live site share one Shopify app; a separate one for staging is the lasting fix.
+- **Uploads from the hosted staging site were refused by storage.** The bucket's CORS rule did not list the staging address, so no photo or video could be uploaded there. The owner added it. The page showed only "Failed to fetch".
+- **Staging has no hosted worker,** so the store's snapshot was rebuilt by hand, with the same code the job runs. The import that a reconnect asks for is still waiting.
 
 **Left for the owner:**
 
