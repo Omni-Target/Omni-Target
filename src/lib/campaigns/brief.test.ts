@@ -875,34 +875,28 @@ describe("buildBriefHTML tests", () => {
     );
   });
 
-  it("formats headlines with proper word spacing and separates concatenated words", async () => {
-    const payload = buildBriefPdfPayload({
-      brandName: "K | KASA",
-      productName: "Ego Pants (Noir)",
-      productPrice: 120000,
-      goal: "Drive Website Sales",
-      generatedCopy: {
-        headline: "An ElasticWaist That FitsWithout Fuss",
-        primaryText: "Engineered for pure comfort.",
-        description: "Premium tailored trousers.",
-        cta: "Shop Now",
-        copywriterNote: "Strategic rationale for test",
-      },
-      selectedCta: "Shop Now",
-      aiInsights: baseInsights(1),
-      storeInsights: null,
-      selectedDuration: 7,
-      selectedStrategyIndex: 1,
-      gatewayInsight: null,
-      isNewLaunch: false,
-    });
+  it("prints the stored copy, hooks and note exactly as they were written (Phase 6, task 10; AI-05)", async () => {
+    const stored = {
+      headline: "AirPods Pro Case, Shot in 4K",
+      primaryText: "Fits your iPhone 15 and AirPods.\nSee it at shop.example:8080/cases,new or KASAstudio.store.",
+      description: "By McQueen & deBeer;two sizes,XL  included.",
+      copywriterNote: "Lead with the iPhone fit:it is why people look.",
+    };
+    const hook = {
+      angle: "Problem / Friction", visual_cue: "Film the AirPods case on an iPad.", on_screen_text: "4K. iPhone.Ready.",
+      primary_text_hook: "Your AirPods deserve KASAstudio.store.",
+    };
+    const insights = baseInsights(1);
+    const html = await buildBriefHTML(buildBriefPdfPayload({
+      brandName: "K | KASA", productName: "AirPods Pro Case", productPrice: 120000, goal: "Drive Website Sales",
+      generatedCopy: { ...stored, cta: "Shop Now" }, selectedCta: "Shop Now", aiInsights: { ...insights, creative_hooks: [hook] } as typeof insights,
+      storeInsights: null, selectedDuration: 7, selectedStrategyIndex: 1, gatewayInsight: null, isNewLaunch: false,
+    }));
 
-    const html = await buildBriefHTML(payload);
-    // Verifies regex separation of camelCase/concatenated words in headline
-    expect(html).toContain("An Elastic Waist That Fits Without Fuss");
-    // Verifies CSS contains standard word spacing and safe letter-spacing
-    expect(html).toContain("letter-spacing:-0.01em;");
-    expect(html).toContain("word-spacing:normal;");
+    const escaped = (text: string) => text.replaceAll("&", "&amp;");
+    for (const text of [...Object.values(stored), hook.visual_cue, hook.on_screen_text, hook.primary_text_hook]) expect(html).toContain(escaped(text));
+    // Line breaks in the stored text are kept where the merchant copies it.
+    expect(html).toMatch(/\.clip-selectable\{[^}]*white-space:pre-wrap/);
   });
 
   it("shows a missing writer's note as absent, and a saved one as it was written (Phase 6, task 5; D7)", async () => {

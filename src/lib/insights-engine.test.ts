@@ -97,6 +97,47 @@ it("for a brief, returns the hooks as written, so that one correction covers the
   expect(profile.generation_status).toBe("generated");
 });
 
+it("tells the targeting step nothing about the shop's other products, and nothing it does not use (Phase 6, task 10; AI-05)", async () => {
+  const product = {
+    id: "pants-1", name: "Ego Pants (Noir)", revenue: 30000, units_sold: 3, in_stock: true, price: 10000, collection: "Pants", image_url: "",
+    should_advertise: true, product_type: "Pants", has_partial_stock: false, in_stock_variant_count: 1, total_variant_count: 1,
+    description: "Wide-leg linen pants. Pair them with the Tidewater Blazer.", tags: ["linen", "with-tidewater-blazer"], url: "https://example.com/products/ego-pants",
+    catalog_claims: [{ key: "custom.pairs_with", value: "Tidewater Blazer", source: "product_metafield" }, { key: "custom.fabric", value: "Linen", source: "product_metafield" }],
+    product_decision: {
+      role: "Gateway", role_reason: "It starts most first orders.", test_readiness: "ready", readiness_reasons: [], follow_up_60d: { repeat_rate: null },
+      post_entry_bridge: { repeat_buyers_from_entry: 9, top_next_product_name: "Tidewater Blazer", top_next_product_buyers: 4 },
+    },
+  } as unknown as StoreData["products"][number];
+  const store = {
+    store: { name: "KASA", domain: "example.com", currency: "NGN", country: "Nigeria", platform: "shopify" },
+    orders: {
+      total_revenue: 30000, order_count: 3, average_order_value: 10000, top_locations: [{ city: "Lagos", country: "Nigeria", percentage: 100 }],
+      peak_days: ["Friday"], peak_hours: [], repeat_customer_rate: 0, revenue_last_30_days: 30000, orders_last_30_days: 3,
+    },
+    products: [product, ...["Blazer", "Tidewater Blazer"].map((name) => ({ ...product, id: name, name, product_decision: undefined }))],
+    customers: { total_count: 3, new_count: 3, returning_count: 0 },
+    prespend: {
+      markets: [{ name: "Europe", status: "ACTIVE", countries: ["Portugal"] }], shipping_zones: [{ zone_name: "EU", active_methods: 1, countries: ["Slovenia"] }],
+      fulfillment_locations: [], capabilities: {}, policies: [{ type: "REFUND_POLICY", title: "Refund policy" }],
+      marketing_history: [{ title: "Tidewater Blazer launch", channel: "Instagram", spend: 50 }],
+    },
+    generated_at: "2026-09-26T00:00:00.000Z",
+  } as unknown as StoreData;
+  createMessage.mockReset().mockResolvedValueOnce(answer({ demographics: DEMOGRAPHICS, creative_hooks: HOOKS }));
+
+  await generateTargetingProfile(store, 1, 50, null, product, null, undefined, writingFor(store, product));
+
+  const prompt = String(createMessage.mock.calls[0][0].messages[0].content);
+  expect(prompt).not.toMatch(/tidewater/i);
+  // What the merchant says about this product, and what its orders show, stay.
+  expect(prompt).toContain("Wide-leg linen pants.");
+  expect(prompt).toContain("custom.fabric: Linen");
+  expect(prompt).toContain("4 of 9 repeat first-time buyers returned for the same other product");
+  expect(prompt).toContain("Recent campaigns with recorded spend: launch.");
+  // Omnitarget decides locations and policy statements, and the model opens no page.
+  expect(prompt).not.toMatch(/Portugal|Slovenia|Refund policy|https?:\/\//);
+});
+
 it("without a brief (the retired endpoint), leaves out what breaks a rule and falls back when nothing is left, in one call", async () => {
   const product: StoreData["products"][number] = {
     id: "pants-1",
