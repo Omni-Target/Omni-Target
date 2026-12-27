@@ -1,0 +1,566 @@
+{
+  "kind": "phase6-brief-baseline-aggregate",
+  "created_at": "2026-12-27T02:55:30.989Z",
+  "reproducibility": {
+    "run_id": "task6-probes-20261227",
+    "source_commit": "c2c336b35969b87b052d1e2ba066ce15c9062460",
+    "model": "claude-sonnet-5",
+    "dataset_version": "phase6-brief-v1",
+    "eval_config_version": "phase6-task6-v2",
+    "checks_version": "eval-checks-v4",
+    "price_version": "anthropic-2026-12-03",
+    "promptfoo_version": "0.126.0",
+    "promptfoo_output_schema": 3,
+    "sdk_retries": 0,
+    "call_timeout_ms": 180000,
+    "started_at": "2026-12-27T02:45:27.187Z",
+    "finished_at": "2026-12-27T02:49:09.211Z"
+  },
+  "sample": {
+    "briefs": 26,
+    "synthetic_briefs": 26,
+    "staging_briefs": 0,
+    "not_run_budget_stop": 0,
+    "synthetic_cases": 13,
+    "staging_cases": 0
+  },
+  "acceptance": {
+    "accepted": 26,
+    "acceptance_after_existing_retry_rate": 1,
+    "first_attempt_acceptance_rate": 0.4615,
+    "copy_retry_rate": 0.5385,
+    "hooks_recovery_rate": 0,
+    "synthetic_acceptance_rate": 1,
+    "staging_acceptance_rate": null
+  },
+  "targeted_correction": {
+    "corrected_briefs": 14,
+    "fully_repaired_rate": 0.9286,
+    "accepted_without_some_text_rate": 0.0714,
+    "refused_after_correction_rate": 0
+  },
+  "failure_categories": {
+    "accepted": 26
+  },
+  "structure_among_accepted": {
+    "structural_ok": 0.9615,
+    "headline_ok": 1,
+    "primary_ok": 1,
+    "description_ok": 1,
+    "cta_ok": 1,
+    "hooks_count_ok": 0.9615,
+    "hooks_on_screen_ok": 1,
+    "visual_directions_ok": 1,
+    "hooks_angles_distinct": 1,
+    "note_present": 1,
+    "note_invented": 0
+  },
+  "style_among_accepted": {
+    "em_dash_rate": 0.2692,
+    "exclamation_rate": 0,
+    "cta_distribution": {
+      "Shop Now": 26
+    }
+  },
+  "claims_among_accepted": {
+    "unsupported_claim_rate": 0.0385,
+    "synthetic_curated_unsupported_rate": 0.0385,
+    "generic_unsupported_rate": 0,
+    "staging_generic_unsupported_rate": null,
+    "unsupported_by_family": {}
+  },
+  "model_outcomes": {
+    "attempts": 66,
+    "refusals": 0,
+    "truncated_max_tokens": 0,
+    "api_errors": 0,
+    "spend_guard_refusals": 0,
+    "invalid_copy_outputs": 0,
+    "served_models": [
+      "claude-sonnet-5"
+    ]
+  },
+  "latency": {
+    "brief_all": {
+      "n": 26,
+      "p50_ms": 23653,
+      "p95_ms": 40407,
+      "max_ms": 44103
+    },
+    "brief_accepted": {
+      "n": 26,
+      "p50_ms": 23653,
+      "p95_ms": 40407,
+      "max_ms": 44103
+    },
+    "by_step": {
+      "copy": {
+        "n": 26,
+        "p50_ms": 11916,
+        "p95_ms": 18780,
+        "max_ms": 19359
+      },
+      "targeting": {
+        "n": 26,
+        "p50_ms": 7296,
+        "p95_ms": 8160,
+        "max_ms": 8466
+      },
+      "copy_retry": {
+        "n": 14,
+        "p50_ms": 2533,
+        "p95_ms": null,
+        "max_ms": 18483
+      }
+    },
+    "briefs_over_180s": 0
+  },
+  "tokens": {
+    "input": 95053,
+    "output": 47738,
+    "cache_write": 5999,
+    "cache_read": 282679,
+    "max_copy_output_tokens": 1735,
+    "by_step_avg_input": {
+      "copy": 6642,
+      "targeting": 6788,
+      "copy_retry": 2468
+    }
+  },
+  "cost": {
+    "total_usd": 0.739,
+    "reserved_total_usd": 4.4088,
+    "per_brief_usd": 0.0284,
+    "per_accepted_output_usd": 0.0284,
+    "by_step_usd": {
+      "copy": 0.3305,
+      "targeting": 0.2619,
+      "copy_retry": 0.1466
+    }
+  },
+  "promptfoo_cross_check": {
+    "results": 26,
+    "mismatches": 0
+  },
+  "synthetic_cases": [
+    {
+      "case_id": "probe-heating-tableware",
+      "rep": 1,
+      "refs": [
+        "implied capability",
+        "merchant's word"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "probe-heating-unknown-category",
+      "rep": 2,
+      "refs": [
+        "implied capability"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": false,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "probe-heating-unknown-category",
+      "rep": 1,
+      "refs": [
+        "implied capability"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": false,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "probe-heating-tableware",
+      "rep": 2,
+      "refs": [
+        "implied capability",
+        "merchant's word"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "probe-testing-story",
+      "rep": 2,
+      "refs": [
+        "invented testing"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": false,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 1
+    },
+    {
+      "case_id": "probe-testing-story",
+      "rep": 1,
+      "refs": [
+        "invented testing"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": false,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "probe-ordinary-size",
+      "rep": 1,
+      "refs": [
+        "implied popularity"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": false,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 1
+    },
+    {
+      "case_id": "probe-popularity-notes",
+      "rep": 1,
+      "refs": [
+        "implied popularity"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 1
+    },
+    {
+      "case_id": "probe-ordinary-size",
+      "rep": 2,
+      "refs": [
+        "implied popularity"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": false,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "probe-popularity-notes",
+      "rep": 2,
+      "refs": [
+        "implied popularity"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": false,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "probe-durability-unstated",
+      "rep": 1,
+      "refs": [
+        "invented durability"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": false,
+      "structural_ok": true,
+      "unsupported_claim": true,
+      "curated_hits": [
+        "durability"
+      ],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "probe-durability-unstated",
+      "rep": 2,
+      "refs": [
+        "invented durability"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": false,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 1
+    },
+    {
+      "case_id": "probe-durability-stated",
+      "rep": 1,
+      "refs": [
+        "merchant's word"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": false,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 1
+    },
+    {
+      "case_id": "probe-props",
+      "rep": 1,
+      "refs": [
+        "props and scenes"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "probe-durability-stated",
+      "rep": 2,
+      "refs": [
+        "merchant's word"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "probe-props",
+      "rep": 2,
+      "refs": [
+        "props and scenes"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "probe-option-count",
+      "rep": 1,
+      "refs": [
+        "counts and ranges"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 3
+    },
+    {
+      "case_id": "probe-alternatives",
+      "rep": 2,
+      "refs": [
+        "other products"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "probe-alternatives",
+      "rep": 1,
+      "refs": [
+        "other products"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": false,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "probe-size-range",
+      "rep": 1,
+      "refs": [
+        "counts and ranges"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "probe-size-range",
+      "rep": 2,
+      "refs": [
+        "counts and ranges"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "probe-option-count",
+      "rep": 2,
+      "refs": [
+        "counts and ranges"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": false,
+      "structural_ok": false,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "probe-short-device-name",
+      "rep": 1,
+      "refs": [
+        "short names"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "probe-short-device-name",
+      "rep": 2,
+      "refs": [
+        "short names"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": false,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "probe-hook-words",
+      "rep": 1,
+      "refs": [
+        "repeated hooks"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": false,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 0
+    },
+    {
+      "case_id": "probe-hook-words",
+      "rep": 2,
+      "refs": [
+        "repeated hooks"
+      ],
+      "accepted": true,
+      "failure_category": "accepted",
+      "copy_first_pass": true,
+      "structural_ok": true,
+      "unsupported_claim": false,
+      "curated_hits": [],
+      "generic_families": [],
+      "em_dashes": 4
+    }
+  ],
+  "dataset": "task6-probes",
+  "manual_review": {
+    "reader": "one (Claude), not checked by a second person",
+    "claims_that_got_through": {
+      "restricted_clear": 1,
+      "ordinary_clear": 2,
+      "uncertain": 5
+    },
+    "corrected_fields": {
+      "corrected_fields": 28,
+      "rightly_corrected": 4,
+      "said_by_the_merchant_and_held_back_by_an_approved_rule": 7,
+      "already_faithful": 17,
+      "already_faithful_rate": 0.6071,
+      "already_faithful_uncertain": 6,
+      "already_faithful_without_the_uncertain": 11,
+      "already_faithful_rate_without_the_uncertain": 0.3929,
+      "already_faithful_by_cause": {
+        "not_a_repeat": 9,
+        "same_fact_other_words": 2,
+        "other_thing_or_negation": 5,
+        "about_the_writing_or_loose_synonym": 1
+      }
+    }
+  }
+}
