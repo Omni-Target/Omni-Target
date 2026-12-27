@@ -1913,6 +1913,7 @@ Passing tests show that the rules and the flow do what this section says. They d
   - **Phases 4 and 5 stop a brief** for a product they rule out. No verdict changes its meaning.
   - **Omissions are shown** to the merchant, and **financial figures stay out of the prompts.**
   - No migration, database access, model call, merge or deployment is authorised by this. The $5 structured-output check and the $10 evaluation each need their own approval, and A1 to A3 stay separate.
+- **2026-12-27:** the product owner authorised two final corrections on the same branch, and nothing else: the readiness survives a later failure, and origins are found in places that no list holds. No rule about which products get a brief changed. PR #122 stays open for independent review.
 - **The first approval (2026-12-03) covers Task 1, the audit and plan, only.** Implementation tasks 2–12 each need their own authorisation. The staging-only and production restrictions remain binding.
 
 ## Possible future extension: other model providers (not Phase 6)
@@ -1935,4 +1936,3 @@ The configuration module and the harness make such an evaluation possible withou
 - The production worker image includes ClamAV, with a daily signature refresh, if Task 8 adopts it.
 - Time-based deletion of documents is not enabled in production until the retention policy is approved.
 - Promptfoo and the evaluation containers are dev-only.
-- **2026-12-27:** the product owner authorised two final corrections on the same branch, and nothing else: the readiness survives a later failure, and origins are found in places that no list holds. No rule about which products get a brief changed. PR #122 stays open for independent review.
