@@ -419,6 +419,58 @@ describe("names, places and awards", () => {
     expect(refused("Made in Italy.", evidence("Finished in Italy."))).toEqual(["origin"]);
     expect(refused("Finished in walnut. Printed in colour. Cast in bronze.", evidence("Finished in walnut. Printed in colour. Cast in bronze."))).toEqual([]);
   });
+
+  describe("an origin in a place that no list holds", () => {
+    const origins = (text: string, said: ClaimEvidence, surface: ClaimSurface = "primary_text") => checkClaims([{ surface, text }], said).unsupported.filter(({ category }) => category === "origin").map(({ claim }) => claim);
+    const NOTHING_SAID = evidence("A piece for the table.");
+
+    it.each([
+      ["Hand-thrown in Nakuru.", "Hand-thrown in Nakuru"], ["Blown in Murano.", "Blown in Murano"], ["Hand-carved in Oaxaca.", "Hand-carved in Oaxaca"],
+      // Any verb of making, in any spelling or case, and names of several words.
+      ["Handwoven in Kenya.", "Handwoven in Kenya"], ["HAND-THROWN IN NAKURU", "HAND-THROWN IN NAKURU"], ["Woven in San Miguel de Allende.", "Woven in San Miguel de Allende"], ["Hand-painted in the Cotswolds.", "Hand-painted in the Cotswolds"],
+      ["Hand-Thrown in Nakuru For Slow Mornings", "Hand-Thrown in Nakuru"], ["Woven in cotton and hand-carved in Oaxaca.", "hand-carved in Oaxaca"],
+      // Who made it, or where in the place.
+      ["Thrown by hand in Nakuru.", "Thrown by hand in Nakuru"], ["Handmade by local potters in Nakuru.", "Handmade by local potters in Nakuru"], ["Handmade by artisans in Kenya.", "Handmade by artisans in Kenya"],
+      ["Thrown in our Nakuru studio.", "Thrown in our Nakuru"], ["Woven in a small workshop in Oaxaca.", "Woven in a small workshop in Oaxaca"], ["Woven in the heart of Oaxaca.", "Woven in the heart of Oaxaca"],
+    ])("finds %s", (text, claim) => {
+      expect(origins(text, NOTHING_SAID)).toEqual([claim]);
+    });
+
+    it("keeps one that the Shopify product data states, in its own words or the same said another way", () => {
+      for (const [text, said] of [
+        ["Hand-thrown in Nakuru.", "Hand-thrown in Nakuru, Kenya."], ["Blown in Murano.", "Each vase is blown in Murano."], ["Hand-carved in Oaxaca.", "Carved by artisans in Oaxaca."],
+        ["Hand-thrown in Nakuru.", "Thrown in our small workshop in Nakuru."], ["Thrown in our Nakuru studio.", "Made in Nakuru."],
+        ["Hand-Thrown in Nakuru For Slow Mornings", "Hand-thrown in Nakuru."], ["Hand-Thrown in Nakuru Daily", "Hand-thrown in Nakuru."],
+      ]) expect(origins(text, evidence(said)), `${text} <- ${said}`).toEqual([]);
+      expect(origins("Blown in Murano.", evidence("", { fields: [["custom.country_of_origin", "Murano, Italy"]] }))).toEqual([]);
+    });
+
+    it("is not supported by the notes alone, another place, a wider place, a sale or a design there, or a denial", () => {
+      for (const said of [
+        evidence("A mug.", { notes: "Hand-thrown in Nakuru." }), evidence("A mug.", { notes: "hand-thrown in nakuru" }), evidence("Hand-thrown in Naivasha."), evidence("Made in Kenya."),
+        evidence("Sold in Nakuru. Inspired by Nakuru."), evidence("Designed in Nakuru."), evidence("Glazed in Nakuru."), evidence("Not made in Nakuru."), evidence("A mug.", { title: "Nakuru Mug" }),
+      ]) expect(origins("Hand-thrown in Nakuru.", said)).toEqual(["Hand-thrown in Nakuru"]);
+      expect(origins("Made in San Francisco.", evidence("Made in San Diego."))).toEqual(["Made in San Francisco"]);
+    });
+
+    it.each([
+      // A place that is not where the product was made.
+      "For slow mornings in Nakuru.", "Worn from Nairobi to Nakuru.", "Inspired by Oaxaca.", "At home in Murano or Milan.", "Made for evenings in Oaxaca.", "Made by hand for evenings in Oaxaca.", "Made to be worn in Nakuru.",
+      "Loved in Nakuru.", "Ships from Nakuru.", "Available in Oaxaca.", "Painted in Oaxaca style.", "Painted in Oaxaca-inspired tones.", "Finished in Oxford blue.",
+      // "In" with no place, in a headline's capitals.
+      "Made in Small Batches", "Cast in Bronze", "Finished in Walnut", "Hand-Painted in Indigo Blue", "Printed in Full Colour", "Cut in One Piece", "Baked in Under an Hour", "Harvested in Spring", "Made in Our Signature Style", "Woven in Soft Merino",
+    ])("claims no origin: %s", (text) => {
+      expect(origins(text, NOTHING_SAID)).toEqual([]);
+    });
+
+    it("is read in every field of a brief", () => {
+      for (const surface of ["headline", "primary_text", "description", "hook_on_screen_text", "hook_primary_text", "hook_visual_direction", "writers_note"] as const) {
+        expect(origins("Hand-thrown in Nakuru", NOTHING_SAID, surface), surface).toEqual(["Hand-thrown in Nakuru"]);
+        expect(origins("Hand-thrown in Nakuru", evidence("Hand-thrown in Nakuru."), surface), surface).toEqual([]);
+        expect(origins("For slow mornings in Nakuru", NOTHING_SAID, surface), surface).toEqual([]);
+      }
+    });
+  });
   it("needs the awarding body and the year, and the copy's own year", () => {
     expect(refused("Award-winning.", evidence("Award-winning design 2023."))).toEqual(["award"]);
     expect(refused("Award-winning.", evidence("Winner of the Red Dot Award."))).toEqual(["award"]);

@@ -50,8 +50,8 @@ describe("Omnitarget's decisions", () => {
   });
 
   it("names what is still being worked out, and only then", () => {
-    expect(topic("Still being worked out", economics(), assessed(), false)).toContain("Do not guess them.");
-    expect(topic("Still being worked out", economics(), assessed())).toBeUndefined();
+    expect(topic("Not available", economics(), assessed(), false)).toContain("Do not guess them.");
+    expect(topic("Not available", economics(), assessed())).toBeUndefined();
   });
 
   it("puts the price beside the store's usual order without the store's figure", () => {

@@ -253,23 +253,73 @@ export const PEOPLE_OF: Readonly<Record<string, string>> = {
   thai: "thailand", indonesian: "indonesia", turkish: "turkey|t\u00FCrkiye", greek: "greece", polish: "poland", czech: "czechia|czech republic", hungarian: "hungary", romanian: "romania", moroccan: "morocco", egyptian: "egypt",
   tunisian: "tunisia", nigerian: "nigeria", ghanaian: "ghana", kenyan: "kenya", ethiopian: "ethiopia", rwandan: "rwanda", senegalese: "senegal", "south african": "south africa", australian: "australia", european: "europe|eu", african: "africa",
 };
-const MADE = "(?:made|manufactured|handmade|hand-?made|crafted|handcrafted|hand-?crafted|produced|built|constructed|sewn|woven|knitted|assembled|fabricated|cut and sewn|cut|milled|tanned|poured|brewed|roasted|distilled|bottled"
-  + "|(?:hand-?)?(?:thrown|blown|carved|cast|forged|mou?lded|stitched|tailored|knit|spun|loomed|turned|rolled))";
+const MADE = "(?:hand[\\s-]?)?(?:made|manufactured|crafted|produced|built|constructed|sewn|woven|knitted|knit|assembled|fabricated|cut and sewn|cut|milled|tanned|poured|brewed|roasted|distilled|bottled"
+  + "|thrown|blown|carved|cast|forged|mou?lded|stitched|tailored|spun|loomed|turned|rolled|fired|hammered|crocheted|braided|welded|pressed|baked)";
 /** Work on a product that may have been made elsewhere: "finished in Italy" is never "made in Italy". */
-const FINISHED = "(?:hand-?)?(?:finished|dyed|painted|printed|embroidered|glazed|polished|engraved|decorated|beaded)";
+const FINISHED = "(?:hand[\\s-]?)?(?:finished|dyed|painted|printed|embroidered|glazed|polished|engraved|decorated|beaded)";
 const GROWN = "(?:grown|sourced|harvested|imported|farmed|picked)";
 export const ORIGIN_VERBS = { made: MADE, grown: new RegExp(`^${GROWN}$`, "i"), finished: new RegExp(`^${FINISHED}$`, "i") };
+/** Between the verb and "in": "proudly", "by hand", "by artisans", "to order". Never a new thought: "by hand for evenings in". */
+export const ORIGIN_MANNER = "(?:\\s+(?:\\w+ly|to order|right here|by(?:\\s+(?!(?:for|to|and|or|with|of|from|on|at|in|that|who|which)\\b)[\\p{L}'\u2019-]+){1,4}))?";
+const WORKPLACE = "(?:studio|workshop|factor(?:y|ies)|mill|atelier|kiln|foundr(?:y|ies)|potter(?:y|ies)|tanner(?:y|ies)|forge|kitchen|baker(?:y|ies)|roaster(?:y|ies)|brewer(?:y|ies)|distiller(?:y|ies)|farm)s?";
+const AREA = "(?:heart|hills|highlands|foothills|mountains|valleys?|villages?|towns?|city|streets|outskirts|region|north|south|east|west|coast)";
+/** Before the place: "the", "the heart of", "a small workshop in". */
+export const ORIGIN_WHERE = `(?:(?:the|a|an|our|their|one)\\s+(?:[\\p{L}-]+\\s+){0,3}?(?:${AREA}\\s+of|(?:${WORKPLACE}|village|town)\\s+(?:in|near|outside))\\s+)?(?:the\\s+)?`;
 /**
- * Origin. `verb` and `place` are compared apart, so "designed in London" never supports "made in London". The third form
- * takes any capitalised place the list does not hold.
+ * Origin. `verb` and `place` are compared apart, so "designed in London" never supports "made in London". A place that is not
+ * listed here is read by placeNamed(), below.
  */
 export const ORIGIN_CLAIM = new RegExp(
-  `(?<![\\p{L}\\p{N}])(?:(?<verb>${MADE}|${FINISHED}|${GROWN}|designed)(?:\\s+(?:entirely|exclusively|proudly|by hand|lovingly|locally|\\w+ly))?\\s+(?:in|from)\\s+(?<place>${COUNTRIES}|${CITIES})`
+  `(?<![\\p{L}\\p{N}])(?:(?<verb>${MADE}|${FINISHED}|${GROWN}|designed)${ORIGIN_MANNER}\\s+(?:in|from)\\s+${ORIGIN_WHERE}(?<place>${COUNTRIES}|${CITIES})`
   + `|(?<people>${Object.keys(PEOPLE_OF).join("|")})[\\s-]+(?<verb2>made|crafted|designed|built|sourced|grown|leather|linen|wool|cotton|silk|denim|lace|marble|oak|steel|coffee|craftsmanship|craft|fabric|textiles?)`
   + `|(?<local>(?:locally|domestically|ethically and locally)[\\s-]+(?:made|sourced|produced|crafted|grown)|(?:made|produced|sourced|crafted) locally|country of origin))(?![\\p{L}\\p{N}])`,
   "giu",
 );
-export const ORIGIN_UNLISTED = new RegExp(`(?<![\\p{L}\\p{N}])(?:[Mm]ade|[Mm]anufactured|[Hh]andmade|[Hh]andcrafted|[Cc]rafted|[Pp]roduced|[Ww]oven|[Ss]ewn)\\s+in\\s+(?:the\\s+)?(?<place>[A-Z][\\p{Ll}]+(?:\\s+[A-Z][\\p{Ll}]+)?)`, "gu");
+/** "Hand-thrown in ...": a verb of making and "in". What follows decides whether it states an origin. */
+export const ORIGIN_IN = new RegExp(`(?<![\\p{L}\\p{N}])(?<verb>${MADE}|${FINISHED}|${GROWN})${ORIGIN_MANNER}\\s+in\\s+${ORIGIN_WHERE}(?=(?<after>\\p{L}[^.,;:!?()\\n]*))`, "giu");
+
+const COLOURS = "black|white|gr[ae]y|red|blue|green|yellow|orange|purple|violet|pink|brown|beige|cream|ivory|navy|indigo|teal|turquoise|burgundy|maroon|crimson|scarlet|olive|khaki|tan|mustard|ochre|rust|coral|lavender|taupe|colou?rs?";
+const SUBSTANCE = `${listed}|${inContext}|${COLOURS}`;
+/** What "in" can open besides a place. A title-case headline writes these with a capital too: "Made in Small Batches". */
+const NOT_A_PLACE = new RegExp(`^(?:${[
+  // What it is made of, or coloured with.
+  SUBSTANCE, "clay|fabrics?|metals?|threads?|yarns?|paint|ink|enamel|lacquer|glaze|varnish",
+  // Which, and how many.
+  "an?|all|any|both|each|every|half|its|many|more|most|my|no|one|our|own|same|several|single|some|such|that|the|their|these|this|those|two|three|four|five|six|seven|eight|nine|ten|your|about|around|between|just|less|only|over|under",
+  // In what form, manner or time.
+  "batch(?:es)?|bulk|days?|details?|editions?|family|front|home|hours?|house|layers?|limited|lots?|minutes?|months?|numbers?|order|pairs?|parts?|pieces?|quantit(?:y|ies)|rows?|runs?|season|sections?|sets?|shapes?|sizes?|small|stages?|steps?|strips?|style|time|weeks?|years?",
+  "january|february|march|april|may|june|july|august|september|october|november|december|spring|summer|autumn|fall|winter",
+  // How it looks.
+  "bold|classic|contrast(?:ing)?|cool|custom|dark|deep|extra|fine|fresh|full|gloss(?:y)?|heavy(?:weight)?|high|light(?:weight)?|low|matte?|modern|muted|natural|neutral|original|pastel|perfect|plain|premium|pure|raw|rich|signature|smooth|soft|solid|super|thick|thin|traditional|true|vibrant|warm|wide",
+].join("|")})$`, "iu");
+const IS_SUBSTANCE = new RegExp(`^(?:${SUBSTANCE})$`, "iu");
+/** After a name, these make it a look or a material: "Oxford blue", "Oaxaca style", "Egyptian cotton". */
+const MAKES_IT_A_LOOK = new RegExp(`^[\\s-]+(?:inspired|styled?|tones?|hues?|shades?|${SUBSTANCE})(?![\\p{L}])`, "iu");
+/** A small word ends a name in a title-case headline ("Hand-Thrown in Nakuru For Slow Mornings"), unless it joins one ("San Miguel de Allende"). */
+const ENDS_A_NAME = /^(?:and|or|for|with|by|from|to|at|in|on|since|that|this|your|you|our|every|each|its|is|are|as|so|then|when|where|who|we|it|the|an?|just|only|not|no|but|using|like)$/i;
+const JOINS_A_NAME = /^(?:de|del|di|da|do|la|las|los|le|el|al|of|on|upon)$/;
+const IS_WORKPLACE = new RegExp(`^${WORKPLACE}$`, "i");
+
+/**
+ * The place a verb of making names, however little known: a proper name straight after "in", or one before a workplace ("our
+ * Nakuru studio"). Null when "in" opens something else: a material, a colour, a form or a time. No list of places is needed,
+ * only the kinds of word that are not one. A name is told by its capital, so a place written in lower case is not found.
+ */
+export function placeNamed(after: string): string | null {
+  const own = /^(?:our|their|an?)\s+/i.exec(after)?.[0] ?? "";
+  const words = after.slice(own.length).split(/\s+/, 6);
+  const name: string[] = [];
+  for (const word of words) {
+    const capital = /^\p{Lu}[\p{L}'\u2019-]*$/u.test(word) && !ENDS_A_NAME.test(word) && !IS_WORKPLACE.test(word);
+    if (!capital && !(name.length && JOINS_A_NAME.test(word))) break;
+    name.push(word);
+  }
+  while (name.length && JOINS_A_NAME.test(name.at(-1)!)) name.pop();
+  if (!name.length || NOT_A_PLACE.test(name[0]) || name.some((word) => IS_SUBSTANCE.test(word)) || /-(?:inspired|styled?)$/i.test(name.at(-1)!)) return null;
+  if (own && !IS_WORKPLACE.test(words[name.length] ?? "")) return null;
+  const place = name.join(" ");
+  return MAKES_IT_A_LOOK.test(after.slice(own.length + place.length)) ? null : place;
+}
 
 /** Not "patent leather". */
 export const PATENT_CLAIM = claim("patent(?:ed|s)?(?![\\s-]+leather)(?:[\\s-]+(?:pending|design|technology|formula|mechanism|system))?");

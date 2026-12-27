@@ -197,6 +197,18 @@ describe("hooks recovery", () => {
     expect(prompt).not.toMatch(/4,?004|3,?007|42,?098|3,?019/);
   });
 
+  it("writes hooks for a brief whose guidance or recording failed: its readiness stands, and the model is told what is missing", async () => {
+    const { economics, assessment } = DECIDED;
+    for (const [failed_steps, guidance] of [[["guidance"], { given: false, reason: "Could not be worked out." }], [["recording"], { given: true }]] as const) {
+      versions.list = [{ id: "v-1", evidence_package_sha256: null, brief_data: { economics, assessment: { ...assessment, failed_steps, guidance } } }];
+      model.calls = [];
+      expect((await recover([hooks(HOOKS)])).status).toBe(200);
+      const prompt = JSON.stringify(model.calls[0].body.messages);
+      expect(prompt).toContain("- Readiness ");
+      expect(prompt.includes("- Not available ")).toBe(failed_steps[0] === "guidance");
+    }
+  });
+
   it("writes none for a brief whose recorded verdict or readiness rules out a paid ad, or which recorded none: no model call (owner decision 2026-12-27)", async () => {
     const { economics, assessment } = DECIDED;
     for (const verdict of ["DO_NOT_LAUNCH", "BLOCKED", "INSUFFICIENT_DATA"]) {

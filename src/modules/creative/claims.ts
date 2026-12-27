@@ -1,9 +1,9 @@
 import {
   AWARD_CLAIM, AWARD_EVIDENCE, BARE_MODEL, CLAIM_CATEGORIES, COMPATIBILITY_CLAIM, CONDITION, COOKING_CARE, CREATIVE_RULES_VERSION, DETECTORS, FOOD_IS_HEATED_IN_IT, FREE_SERVICE, HANDLING_TIME,
   IDIOMS, IS_ELECTRICAL, KINDS,
-  LOAD_IS_A_CAPACITY, MATERIAL_CLAIM, MERCHANT_SOURCES, MODEL_CLAIM, OFFER_GENERIC, OFFER_UNSUPPORTABLE, OFFER_VALUE, ORIGIN_CLAIM, ORIGIN_UNLISTED, ORIGIN_VERBS, OTHER_VERSION, PARTLY,
+  LOAD_IS_A_CAPACITY, MATERIAL_CLAIM, MERCHANT_SOURCES, MODEL_CLAIM, OFFER_GENERIC, OFFER_UNSUPPORTABLE, OFFER_VALUE, ORIGIN_CLAIM, ORIGIN_IN, ORIGIN_MANNER, ORIGIN_VERBS, ORIGIN_WHERE, OTHER_VERSION, PARTLY,
   PATENT_CLAIM, PATENT_NUMBER, PEOPLE_OF, POLICY_TYPES, QUALITIES, RANKING_CLAIM, RESISTS, SCENERY, STYLED_CATEGORIES, STYLED_WITH, THRESHOLD, UNCONDITIONAL_SCOPE, WATER,
-  WATER_IS_A_RATING,
+  WATER_IS_A_RATING, placeNamed,
   type ClaimCategory, type EvidenceRoute, type MerchantSource,
 } from "./claim-rules";
 import {
@@ -254,9 +254,11 @@ function findClaims(text: string, surface: ClaimSurface, evidence: ClaimEvidence
     }
   }
   for (const match of matches(text, COMPATIBILITY_CLAIM)) add("compatibility", match.index!, match[0].length, compatible(match, from("compatibility")));
-  for (const match of matches(text, ORIGIN_CLAIM)) add("origin", match.index!, match[0].length, origin(match, from("origin")));
-  for (const match of matches(text, ORIGIN_UNLISTED)) {
-    if (!overlaps(hits, "origin", match)) add("origin", match.index!, match[0].length, origin(match, from("origin")));
+  for (const match of matches(text, ORIGIN_CLAIM)) add("origin", match.index!, match[0].length, origin(match.groups!, match[0], from("origin")));
+  for (const match of matches(text, ORIGIN_IN)) {
+    const { verb, after } = match.groups!;
+    const place = overlaps(hits, "origin", match) ? null : placeNamed(after);
+    if (place) add("origin", match.index!, match[0].length + after.indexOf(place) + place.length, originIn(verb, place, from("origin")));
   }
   for (const match of matches(text, PATENT_CLAIM)) add("patent", match.index!, match[0].length, patent(match[0], from("patent")));
   for (const pattern of [RANKING_CLAIM, AWARD_CLAIM]) for (const match of matches(text, pattern)) add("award", match.index!, match[0].length, award(text, match, from("award")));
@@ -423,23 +425,39 @@ function compatible(match: RegExpMatchArray, all: readonly Prepared[]): Verdict 
   return stated(all, pattern, (statement) => positiveMatches(statement, pattern).some((found) => !OTHER_VERSION.test(statement.slice(found.index! + found[0].length))));
 }
 
-function origin(match: RegExpMatchArray, all: readonly Prepared[]): Verdict {
-  const { verb, verb2, place, people } = match.groups ?? {};
-  if (!place && !people) return stated(all, sameWords(match[0]));
+/**
+ * An origin in a place that is not listed. A title-case headline can run on past the name ("Hand-Thrown in Nakuru Daily"), so
+ * its first words are tried too, where the source gives them as the whole name.
+ */
+function originIn(verb: string, place: string, all: readonly Prepared[]): Verdict {
+  const words = place.split(" ");
+  const whole = origin({ verb, place }, place, all);
+  for (let count = words.length - 1; !("fact_ids" in whole) && count > 0; count -= 1) {
+    const name = words.slice(0, count).join(" ");
+    const longer = new RegExp(`(?<![\\p{L}])${escapeRegExp(name)}\\s+\\p{Lu}`, "u");
+    const verdict = origin({ verb, place: name }, name, all, (statement) => !longer.test(statement));
+    if ("fact_ids" in verdict) return verdict;
+  }
+  return whole;
+}
+
+function origin({ verb, verb2, place, people }: Record<string, string | undefined>, claim: string, all: readonly Prepared[], also?: (statement: string) => boolean): Verdict {
+  if (!place && !people) return stated(all, sameWords(claim));
   const bare = (place ?? "").toLowerCase().replace(/^the /, "").replaceAll(".", "");
   const nation = people?.toLowerCase() ?? Object.keys(PEOPLE_OF).find((name) => PEOPLE_OF[name].split("|").includes(bare));
   const places = nation ? `(?:the\\s+)?(?:${PEOPLE_OF[nation] ?? ""})` : `(?:the\\s+)?${escapeRegExp(bare).replaceAll(" ", "\\s+")}`;
   const act = (verb ?? verb2 ?? "").toLowerCase().replace(/-| /g, "");
   const field = all.filter((one) => /\b(?:origin|made in|manufactured in|country of manufacture)\b/i.test(one.key));
-  if (/^(?:leather|linen|wool|cotton|silk|denim|lace|marble|oak|steel|coffee|craftsmanship|craft|fabric|textiles?)$/.test(act)) return stated(all, sameWords(match[0]));
+  if (/^(?:leather|linen|wool|cotton|silk|denim|lace|marble|oak|steel|coffee|craftsmanship|craft|fabric|textiles?)$/.test(act)) return stated(all, sameWords(claim));
   const finished = ORIGIN_VERBS.finished.test(act);
   const verbs = act === "designed" ? "designed"
     : finished ? `(?:hand[\\s-]?)?${act.replace(/^hand/, "")}`
-      : ORIGIN_VERBS.grown.test(act) ? "(?:grown|sourced|harvested|farmed|picked|imported)" : `(?:hand-?)?${ORIGIN_VERBS.made}`;
-  const said = stated(all, new RegExp(`\\b${verbs}\\s+(?:\\p{L}+\\s+){0,2}(?:in|from)\\s+${places}(?![\\p{L}])${nation ? `|\\b${nation}[\\s-]+${verbs}\\b` : ""}`, "giu"));
+      : ORIGIN_VERBS.grown.test(act) ? "(?:grown|sourced|harvested|farmed|picked|imported)" : ORIGIN_VERBS.made;
+  const where = `(?:${ORIGIN_MANNER}|(?:\\s+\\p{L}+){0,2})\\s+(?:in|from)\\s+(?:${ORIGIN_WHERE}|(?:our|their|an?)\\s+)`;
+  const said = stated(all, new RegExp(`\\b${verbs}${where}${places}(?![\\p{L}])${nation ? `|\\b${nation}[\\s-]+${verbs}\\b` : ""}`, "giu"), also);
   if ("fact_ids" in said || finished || verbs === "designed") return said;
-  // A field for the origin holds the place alone.
-  return stated(field, new RegExp(`^\\s*${places}\\s*$`, "giu"));
+  // A field for the origin holds the place alone, or its town first: "Murano, Italy".
+  return stated(field, new RegExp(`^\\s*${places}\\s*(?=,|$)`, "giu"));
 }
 
 /** A statement about a patent or an award that denies anything is no proof of either. */

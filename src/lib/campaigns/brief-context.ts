@@ -23,7 +23,7 @@ export interface CampaignSettings {
 
 export type DecisionTopic =
   | "Commercial verdict" | "Economics" | "Proof from advertising" | "Room to advertise" | "Readiness" | "Market"
-  | "Where buyers are" | "Other countries" | "Channels" | "Interests" | "Still being worked out";
+  | "Where buyers are" | "Other countries" | "Channels" | "Interests" | "Not available";
 export interface Decision {
   topic: DecisionTopic;
   text: string;
@@ -61,7 +61,8 @@ function roomToAdvertise(budget: BriefEconomics["budget"]): string | null {
 
 /**
  * The decisions the models receive. `complete` is false while the guidance (places, channels, interests) is still being
- * worked out: the verdict and the readiness are always known, because no brief is written without them (paid-eligibility.ts).
+ * worked out, and guidance that failed is missing in the same way. The verdict and the readiness are always known, because
+ * no brief is written without them (paid-eligibility.ts).
  */
 export function decisionsFor(economics: BriefEconomics, assessment: BriefAssessment, complete = true): Decision[] {
   const money = describeBriefEconomics(economics);
@@ -84,7 +85,7 @@ export function decisionsFor(economics: BriefEconomics, assessment: BriefAssessm
     ...decision("Other countries", geography?.cross_border.filter((place) => place.recommended).slice(0, 3).map((place) => countryName(place.country)).join(", ")),
     ...decision("Channels", channels?.channels.slice(0, 4).map((channel) => `${channel.label}${channel.status === "supported" ? " (sells the product)" : ""}`).join(", ")),
     ...decision("Interests", market.interests?.names.slice(0, 8).join(", "), "externally_confirmed"),
-    ...decision("Still being worked out", complete ? null : "Where buyers are, which channels sell the product and which interests Meta confirms. You do not have these. Do not guess them."),
+    ...decision("Not available", complete && !assessment.failed_steps?.includes("guidance") ? null : "Where buyers are, which channels sell the product and which interests Meta confirms. You do not have these. Do not guess them."),
   ];
 }
 

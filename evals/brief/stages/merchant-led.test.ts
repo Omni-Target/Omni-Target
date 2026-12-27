@@ -91,6 +91,10 @@ const CASES: Array<[string, Product, Partial<CopyOutput>, Outcome]> = [
   // Origin and quantified performance.
   ["origin, in the notes alone", { name: "Ember Mug", notes: "Made in Portugal." }, { primaryText: "Made in Portugal. A mug for slow mornings." },
     { corrected: ["primaryText"], primaryText: "A mug for slow mornings.", omitted: [["primaryText", "sentences"]], notice: [/“Made in Portugal” in the primary text\. This is used only when your product details in Shopify say exactly this\./] }],
+  ["origin in a town no list holds, in the notes alone; the ad may still speak of a town", { name: "Ember Mug", notes: "Hand-thrown in Nakuru." },
+    { headline: "Hand-Thrown in Nakuru", primaryText: "Hand-thrown in Nakuru. For slow mornings in Nakuru and anywhere else.", description: "Inspired by Oaxaca" },
+    { corrected: ["headline", "primaryText"], headline: "Ember Mug", primaryText: "For slow mornings in Nakuru and anywhere else.", omitted: [["headline", "replaced_by_title"], ["primaryText", "sentences"]], notice: [/“Hand-Thrown in Nakuru” in the headline.+“Hand-thrown in Nakuru” in the primary text\. This is used only when your product details in Shopify say exactly this\./] }],
+  ["the same origin, as the Shopify product states it", { name: "Ember Mug", description: "Each mug is hand-thrown in Nakuru." }, { headline: "Hand-Thrown in Nakuru For Slow Mornings" }, { headline: "Hand-Thrown in Nakuru For Slow Mornings" }],
   ["quantified performance, in the notes alone", { name: "Ember Lamp", notes: "The battery lasts 12 hours." }, { description: "The battery lasts 12 hours." },
     { corrected: ["description"], omitted: [["description", "field"]], notice: [/^The description, which said “.*12 hours”\. This is used only when your product details in Shopify say exactly this\./] }],
   ["the same two, as the Shopify product states them", { name: "Ember Lamp", description: "Made in Portugal. The battery lasts 12 hours." }, { headline: "Made in Portugal", description: "The battery lasts 12 hours." }, { headline: "Made in Portugal" }],
@@ -158,10 +162,10 @@ describe("which products a brief is written for, and what the models are told", 
     expect(paidEligibility(null, null).eligible).toBe(false);
     const partial = renderDecisions(decisionsFor(economics("PILOT"), assessment("READY", false), false));
     const complete = renderDecisions(decisionsFor(economics("PILOT"), assessment("READY")));
-    expect(partial).toContain("- Still being worked out");
+    expect(partial).toContain("- Not available");
     expect(partial).not.toContain("Leeds");
     expect(complete).toContain("Leeds");
-    expect(complete).not.toContain("- Still being worked out");
+    expect(complete).not.toContain("- Not available");
     for (const told of [partial, complete]) expect(told).not.toMatch(/\d/);
   });
 });

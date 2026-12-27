@@ -1210,7 +1210,7 @@ describe("what Omnitarget decided before the brief is written (task 6)", () => {
         "- Market (calculated by Omnitarget): The store sells and delivers in Nigeria.",
         "- Where buyers are (calculated by Omnitarget): Lagos", "- Other countries (calculated by Omnitarget): Ghana", "- Interests (confirmed by Meta): Linen clothing",
       ]) expect(prompt).toContain(line);
-      expect(prompt).not.toContain("Still being worked out");
+      expect(prompt).not.toContain("Not available");
     }
     const { p_context: context } = commit.mock.calls[0][0];
     expect(context).toMatchObject({ economics: ECONOMICS, assessment: ASSESSMENT, decisionContext: { status: "complete", arrivedLater: [], steps: ["copy", "targeting"], waitLimitMs: 15_000 } });
@@ -1259,7 +1259,7 @@ describe("what Omnitarget decided before the brief is written (task 6)", () => {
       await vi.waitFor(() => expect(model.calls).toHaveLength(2));
       for (const call of model.calls) {
         const prompt = promptOf(call);
-        for (const line of ["- Commercial verdict ", "- Readiness ", "- Market ", "- Still being worked out (calculated by Omnitarget): Where buyers are, which channels sell the product and which interests Meta confirms. You do not have these. Do not guess them."]) expect(prompt).toContain(line);
+        for (const line of ["- Commercial verdict ", "- Readiness ", "- Market ", "- Not available (calculated by Omnitarget): Where buyers are, which channels sell the product and which interests Meta confirms. You do not have these. Do not guess them."]) expect(prompt).toContain(line);
         for (const unseen of ["- Where buyers are ", "- Interests ", "Linen clothing"]) expect(prompt).not.toContain(unseen);
       }
       finish(ASSESSMENT);
@@ -1272,11 +1272,51 @@ describe("what Omnitarget decided before the brief is written (task 6)", () => {
     }
   });
 
-  it("guidance that fails leaves the established verdict and readiness, and the record says the models had no more", async () => {
-    runs.assessment = async (onReadiness) => { onReadiness(READINESS_ONLY); return { version: 1, status: "unavailable", unavailable_reason: "assessment_error" }; };
-    expect((await generate([GOOD_COPY, TARGETING])).status).toBe(200);
-    expect(promptOf(model.calls[0])).toContain("- Still being worked out ");
-    expect(commit.mock.calls[0][0].p_context.decisionContext).toMatchObject({ status: "partial", arrivedLater: [] });
+  describe("a failure after the readiness was settled leaves the readiness as it was", () => {
+    /** The assessments as the service returns them (assessment-service.test.ts). */
+    const RECORDED = { ...ASSESSMENT, assessment_id: "assessment-1", economics_run_id: "economics-run-1" };
+    const NO_GUIDANCE = { ...RECORDED, failed_steps: ["guidance"], guidance: { given: false, reason: "Locations, channels and interests could not be worked out just now.", geography: null, channels: null, interests: null } };
+    const NOT_RECORDED = { ...ASSESSMENT, economics_run_id: "economics-run-1", failed_steps: ["recording"] };
+    const saved = async (assessment: unknown) => {
+      runs.assessment = async (onReadiness) => { onReadiness(READINESS_ONLY); return assessment; };
+      const result = await generate([GOOD_COPY, TARGETING]);
+      expect(result.status).toBe(200);
+      const args = commit.mock.calls.at(-1)![0];
+      return { context: args.p_context, run: JSON.parse(args.p_evidence.canonical).calculated.assessment, prompt: promptOf(model.calls[0]) };
+    };
+
+    it("nothing failed: the brief keeps the whole assessment, and its package names the record", async () => {
+      const { context, run, prompt } = await saved(RECORDED);
+      expect(context.assessment).toEqual(RECORDED);
+      expect(context.decisionContext).toMatchObject({ status: "complete", arrivedLater: [] });
+      expect(run).toMatchObject({ status: "assessed", reason: null, run_id: "assessment-1" });
+      expect(prompt).not.toContain("- Not available ");
+    });
+
+    it("the guidance failed: the brief keeps the readiness and says that the guidance is missing, and the models are told so", async () => {
+      const { context, run, prompt } = await saved(NO_GUIDANCE);
+      expect(context.assessment).toEqual(NO_GUIDANCE);
+      expect(context.assessment.readiness).toEqual(ASSESSMENT.readiness);
+      expect(context.decisionContext).toMatchObject({ status: "partial", arrivedLater: [] });
+      expect(context.decisionContext.given).toContain("Readiness");
+      expect(run).toMatchObject({ status: "assessed", run_id: "assessment-1", based_on_run_id: "economics-run-1" });
+      expect(prompt).toContain("- Not available ");
+      expect(prompt).toContain("- Readiness ");
+    });
+
+    it("the recording failed: the brief keeps the readiness and the guidance, and its package says that there is no record", async () => {
+      const { context, run } = await saved(NOT_RECORDED);
+      expect(context.assessment).toEqual(NOT_RECORDED);
+      expect(context.decisionContext).toMatchObject({ status: "complete", arrivedLater: [] });
+      expect(run).toMatchObject({ status: "assessed", reason: "not_recorded", run_id: null, based_on_run_id: "economics-run-1" });
+    });
+
+    it("the brief itself could not be saved: that is what is reported, not a product that may not be advertised", async () => {
+      commit.mockRejectedValueOnce(new Error("Could not confirm the brief was saved. Please retry."));
+      const result = await generate([GOOD_COPY, TARGETING]);
+      expect(result).toMatchObject({ status: 503, body: { error: "Could not confirm the brief was saved. Please retry." } });
+      expect(result.body).not.toHaveProperty("code");
+    });
   });
 
   it("tells the targeting step what the merchant wants from the campaign", async () => {

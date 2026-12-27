@@ -39,6 +39,8 @@ export interface AssessmentInputs {
     research: { id: string; output: InterestOutput; researched_at: string; token_kind: "merchant" | "app" } | null;
     unavailable: string | null;
   } | null;
+  /** Set when the guidance evidence could not be read. The verdict, the market and the readiness never depend on it. */
+  guidance_failed?: true;
 }
 
 export interface ProductAssessment {
@@ -61,6 +63,8 @@ export interface ProductAssessment {
   };
 }
 
+export const GUIDANCE_FAILED = "Locations, channels and interests could not be worked out just now, so none are suggested. The product's readiness is not affected.";
+
 /** Order of authority (4): channel fit, geography and interests are guidance for products the economics allows to test. */
 export const guidanceAllowed = (verdict: ReadinessRecommendation["verdict"]) => verdict === "GO" || verdict === "PILOT";
 
@@ -68,7 +72,8 @@ export function assessProduct(inputs: AssessmentInputs): ProductAssessment {
   const rec = inputs.recommendation;
   const id = inputs.product_id;
   const readiness = assessReadiness({ ...inputs.readiness, market: rec.market, recommendation: rec });
-  const given = guidanceAllowed(rec.verdict);
+  const allowed = guidanceAllowed(rec.verdict);
+  const given = allowed && !inputs.guidance_failed;
   const target = rec.market?.target_country ?? inputs.geography?.context?.shop_country ?? null;
   return {
     version: ASSESSMENT_VERSION,
@@ -92,7 +97,7 @@ export function assessProduct(inputs: AssessmentInputs): ProductAssessment {
         : null,
     } : {
       given: false,
-      reason: `The economics engine says ${rec.verdict.replace(/_/g, " ")}, so no locations, channels or interests are suggested until it allows a test.`,
+      reason: allowed ? GUIDANCE_FAILED : `The economics engine says ${rec.verdict.replace(/_/g, " ")}, so no locations, channels or interests are suggested until it allows a test.`,
       geography: null, channels: null, interests: null,
     },
   };

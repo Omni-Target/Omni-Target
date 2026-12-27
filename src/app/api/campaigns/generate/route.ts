@@ -614,7 +614,7 @@ export async function POST(request: Request) {
     // The models read the decisions as finished, in words, to judge what to write about (task 6, owner decisions 2026-12-26
     // and 2026-12-27). No model calculates or changes one. Without the guidance they are told that it is missing.
     const inTime = await decidedInTime;
-    const complete = inTime?.assessment.status === "assessed";
+    const complete = inTime?.assessment.status === "assessed" && !inTime.assessment.failed_steps?.includes("guidance");
     const decisions = decisionsFor(economicsNow!, complete ? inTime!.assessment : readinessNow!, complete);
     const writing: BriefWriting = {
       rulesAt,
@@ -753,7 +753,7 @@ export async function POST(request: Request) {
       // too late for the models. A reused audience and its hooks were written earlier, without them.
       decisionContext: {
         status: complete ? "complete" : "partial",
-        given: decisions.filter(({ topic }) => topic !== "Still being worked out").map(({ topic }) => topic),
+        given: decisions.filter(({ topic }) => topic !== "Not available").map(({ topic }) => topic),
         arrivedLater: complete ? [] : decisionsFor(economics, assessment).map(({ topic }) => topic).filter((topic) => !decisions.some((given) => given.topic === topic)),
         steps: ["copy", ...(targeting === "generated" ? ["targeting"] : [])],
         waitLimitMs: GUIDANCE_WAIT_MS, decidedAfterMs,
