@@ -1,0 +1,80 @@
+{
+  "check": "phase6-check-a",
+  "structure_run": "task5-structure-20261227",
+  "brief_run": "task5-route-20261227",
+  "source_commit": "eb0285034ed1d2fdb5f2703dddc00609d697e604",
+  "config_version": "phase6-task6-v1",
+  "same_source": true,
+  "started_at": "2026-12-27T01:40:36.549Z",
+  "finished_at": "2026-12-27T01:42:32.520Z",
+  "verdict": "pass",
+  "problems": [],
+  "missing": [],
+  "calls": {
+    "total": 18,
+    "probes": 10,
+    "briefs": 8
+  },
+  "briefs": {
+    "written": 3,
+    "asked": 3
+  },
+  "models": [
+    "claude-sonnet-5"
+  ],
+  "by_format": {
+    "copy": {
+      "calls": 5,
+      "good": 5,
+      "slowest_ms": 24413,
+      "limit_ms": 60000,
+      "input_tokens": 3100,
+      "cache_write_tokens": 23227,
+      "cache_read_tokens": 5833,
+      "output_tokens": 5733,
+      "most_output_tokens": 1879,
+      "output_cap": 4096,
+      "cost_usd": 0.122765
+    },
+    "targeting": {
+      "calls": 5,
+      "good": 5,
+      "slowest_ms": 8836,
+      "limit_ms": 60000,
+      "input_tokens": 8591,
+      "cache_write_tokens": 4897,
+      "cache_read_tokens": 19588,
+      "output_tokens": 2884,
+      "most_output_tokens": 655,
+      "output_cap": 4096,
+      "cost_usd": 0.062185
+    },
+    "copy_retry": {
+      "calls": 6,
+      "good": 6,
+      "slowest_ms": 12647,
+      "limit_ms": 60000,
+      "input_tokens": 12559,
+      "cache_write_tokens": 0,
+      "cache_read_tokens": 0,
+      "output_tokens": 1928,
+      "most_output_tokens": 1274,
+      "output_cap": 4096,
+      "cost_usd": 0.044398
+    },
+    "hooks_recovery": {
+      "calls": 2,
+      "good": 2,
+      "slowest_ms": 6878,
+      "limit_ms": 30000,
+      "input_tokens": 3378,
+      "cache_write_tokens": 0,
+      "cache_read_tokens": 0,
+      "output_tokens": 839,
+      "most_output_tokens": 451,
+      "output_cap": 1200,
+      "cost_usd": 0.015146
+    }
+  },
+  "cost_usd": 0.244494
+}

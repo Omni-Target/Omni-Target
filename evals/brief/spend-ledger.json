@@ -35,12 +35,44 @@
       "cost_usd": 1.983612,
       "open_reservations_usd": 0,
       "status": "ended"
+    },
+    {
+      "run_id": "task5-structure-20261227",
+      "task": "task5",
+      "model": "claude-sonnet-5",
+      "started_at": "2026-12-27T01:40:36.592Z",
+      "attempts": 10,
+      "cost_usd": 0.098711,
+      "open_reservations_usd": 0,
+      "status": "ended"
+    },
+    {
+      "run_id": "task5-route-20261227",
+      "task": "task5",
+      "model": "claude-sonnet-5",
+      "started_at": "2026-12-27T01:41:51.981Z",
+      "attempts": 8,
+      "cost_usd": 0.145783,
+      "open_reservations_usd": 0,
+      "status": "ended"
+    },
+    {
+      "run_id": "task6-validators-20261227",
+      "task": "task6",
+      "model": "claude-sonnet-5",
+      "started_at": "2026-12-27T01:43:05.741Z",
+      "attempts": 174,
+      "cost_usd": 1.892798,
+      "open_reservations_usd": 0,
+      "status": "ended"
     }
   ],
   "totals": {
-    "phase_usd": 2.030358,
+    "phase_usd": 4.16765,
     "by_task_usd": {
-      "task2": 2.030358
+      "task2": 2.030358,
+      "task5": 0.244494,
+      "task6": 1.892798
     }
   }
 }

@@ -16,6 +16,12 @@ production will need.
 
   Record the outcome in the plan's closure. A changed default is a code change with a new rule version, merged and
   verified on staging before the release.
+- **The Meta eligibility gate (product owner, 2026-12-27).** The production release does not start until the gate is
+  approved, in place and verified on staging, with a clear way for a merchant to resolve a policy question. The active
+  ruleset expires on 7 March 2027. The migrations it needs (0070, 0070a, 0071 and 0072) have not been applied to staging yet.
+- **Not needed for the release (product owner, 2026-12-27):** the attestation and invitation system (Phase 6, Task 7,
+  removed) and supporting documents (Task 8, deferred until after the Meta gate). They add no migration, storage or
+  malware scanner to this checklist (`architecture/phase-6-ai-reliability.md`, D15 and D16).
 
 ## Environment variables
 

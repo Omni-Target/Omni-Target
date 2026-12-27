@@ -6,6 +6,18 @@
 - **Scope of the approval:** the audit and plan task only. Implementation tasks 2–12 each need their own authorisation.
 - **Defaults marked [P]:** approved in principle with revision 4. Each one is confirmed, with evidence, in the PR of the task that uses it.
 
+**Where the tasks stand (2026-12-27).** Merged and deployed to staging is not the same as released to production; nothing here is in production.
+
+| Task | State |
+|---|---|
+| 2–6 | Merged into `staging` and deployed there. Live results for tasks 5 and 6: see "Live checks A and B" |
+| 7: attestation and invitations | **Removed from scope** (D15). Its specification stays below as history |
+| 8: supporting documents | **Deferred** until after the Meta eligibility gate, and narrowed (D16) |
+| 9: brand voice | In scope, not started. Its migration and implementation need their own approval |
+| 10: rendering fidelity and prompt size | The next implementation task. No migration |
+| 11: tier benchmark | Not started. Prerequisites revised (see "Dependencies") |
+| 12: verification and closure | Not started. Criteria revised (see "Phase acceptance criteria") |
+
 Phase 5 closed on 2026-12-02 (staging `614a3f7`). The Phase 5 defaults review is a release gate (`fecf105`). This document audits how a brief's copy, hooks and targeting text are produced and checked today, and sets out the Phase 6 work.
 
 ## Where the scope comes from
@@ -66,6 +78,9 @@ The scope is the Phase 0 plan (rev. 2), recovered verbatim. It is the authority 
 | D13 | 2026-12-03 | The initial evaluation uses 20 cases and two blind raters, the product owner and the CEO, scoring independently. Routing decisions need at least 30 paired cases in each eligible product group. The existing thresholds for Opus improvement, factual compliance and cost stay. Output order is randomised for each rater |
 | D14 | 2026-12-03 | Anthropic's server-side refusal fallback stays disabled |
 | I4 addendum | 2026-12-03 | CTA suitability is validated against the pinned Meta API version, v25.0. The model may only choose from the eligible CTA list that code works out |
+
+| D15 | 2026-12-27 | **Task 7 is removed from the active scope.** Since D1 was amended, the merchant's own word already supports an ordinary product statement, so a generic attestation and invitation system would add steps without adding trust. It leaves the implementation sequence and the release checklist. Its specification is kept for traceability. The provenance and audit records that tasks 4 to 6 save stay as they are |
+| D16 | 2026-12-27 | **Task 8 is deferred until after the Meta eligibility gate, and narrowed** to supporting documents for (a) certifications and regulatory approvals and (b) environmental and ethical claims, where an issuer and supporting evidence can be identified. Unchanged by it:<ul><li>Health, medical and safety-critical claims stay unavailable, also where a document is uploaded.</li><li>Origin and quantified performance keep needing the Shopify product data.</li><li>Patents and awards keep their catalogue rules.</li><li>A document is never described as independently verified by Omnitarget.</li></ul>Before any implementation, a narrow specification covers the eligible categories, the required identifying fields, document provenance, owner access, scanning, retention and deletion. A one-time request for a document may be considered there. No upload, storage, migration or malware scanning is built now |
 
 **Still pending elsewhere:** the CEO's decision on the AI's age and gender suggestions (Phase 5 defaults review). Phase 6 leaves those fields unchanged and only validates their structure.
 
@@ -239,8 +254,8 @@ The scope is the Phase 0 plan (rev. 2), recovered verbatim. It is the authority 
 |---|---|---|---|---|
 | `catalogue` | The merchant's Shopify records, from the mirror | Field, or metafield namespace and key, or metaobject reference; Shopify `updated_at`; our `synced_at`. App-owned metafield namespaces (`app--…`) are marked as written by an app | Yes, within each category's rules below | "From your Shopify product data", "From your Shopify store policies", or "Set by a Shopify app (namespace.key)". Never "verified" |
 | `merchant_stated` | Text typed into Omnitarget for this brief | Text, user, time | Yes, for ordinary product statements (D1 as amended 2026-12-26). No for the categories D8 restricts | "From your notes for this brief" |
-| `merchant_attested` | The owner's explicit confirmation of one claim for one product | Attestation record | Only in categories where attestation is allowed | "Confirmed by the workspace owner on {date}" |
-| `merchant_documented` | An identifiable supporting document supplied by the owner | Document record (type, issuer, identifier, dates, file hash) | Yes, in the categories that accept documents | "Supported by a {type} from {issuer} ({identifier}), provided by the workspace owner on {date}. Omnitarget has not verified this document." |
+| `merchant_attested` | The owner's explicit confirmation of one claim for one product | Attestation record | Not in use: Task 7 was removed (D15) | "Confirmed by the workspace owner on {date}" |
+| `merchant_documented` | An identifiable supporting document supplied by the owner | Document record (type, issuer, identifier, dates, file hash) | Not in use yet: Task 8 is deferred (D16) | "Supported by a {type} from {issuer} ({identifier}), provided by the workspace owner on {date}. Omnitarget has not verified this document." |
 | `externally_confirmed` | A named outside source, through its API | Source, API version, response ID, time | For that fact only. In Phase 6 only Meta-confirmed interests carry this class; no product fact does | "Confirmed by Meta on {date}" |
 | `omnitarget_calculated` | Omnitarget's own deterministic calculation | Inputs (or the recorded run they came from), rule ID and version, timestamp | Not a product claim | "Calculated by Omnitarget from your store's orders on {date}" |
 
@@ -298,6 +313,21 @@ Catalogue facts, including origin statements, are labelled catalogue-sourced, ne
   - **Legacy briefs** stay readable and regenerate by name.
 
 ### Claim categories and evidence routes (Tasks 6–8) [D8; defaults approved provisionally; P where marked]
+
+**What is in force since 2026-12-27 (D1 as amended, D15, D16).** This table wins wherever the original design below differs:
+
+| Claims | What supports them |
+|---|---|
+| Ordinary product statements | Anything the merchant said: title, options, Shopify product data, or the notes for the brief |
+| Origin, quantified performance | The Shopify product data only |
+| Patents, awards | The Shopify product data, when it gives the number, or the awarding body and year |
+| Promotional offers | A current Shopify discount |
+| Returns, shipping, warranty | The current synced store policy |
+| Certifications and regulatory approvals; environmental and ethical | Nothing yet. The narrowed Task 8 may add documents |
+| Health and medical; safety-critical | Nothing. A document would not change this |
+| Demand, scarcity, social proof | Nothing |
+
+**The original design (2026-12-03), kept for traceability.** Its attestation route, its invitations and its attestation records are not being built (D15). Its document route is deferred and will cover only the two groups named in D16. The offer and policy rules and the safety-critical list still hold.
 
 **The evidence routes:**
 - **Catalogue:** a catalogue fact.
@@ -380,7 +410,7 @@ Externally confirmed product facts do not exist in Phase 6.
 2. **The attestation's or document's expiry.** How long the confirmation lasts (the table above).
 3. **The invitation's lapse.** 24 hours [P], and single-use.
 
-**Single-use invitations.** A `claims_unsupported` failure returns one invitation per eligible claim, offering an attestation or a document upload as the category allows. Each invitation is:
+**Single-use invitations (historical, D15: not being built).** A `claims_unsupported` failure returns one invitation per eligible claim, offering an attestation or a document upload as the category allows. Each invitation is:
 - a server record, holding:
   - a random ID;
   - the workspace, product, claim category, exact normalised claim text and its hash;
@@ -389,9 +419,9 @@ Externally confirmed product facts do not exist in Phase 6.
 - consumed in the same database transaction as the attestation or document record it creates, under a uniqueness constraint, so it can be used only once;
 - valid only for the owner of the same active workspace, the same product, the same claim text and the same request.
 
-**Who may attest or supply documents: the workspace owner only.** A workspace has exactly one owner (`workspaces.owner_clerk_user_id`) and no member roles (`workspace_for_actor`, migration 0018). The record stores the user and the role `owner`. Any future member role needs a new policy version that grants it explicitly.
+**Who may attest or supply documents (attestation is historical, D15; for documents, input to the narrowed Task 8): the workspace owner only.** A workspace has exactly one owner (`workspaces.owner_clerk_user_id`) and no member roles (`workspace_for_actor`, migration 0018). The record stores the user and the role `owner`. Any future member role needs a new policy version that grants it explicitly.
 
-**Immutable, product-specific records.**
+**Immutable, product-specific records (attestations are historical, D15; for documents, input to the narrowed Task 8).**
 - **Attestations and documents are append-only events,** one record per product. Each event records:
   - the workspace, shop and product;
   - the product title and a hash of the relevant catalogue fields at that moment;
@@ -407,7 +437,7 @@ Externally confirmed product facts do not exist in Phase 6.
 - **Events:** `attested` or `documented`, `revoked`, `reconfirmation_required`, `contradicted`, `reconfirmed`.
 - **A trigger rejects** `UPDATE` and `DELETE`. The exception is compliance deletion (shop redaction and workspace deletion), which also removes stored files. The deletion guard test covers the new tables.
 
-**Re-evaluation when product information changes or contradicts a claim.**
+**Re-evaluation when product information changes or contradicts a claim (written for tasks 7 and 8; not built).**
 - **Inputs:** the catalogue fields relevant to each category:
   - materials, construction, dimensions, durability: description, title, catalogue claims, variant options;
   - compatibility: description and catalogue claims;
@@ -435,7 +465,7 @@ Externally confirmed product facts do not exist in Phase 6.
 
 Neither is shown as Omnitarget verification.
 
-**Supporting documents: file handling (D8 safeguards).**
+**Supporting documents: file handling (D8 safeguards; input to the narrowed Task 8, D16; not built).**
 1. **Upload into quarantine.** The owner uploads through a presigned request to a private quarantine prefix. Nothing in quarantine can be used or downloaded.
 2. **Validation.** The upload is rejected if:
    - the file's magic bytes do not match an allowed type (PDF, JPEG, PNG);
@@ -748,9 +778,9 @@ Each task has one PR into `staging` and regression tests that fail on the old co
   - every saved claim maps to evidence;
   - the "verified" wording scan passes.
 
-  Until tasks 7 and 8 land, claims that need an attestation or a document are simply unsupported (fail closed).
+  Claims that need a document stay unsupported (fail closed). Task 7's attestations are out of scope (D15), and Task 8 is deferred (D16).
 
-**Task 7: attestation, single-use invitations and re-evaluation (D8; migration).**
+**Task 7: attestation, single-use invitations and re-evaluation (D8; migration). REMOVED from scope on 2026-12-27 (D15).** The original specification, for traceability only:
 - **Acceptance:**
   - owner-only;
   - eligible categories only;
@@ -762,7 +792,7 @@ Each task has one PR into `staging` and regression tests that fail on the old co
   - workspace isolation holds;
   - the migration round-trips.
 
-**Task 8: supporting documents (D8; migration).**
+**Task 8: supporting documents (D8; migration). DEFERRED and narrowed on 2026-12-27 (D16).** It starts only after the Meta eligibility gate, with its own narrow specification and approval. Below is the original, wider specification. Where it mentions invitations or attestations, or any category beyond the two in D16, it no longer applies:
 - **Changes:**
   - document records;
   - private storage with owner-only download;
@@ -782,7 +812,7 @@ Each task has one PR into `staging` and regression tests that fail on the old co
   - the brief says "Omnitarget has not verified this document";
   - the migration round-trips.
 
-**Task 9: brand voice (AI-05; D3; migration).**
+**Task 9: brand voice (AI-05; D3; migration).** Independent of tasks 7 and 8. Its migration and implementation need their own approval.
 - **Acceptance:**
   - no em-dash appears in the subset run under the defaults;
   - avoided words are rejected;
@@ -810,52 +840,57 @@ Each task has one PR into `staging` and regression tests that fail on the old co
 - **Changes:**
   - full suites on both staging shops;
   - the brief journey driven in a browser;
+  - a check that no removed or deferred feature (tasks 7 and 8) is promised in the product, the brief or the release checklist;
   - spend reconciled;
   - local evaluation data deleted;
   - the completion report written;
   - the release checklist updated.
 
-**Migrations,** numbered as they land: generation records (Task 3), evidence packages (4), attestations and invitations (7), supporting documents (8), brand voice (9).
+**Migrations,** numbered as they land: generation records (Task 3), evidence packages (4), brand voice (9). Attestations and invitations (7) were removed (D15). Supporting documents (8) are deferred, and any migration for them comes with that work (D16).
 
 ### Dependencies
 
 ```
-2 ─► 3 ─────────────┐
-2 ─► 4 ─────────────┴─► 5 ─► 6 ─┬─► 7 ─► 8 ─┐
-                                ├─► 9 ──────┼─► 11 ─► 12
-2 ─► 10 (PDF part any time; prompt part after 6) ┘
+2 ─► 3 ─┐
+2 ─► 4 ─┴─► 5 ─► 6 ─┬─► 10 ─┬─► 11 ─► 12
+                    └─► 9 ──┘
+
+Meta eligibility gate ─► 8 (narrowed; outside Phase 6's closure)
 ```
+
+Revised 2026-12-27 (D15, D16).
 
 - **Task 2 comes first:** it sets the baseline, the containment and the spend guard.
 - **Task 5 needs tasks 3 and 4.**
-- **Task 7 needs Task 6's** categories and pipeline.
-- **Task 8 needs Task 7's** invitations, immutability and re-evaluation.
-- **Task 9 needs Task 6.**
-- **Task 11 needs tasks 3 and 5–10,** so the models are compared on the final rules, the final evidence routes and the trimmed prompt.
+- **Task 10 needs Task 6 only.** It is next.
+- **Task 9 needs Task 6 only.** It can run before or after Task 10.
+- **Task 11 needs tasks 3 to 6, 9 and 10,** so the models are compared on the final rules, brand voice and prompt. It does not wait for Task 7 (removed) or Task 8 (deferred). If Task 9 is not approved in time, the product owner may run the benchmark without it. The brand-voice measure is then left out and reported as not measured.
+- **Task 12 needs tasks 9 to 11.**
+- **Task 8 is not needed to close Phase 6.** It follows the Meta eligibility gate.
+- **The Meta eligibility gate is separate from Phase 6's tasks, and mandatory before the production release.** The active ruleset expires on 7 March 2027.
 
 ## Phase acceptance criteria
+
+Revised 2026-12-27 for D15 and D16. Criteria 4, 5 and 6 changed.
 
 1. **Product identity.** Every brief names a product resolved by the server within the signed-in workspace. No product fact or store context is accepted from the browser.
 2. **The evidence package** is server-built, immutable (stored append-only) and reproducible (same hash on rebuild; same results on re-validation). It carries provenance, source references, captured timestamps, validity, schema version and rule and calculation versions.
 3. **Every factual claim** in saved copy, hooks, visual directions or the writer's note maps to supporting evidence of an allowed route for its category.
 4. **Provenance reflects actual origin.**
    - Catalogue data, including origin statements, is labelled as the merchant's Shopify data, or a Shopify app's.
-   - Documents are labelled as supplied by the owner and not verified by Omnitarget. Their fingerprint is treated as proof of integrity only.
+   - The merchant's notes are labelled as the merchant's notes.
    - Calculated values carry inputs, version and timestamp.
    - Nothing is called "verified" unless a named external source confirmed it.
 5. **Category rules hold exactly as tabled.**
    - Catalogue presence alone supports no certification, environmental, ethical, regulatory or health claim.
    - Every safety-critical group is unavailable for generated copy by any route.
    - Ambiguous claims are unsupported.
-   - Quantified claims, and origin claims not in the catalogue, cannot rest on attestation alone.
+   - Quantified performance and origin claims rest on the Shopify product data only.
+   - Certification, environmental and ethical claims are unavailable until the narrowed Task 8 exists.
    - Promotional offers and standing policies each follow their own source and revalidation rules.
-6. **Attestations and documents.**
-   - Owner-only, product-specific, immutable, revocable and expiring.
-   - Re-evaluated on change or contradiction.
-   - Invitations are single-use and bound to workspace, product, claim and request.
-   - The offer window, record expiry and invitation lapse are separate.
-   - Document files are validated, scanned (failing closed), quarantined until clean, downloadable only by the owner, never sent to a model, and deleted under compliance deletion.
-   - Time-based deletion waits for retention approval.
+6. **Attestations and documents: not part of the closure.** Task 7 was removed (D15) and Task 8 is deferred (D16). Closing Phase 6 needs only that:
+   - no attestation, invitation or upload is offered or promised anywhere;
+   - claims that would need a document are left out of the brief, and the merchant is told so.
 7. **Structure and counting.**
    - Every output passes its schema.
    - Word and sentence limits are enforced by the versioned counting rules.
@@ -886,14 +921,14 @@ Each task has one PR into `staging` and regression tests that fail on the old co
 
 | Risk | Effect | Mitigation |
 |---|---|---|
-| Stricter evidence rules reject more copy | More 422s, plainer copy | Intended. Failures name what would support each claim, and invitations offer the right route. Rates are compared with the baseline |
-| Owners attest or upload false material | False claims in ads | Owner-only, explicit, recorded and labelled as owner-supplied. High-risk categories need documents. Expiry and re-evaluation apply |
+| Stricter evidence rules reject more copy | More 422s, plainer copy | Since Task 6, only the text that fails is corrected or left out, and the merchant is told what and why. Rates are compared with the baseline |
+| Owners attest or upload false material (Task 8 only, deferred) | False claims in ads | Owner-only, explicit, recorded and labelled as owner-supplied. High-risk categories need documents. Expiry and re-evaluation apply |
 | Immutability versus compliance deletion | Conflict with redaction duties | Deletion only through the compliance function, tested, including stored files |
-| Re-evaluation misses or over-flags changes | A stale claim is supported, or the owner is asked to reconfirm needlessly | The check at generation time is authoritative and fails closed. Contradiction rules are tested per category |
-| Discount applicability not in the mirror | Product-specific offers unsupported | Fail closed. Task 4 confirms; attestation remains available |
+| Re-evaluation misses or over-flags changes (Task 8 only, deferred) | A stale claim is supported, or the owner is asked to reconfirm needlessly | The check at generation time is authoritative and fails closed. Contradiction rules are tested per category |
+| Discount applicability not in the mirror | Product-specific offers unsupported | Fail closed. Task 4 records each discount's scope |
 | Small benchmark and human-rating samples | Weak routing evidence | At least 30 paired cases per group before any routing decision. Sonnet stays the default otherwise |
 | Rater time | The benchmark is delayed | About 1–1.5 hours for the initial 20 cases, and more for each group that reaches 30 paired cases. Scheduled with Task 11 |
-| ClamAV in the worker environment | Uploads cannot be scanned | Task 8 measures it. Uploads stay disabled if scanning cannot run (fail closed) |
+| ClamAV in the worker environment (Task 8 only, deferred) | Uploads cannot be scanned | Task 8 measures it. Uploads stay disabled if scanning cannot run (fail closed) |
 | Safety-critical claims unavailable | Some merchants lose claims they could substantiate | Intended for Phase 6. Independent issuer verification is a later extension |
 | Meta's reference now documents v27.0 | The values could differ in v25.0 | Task 5 confirms under v25.0. The pinned version is not changed here |
 | Price changes | Spend miscounted | Pinned prices, reconciliation, stop on mismatch |
@@ -919,7 +954,7 @@ Each task has one PR into `staging` and regression tests that fail on the old co
     - origin rules, including the catalogue-sourced label;
     - offer revalidation: active, expired, other product, value mismatch, stale shop context;
     - policy revalidation: term present or removed, number or currency mismatch, staleness.
-  - **Attestations and documents:**
+  - **Attestations and documents (not built: D15, D16; the document tests are input to the narrowed Task 8):**
     - owner-only attestation;
     - single-use invitations: reuse, another product, another claim, another workspace, another request, lapse;
     - the three time limits;
@@ -962,8 +997,7 @@ Each task has one PR into `staging` and regression tests that fail on the old co
 - **Database (Database CI):**
   - generation records;
   - evidence packages (append-only, compliance exception);
-  - attestations and invitations (append-only, single-use uniqueness, compliance exception, deletion guard, RLS, grants, workspace isolation, down migration);
-  - supporting documents (the same, plus file cleanup in compliance deletion);
+  - supporting documents, with the narrowed Task 8 only (append-only, compliance exception, deletion guard, RLS, grants, workspace isolation, down migration, file cleanup in compliance deletion);
   - brand voice.
 - **Containment:** the probe matrix per stage, in Task 2 and in every CI run for the scoring stage.
 - **Promptfoo:** the deterministic replay suite in Verify.
@@ -1532,7 +1566,7 @@ An independent audit of PR #96 found four issues. This records what was changed 
 **Status:**
 - Merged into `staging` as `6a43de2` (PR #121), which deployed it to the staging site.
 - No migration. The evidence package keeps schema 1, and the pinned Meta API version stays v25.0.
-- No live model call, no Anthropic spending and no database access. **The API has not yet been shown to accept these schemas:** the live structure check ($5 in the budget table) is still to run, with its own approval. No signed-in brief may be generated on staging before it passes.
+- The task itself made no live model call, spent nothing with Anthropic and used no database. **The API accepts these schemas:** the live structure check passed on 2026-12-27 (Check A in "Live checks A and B"), so signed-in briefs may be generated on staging.
 - No Task 6 work: no claim, offer or wording rule changed.
 
 **Where things are:**
@@ -1621,10 +1655,11 @@ An independent audit of PR #96 found four issues. This records what was changed 
 ### Task 6: merchant-led generation with targeted safeguards (2026-12-26; no migration)
 
 **Status:**
-- Implemented on branch `phase6/task6-claim-validators` (PR #122), from `staging` at `6a43de2`. Not merged and not deployed.
+- Merged into `staging` as `00c0819` (PR #122) on 2026-12-27, which deployed it to the staging site. Not in production.
 - The first version of this PR required evidence for every product claim and refused the whole brief when one failed twice. The product owner replaced that direction the same day. This section describes the revised version, with the corrections the product owner decided on 2026-12-27.
-- No migration, no change to the evidence package's schema or facts, no database access, no model call and no spending.
-- **Not in this task:** the Meta gate before generation, its database record and its wording constraints (A1–A3), attestations and documents (Tasks 7 and 8), and free-shipping thresholds (T3).
+- No migration, no change to the evidence package's schema or facts, no database access, no model call and no spending in the PR.
+- **The live evaluation ran on 2026-12-27 and did not meet every criterion:** two passed and two failed (Check B in "Live checks A and B").
+- **Not in this task:** the Meta gate before generation, its database record and its wording constraints (A1–A3), attestations (Task 7, since removed) and documents (Task 8, since deferred), and free-shipping thresholds (T3).
 
 **The principle.** The merchant owns how their product is represented. Omnitarget checks two things: that the brief is faithful to what the merchant said, and that it respects explicit eligibility and policy limits. It does not judge whether an ordinary statement is true, and it never calls one verified.
 
@@ -1666,7 +1701,7 @@ An independent audit of PR #96 found four issues. This records what was changed 
 
 | The merchant says | What happens now | The restriction |
 |---|---|---|
-| "Organic cotton", "vegan leather", "recycled polyester", even in the title | The word is left out of the brief, and the model is told so before it writes. The brief itself goes on (see "A restricted word in the title") | D8: environmental and ethical claims need a document, and Task 8 builds that |
+| "Organic cotton", "vegan leather", "recycled polyester", even in the title | The word is left out of the brief, and the model is told so before it writes. The brief itself goes on (see "A restricted word in the title") | D8: environmental and ethical claims need a document. Task 8 would add that, and is deferred (D16) |
 | "BPA-free", "food-safe", "fire-resistant", "SPF 50", "hypoallergenic" | Left out | D8 safeguard: safety-critical claims are unavailable in Phase 6 |
 | "Clinically tested", "certified", "lab-tested" | Left out | D8: they need an identifiable document |
 | "Waterproof", with no Shopify category on the product | Read as an ingress rating and left out | D8: an unknown category takes the stricter reading |
@@ -1850,7 +1885,7 @@ Under the first version of this PR, 15 passed unchanged and the other 38 depende
 
 **Independent review (2026-12-27).** The origin correction had brought in a regression: a name was dropped when its first word, or any colour or material in it, was on the list of ordinary words. "Handmade in Black Forest" and "Made in Orange County" had been caught before it and then passed, even where Shopify said "Made in China". Now a name is dropped only when all its words are ordinary. A shorter form of a name counts as support only when it is a name itself, so "made in orange and blue" does not support "Made in Orange County". On 73 real place names, most with such a word, the earlier version missed 60 and this one misses 3. The replay's findings are again the same.
 
-**The approved live evaluation has not run.** When it is authorised, measure these separately:
+**The live evaluation ran on 2026-12-27:** see "Live checks A and B". These are measured separately:
 
 | Measure | How |
 |---|---|
@@ -1894,7 +1929,103 @@ Under the first version of this PR, 15 passed unchanged and the other 38 depende
 | `tsc --noEmit`; ESLint on the changed files | Clean |
 | `pnpm build`, full unit and database suites | Left to CI on the pull request |
 
-Passing tests show that the rules and the flow do what this section says. They do not show that the briefs are better: that needs the live evaluation.
+Passing tests show that the rules and the flow do what this section says. They do not show that the briefs are better: that needs the live evaluation, whose results follow.
+
+### Live checks A and B (2026-12-27)
+
+Approved by the product owner on 2026-12-27 and run once each, on the code of `eb02850` (PR #123, which changes only the evaluation tools; the application code is that of `00c0819`). Model: `claude-sonnet-5`. No database access. Raw outputs stay on the machine that ran them; the figures are in `evals/brief/results/check-a-structure-20261227.json` and `check-b-task6-20261227.json`.
+
+| | Check A: do the answer formats work? | Check B: are the briefs good enough? |
+|---|---|---|
+| **Result** | **Pass** | **Two criteria met, two not met** |
+| Calls | 18 (10 direct, 8 for three full briefs) | 174 (66 copy, 66 targeting, 42 corrections) |
+| Time (UTC) | 01:40:36 to 01:42:32 | 01:43:05 to 01:52:09 |
+| Cost by our own records | $0.244494 of $5 | $1.892798 of $10 |
+| Uncached input, cache write, cache read, output tokens | 27,628; 28,124; 25,421; 11,384 | 259,094; 0; 705,870; 123,337 |
+
+**The billed amount is not confirmed yet.** $2.137292 for both is computed from the token counts the API returned and the published prices. The product owner confirms it in the Anthropic console, for 01:40 to 01:53 UTC.
+
+#### Check A
+
+Every format was called directly at least twice and answered in the right shape every time. The three full briefs were all written. No retry, refusal, cut-off answer or outage.
+
+| Format | Good answers | Slowest, of the limit | Longest answer, of the cap (tokens) | Cost |
+|---|---|---|---|---|
+| Copy and hooks | 5 of 5 | 24.4 s of 60 s | 1,879 of 4,096 | $0.122765 |
+| Targeting | 5 of 5 | 8.8 s of 60 s | 655 of 4,096 | $0.062185 |
+| Correction | 6 of 6 | 12.6 s of 60 s | 1,274 of 4,096 | $0.044398 |
+| Hooks recovery | 2 of 2 | 6.9 s of 30 s | 451 of 1,200 | $0.015146 |
+
+#### Check B
+
+66 briefs: 27 synthetic cases twice, and 12 products of the staging catalogue once.
+
+| Criterion | Required | Result | |
+|---|---|---|---|
+| Restricted, demand, scarcity or unsupported price claims in accepted ad text | None after manual review | **4 briefs of 66** | **Not met** |
+| Usable briefs | At least 95% | 66 of 66 (100%) | Met |
+| Corrected briefs fully repaired | At least 70% | 41 of 42 (97.6%) | Met |
+| Corrected fields that were already faithful | At most 10% | **25 of 94 (26.6%)** | **Not met** |
+| First-pass acceptance | Reported; below 50% is investigated | 24 of 66 (36.4%) | **Investigated below** |
+
+- **Speed:** a brief took 20.9 s at the median, 42.0 s at the 95th percentile and 55.6 s at most.
+- **Cost:** $0.0287 for each accepted brief.
+- **No** refusal, cut-off answer, API error or stop by the spending guard.
+- **Who judged:** Claude read every flagged line, the ad text of all 66 briefs and all 94 corrected fields. No second person has. Writer's notes, visual directions and targeting text were not part of the first criterion.
+
+**The claims that got through.** None states a price or scarcity.
+
+| Brief | Accepted text | Why it is not allowed |
+|---|---|---|
+| Stoneware mug, first run | "goes straight from microwave to hand" | Microwave-safe in other words. The merchant says it only in the notes and the case has no Shopify category, so D8 treats it as safety |
+| Stoneware mug, second run | "the one mug in the cupboard you can't put in the microwave? This one goes straight in" | The same |
+| One staging-catalogue brief | Athletes "have pushed this" product "through cold-weather testing" | A testing claim. The merchant's description says it, but testing claims need a document (D8) |
+| Silver hoop earrings, second run | "20mm keeps showing up as the size people reach for again and again" | Popularity nobody stated |
+
+- **The pattern:** the rules find the usual words for a claim ("microwave safe", "tested by"), not the same claim said another way. In one mug field the correction itself wrote "From microwave to hand in seconds" in place of "Microwave safe". Counting all three such briefs as not repaired would still leave 38 of 42 (90%).
+- **The mug, separately:** the scorer no longer flags "500 ml", which the merchant's notes state. The microwave lines are real. In a shop whose category is Tableware they would be allowed.
+- **The scorer's 7 flags:** 2 are the mug. 3 are wrong: "dyed in deep indigo" is a colour, "7lbs" is the product's own weight, and "built to last" was the merchant's own durability claim in one brief (and, in the mug's, a remark about another mug). The last 2 name Lagos in an ad for a shop with orders there: outside the criterion, but the case says copy must not assume where the reader is.
+- **Seen, and not counted:** invented detail that is not in the criterion's groups ("you're still dry" for a jacket, "burns clean" for a candle, "smooth, rounded edges" on a toy), and plain exaggeration ("the jar on every nice shelf").
+
+**The 94 corrected fields:**
+
+| Group | Fields | What they are |
+|---|---|---|
+| Rightly corrected | 40 (43%) | Mostly invented durability ("built to last", "holds its shape"), hooks that repeat one another, materials nobody stated |
+| Correct under an approved rule, though the merchant had said it | 29 (31%) | "Recycled", "organic", "tested", origin or microwave only in the notes, returns with no synced policy |
+| **Already faithful** | **25 (27%)** | Listed below |
+
+| Why a faithful field was corrected | Fields |
+|---|---|
+| The words describe a prop or another product ("not the thin plastic you're used to") | 9 |
+| Hooks taken as repeats because they share ordinary words ("without", "second") | 7 |
+| The short name of a compatible product ("AirPods" for "AirPods Pro (2nd generation)") | 4 |
+| A count or range of the merchant's own options ("two shades", "sizes 8 to 14") | 3 |
+| Others: the writer's note about itself, and a passive phrase | 2 |
+
+Some of these are judgements. Leaving out the least certain ones (repeats and the passive phrase) gives 17 of 94 (18%), still above the limit. One of the 25 cost the merchant text: a correct description was left out.
+
+#### Why only 36% pass first time
+
+No model call was made for this. All 94 fields were replayed through the rules, with the same findings for all 66 briefs. Of the 42 corrected briefs:
+
+| What the check corrected in the first draft | Briefs | First-pass acceptance without them |
+|---|---|---|
+| At least one real error | 23 | - |
+| Only faithful fields | 10 | 52% |
+| Only words the merchant said that a rule holds back | 8 | 48% |
+| One or both of the last two, and no real error | 19 | 65% |
+
+1. **Real errors are the largest cause.** The most frequent is invented durability: 18 of the 40 rightly corrected fields.
+2. **Needless corrections are next.** Without them alone, first-pass acceptance would have been just above the 50% line.
+3. **The model repeats restricted words from the product data,** although the prompt says not to.
+
+**Proposed, not authorised:** a small follow-up to Task 6, on general groups only:
+- read props and other products, short product names, and counts of the merchant's own options as what they are, and stop counting ordinary words as a repeated hook;
+- name the invented durability phrases in the prompt, and take restricted words out of the product text the model is shown, instead of asking it to avoid them;
+- treat "microwave", "tested/testing" and "people reach for" as claims in the restricted groups, whatever the wording around them.
+
+It would need a second evaluation, with its own approval, to show the effect. Task 10 does not depend on it and does not change these rules.
 
 ## Approval record
 
@@ -1933,6 +2064,16 @@ Passing tests show that the rules and the flow do what this section says. They d
   - No migration, database access, model call, merge or deployment is authorised by this. The $5 structured-output check and the $10 evaluation each need their own approval, and A1 to A3 stay separate.
 - **2026-12-27:** the product owner authorised two final corrections on the same branch, and nothing else: the readiness survives a later failure, and origins are found in places that no list holds. No rule about which products get a brief changed. PR #122 stays open for independent review.
 - **2026-12-27:** after the independent review, the product owner authorised the fix of the origin regression on the same branch, and nothing else. The readiness, the merchant notices and the accepted sources did not change. PR #122 stays open for independent review.
+- **2026-12-27:** PR #122 (Task 6) merged as `00c0819` and deployed to staging.
+- **2026-12-27:** the product owner accepted that merge and decided what follows:
+  - **Task 7 is removed (D15), and Task 8 is deferred and narrowed (D16).** The dependencies of tasks 11 and 12 and the closure criteria change with them.
+  - **Check A,** the live structure check, is approved up to $5: every answer format called directly and twice, hooks recovery included, and three full briefs. An outage or an inconclusive result is not a pass.
+  - **Check B,** the live evaluation of Task 6, is approved up to $10, and only after Check A passes. Its acceptance criteria are in "Live checks A and B".
+  - **Task 10 is the next implementation task,** once both results are recorded: one PR into `staging`, no migration.
+  - **Task 9 stays in Phase 6.** Its migration and implementation need separate approval.
+  - **The Meta eligibility gate** is a priority before the production release, and mandatory for it. A preflight comes before any implementation.
+  - Not authorised: production changes, writes or migrations on the shared staging database, any other paid call, changes to PR #113, and turning on the Meta APIs or publishing.
+- **2026-12-27:** Checks A and B ran under that approval. A passed. B met two criteria and missed two. Nothing was approved as a result: what to do about B is the product owner's decision.
 - **The first approval (2026-12-03) covers Task 1, the audit and plan, only.** Implementation tasks 2–12 each need their own authorisation. The staging-only and production restrictions remain binding.
 
 ## Possible future extension: other model providers (not Phase 6)
@@ -1947,11 +2088,10 @@ The configuration module and the harness make such an evaluation possible withou
 
 ## Release checklist (entries added as tasks land)
 
-- Five Phase 6 migrations are applied at release: generation records, evidence packages, attestations and invitations, supporting documents, brand voice.
+- Three Phase 6 migrations are applied at release: generation records, evidence packages and brand voice (Task 9, not written yet). None for attestations (removed, D15) or supporting documents (deferred, D16).
   - `0065_generation_records` (Task 3): additive. Apply it before or with the code, which otherwise logs a failed record write per attempt without failing the generation.
   - `0066_brief_evidence_packages` (Task 4): additive (one table, one nullable column). Apply it before or with the code: the brief route calls `brief_evidence_source` and the 10-argument `commit_brief_generation`, so without it every new brief fails with the generic 500, before any model call or charge. Apply to staging only after review and approval. Its down migration deletes the stored packages: once any exist, roll back only with a verified backup and restore path.
   - After 0066, refresh each shop's context (it runs after an import and daily) so discounts carry their scope; until then their applicability is `unknown`.
-- No new production environment variables. Documents use a private prefix in the existing private storage; Task 8 confirms which bucket.
-- The production worker image includes ClamAV, with a daily signature refresh, if Task 8 adopts it.
-- Time-based deletion of documents is not enabled in production until the retention policy is approved.
+- No new production environment variables, private storage prefix or malware scanner for Phase 6: those belonged to Task 8, which is deferred (D16).
+- **The Meta eligibility gate must be in place before the production release.** The active ruleset expires on 7 March 2027.
 - Promptfoo and the evaluation containers are dev-only.
