@@ -54,6 +54,25 @@ describe("the review", () => {
   });
 });
 
+describe("hooks that share words (rules version 2)", () => {
+  const snowboard = { ...rulesFor("The Alpine Snowboard", "A snowboard."), catalog: [] };
+  const repeats = (...hooks: Array<[string, string]>) => reviewBrief(openDraft(COPY, hooks.map(([on_screen_text, primary_text_hook], index) => ({ ...HOOKS[index], on_screen_text, primary_text_hook })), snowboard), snowboard)
+    .problems.filter((problem) => problem.ruleId === "hook_repeated").map((problem) => problem.field);
+
+  it("ordinary words, the setting and the product's own word in any form are no repeat", () => {
+    expect(repeats(
+      ["Stop fighting the wrong board", "The right setup changes everything about how your day on the mountain goes."],
+      ["Your mountain. Your board.", "Some riders just blend in. Others show up with a board that says they mean it."],
+      ["Ready without a second thought", "Actually, the whole thing takes a minute. Another run is already waiting."],
+    )).toEqual([]);
+  });
+
+  it("two hooks that make the same point still are one", () => {
+    expect(repeats(["Collars that sag", "The neckline gives up first."], ["Clear the morning mess", "Every paper finds its place."], ["The neckline most tees get wrong", "Ever wonder why collars curl?"]))
+      .toEqual(["hook_3.on_screen_text", "hook_3.primary_text_hook", "hook_3.visual_cue"]);
+  });
+});
+
 describe("the correction", () => {
   const one = draft({ headline: "A certified oak desk" });
   const { problems } = reviewBrief(one, RULES);

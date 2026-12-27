@@ -153,7 +153,7 @@ The three hooks must also use three different primary product propositions: (1) 
    - Example Focus: "Command the room without shouting", "The signature of effortless discernment".
 
 3. "Material / Craftsmanship"
-   - Core Mechanism: Focuses on sensory and tactile quality, premium materials, weight, finish, hand-feel, or construction, as the merchant describes it. Justifies price and premium consideration.
+   - Core Mechanism: Focuses on sensory and tactile quality, premium materials, weight, finish, hand-feel, or construction, as the merchant describes it. Name the detail and show it. Never conclude from a material that the product lasts, holds up or performs.
    - When to Use: When the merchant gives a material or a construction detail.
    - Example Focus: "A close look at the weave", "The detail you notice up close".
 

@@ -150,7 +150,8 @@ export function wordingErrors(allText: string, forbiddenProductNames: readonly s
     { pattern: /!/,                                          message: "Exclamation mark detected — banned for premium copy" },
     { pattern: /\bIntroducing\b/i,                           message: "Banned announcement phrase: 'Introducing'" },
     { pattern: /\bMeet the\b/i,                              message: "Banned announcement phrase: 'Meet the'" },
-    { pattern: /\bThe .{1,40} (is here|arrives|has arrived)\b/i, message: "Banned passive announcement headline" },
+    // Only as an announcement, which opens with "The": "so fresh wax arrives before the season" announces nothing.
+    { pattern: /\bThe .{1,40} (?:[Ii]s [Hh]ere|[Aa]rrives|[Hh]as [Aa]rrived)\b/, message: "Banned passive announcement headline" },
     { pattern: /\bflatters (all|every) body\b/i,             message: "Universal fit claim" },
     { pattern: /\bmade for every body\b/i,                   message: "Universal fit claim" },
     { pattern: /\bloved by thousands\b/i,                    message: "Social proof claim" },

@@ -117,6 +117,9 @@ function extractSalientTokens(text: string, productTokens?: Set<string>): Set<st
     "just", "more", "into", "some", "than", "then", "them", "these",
     "would", "could", "should", "every", "after", "before", "never",
     "while", "still", "again", "always", "often", "built", "comes",
+    "without", "within", "through", "between", "around", "against", "across", "along", "among", "under", "until", "since", "because",
+    "though", "although", "whether", "rather", "quite", "really", "actually", "almost", "already", "enough", "another", "other", "others",
+    "being", "doing", "going", "getting", "those", "whose", "maybe", "might", "second", "third", "whole", "every",
     // Generic product / fashion copy words
     "dress", "wear", "style", "look", "feel", "piece", "design", "built",
     "made", "perfect", "first", "time", "shop", "brand", "collection",
@@ -144,9 +147,14 @@ function extractSalientTokens(text: string, productTokens?: Set<string>): Set<st
     "staple", "staples", "favorite", "favorites", "texture", "details",
   ]);
 
+  // The product goes by its own word in any number, and by the last part of a compound: "bottles", "board" for a snowboard.
+  const singular = (word: string) => word.replace(/s$/, "");
+  const named = [...(productTokens ?? [])].map(singular);
+  const isTheProduct = (token: string) => named.some((word) => word === singular(token) || word.endsWith(singular(token)));
+
   const salient = new Set<string>();
   for (const token of tokenize(text)) {
-    if (token.length > 4 && !stoplist.has(token) && (!productTokens || !productTokens.has(token))) {
+    if (token.length > 4 && !stoplist.has(token) && !isTheProduct(token)) {
       salient.add(token);
     }
   }
