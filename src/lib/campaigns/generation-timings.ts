@@ -8,7 +8,7 @@
 export const TIMINGS_VERSION = 1;
 
 export type GenerationStage =
-  /** From the request's arrival: sign-in, limits, store data, credits, receipt, and the product with its evidence. */
+  /** From the request's arrival: sign-in, limits, store data, credits, the request itself, receipt, and the product with its evidence. */
   | "preparation"
   /** Economics and readiness, up to the decision that the product may be advertised. */
   | "eligibility"
@@ -45,6 +45,34 @@ export interface GenerationTimings {
   /** Times the work. When it throws, the stage stays unfinished, and the error is passed on as it is. */
   time<T>(stage: GenerationStage, work: () => Promise<T>): Promise<T>;
   report(): TimingsReport;
+}
+
+/** How a request for a brief ended, for its log line. With `failed`, `unfinished` names the stage. */
+export type GenerationOutcome =
+  /** The brief was saved and, unless it was free, charged for. */
+  | "saved"
+  /** The request had been answered before: its saved answer was sent again, and nothing was written. */
+  | "replayed"
+  | "unauthenticated"
+  | "rate_limited"
+  | "invalid_request"
+  /** Economics or readiness rule out a paid ad for the product. When they could not be read, it is `failed`. */
+  | "not_eligible"
+  /** Turned away for another known reason before the eligibility check, such as no store, no credits or an unknown product. */
+  | "refused"
+  /** An error, a model or a rule stopped it, or the save did not go through. */
+  | "failed";
+
+const REFUSED_WITH: Readonly<Record<number, GenerationOutcome>> = { 400: "invalid_request", 401: "unauthenticated", 429: "rate_limited" };
+
+/** Read from the answer that was sent, so an exit added later is classified too. `status` is missing when the route threw. */
+export function generationOutcome(report: TimingsReport, answer: { status?: number; replayed: boolean }): GenerationOutcome {
+  const { status, replayed } = answer;
+  if (replayed) return "replayed";
+  if (report.stages.save && !report.unfinished.length) return "saved";
+  if (status === undefined || status < 400 || status >= 500) return "failed";
+  if (report.unfinished.includes("preparation")) return REFUSED_WITH[status] ?? "refused";
+  return report.unfinished.includes("eligibility") ? "not_eligible" : "failed";
 }
 
 /** Starts with `preparation` running since the request arrived. */

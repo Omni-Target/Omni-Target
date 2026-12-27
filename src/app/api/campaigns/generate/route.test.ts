@@ -40,12 +40,14 @@ vi.mock("@/lib/db", () => ({
   commitBriefGeneration: commit,
   getExchangeRateCache: async () => null,
 }));
-vi.mock("@/lib/api/require-user", () => ({ requireUser: async () => ({ ok: true, userId: "user_test" }) }));
-vi.mock("@/lib/api/rate-limit", () => ({ enforceRateLimit: async () => ({ ok: true }) }));
-vi.mock("@/modules/credits/ledger", () => ({ creditStatusFor: async () => ({ workspaceId: "8fe41d08-0000-4000-8000-000000000001", isUnlimited: false, balance: 3 }) }));
+// What the route checks before it reads the request: each lets the request through unless a test says otherwise.
+const preflight = vi.hoisted(() => ({ user: vi.fn(), limit: vi.fn(), credits: vi.fn(), insights: vi.fn(), receipt: vi.fn() }));
+vi.mock("@/lib/api/require-user", () => ({ requireUser: preflight.user }));
+vi.mock("@/lib/api/rate-limit", () => ({ enforceRateLimit: preflight.limit }));
+vi.mock("@/modules/credits/ledger", () => ({ creditStatusFor: preflight.credits }));
 const campaigns = vi.hoisted(() => ({ campaign: null as Record<string, unknown> | null, versions: [] as Record<string, unknown>[] }));
 vi.mock("@/modules/campaigns/repository", () => ({
-  getGenerationReceipt: async () => null,
+  getGenerationReceipt: preflight.receipt,
   getCampaign: async () => campaigns.campaign,
   getBriefVersions: async () => campaigns.versions,
 }));
@@ -69,7 +71,7 @@ const current = vi.hoisted(() => ({ snapshot: null as unknown, computedAt: null 
 vi.mock("@/modules/insights/read", () => ({
   // The pre-task-4 read, kept so the same tests can be run against the earlier route.
   loadStoreSnapshot: async () => current.snapshot,
-  loadStoreInsights: async () => ({ connected: true, shopDomain: "kasa.myshopify.com", shopKey: shop.key, data: current.snapshot, computedAt: current.computedAt, grantedScopes: [] }),
+  loadStoreInsights: preflight.insights,
 }));
 // The mirror as brief_evidence_source returns it (migration 0066): one product, by Shopify ID, in the actor's workspace.
 const mirror = vi.hoisted(() => ({
@@ -228,6 +230,11 @@ const ctasOffered = (call: { body: Record<string, unknown> }) =>
 
 beforeEach(() => {
   vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
+  preflight.user.mockReset().mockResolvedValue({ ok: true, userId: "user_test" });
+  preflight.limit.mockReset().mockResolvedValue({ ok: true });
+  preflight.credits.mockReset().mockResolvedValue({ workspaceId: WORKSPACE, isUnlimited: false, balance: 3 });
+  preflight.receipt.mockReset().mockResolvedValue(null);
+  preflight.insights.mockReset().mockImplementation(async () => ({ connected: true, shopDomain: "kasa.myshopify.com", shopKey: shop.key, data: current.snapshot, computedAt: current.computedAt, grantedScopes: [] }));
   model.calls = [];
   records.rows = [];
   campaigns.campaign = null;
@@ -1469,7 +1476,7 @@ describe("how long a brief takes (generation performance, step 1)", () => {
     expect(Object.keys(timings.stages)).toEqual(BEFORE_SAVE);
     const lines = logged();
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatchObject({ module: "brief-generation", requestId: REQUEST_ID, workspaceId: WORKSPACE, saved: true, unfinished: [], interestResearch: { ms: 1_234, reason: "fresh" } });
+    expect(lines[0]).toMatchObject({ module: "brief-generation", requestId: REQUEST_ID, workspaceId: WORKSPACE, outcome: "saved", status: 200, unfinished: [], interestResearch: { ms: 1_234, reason: "fresh" } });
     expect(Object.keys(lines[0].stages)).toEqual([...BEFORE_SAVE, "save"]);
     expect(lines[0].elapsedMs).toBeGreaterThanOrEqual(timings.beforeSaveMs);
     for (const written of [JSON.stringify(timings), JSON.stringify(lines[0])]) for (const text of [PRODUCT, DESCRIPTION, "KASA"]) expect(written).not.toContain(text);
@@ -1488,14 +1495,16 @@ describe("how long a brief takes (generation performance, step 1)", () => {
   });
 
   it.each([
-    ["the product may not be advertised", "eligibility", 422, () => { runs.economics = async () => ({ ...ECONOMICS, verdict: "HOLD" }); return []; }],
-    ["the copy call times out", "copy", 503, () => [new APIConnectionTimeoutError()]],
-    ["the hooks call is refused", "targeting", 422, () => [GOOD_COPY, answer([], "refusal")]],
-    ["the save fails", "save", 503, () => { commit.mockRejectedValueOnce(new Error("Could not confirm the brief was saved. Please retry.")); return [GOOD_COPY, TARGETING]; }],
-  ] as [string, string, number, () => Scripted[]][])("when %s, the answer is what it was, and the line says where it stopped", async (_when, stage, expected, arrange) => {
+    ["the product may not be advertised", "eligibility", 422, "not_eligible", () => { runs.economics = async () => ({ ...ECONOMICS, verdict: "HOLD" }); return []; }],
+    ["the economics cannot be read", "eligibility", 503, "failed", () => { runs.economics = async () => { throw new Error("the database is away"); }; return []; }],
+    ["the copy call times out", "copy", 503, "failed", () => [new APIConnectionTimeoutError()]],
+    ["the hooks call is refused", "targeting", 422, "failed", () => [GOOD_COPY, answer([], "refusal")]],
+    ["nothing usable is left after the correction", "correction", 422, "failed", () => [UNSUPPORTED_COPY, TARGETING, corrected({})]],
+    ["the save fails", "save", 503, "failed", () => { commit.mockRejectedValueOnce(new Error("Could not confirm the brief was saved. Please retry.")); return [GOOD_COPY, TARGETING]; }],
+  ] as [string, string, number, string, () => Scripted[]][])("when %s, the answer is what it was, and the line says where it stopped", async (_when, stage, expected, outcome, arrange) => {
     const result = await generate(arrange());
     expect(result.status).toBe(expected);
-    expect(logged()).toMatchObject([{ requestId: REQUEST_ID, saved: false, unfinished: [stage] }]);
+    expect(logged()).toMatchObject([{ requestId: REQUEST_ID, workspaceId: WORKSPACE, outcome, status: expected, unfinished: [stage] }]);
   });
 
   it("records how many images the copy call got: an uploaded video gives none today (defect, fixed in the video workstream)", async () => {
@@ -1506,8 +1515,56 @@ describe("how long a brief takes (generation performance, step 1)", () => {
     expect(promptOf(model.calls[0])).not.toContain('"type":"image"');
   });
 
-  it("logs nothing for a request that never asked for a brief", async () => {
-    expect((await generate([], { brandName: "KASA" })).status).toBe(400);
-    expect(logged()).toEqual([]);
+  describe("a request that ends before its product is checked", () => {
+    const says = (body: Record<string, unknown>, status: number) => ({ ok: false, response: Response.json(body, { status }) });
+    const NO_WORKSPACE = { error: "no_workspace", message: "Connect your Shopify store before creating a brief.", charged: false };
+    const NO_CREDITS = { error: "no_credits", message: "You have no briefs remaining. Purchase a pack to continue.", redirect: "/pricing" };
+    const RECEIPT = { campaignId: "c-0", versionId: "v-0", headline: "Saved before" };
+    const known = { requestId: REQUEST_ID, workspaceId: WORKSPACE };
+    /** The one line, and nothing else done: no model call, no attempt recorded, no save, no charge (the save is the only debit). */
+    const expectOnly = (line: Record<string, unknown>) => {
+      expect(logged()).toEqual([{ ts: expect.any(String), level: "info", msg: "Brief generation timings", module: "brief-generation", version: 1, elapsedMs: expect.any(Number),
+        stages: { preparation: { startMs: 0, ms: expect.any(Number) } }, unfinished: ["preparation"], ...line }]);
+      expect([model.calls, records.rows, commit.mock.calls]).toEqual([[], [], []]);
+    };
+
+    it.each([
+      ["is not signed in", 401, { error: "Unauthorized" }, "unauthenticated", {}, () => preflight.user.mockResolvedValue(says({ error: "Unauthorized" }, 401))],
+      ["asks too often", 429, { error: "Too often.", code: "rate_limited" }, "rate_limited", {}, () => preflight.limit.mockResolvedValue(says({ error: "Too often.", code: "rate_limited" }, 429))],
+      ["has no workspace", 409, NO_WORKSPACE, "refused", {}, () => preflight.credits.mockResolvedValue({ workspaceId: null, isUnlimited: false, balance: 0 })],
+      ["has no credits", 402, NO_CREDITS, "refused", known, () => preflight.credits.mockResolvedValue({ workspaceId: WORKSPACE, isUnlimited: false, balance: 0 })],
+      ["names an unknown product", 404, { code: "product_not_found" }, "refused", known, () => mirror.source.mockReturnValue(null)],
+      ["was answered before", 200, RECEIPT, "replayed", known, () => preflight.receipt.mockResolvedValue(RECEIPT)],
+      ["cannot be looked up", 500, { error: "Something went wrong generating your brief. Please try again." }, "failed", known, () => preflight.receipt.mockRejectedValue(new Error("the database is away"))],
+    ] as [string, number, Record<string, unknown>, string, Record<string, unknown>, () => unknown][])("a request that %s gets the answer it always got, and one line", async (_when, status, body, outcome, ids, arrange) => {
+      arrange();
+      const result = await generate([]);
+      expect(result).toMatchObject({ status, body });
+      expectOnly({ outcome, status, ...ids });
+    });
+
+    it.each([
+      ["the sign-in", () => preflight.user],
+      ["the store data", () => preflight.insights],
+      ["the credits", () => preflight.credits],
+    ])("an error while reading %s leaves the route as it always did, and is logged without its text", async (_what, read) => {
+      const failure = new Error("the database is away");
+      read().mockRejectedValue(failure);
+      await expect(generate([])).rejects.toBe(failure);
+      expectOnly({ outcome: "failed" });
+    });
+
+    it("an invalid request is not a brief, and nothing it sent is in the line, its request ID included", async () => {
+      const result = await generate([], { requestId: REQUEST_ID, brandName: "KASA", productName: PRODUCT });
+      expect(result.status).toBe(400);
+      expectOnly({ outcome: "invalid_request", status: 400, workspaceId: WORKSPACE });
+    });
+  });
+
+  it("a log that fails changes nothing: the brief is saved once and answered as before", async () => {
+    vi.mocked(console.log).mockImplementation((line) => { if (String(line).includes('"Brief generation timings"')) throw new Error("the log is away"); });
+    expect(await generate([GOOD_COPY, TARGETING])).toMatchObject({ status: 200, body: { campaignId: "c-1", versionId: "v-1" } });
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(model.calls).toHaveLength(2);
   });
 });

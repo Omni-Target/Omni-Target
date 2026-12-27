@@ -2207,9 +2207,21 @@ Goal: the same or better briefs, much faster, at an average of at most $0.03 for
 - **What is recorded:** when each stage started and how long it took, from the request's arrival. The stages are preparation, eligibility, media, waiting for guidance, copy, audience and hooks, correction, waiting for the assessment's record, last check, and save.
 - **Meta:** the time the interest research took, and whether Meta was asked or stored research was reused, apart from the time the copy had to wait for it.
 - **Images:** how many the copy call really received.
-- **Where:** with the brief (`context.timings`), up to the save. The save and the whole time cannot be in the row they measure, so they are in one log line for each request ("Brief generation timings"), also when nothing was saved. That line names the stage where the request stopped.
-- **Not in it:** text, product names or amounts. Nothing reads a timing to decide anything.
-- **Limits:** the clock starts when the route starts, so a cold start, the sign-in middleware and the network to the browser are not included. Log lines are kept only as long as the host keeps them.
+- **Where:** with the brief (`context.timings`), up to the save. The save and the whole time cannot be in the row they measure, so they are in one log line ("Brief generation timings") for every request that reaches the route, however it ended. That line names the stage where the request stopped.
+- **How it ended** is in the same line, with the HTTP status:
+
+  | Outcome | Meaning |
+  |---|---|
+  | `saved` | The brief was saved |
+  | `replayed` | Answered before: the saved answer was sent again, and nothing was written |
+  | `unauthenticated`, `rate_limited`, `invalid_request` | Refused with 401, 429 or 400 before the product was looked up |
+  | `refused` | Another known refusal before the eligibility check: no store, no credits, an unknown product, a variation that is not allowed |
+  | `not_eligible` | Economics or readiness rule out a paid ad for the product |
+  | `failed` | An error, a model or a rule stopped it, or the save did not go through. The status is missing when the route threw |
+
+- **Identifiers:** the request and workspace IDs are in the line once the route knows them, and left out before that.
+- **Not in it:** text, product names, amounts, or anything an invalid request sent. Nothing reads a timing to decide anything, and a log line that fails does not change the answer.
+- **Limits:** the clock starts when the route starts, so a cold start, the sign-in middleware and the network to the browser are not included. A visitor who is not signed in is normally sent to the login page by that middleware, and then no line is written. Log lines are kept only as long as the host keeps them.
 
 ## Approval record
 

@@ -5,7 +5,7 @@ import { normalizeCopyPunctuation } from "@/lib/campaigns/validate-copy";
 import { pruneBrief, type BriefRules } from "@/lib/campaigns/brief-repair";
 import { decisionsFor, renderNameRule, type BriefContext } from "@/lib/campaigns/brief-context";
 import { paidEligibility } from "@/lib/campaigns/paid-eligibility";
-import { startTimings } from "@/lib/campaigns/generation-timings";
+import { generationOutcome, startTimings, type GenerationTimings } from "@/lib/campaigns/generation-timings";
 import type { BriefAssessment } from "@/lib/brief-assessment";
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/api/require-user";
@@ -143,6 +143,27 @@ function claimsRefused(unsupported: readonly UnsupportedClaim[], requestId: stri
   return coded("claims_unsupported", requestId, message, claims);
 }
 
+/** What a request's timing line says, filled in as it becomes known. Measured only: no decision reads it. */
+interface GenerationTrace {
+  readonly timings: GenerationTimings;
+  requestId?: string;
+  workspaceId?: string;
+  replayed: boolean;
+  interestResearch?: InterestResearchTiming;
+  /** How many images the copy call really got. */
+  visuals?: { kind: "image" | "video" | "none"; sent: number };
+}
+
+/** One line for every request that reaches the route, however it ended. It never changes the answer: a log that fails is let go. */
+function logTimings({ timings, replayed, ...known }: GenerationTrace, status: number | undefined) {
+  try {
+    const report = timings.report();
+    log.info("Brief generation timings", { outcome: generationOutcome(report, { status, replayed }), status, ...known, ...report });
+  } catch {
+    // Nothing to do: the request has its answer.
+  }
+}
+
 /**
  * POST handler for generating ad copy via Claude
  * @param request The incoming HTTP request: the product's Shopify ID and the merchant's own choices (task 4, I1)
@@ -151,10 +172,19 @@ function claimsRefused(unsupported: readonly UnsupportedClaim[], requestId: stri
 export async function POST(request: Request) {
   // Every model call shares one deadline, measured from the request's arrival (task 3, AI-04).
   const startedAt = Date.now();
-  // How long each stage takes. Measured only: no decision below reads it.
-  const timings = startTimings(startedAt);
-  let interestResearch: InterestResearchTiming | null = null;
-  let visuals: { kind: "image" | "video" | "none"; sent: number } | null = null;
+  const trace: GenerationTrace = { timings: startTimings(startedAt), replayed: false };
+  let status: number | undefined;
+  try {
+    const response = await generateBrief(request, startedAt, trace);
+    status = response.status;
+    return response;
+  } finally {
+    logTimings(trace, status);
+  }
+}
+
+async function generateBrief(request: Request, startedAt: number, trace: GenerationTrace) {
+  const { timings } = trace;
   let failureRequestId: string | null = null;
   const authResult = await requireUser();
   if (!authResult.ok) return authResult.response;
@@ -182,6 +212,7 @@ export async function POST(request: Request) {
     );
   }
   const workspaceId = credits.workspaceId;
+  trace.workspaceId = workspaceId;
   // Campaigns stay creator-only inside the workspace the user is working in.
   const tenant = { userId: userId!, workspaceId };
   const hasUnlimited = credits.isUnlimited;
@@ -201,11 +232,15 @@ export async function POST(request: Request) {
 
     const requestId = body.requestId ?? randomUUID();
     failureRequestId = requestId;
+    trace.requestId = requestId;
     const requestInput: Partial<typeof body> = { ...body };
     delete requestInput.requestId;
     const requestHash = createHash("sha256").update(JSON.stringify(requestInput)).digest("hex");
     const receipt = await getGenerationReceipt(tenant, requestId, requestHash);
-    if (receipt) return NextResponse.json(receipt);
+    if (receipt) {
+      trace.replayed = true;
+      return NextResponse.json(receipt);
+    }
 
     const isRegeneration = body.isRegeneration === true;
     const brandName = body.brandName;
@@ -425,7 +460,7 @@ export async function POST(request: Request) {
     const readiness = new Promise<BriefAssessment>((resolve) => { settle = resolve; });
     const economicsRun = economicsForBrief({ userId: userId!, productId: productShopifyId, testDays: 14 });
     const decided = economicsRun.then(async (economics) => {
-      const assessment = await assessmentForBrief({ userId: userId!, productId: productShopifyId, economics, onReadiness: settle, onInterestResearch: (timing) => { interestResearch = timing; } });
+      const assessment = await assessmentForBrief({ userId: userId!, productId: productShopifyId, economics, onReadiness: settle, onInterestResearch: (timing) => { trace.interestResearch = timing; } });
       decidedAfterMs = Date.now() - decidedFrom;
       return { economics, assessment };
     });
@@ -622,7 +657,7 @@ export async function POST(request: Request) {
     }
     timings.end("media");
     // How many images the copy call really gets: a photo or a video that could not be read is left out of the call.
-    visuals = { kind: isVideo ? "video" : imageUrl ? "image" : "none", sent: messageContent.length };
+    trace.visuals = { kind: isVideo ? "video" : imageUrl ? "image" : "none", sent: messageContent.length };
 
     // Task 4 (G): the catalogue facts in the prompt are the package's, as captured (a legacy variation's: the saved
     // brief's and the server snapshot's). The merchant's own notes are shown under their own label.
@@ -745,7 +780,7 @@ export async function POST(request: Request) {
       model: message.model,
       generation: generationSummary(run, MODEL_ROUTING_VERSION, PRICE_VERSION),
       // How long each stage took up to the save. The save and the whole time are in the request's log line.
-      timings: { version: timingsVersion, beforeSaveMs, stages, interestResearch, visuals },
+      timings: { version: timingsVersion, beforeSaveMs, stages, interestResearch: trace.interestResearch ?? null, visuals: trace.visuals },
       brandName, productName, productPrice: targetProductOverride.price ?? undefined, goal: campaignGoal,
       generatedCopy: finalCopy, selectedCta: finalCopy.cta,
       aiInsights: recommendations,
@@ -880,13 +915,5 @@ export async function POST(request: Request) {
       { error: "Something went wrong generating your brief. Please try again." },
       { status: 500 }
     );
-  } finally {
-    // One line for every request that asked for a brief, saved or not. `unfinished` says where one that stopped was.
-    if (failureRequestId) {
-      const report = timings.report();
-      log.info("Brief generation timings", {
-        requestId: failureRequestId, workspaceId, saved: report.stages.save !== undefined && report.unfinished.length === 0, ...report, interestResearch, visuals,
-      });
-    }
   }
 }
