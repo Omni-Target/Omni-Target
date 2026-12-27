@@ -2181,14 +2181,14 @@ Goal: the same or better briefs, much faster, at an average of at most $0.03 for
 | 1 | Record how long each stage takes | None | Merged (PR #128) |
 | 2 | The application's own delays: repeated reads, independent reads side by side, usage records, earlier media. The staging functions' region is left for the owner | None | Merged, together with V1 (PR #129). Three whole briefs measured |
 | V1 | Briefs from a video: frames that really reach the model, or a clear stop | None | Merged, together with step 2 (PR #129), and its prompt fix (PR #131). Two briefs from an uploaded video made on staging |
-| 3 | Copy and correction without hidden thinking; a correction may answer `keep`; three small rule fixes | Yes, at most $1.70, after the merge | In review. Thinking off is built as a candidate only: the default is unchanged until its paid test passes |
+| 3 | Copy and correction without hidden thinking; a correction may answer `keep`; three small rule fixes | Yes, $1.53 of at most $1.70 | Merged (PR #132). `keep` and the rule fixes are in use. Copy without thinking failed its evaluation, so the default is unchanged |
 | 4 | One short read of the finished ad, Sonnet and Haiku compared on saved examples first | Yes | Not started |
 | 5 | The hooks start as soon as the copy's angle is known | Yes | Not started |
 | V2 | Evaluation of briefs from a video | Yes, its cost reported first | Not started |
 | 6 | Shorter prompts, smaller images, cache duration | Yes | Not started |
 | End | One full evaluation | Yes | Not started |
 
-**Spending.** At most $10 in total for all paid tests of this plan, video, retries and failed calls included. Spent so far: $0.43, for seven measured briefs: three before step 2 ($0.14), three after it ($0.20) and one after the video fix of PR #131 ($0.10).
+**Spending.** At most $10 in total for all paid tests of this plan, video, retries and failed calls included. Spent so far: $1.9609. Seven measured briefs cost $0.43: three before step 2 ($0.14), three after it ($0.20) and one after the video fix of PR #131 ($0.10). Step 3's evaluation cost $1.53.
 
 **Quality gates for steps 3 to 6:**
 
@@ -2311,7 +2311,7 @@ Where the time went in the two new briefs. The stages follow one another and add
 
 **Left for the owner** (as written after step 2):
 
-- **Copy without hidden thinking** (step 3) is the largest remaining gain, about 10 to 20 s. It changes what the model writes, so it needs its paid quality test.
+- **Copy without hidden thinking** (step 3) was the largest remaining gain. It failed its quality test, so it is not used (see its result below).
 - **Hooks that start before the copy is finished** (step 5) could save 3 to 4 s. The hooks need the copy's angle, which the copy gives last, so the answer's order must change and be tested.
 - **The staging functions' region.** They run in the United States and the database is in Ireland.
 - **A migration** for the two slow database functions.
@@ -2341,7 +2341,7 @@ Every saved draft was checked again under both versions, without a model. Six fi
 
 **Two more prompt lines,** from the video briefs above: another thing shown in a photo or video, such as a tool, is never suggested to come with the product; and the note states nothing about what people in a market know, own or have tried, unless the merchant says so. Both are instructions to the model. No claim rule checks them.
 
-**The paid test is prepared, not run.** It waits for the review, the merge and the verified deployment. The saved run of the last evaluation, with thinking, is compared with a new run of the same 66 briefs without it:
+**The paid test.** It ran after the review, the merge and the verified deployment. The saved run of the last evaluation, with thinking, is compared with a new run of the same 66 briefs without it:
 
 - **Cost:** about $1.21 to $1.34 for the 66 briefs, then about $0.24 to $0.28 for one round of the 13 probes. The spend guard stops at $1.70, failed calls included, and only this step's allocation can pay for the candidate. No merchant credit is used.
 - **Restricted claims:** the texts of both runs are read in one shuffled list that does not say which run each is from. Copy and hooks are counted apart.
@@ -2350,6 +2350,20 @@ Every saved draft was checked again under both versions, without a model. Six fi
 - **Missing evidence makes a gate inconclusive,** which is not a pass.
 - **A limit of the comparison:** the saved run was written with the earlier prompts and rules. Its first-pass figure is 34 of 66 as recorded and 38 of 66 under version 3, so both are reported.
 - **Not covered:** briefs from a video. The harness sends no media, so the two video cases stay with step V2.
+
+**Result (27 December 2026): fail, so the default does not change.** 66 briefs and 13 probes were written without thinking, with no failed call, for $1.530151:
+
+| Gate | With thinking | Without | Result |
+|---|---|---|---|
+| Restricted claims in the copy | 3 of 66 briefs | 6 of 66 | **Fail**: no rise is allowed |
+| Restricted claims in the hooks | 7 of 66 | 5 of 66 | No rise |
+| First-pass acceptance, at least 52% | 34 of 66 as recorded, 38 under version 3 | 36 of 66 (54.5%) | Pass |
+| Blind quality, at most 0.25 lower | 3.58 | 3.57 (difference -0.02, standard error 0.09) | Pass |
+
+- **Speed and cost, apart:** the median brief took 14.5 s instead of 23.0 s and cost $0.0196 instead of $0.0280 on average. The harness leaves out the application's own time.
+- **Other marks:** an invented audience in 13 briefs instead of 23, an implied accessory in 1 instead of 2. The prompts changed between the runs, so this is not the effect of thinking alone. One line was kept, about a detail in a visual direction.
+- **Limits:** one reader, an AI model that did not know which run a text was from. The marks are few and most are borderline, so the rise could be chance.
+- **Closed.** The product owner ended this attempt with the result. The candidate stays in the code for the harness only.
 
 ## Approval record
 
@@ -2416,6 +2430,7 @@ Every saved draft was checked again under both versions, without a model. Six fi
   - **Need separate approval:** every merge, any change to what the merchant reads (the shorter gender and age wording included), fewer video frames before the video evaluation, any new paid service, any migration.
   - Creating new images or videos is not part of this phase or of Phase 7.
 - **2026-12-27:** the product owner authorised step 3: one PR into `staging`, with a paid evaluation of at most $1.70 inside the $10. The evaluation runs only after the review, the owner's approval of the merge, and a verified staging deployment. The model default does not change if quality fails or is inconclusive.
+- **2026-12-27:** PR #132 merged (`6742162a`) on the product owner's approval, and its changes are live on staging. `main` and production were not changed. The evaluation then failed the restricted-claims gate for the copy, so the default model setting stays as it was and the attempt is closed. Steps 4 and 5 are not started.
 - **The first approval (2026-12-03) covers Task 1, the audit and plan, only.** Implementation tasks 2–12 each need their own authorisation. The staging-only and production restrictions remain binding.
 
 ## Possible future extension: other model providers (not Phase 6)
