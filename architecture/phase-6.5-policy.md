@@ -2595,7 +2595,7 @@ Runtime readiness is not API exposure. The runtime being able to use v3 does not
 | Owner policy | `POLICY_OWNER_API_ENABLED` | `GET /api/policy/questions`, `POST /api/policy/answers`, `POST /api/policy/answers/revoke`, `GET` and `POST /api/policy/authorisations`, `POST /api/policy/authorisations/revoke`, `POST /api/policy/eligibility` (added 2026-12-27) |
 | Meta recommendation | `META_RECOMMENDATION_ENABLED` | `POST /api/meta/recommendation` |
 
-- **Off unless the value is exactly `true`.** Unset, empty, `1`, `TRUE` or anything else is off. Neither flag is set in any environment, and turning one on is a deployment configuration change.
+- **Off unless the value is exactly `true`.** Unset, empty, `1`, `TRUE` or anything else is off. The owner-policy flag is on for staging only, since 2026-12-27. The recommendation flag is not set. Turning one on is a deployment configuration change.
 - **While off,** every endpoint answers a signed-in user 503 `feature_not_enabled`. The check is the first thing a handler does: before its own sign-in check, the rate limit, any database call and any module. A signed-out request never gets that far: the app's proxy sends it to `/login`, as it does for every private page and API. A test fails if a handler is added under `/api/policy` without it.
 
 **The recommendation also checks its own prerequisite.** A product with no usable stored evidence package needs capture, which is migration 0070. Capture comes last, after an economics run and a Phase 5 assessment have been recorded, and Meta interest research may have run. Without 0070 the request would end in a 503 with that work already recorded. So a final 503 never proved that nothing had happened.
@@ -2689,11 +2689,11 @@ The last row covers any update Shopify reports for the product, a stock change i
 
 **Closed for good:** `/api/store/insights` now answers 410 like `/api/generate-brief`. A search found no caller of either in the app, so `LEGACY_AI_ENDPOINTS_ENABLED` is removed.
 
-**Cost in time.** The gate adds database reads before the first model call (the `eligibility` stage of the timing line) and beside the wait for the records after the last. It has not been measured on staging; the first gated brief's timing line will show it.
+**Cost in time.** The gate adds database reads before the first model call (the `eligibility` stage of the timing line) and beside the wait for the records after the last. It has not been measured on staging; the first gated brief's timing line will show it. The merchant's Meta check, which makes the same assessment, took 7 to 15 s a product there on 2026-12-27, with the functions in the United States and the database in Ireland. So the gate may add several seconds until they are closer together.
 
 **Release order.** 0072 and the application need each other: the application before it cannot save a brief once 0072 is applied, and the one after it cannot save hooks or confirmations without it.
 
-1. The owner's Meta check is on for staging (`POLICY_OWNER_API_ENABLED`), so that a product that needs an answer can get one.
+1. The merchant's Meta check is on for staging (`POLICY_OWNER_API_ENABLED`), so that a product that needs an answer can get one. Done on 2026-12-27.
 2. The owner approves the exact commit and a window in which nobody makes a brief on staging. CI is green on that commit, and a fresh backup is verified.
 3. Apply 0072, then merge at once: the merge deploys staging. In between, an old page could still spend a model call on a brief that cannot be saved. It would not be charged.
 4. Check the refusals and holds, which call no model: a prohibited product, one that needs an answer, one without a category, an unsupported platform, the older briefs in the table above, and both retired endpoints. The missing, invalid and expired rulesets are proved by the automated tests only, because making them happen on staging would mean changing the ruleset.
@@ -3075,4 +3075,6 @@ A brief rests on a policy assessment, and the assessment on the shop's catalogue
   - **Applied to staging the same day:** 0070, 0070a and 0071, in that order. Before: a verified off-site backup (`20261227T161328Z-gh52135715495-1`), a restore test that matched, green CI on the exact commit, and an up, down and up rehearsal on a local database. After: the catalogue matched the rehearsal with no difference, and no row changed except the three migration records. Saving a brief, a repeated save, a variation and evidence capture were checked in transactions that were rolled back, and a real one-product Shopify sync succeeded.
   - **Built:** the merchant's Meta check, off by default; and the brief gate with 0072, not merged, applied or deployed (see "The brief gate").
 
-  Still separately gated: turning on `POLICY_OWNER_API_ENABLED` on staging; merging the gate; applying 0072; the first gated brief; the Meta recommendation; anything on production. PR #113 stays open and unmerged as a reference.
+  - **Released to staging:** the merchant's Meta check. The owner approved merging PR #134 (`0f14390`) and turning on `POLICY_OWNER_API_ENABLED` for staging only. Eleven test products checked on the live site gave allowed, conditions, prohibited, no category and needs an answer, each as expected. No brief was written, no credit was used, and the recommendation endpoint still answers 503.
+
+  Still separately gated: merging the gate; applying 0072; the first gated brief; the Meta recommendation; anything on production. PR #113 stays open and unmerged as a reference.
