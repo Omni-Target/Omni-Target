@@ -14,6 +14,8 @@ import { afterAll, describe, expect, it } from "vitest";
 import pg from "pg";
 import { buildEvidencePackage, parseStoredPackage, type EvidenceSource } from "@/modules/briefs/evidence-package/build";
 import { canonicalJson, sha256Hex } from "@/modules/briefs/evidence-package/canonical";
+import type { MetaEligibility } from "@/lib/meta-eligibility";
+import { checkMetaEligibility, type EligibilityDeps } from "@/modules/meta-gate/eligibility";
 import type { MirrorReads } from "./extension";
 import {
   policyAuthorisations, policyQuestions, recordPolicyAnswer, recordPolicyAuthorisation, revokePolicyAnswer, revokePolicyAuthorisation,
@@ -21,7 +23,7 @@ import {
 } from "./owner";
 import { prepareRegistry } from "./registry";
 import { PolicyDatabaseError, type ActiveRulesetRow, type AnswerRow, type AuthorisationRow, type PolicyOwnerRepository, type StoredAuthorisationRow } from "./repository";
-import { assessProductPolicy, prepareLock, type PolicyGovernance, type PolicyServiceResult } from "./service";
+import { assessProductPolicy, policyChannelReadiness, prepareLock, type PolicyGovernance, type PolicyServiceResult } from "./service";
 import { prepareTaxonomy } from "./taxonomy";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -132,12 +134,14 @@ async function shop() {
 }
 type Shop = Awaited<ReturnType<typeof shop>>;
 
-/** A synthetic product in the mirror, and a brief's stored Task 4 package for it (written here as the test's owner role). */
-async function product(s: Shop, id: number, p: { title: string; category_id: string; vendor: string }) {
+/** A synthetic product in the mirror, and a stored Task 4 package for it (written here as the test's owner role). Again: a later sync with another title. */
+async function product(s: Shop, id: number, p: { title: string; category_id: string; vendor: string }, capturedAt = iso(Date.now() - DAY)) {
   await q(`insert into public.products (shop_key, shopify_id, title, status, vendor, category_id, option_names, is_bundle, description_truncated, shopify_updated_at, synced_at)
-           values ($1, $2, $3, 'active', $4, $5, '{Title}', false, false, $6, $7)`, [s.shopKey, id, p.title, p.vendor, p.category_id, UPDATED, SYNCED]);
+           values ($1, $2, $3, 'active', $4, $5, '{Title}', false, false, $6, $7)
+           on conflict (shop_key, shopify_id) do update set title = excluded.title`, [s.shopKey, id, p.title, p.vendor, p.category_id, UPDATED, SYNCED]);
   await q(`insert into public.product_variants (shop_key, shopify_id, product_shopify_id, title, price, selected_options, requires_components, shopify_updated_at, synced_at)
-           values ($1, $2, $3, 'Default Title', 20, '[{"name":"Title","value":"Default Title"}]', false, $4, $5)`, [s.shopKey, id * 10 + 1, id, UPDATED, SYNCED]);
+           values ($1, $2, $3, 'Default Title', 20, '[{"name":"Title","value":"Default Title"}]', false, $4, $5)
+           on conflict do nothing`, [s.shopKey, id * 10 + 1, id, UPDATED, SYNCED]);
   const source: EvidenceSource = {
     workspace_id: s.session.workspaceId,
     shop: { shop_key: s.shopKey, shopify_shop_id: null, myshopify_domain: s.domain },
@@ -150,7 +154,7 @@ async function product(s: Shop, id: number, p: { title: string; category_id: str
       compare_at_price: null, available_for_sale: true, country_of_origin: null, province_of_origin: null, shopify_updated_at: UPDATED, synced_at: SYNCED }],
     metafields: [], metaobjects: [], settings: null, context: null, sibling_titles: [],
   };
-  const pkg = buildEvidencePackage({ source, snapshot: null, capturedAt: iso(Date.now() - DAY), merchantDescription: null, versions: { copySystemPrompt: "test", modelRouting: "test" } });
+  const pkg = buildEvidencePackage({ source, snapshot: null, capturedAt, merchantDescription: null, versions: { copySystemPrompt: "test", modelRouting: "test" } });
   const canonical = canonicalJson(pkg);
   await q(`insert into public.brief_evidence_packages (sha256, workspace_id, shop_key, product_shopify_id, schema_version, captured_at, canonical)
            values ($1, $2, $3, $4, $5, $6, $7)`, [sha256Hex(canonical), s.session.workspaceId, s.shopKey, id, pkg.schema_version, pkg.captured_at, canonical]);
@@ -383,5 +387,104 @@ describe("owner authorisation records in Postgres (Phase 6.5, task 6.5-5)", () =
       values ($1, 'meta_authorisation', 'Meta', 'meta_ad_account', 'act_1', 'ref', now() + interval '1 day', 'verified', 'x')`, [s.shopKey])).rejects.toThrow(/no_verified_v1/);
     const [{ n }] = await q<{ n: string }>("select count(*) as n from public.policy_authorisation_records where shop_key = $1", [s.shopKey]);
     expect(Number(n)).toBe(0);
+  });
+});
+
+describe("the merchant's Meta check, from the question to the reassessment (OA-5)", () => {
+  /** The check with its ports on this database: the same service and owner functions the endpoint uses, for the test channel. */
+  const checkPorts = (deps: PolicyOwnerDeps, s: Shop, r: TestRuleset): EligibilityDeps => ({
+    readiness: () => policyChannelReadiness(r.channel, deps),
+    assess: (productId, packageSha256) => assessProductPolicy({ workspaceId: s.session.workspaceId, actorId: s.session.actorId, productId, channel: r.channel, packageSha256 }, deps),
+    capture: async () => { throw new Error("the evidence is stored already"); },
+    questions: (productId) => policyQuestions(s.session, { productId, channel: r.channel }, deps),
+    shopCountry: async () => "GB",
+    rulesetContent: async () => r.content,
+  });
+  const eligibilityOf = async (ports: EligibilityDeps, productId: number) => {
+    const result = await checkMetaEligibility(productId, ports);
+    if (!result.ok) throw new Error(result.code);
+    return result.eligibility;
+  };
+  const design = (check: MetaEligibility) => check.questions.find((x) => x.question_id === "design_depiction");
+  /** Answers every question shown the way the page does: against what the check returned, nothing read again. */
+  const answerAll = async (deps: PolicyOwnerDeps, s: Shop, r: TestRuleset, productId: number, check: MetaEligibility) => {
+    const shown = check.questions.filter((x) => !x.ask_when && x.current.length === 0);
+    for (const question of shown) {
+      ok(await recordPolicyAnswer(s.session, {
+        productId, channel: r.channel, questionId: question.question_id, questionVersion: question.question_version, answer: ["none"],
+        evidencePackageSha256: check.evidence_package_sha256!, factFingerprint: question.fact_fingerprint,
+      }, deps));
+    }
+    return shown.length;
+  };
+
+  it("records who answered and when, lets the brief through after the answers, and holds it again when the product changes", async () => {
+    const r = await testRuleset();
+    const deps = depsFor(r);
+    const s = await shop();
+    const tee = await product(s, 2001, TEE);
+    const ports = checkPorts(deps, s, r);
+    const first = await eligibilityOf(ports, tee);
+    expect(first).toMatchObject({ outcome: "needs_answer", answers: [] });
+
+    const started = Date.now();
+    const answered = await answerAll(deps, s, r, tee, first);
+    expect(answered).toBeGreaterThan(0);
+    const rows = await q<{ answered_by: string; answered_at: Date }>("select answered_by, answered_at from public.policy_review_answers where shop_key = $1", [s.shopKey]);
+    expect(rows).toHaveLength(answered);
+    for (const row of rows) {
+      expect(row.answered_by).toBe(s.session.actorId);
+      expect(Math.abs(row.answered_at.getTime() - started)).toBeLessThan(60_000); // the database's own clock
+    }
+    const allowed = await eligibilityOf(ports, tee);
+    expect(allowed).toMatchObject({ outcome: "allowed", next: null, questions: [] });
+    expect(allowed.answers.map((a) => a.counts)).toEqual(rows.map(() => true));
+
+    // The product's title changes in the store, and new evidence describes it: the answers no longer count.
+    await product(s, 2001, { ...TEE, title: "Printed cotton crew-neck tee" }, iso(Date.now()));
+    const changed = await eligibilityOf(ports, tee);
+    expect(changed.outcome).toBe("needs_answer");
+    expect(changed.questions.filter((x) => !x.ask_when).map((x) => x.note)).toEqual(rows.map(() => "Your earlier answer no longer counts, because the product has changed. Please answer again."));
+    expect(changed.answers.map((a) => a.counts)).toEqual(rows.map(() => false));
+    await answerAll(deps, s, r, tee, changed);
+    expect((await eligibilityOf(ports, tee)).outcome).toBe("allowed");
+  });
+
+  it("asks again when an answer is withdrawn, and when the question itself has changed", async () => {
+    const r = await testRuleset();
+    const deps = depsFor(r);
+    const s = await shop();
+    const tee = await product(s, 2001, TEE);
+    const ports = checkPorts(deps, s, r);
+    await answerAll(deps, s, r, tee, await eligibilityOf(ports, tee));
+    expect((await eligibilityOf(ports, tee)).outcome).toBe("allowed");
+
+    ok(await revokePolicyAnswer(s.session, { productId: tee, questionId: "design_depiction" }, deps));
+    const withdrawn = await eligibilityOf(ports, tee);
+    expect(withdrawn.outcome).toBe("needs_answer");
+    expect(design(withdrawn)).toMatchObject({ note: "You withdrew your earlier answer.", current: [] });
+    // The other answer still counts, and is shown as given.
+    expect(withdrawn.questions.find((x) => x.question_id === "composition_origin")).toMatchObject({ note: null, current: ["none"] });
+    await answerAll(deps, s, r, tee, withdrawn);
+    expect((await eligibilityOf(ports, tee)).outcome).toBe("allowed");
+
+    // A later version of the rules changes the question, and is activated in its place.
+    const content = structuredClone(r.content);
+    content.version = 2;
+    content.questions.find((x: Json) => x.id === "design_depiction").version = 2;
+    const text = canonicalJson(content);
+    const sha256 = sha256Hex(text);
+    const path = `${r.channel}/v2.json`;
+    await operate("policy_register_ruleset", r.channel, 2, text, sha256, COMMIT, path, TAXONOMY_SHA, "test author");
+    await operate("policy_approve_ruleset", r.channel, 2, sha256, "test approver", "TEST-APPROVAL-2");
+    await operate("policy_activate_ruleset", r.channel, 2, sha256, COMMIT, "test approver", "Test limitations statement.");
+    const r2: TestRuleset = { channel: r.channel, path, content, sha256 };
+    const lock = prepareLock({ schema_version: 1, note: "test lock", activated: [{ channel: r.channel, version: 2, path, commit_sha: COMMIT, sha256 }] });
+    const later: PolicyOwnerDeps = { ...deps, governance: async () => ({ ...governanceFor(r2), lock }) };
+    const asked = await eligibilityOf(checkPorts(later, s, r2), tee);
+    expect(asked.outcome).toBe("needs_answer");
+    expect(design(asked)).toMatchObject({ question_version: 2, note: "Your earlier answer no longer counts, because the question has changed. Please answer again." });
+    await answerAll(later, s, r2, tee, asked);
+    expect((await eligibilityOf(checkPorts(later, s, r2), tee)).outcome).toBe("allowed");
   });
 });

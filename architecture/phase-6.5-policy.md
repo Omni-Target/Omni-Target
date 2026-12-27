@@ -2592,7 +2592,7 @@ Runtime readiness is not API exposure. The runtime being able to use v3 does not
 
 | Family | Flag | Endpoints |
 |---|---|---|
-| Owner policy | `POLICY_OWNER_API_ENABLED` | `GET /api/policy/questions`, `POST /api/policy/answers`, `POST /api/policy/answers/revoke`, `GET` and `POST /api/policy/authorisations`, `POST /api/policy/authorisations/revoke` |
+| Owner policy | `POLICY_OWNER_API_ENABLED` | `GET /api/policy/questions`, `POST /api/policy/answers`, `POST /api/policy/answers/revoke`, `GET` and `POST /api/policy/authorisations`, `POST /api/policy/authorisations/revoke`, `POST /api/policy/eligibility` (added 2026-12-27) |
 | Meta recommendation | `META_RECOMMENDATION_ENABLED` | `POST /api/meta/recommendation` |
 
 - **Off unless the value is exactly `true`.** Unset, empty, `1`, `TRUE` or anything else is off. Neither flag is set in any environment, and turning one on is a deployment configuration change.
@@ -2602,23 +2602,52 @@ Runtime readiness is not API exposure. The runtime being able to use v3 does not
 
 - **The check:** `evidenceStoreAvailable` (`evidence-package/repository.ts`) runs after channel readiness and before Phase 4. Anything but a clear yes, including a failed check, gives 503 `recommendation_unavailable`.
 - **It is read-only.** It calls 0070's own function over GET, which PostgREST runs in a read-only transaction, for product 0, which the function answers with null before it reads any table. It follows the same path as the real call, so it also catches a function that is applied but not served or not granted.
-- **Proved** against a local PostgREST: yes with 0070 applied; no with it missing, not granted, replaced by a function that writes (nothing was written), or with the API down. Asked on staging on 2026-12-26, it answers no, because 0070 is not applied.
+- **Proved** against a local PostgREST: yes with 0070 applied; no with it missing, not granted, replaced by a function that writes (nothing was written), or with the API down. Asked on staging on 2026-12-26, it answers no, because 0070 is not applied. (0070 was applied to staging on 2026-12-27.)
 - **Its limit:** it shows that capture can work when the request starts. If the database fails in the middle of a batch, the stages already finished stay recorded, as before.
 
 **Before the owner endpoints are turned on:**
 
-1. The merchant's screens for questions, answers and authorisation records are built and reviewed.
-2. The owner approves it, and `POLICY_OWNER_API_ENABLED=true` is set for that deployment.
+1. The merchant's screens for questions and answers are built and reviewed. Built on 2026-12-27: see "The merchant's Meta check". Authorisation records have no screen, because recording one never satisfies a requirement.
+2. The owner approves it, and `POLICY_OWNER_API_ENABLED=true` is set for that deployment. OA-5 allows this on staging only.
 
-They need no migration beyond 0069.
+The questions and answers need no migration beyond 0069. The merchant's Meta check also needs 0070, to store a product's evidence before its first brief.
 
 **Before the Meta recommendation is turned on:**
 
-1. The owner decides when 0070 may be applied. OA-6 tied it to archiving a G2 report that will not exist.
-2. 0070 is applied to staging. `migrate.mjs up --only 0070` applies it alone; a plain `up` also applies 0070a and 0071, which need their own approval.
+1. The owner decides when 0070 may be applied. Decided on 2026-12-27 (OA-6).
+2. 0070 is applied to staging. Done on 2026-12-27, with 0070a and 0071.
 3. The check above answers yes there.
 4. The merchant's screens for it are ready. A product that needs information is finished through the owner endpoints, so those come first or with it.
 5. The owner approves it, including the economics runs, assessments and Meta interest research that each request records, and `META_RECOMMENDATION_ENABLED=true` is set for that deployment.
+
+#### The merchant's Meta check (owner decision OA-5, 2026-12-27; no migration of its own)
+
+Before a new brief is written, the brief page asks whether Meta's rules let the product be advertised, and shows the answer in ordinary words. It is a plain panel in the existing page, not a redesign.
+
+- **The endpoint:** `POST /api/policy/eligibility` with `{ product_id }`, for the session's own workspace. It is in the owner family, so it is off with it. While it is off, the page works as it did before.
+- **What it does** (`src/modules/meta-gate/eligibility.ts`):
+  1. It checks the ruleset first. Expired or unusable rules end the check before any product is read.
+  2. It assesses the product through the assessment service. If the product has no stored evidence, or has changed since, it stores the evidence once (0070) and assesses exactly that.
+  3. It puts the result into words (`outcome.ts`). The links, questions and options are the active ruleset's own.
+- **What it never does:** call a model, write a brief, touch a credit, or say that Meta approved anything. If any part fails, the outcome is "unavailable", never a pass.
+- **This is not the gate.** It explains the rules on the page. The brief routes themselves do not refuse a product until the gate and migration 0072 are released together.
+
+| Outcome | What the merchant can do |
+|---|---|
+| Allowed | Write the brief. The panel is skipped unless the picture has a warning |
+| Allowed with conditions | Read the conditions, and what no computer check covers, then write the brief |
+| Needs an answer | Answer the questions; the check runs again straight away |
+| Prohibited | Choose another product; correct an answer or the Shopify category if it is wrong |
+| Meta's permission required | See what Meta asks for and where to apply; choose another product for now |
+| No Shopify category | Set the category in Shopify, sync and try again |
+| Category not covered | Correct the category if it is wrong; otherwise choose another product |
+| No question would settle it | Told why: a bundle, a combined listing, a word in the listing, an answer that contradicts the listing, or a Meta rule that isn't clear. Each has its own next step |
+| Not allowed in the store's country | Choose another product, or correct the store's address if its country is unknown |
+| Rules expired | Nothing to fix: the review is ours to do |
+| Check unavailable | Try again in a few minutes |
+
+- **Answers:** each is recorded with the person and the database's time. It stops counting when the product's facts or the question change, or after 12 months, and the question is then asked again with the reason. An answer can be withdrawn at any time.
+- **Wording rules (RA-5):** a result with a wording rule can now be kept when code checks the rule (five rules) or the merchant is asked to (three rules). `limits.ts` holds this for the recommendation and the check. Checking the brief's wording, and recording the merchant's confirmation, come with the gate.
 
 #### Where hardening could go later
 
@@ -2670,7 +2699,7 @@ Branch `oneoff/ot-oneoff-01-pr-d-meta-recommendation`, from `staging` at `fc1d35
   |---|---|
   | Phase 4 or 5 stopped the product, or it left the mirror before its check (`reason: product_not_in_catalogue`) | `not_checked` |
   | `allow` | `recommendable` |
-  | `allow_with_constraints`, every constraint `min_age`, `excluded_countries` or `allowed_countries_only`, a permitted set established to be non-empty, and a known Phase 5 target market inside it (an unknown one is absent evidence) | `recommendable_with_limits` |
+  | `allow_with_constraints`, every constraint `min_age`, `excluded_countries`, `allowed_countries_only` or one of the eight wording rules (RA-5, since 2026-12-27), a permitted set established to be non-empty, and a known Phase 5 target market inside it (an unknown one is absent evidence) | `recommendable_with_limits` |
   | `allow_with_constraints` otherwise (`reason`: `constraint_unsupported`, `no_permitted_country`, `permitted_geography_unknown` or `target_market_excluded`; R3-5) | `limits_not_supported` |
   | `withhold`, `unresolved` | `needs_information` |
   | `withhold`, `requirement_outstanding` | `requirement_outstanding` |
@@ -2992,3 +3021,8 @@ A brief rests on a policy assessment, and the assessment on the shop's catalogue
 - **2026-12-26 (API exposure and close-out):** The owner deferred both API families that use the ruleset, each behind its own flag, off by default (see "API exposure"). The owner then approved merging PR #119. The close-out gate was met the same day, and Phase 6.5 is closed.
 
   Still separately gated: turning on either API family; applying 0070 to 0072, including when (OA-6); merging PR #113; Phase 6 Task 5; anything on production.
+- **2026-12-27 (eligibility gate decisions):** The product owner approved RA-2, RA-4, RA-5, RA-7, OA-4, OA-5 and OA-6.
+  - **Applied to staging the same day:** 0070, 0070a and 0071, in that order. Before: a verified off-site backup (`20261227T161328Z-gh52135715495-1`), a restore test that matched, green CI on the exact commit, and an up, down and up rehearsal on a local database. After: the catalogue matched the rehearsal with no difference, and no row changed except the three migration records. Saving a brief, a repeated save, a variation and evidence capture were checked in transactions that were rolled back, and a real one-product Shopify sync succeeded.
+  - **Built:** the merchant's Meta check, off by default.
+
+  Still separately gated: turning on `POLICY_OWNER_API_ENABLED` on staging; merging the gate; applying 0072; the first gated brief; the Meta recommendation; anything on production. PR #113 stays open and unmerged as a reference.

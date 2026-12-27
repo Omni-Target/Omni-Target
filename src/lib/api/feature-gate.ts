@@ -8,7 +8,7 @@ import { apiError, type ApiErrorBody } from "./response";
  * module, so a refused request reads and records nothing. (proxy.ts still sends a signed-out request to /login first.)
  * The Meta policy ruleset being active, and the runtime able to use it, opens neither.
  *
- *   policy_owner_api      POLICY_OWNER_API_ENABLED     the six /api/policy endpoints: waiting for the merchant's screens
+ *   policy_owner_api      POLICY_OWNER_API_ENABLED     the /api/policy endpoints and the brief page's Meta check that calls them (OA-5)
  *   meta_recommendation   META_RECOMMENDATION_ENABLED  POST /api/meta/recommendation: waiting for migration 0070
  *
  * What must be true before either is turned on: architecture/phase-6.5-policy.md, "API exposure".

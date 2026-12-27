@@ -5,11 +5,12 @@ import { GATEWAY_RULE_VERSION, listGatewayTestCandidates } from "@/lib/gateway-d
 import { signRecommendationCursor } from "@/lib/shopify-oauth";
 import { researchProductInterests, type InterestResearchPorts, type NewInterestResearch } from "@/modules/intelligence/interest-research";
 import { canonicalJson, normaliseStoredResearch, type StoredInterestResearch } from "@/modules/intelligence/interests";
+import { limitsSupport } from "@/modules/meta-gate/limits";
 import { loadRuleset, rulesetContentSha256 } from "@/modules/policy/ruleset";
 import type { ChannelReadiness, PolicyServiceResult } from "@/modules/policy/service";
 import { prepareTaxonomy } from "@/modules/policy/taxonomy";
 import {
-  candidatesDigest, limitsSupport, recommendMetaCandidates, type MetaRecommendationDeps, type MetaRecommendationResponse, type MetaRecommendationResult,
+  candidatesDigest, recommendMetaCandidates, type MetaRecommendationDeps, type MetaRecommendationResponse, type MetaRecommendationResult,
   type PolicyConstraint,
 } from "./orchestrator";
 
@@ -287,28 +288,30 @@ describe("Meta outcomes stay distinct (test 6)", () => {
     "1007": { decision: "withhold", primary: "prohibited" },
     "1008": { decision: "withhold", primary: "unresolved" },
     "1009": { decision: "withhold", primary: "requirement_outstanding" },
+    "1010": { decision: "allow_with_constraints", primary: "restricted", constraints: [limit({ type: "text_rule", rule: "a_rule_nobody_checks" })] },
   };
-  const nine = [...Object.keys(policy)].map((id, i) => product(id, 90 - i));
+  const ten = [...Object.keys(policy)].map((id, i) => product(id, 90 - i));
 
   it("maps each policy result to its own state, keeping the recorded assessment and constraints exactly", async () => {
-    const w = world({ products: nine, policy, targets: { "1005": "tr", "1002": "GB" } });
-    const response = ok(await w.run(undefined, { batchSize: 9 }));
+    const w = world({ products: ten, policy, targets: { "1005": "tr", "1002": "GB" } });
+    const response = ok(await w.run(undefined, { batchSize: 10 }));
     const p = byId(response);
     expect(Object.fromEntries(response.products.map((x) => [x.product_id, [x.meta.state, x.meta.reason ?? null]]))).toEqual({
       "1001": ["recommendable", null],
       "1002": ["recommendable_with_limits", null],
-      "1003": ["limits_not_supported", "constraint_unsupported"],
+      "1003": ["recommendable_with_limits", null], // code reads this wording rule (RA-5)
       "1004": ["limits_not_supported", "no_permitted_country"],
       "1005": ["limits_not_supported", "target_market_excluded"],
       "1006": ["not_covered", null],
       "1007": ["prohibited", null],
       "1008": ["needs_information", null],
       "1009": ["requirement_outstanding", null],
+      "1010": ["limits_not_supported", "constraint_unsupported"],
     });
     expect(p["1002"].meta).toEqual({ state: "recommendable_with_limits", assessment_id: "pa-1002-stored-1002", evidence_package_sha256: "stored-1002",
       decision: "allow_with_constraints", primary_reason: "restricted", decision_reasons: ["restricted"], constraints: ageAndCountries });
-    expect(response.recommendations.map((r) => r.product_id)).toEqual(["1001", "1002"]);
-    expect(response.products.filter((x) => x.stopped_at === "policy").map((x) => x.product_id)).toEqual(["1003", "1004", "1005", "1006", "1007", "1008", "1009"]);
+    expect(response.recommendations.map((r) => r.product_id)).toEqual(["1001", "1002", "1003"]);
+    expect(response.products.filter((x) => x.stopped_at === "policy").map((x) => x.product_id)).toEqual(["1004", "1005", "1006", "1007", "1008", "1009", "1010"]);
   });
 
   it("captures a package only when the stored one is missing, and assesses the package it names", async () => {
