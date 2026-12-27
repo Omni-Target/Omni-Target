@@ -2283,7 +2283,7 @@ Where the time went in the two new briefs. The stages follow one another and add
 | Save | 1.0 s | 1.5 s |
 
 - **The application's own part is about half of what it was:** 9 to 12 s less.
-- **The merchant's whole wait is not reliably shorter yet.** The model takes three quarters of it and varies more than what was saved. The first new brief was slower than the first old one, because its copy call wrote more than twice as much.
+- **The merchant's whole wait is not reliably shorter yet.** The model takes three quarters of it, and its time varied by about as much (11 s) as was saved. The first new brief was slower than the first old one, because its copy call wrote more than twice as much.
 - **A warm cache** made the second brief 47% cheaper. It does not explain its shorter time: the copy call also wrote less.
 - These are single runs, not statistics. The store's snapshot was also rebuilt between the two pairs, and is larger now.
 
