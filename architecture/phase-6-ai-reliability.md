@@ -1675,7 +1675,7 @@ An independent audit of PR #96 found four issues. This records what was changed 
 
 | Part | Where |
 |---|---|
-| The rule table, detectors and prompt guidance, `CREATIVE_RULES_VERSION = 2` (1 until the quality follow-up below) | `src/modules/creative/claim-rules.ts` |
+| The rule table, detectors and prompt guidance, `CREATIVE_RULES_VERSION = 3` (2 until performance step 3, 1 until the quality follow-up below) | `src/modules/creative/claim-rules.ts` |
 | Reading text: statements, negation, figures and units | `src/modules/creative/claim-text.ts` |
 | Checking claims and mapping each to what it rests on | `src/modules/creative/claims.ts` |
 | What the merchant said, current offers and policies, and the saved record | `src/modules/briefs/evidence-package/claim-evidence.ts` |
@@ -2180,15 +2180,15 @@ Goal: the same or better briefs, much faster, at an average of at most $0.03 for
 |---|---|---|---|
 | 1 | Record how long each stage takes | None | Merged (PR #128) |
 | 2 | The application's own delays: repeated reads, independent reads side by side, usage records, earlier media. The staging functions' region is left for the owner | None | Merged, together with V1 (PR #129). Three whole briefs measured |
-| V1 | Briefs from a video: frames that really reach the model, or a clear stop | None | Merged, together with step 2 (PR #129). One brief from an uploaded video made on staging |
-| 3 | Copy and correction without hidden thinking; a correction may answer `keep`; three small rule fixes | Yes | Not started |
+| V1 | Briefs from a video: frames that really reach the model, or a clear stop | None | Merged, together with step 2 (PR #129), and its prompt fix (PR #131). Two briefs from an uploaded video made on staging |
+| 3 | Copy and correction without hidden thinking; a correction may answer `keep`; three small rule fixes | Yes, at most $1.70, after the merge | In review. Thinking off is built as a candidate only: the default is unchanged until its paid test passes |
 | 4 | One short read of the finished ad, Sonnet and Haiku compared on saved examples first | Yes | Not started |
 | 5 | The hooks start as soon as the copy's angle is known | Yes | Not started |
 | V2 | Evaluation of briefs from a video | Yes, its cost reported first | Not started |
 | 6 | Shorter prompts, smaller images, cache duration | Yes | Not started |
 | End | One full evaluation | Yes | Not started |
 
-**Spending.** At most $10 in total for all paid tests of this plan, video, retries and failed calls included. Spent so far: $0.34, for six measured briefs: three before step 2 ($0.14) and three after it ($0.20).
+**Spending.** At most $10 in total for all paid tests of this plan, video, retries and failed calls included. Spent so far: $0.43, for seven measured briefs: three before step 2 ($0.14), three after it ($0.20) and one after the video fix of PR #131 ($0.10).
 
 **Quality gates for steps 3 to 6:**
 
@@ -2300,7 +2300,8 @@ Where the time went in the two new briefs. The stages follow one another and add
 - **All ten frames were stored** (675 by 1200, in the video's order), read by the route in 0.8 s while other work ran, and sent to the copy call. They added no waiting.
 - **The brief:** route 45.7 s, model calls 34.3 s, everything else 11.4 s. Preparation 5.9 s, eligibility 1.0 s, guidance 1.7 s, prompt 0.4 s, copy 27.4 s, audience and hooks 7.7 s, correction, records and last check 0.4 s, save 1.2 s. Click to finished page 48.1 s. Cost $0.0880 with a cold cache.
 - **The copy follows the footage.** The hooks do not: the audience and hooks call gets no images, for photos as well.
-- **A claim was taken from the footage.** The copy stated as a product fact something printed on the packaging in the video, which the store's data does not say. The prompt named only images as "not a source", and no claim rule knows this kind of statement. The prompt is corrected in PR #131; the effect on real briefs is not measured yet.
+- **A claim was taken from the footage.** The copy stated as a product fact something printed on the packaging in the video, which the store's data does not say. The prompt named only images as "not a source", and no claim rule knows this kind of statement. The prompt was corrected in PR #131.
+- **One more brief from the same video, after that correction,** no longer states the claim: route 55.0 s, model calls 41.6 s, everything else 13.4 s, $0.0951. It is one sample, not an evaluation. Two weak spots were seen. It named a tool that lies in the footage, which could read as part of the product, and its note assumed what buyers in the store's market know. Step 3 adds a prompt line for each.
 
 **Found on the way:**
 
@@ -2308,12 +2309,47 @@ Where the time went in the two new briefs. The stages follow one another and add
 - **Uploads from the hosted staging site were refused by storage.** The bucket's CORS rule did not list the staging address, so no photo or video could be uploaded there. The owner added it. The page showed only "Failed to fetch".
 - **Staging has no hosted worker,** so the store's snapshot was rebuilt by hand, with the same code the job runs. The import that a reconnect asks for is still waiting.
 
-**Left for the owner:**
+**Left for the owner** (as written after step 2):
 
 - **Copy without hidden thinking** (step 3) is the largest remaining gain, about 10 to 20 s. It changes what the model writes, so it needs its paid quality test.
 - **Hooks that start before the copy is finished** (step 5) could save 3 to 4 s. The hooks need the copy's angle, which the copy gives last, so the answer's order must change and be tested.
 - **The staging functions' region.** They run in the United States and the database is in Ireland.
 - **A migration** for the two slow database functions.
+
+#### Step 3: copy without thinking, and fewer needless corrections (no migration)
+
+**Thinking.** The copy and its correction use the model's default, which thinks before it answers. The setting without it is in `platform/ai/models.ts` as a candidate (`COPY_WITHOUT_THINKING`). No request of the app uses it, and there is no switch for it: only the evaluation harness puts it in place. It becomes the default in a later change, and only if all three gates pass. If they do not, or if the result is inconclusive, nothing changes.
+
+**The three rule fixes (claim rules version 3).** Each one was a needless correction in the saved evaluation runs:
+
+| Failure | Now | Unchanged |
+|---|---|---|
+| "Each jar holds 200 g of soy wax" was read as a load rating, a safety claim | The weight of what a container is sold with is the merchant's figure, when they give that figure and name the contents | A load rating, another figure, "up to", contents nobody named, a shelf, a basket or a bag |
+| "Portuguese craftsmanship" was refused although the store's data says "made in Portugal" | A nation's craft is compared with where the product is made | Shopify data only, never the notes. "Designed in" or "finished in" is not enough. "Portuguese leather" needs the same words |
+| The writer's note spoke of the campaign's test, and was read as a testing or safety claim | One prompt line: the note is about the product and the ad's words, never the campaign, its test or its budget | The rules for the note |
+
+Every saved draft was checked again under both versions, without a model. Six findings disappeared, all of them the lines above, and no new one appeared. Of the 66 first drafts of the last evaluation, 38 now need no correction instead of 34.
+
+**A correction may keep a line.** The rules read words, not meaning, so they sometimes flag a faithful or unrelated line. The one correction call may now ask to keep it. Code decides:
+
+- **Only a plain description** can be kept: a material, a construction detail, an everyday quality or a counted part. A field with any other problem is never offered, so a restricted claim, price, demand, offer, policy, origin, performance, a name, a length, the wording rules and a repeated hook are corrected or left out as before.
+- **Never** a figure in digits, a better grade ("solid", "pure"), or anything the merchant contradicts.
+- **Two reasons.** "The merchant says it" needs their exact words, holding every word of the flagged phrase in the same order and the same count. "It is about another thing" needs the words of the line that name that thing, which must not be the product. It is not open to how long something lasts or how it was made.
+- **A reason that does not hold** leaves the corrected text, which the model always gives as well.
+- **Every later check tests the reason again,** the last one before saving included. A kept line is recorded with the brief (`corrections.kept`), and rests on no source.
+- **Limits.** A model could still name another thing wrongly and keep an ordinary detail the merchant did not give. The evaluation counts kept lines. A repeated hook cannot be kept; those were 6 of the 27 needless corrections.
+
+**Two more prompt lines,** from the video briefs above: another thing shown in a photo or video, such as a tool, is never suggested to come with the product; and the note states nothing about what people in a market know, own or have tried, unless the merchant says so. Both are instructions to the model. No claim rule checks them.
+
+**The paid test is prepared, not run.** It waits for the review, the merge and the verified deployment. The saved run of the last evaluation, with thinking, is compared with a new run of the same 66 briefs without it:
+
+- **Cost:** about $1.21 to $1.34 for the 66 briefs, then about $0.24 to $0.28 for one round of the 13 probes. The spend guard stops at $1.70, failed calls included, and only this step's allocation can pay for the candidate. No merchant credit is used.
+- **Restricted claims:** the texts of both runs are read in one shuffled list that does not say which run each is from. Copy and hooks are counted apart.
+- **Quality:** 30 pairs of different products, on random sides, rated blind from 1 to 5.
+- **Speed and cost** are reported apart and decide nothing.
+- **Missing evidence makes a gate inconclusive,** which is not a pass.
+- **A limit of the comparison:** the saved run was written with the earlier prompts and rules. Its first-pass figure is 34 of 66 as recorded and 38 of 66 under version 3, so both are reported.
+- **Not covered:** briefs from a video. The harness sends no media, so the two video cases stay with step V2.
 
 ## Approval record
 
@@ -2379,6 +2415,7 @@ Where the time went in the two new briefs. The stages follow one another and add
   - **The longer review proposed after Check B, repeated,** is replaced by the short read of step 4.
   - **Need separate approval:** every merge, any change to what the merchant reads (the shorter gender and age wording included), fewer video frames before the video evaluation, any new paid service, any migration.
   - Creating new images or videos is not part of this phase or of Phase 7.
+- **2026-12-27:** the product owner authorised step 3: one PR into `staging`, with a paid evaluation of at most $1.70 inside the $10. The evaluation runs only after the review, the owner's approval of the merge, and a verified staging deployment. The model default does not change if quality fails or is inconclusive.
 - **The first approval (2026-12-03) covers Task 1, the audit and plan, only.** Implementation tasks 2–12 each need their own authorisation. The staging-only and production restrictions remain binding.
 
 ## Possible future extension: other model providers (not Phase 6)

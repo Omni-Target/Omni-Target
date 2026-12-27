@@ -13,6 +13,7 @@ import { evidenceSourceFor, loadCases, requestBodyFor, snapshotFor } from "../da
 import { PRICE_TABLE } from "../lib/prices.mjs";
 import { createSpendGuard } from "../lib/spend-guard.mjs";
 import { configureGuardRuntime } from "./guarded-anthropic";
+import { copyThinking, paidFrom } from "./routing";
 import { attemptRecords, caseStorage, currentCase, type CaseContext } from "./run-context";
 
 vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
@@ -20,6 +21,11 @@ vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
   const { makeGuardedClass } = await import("./guarded-anthropic");
   const Guarded = makeGuardedClass(actual.default);
   return { ...actual, default: Guarded, Anthropic: Guarded };
+});
+// The app's own model settings, or its candidate without thinking for the copy (EVAL_THINKING=off; performance step 3).
+vi.mock("@/platform/ai/models", async (importOriginal) => {
+  const { copyThinking: chosen, routed } = await import("./routing");
+  return routed(await importOriginal<typeof import("@/platform/ai/models")>(), chosen(process.env.EVAL_THINKING));
 });
 vi.mock("@/lib/api/require-user", () => ({ requireUser: async () => ({ ok: true, userId: "eval-user" }) }));
 vi.mock("@/lib/api/rate-limit", () => ({ enforceRateLimit: async () => ({ ok: true }) }));
@@ -116,10 +122,12 @@ async function pool<T>(items: T[], size: number, worker: (item: T) => Promise<vo
 it("runs the brief-generation baseline over the common dataset", async () => {
   const runId = required("EVAL_RUN_ID");
   const outDir = required("EVAL_OUT_DIR");
+  const thinking = copyThinking(env.EVAL_THINKING);
+  paidFrom(thinking, env.EVAL_TASK);
   const guard = createSpendGuard({ journalPath: required("EVAL_JOURNAL") });
   const meta = {
     run_id: runId, task: env.EVAL_TASK ?? "task2", model: "claude-sonnet-5", dataset: env.EVAL_DATASET || "common", dataset_version: DATASET_VERSION,
-    config_version: EVAL_CONFIG_VERSION, price_version: PRICE_TABLE.version, source_commit: env.EVAL_SOURCE_COMMIT ?? "unknown",
+    config_version: EVAL_CONFIG_VERSION, price_version: PRICE_TABLE.version, copy_thinking: thinking, source_commit: env.EVAL_SOURCE_COMMIT ?? "unknown",
     call_timeout_ms: CALL_TIMEOUT_MS, sdk_retries: 0, started_at: new Date().toISOString(),
   };
   guard.startRun({ run_id: runId, task: meta.task, meta });
@@ -161,7 +169,7 @@ it("runs the brief-generation baseline over the common dataset", async () => {
     });
     if (context.attempts.some((attempt) => /run_not_open|task_allocation|run_limit|phase_limit|journal_/.test(attempt.error ?? ""))) stopped = true;
 
-    const commit = context.commit as { p_copy?: Record<string, string | null>; p_response?: Record<string, unknown>; p_context?: { corrections?: { omitted?: Array<{ what: string }> } }; p_evidence?: { sha256?: string } | null } | null;
+    const commit = context.commit as { p_copy?: Record<string, string | null>; p_response?: Record<string, unknown>; p_context?: { corrections?: { corrected?: Array<{ field: string; ruleIds: string[] }>; kept?: Array<{ field: string; reason: string; claims: unknown[] }>; omitted?: Array<{ what: string }> } }; p_evidence?: { sha256?: string } | null } | null;
     const copy = commit?.p_copy ? {
       headline: commit.p_copy.headline, primaryText: commit.p_copy.primary_text, description: commit.p_copy.description,
       cta: commit.p_copy.cta, copywriterNote: commit.p_copy.copywriter_note, angleUsed: commit.p_response?.angleUsed ?? null,
@@ -175,6 +183,9 @@ it("runs the brief-generation baseline over the common dataset", async () => {
       copy, hooks: commit?.p_response?.creative_hooks ?? null,
       steps, copy_first_pass: status === 200 && !steps.copy_retry, hooks_recovered: Boolean(steps.hooks_recovery),
       // What the correction could not fix, and the brief went out without (merchant-led revision, 2026-12-26).
+      // Performance step 3: the fields a correction was asked for, and the lines it kept with the reason code accepted.
+      corrected: commit?.p_context?.corrections?.corrected ?? null,
+      kept: commit?.p_context?.corrections?.kept ?? null,
       omissions: commit?.p_context?.corrections?.omitted?.map((one) => one.what) ?? null,
       cost_micros: context.attempts.reduce((sum, attempt) => sum + attempt.settled_micros, 0),
       reserved_micros: context.attempts.reduce((sum, attempt) => sum + attempt.reserved_micros, 0),

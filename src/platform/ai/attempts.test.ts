@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { costUsd, generationSummary, promptVersion, startGenerationRun, tokenFields } from "./attempts";
-import { MAX_TRANSIENT_RETRIES, MIN_ATTEMPT_MS, MODEL_BUDGET_MS, MODEL_PRICES, MODEL_STEPS, STEP_CONFIG } from "./models";
+import { COPY_WITHOUT_THINKING, MAX_TRANSIENT_RETRIES, MIN_ATTEMPT_MS, MODEL_BUDGET_MS, MODEL_PRICES, MODEL_ROUTING_VERSION, MODEL_STEPS, STEP_CONFIG } from "./models";
 
 // Pure parts of model access and the configuration's invariants (Phase 6, task 3; D5, D14).
 
@@ -98,6 +98,15 @@ describe("the configuration (D5, D14)", () => {
     expect(STEP_CONFIG.copy_retry).toMatchObject({ maxTokens: 4096, thinking: null, effort: null });
     expect(STEP_CONFIG.targeting).toMatchObject({ maxTokens: 4096, thinking: { type: "disabled" }, effort: null });
     expect(STEP_CONFIG.hooks_recovery).toMatchObject({ maxTokens: 1200, thinking: { type: "disabled" }, effort: null });
+  });
+
+  it("holds copy without thinking only as a candidate, which changes nothing else (performance step 3)", () => {
+    const off = { thinking: { type: "disabled" } };
+    expect(COPY_WITHOUT_THINKING.STEP_CONFIG).toEqual({
+      ...STEP_CONFIG, copy: { ...STEP_CONFIG.copy, ...off }, copy_retry: { ...STEP_CONFIG.copy_retry, ...off },
+    });
+    expect(MODEL_ROUTING_VERSION).toBe("routing-2026-12-05.sonnet");
+    expect(COPY_WITHOUT_THINKING.MODEL_ROUTING_VERSION).not.toBe(MODEL_ROUTING_VERSION);
   });
 
   it("fits every model budget inside its route's function limit, with room for the commit and the response", () => {

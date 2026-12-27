@@ -51,7 +51,7 @@ The commands inside the score and CI containers are `bin/stage-score.sh` and `bi
 
 ## Spending (D4, D12)
 
-The hard limits are $25 per run, $150 for Phase 6, and each task's own allocation (`config.mjs`). A journal keeps the allocations it began with; `ledger allocate` adds one approved later and never changes one it holds. The repeat of the Task 6 evaluation has $5 for all its runs together (`task6_repeat`). Before every model attempt, including retries, the run stage does three things:
+The hard limits are $25 per run, $150 for Phase 6, and each task's own allocation (`config.mjs`). A journal keeps the allocations it began with; `ledger allocate` adds one approved later and never changes one it holds. The repeat of the Task 6 evaluation has $5 for all its runs together (`task6_repeat`), and copy without thinking has $1.70 (`step3_thinking`). Before every model attempt, including retries, the run stage does three things:
 1. It counts the input tokens with Anthropic's token-counting endpoint.
 2. It reserves the worst case: the counted input at the dearest cache-write rate, plus the full output cap, which includes thinking.
 3. It writes the reservation to the journal, flushed to disk before the call.
@@ -108,6 +108,27 @@ The gateway may repeat a call once after a transient failure, so the most is 38 
 
 For every check probe with `probe run` and `probe score`. `probe all` also opens a connection to the staging pooler.
 
+## Copy without thinking (performance step 3)
+
+`EVAL_THINKING=off` puts the app's own candidate settings (`COPY_WITHOUT_THINKING` in `src/platform/ai/models.ts`) in place of the default for one run. The copy and its correction are then asked for without hidden thinking, and nothing else changes. It works only with `EVAL_TASK=step3_thinking`, so no other allocation can pay for it.
+
+The comparison is with a saved run that had thinking on. Nothing below calls a model except the two `run` lines, which need the owner's approval first:
+
+```sh
+bash evals/brief/bin/eval.sh ledger allocate          # once: adds the $1.70 to the journal
+EVAL_TASK=step3_thinking EVAL_THINKING=off EVAL_REPS_SYNTHETIC=2 bash evals/brief/bin/eval.sh run <candidate-run>
+EVAL_TASK=step3_thinking EVAL_THINKING=off EVAL_DATASET=task6-probes EVAL_CONCURRENCY=1 bash evals/brief/bin/eval.sh run <candidate-probes>
+bash evals/brief/bin/eval.sh paired sheets <baseline-run> <candidate-run>   # → .local/paired/<candidate-run>/
+bash evals/brief/bin/eval.sh paired verdict <baseline-run> <candidate-run>  # after both sheets are filled
+```
+
+- **`quality.md`** holds 30 pairs of different products, on random sides. The ratings, 1 to 5, go in `quality.csv`.
+- **`claims.md`** holds every accepted brief of both runs in one shuffled list. The reader marks 1 or 0 in `claims.csv` for a restricted claim in the copy, a restricted claim in the hooks, an invented audience and an implied accessory. The first two are the gate; the others are reported.
+- **`key.json`** says which text is from which run. Nobody opens it before both sheets are filled.
+- **The verdict** is `pass`, `fail` or `inconclusive`. A missing rating, an unread brief or a case that was not run makes it inconclusive. Time and cost are listed apart.
+- **The probes** are only read, with their own `sheets`. The gates are for the common dataset.
+- The sheets hold staging product text and never leave `.local/`.
+
 ## Commands
 
 ```sh
@@ -120,6 +141,7 @@ EVAL_TASK=task6_repeat EVAL_DATASET=task6-probes bash evals/brief/bin/eval.sh ru
 bash evals/brief/bin/eval.sh structure <run-id>       # Check A: each of the four answer formats, sent twice
 bash evals/brief/bin/eval.sh formats <structure-id> <run-id>  # Check A's verdict → .local/scores/<structure-id>/formats.json
 bash evals/brief/bin/eval.sh score <run-id>           # → .local/scores/<run-id>/aggregate.json
+bash evals/brief/bin/eval.sh paired sheets <baseline-run> <candidate-run>  # see "Copy without thinking"
 bash evals/brief/bin/eval.sh ledger summary           # update the committed amounts
 bash evals/brief/bin/eval.sh down
 bash evals/brief/bin/eval.sh ci                       # what Verify runs: no-network probe + scorer fixtures
