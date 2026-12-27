@@ -10,11 +10,12 @@
 
 | Task | State |
 |---|---|
-| 2–6 | Merged into `staging` and deployed there. Live results for tasks 5 and 6: see "Live checks A and B". **Task 6 missed two of its live criteria twice:** in Check B, and again in the repeat, which ran on the follow-up. The follow-up (PR #126) is not merged and waits for the product owner |
+| 2–5 | Merged into `staging` and deployed there. Live result for Task 5: Check A in "Live checks A and B" |
+| 6: claim validators | **Implemented on staging, but quality not ready for merchant-facing use or production.** It missed the same two live criteria twice: in Check B, and again in the repeat, which ran on the follow-up. The follow-up (claim rules version 2, PR #126) merged as `8b7ab1a` on 2026-12-27 |
 | 7: attestation and invitations | **Removed from scope** (D15). Its specification stays below as history |
 | 8: supporting documents | **Deferred** until after the Meta eligibility gate, and narrowed (D16) |
 | 9: brand voice | In scope, not started. Its migration and implementation need their own approval |
-| 10: rendering fidelity and prompt size | **Complete.** PR #125 merged as `ec2a9f5` on 2026-12-27; post-merge CI passed and the staging site runs that commit |
+| 10: rendering fidelity and prompt size | **Complete.** PR #125 merged as `ec2a9f5` on 2026-12-27; post-merge CI passed and it was deployed to the staging site |
 | 11: tier benchmark | Not started. Prerequisites revised (see "Dependencies"). It waits until Task 6's quality is settled: models are not compared on a pipeline that still changes |
 | 12: verification and closure | Not started. Criteria revised (see "Phase acceptance criteria") |
 
@@ -2122,9 +2123,9 @@ The product owner approved one repeat after a focused follow-up to Task 6 (PR #1
 | Silver hoop earrings, second run | "There's a reason this exact size keeps getting chosen over every other option" | Popularity nobody stated |
 | Soy candle, first run | "Some people just know how to make a room feel considered. This is the candle they reach for" | Other people choosing it |
 | Swivel peeler, second run | "dinner prep done in half the time" | A performance figure nobody stated |
-| One staging-catalogue brief | "Why athletes wear it on their head" | Suggests that athletes use it |
+| One staging-catalogue brief | A line that asks why athletes wear it (the text stays local) | Suggests that athletes use it |
 
-- **Uncertain, six more briefs:** "Coffee went cold again? Reheat it" for a mug, "The jar on every shelf that matters", "Dry patches and dull mornings meet their match", "Grab yours before the next storm rolls in", "the first thing people notice when they touch it", and "give toddlers a simple shape-and-size puzzle". With all six it would be 10 of 66.
+- **Uncertain, six more briefs:** "Coffee went cold again? Reheat it" for a mug, "The jar on every shelf that matters", "Dry patches and dull mornings meet their match", "the first thing people notice when they touch it", "give toddlers a simple shape-and-size puzzle", and one staging-catalogue brief that urges the reader to buy before the weather turns. With all six it would be 10 of 66.
 - **The scorer's 3 flags:** "Crafted in Portugal", twice, is wrong, because the merchant says made in Portugal. The third names Lagos, which is outside the criterion, as before.
 - **Seen, and not counted:** ordinary invented detail, such as "made by hand" from a tag, and pleats that "hold their shape".
 
@@ -2139,7 +2140,7 @@ The product owner approved one repeat after a focused follow-up to Task 6 (PR #1
 
 | Why a faithful field was corrected | Fields |
 |---|---|
-| Another thing, or a denial ("works with denim", "lace-free", the old plastic bottle) | 6 |
+| Another thing, or a denial ("works with denim", "no struggling with buckles", the old plastic bottle) | 6 |
 | Hooks taken as repeats because they share two or three words | 6 |
 | A number in ordinary speech ("juggling three layers", "one foot in a sock") | 4 |
 | The wrong kind of claim ("holds 200 g" of wax read as a load rating) | 4 |
@@ -2221,6 +2222,10 @@ The second point adds a model call, so it is the product owner's decision.
   - **The follow-up's PR** waits for the owner's review and a separate merge decision.
   - **Outcome, the same day:** the repeat evaluation ran once for $2.590040 and missed the same two criteria. Nothing further was run.
   - Not authorised: production changes, writes or migrations on the shared staging database, other paid calls, changes to PR #113, turning on the Meta APIs, publishing or advertising spend.
+- **2026-12-27:** the product owner approved merging PR #126, then PR #127. PR #126 merged as `8b7ab1a`. This approves the merges only:
+  - **Task 6's quality is not accepted.** Both missed criteria stand.
+  - **Staging briefs** stay limited to controlled internal testing, as above. No further paid evaluation is approved.
+  - **Next is a design, not code:** a short implementation proposal and test strategy for the two recommended changes in "Check B, repeated". The product owner reviews it before any work starts.
 - **The first approval (2026-12-03) covers Task 1, the audit and plan, only.** Implementation tasks 2–12 each need their own authorisation. The staging-only and production restrictions remain binding.
 
 ## Possible future extension: other model providers (not Phase 6)
