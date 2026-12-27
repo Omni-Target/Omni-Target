@@ -1685,7 +1685,13 @@ Each uses words the merchant or this brief already has, so none adds a character
 - **Support** is the Shopify product data saying the same: any verb of making, in that place. The notes alone, another place, the country of a town, a sale there or a design there do not support it. Finishing work ("painted", "glazed", "dyed") is its own statement, so "finished in Italy" never supports "made in Italy".
 - **A place that is not where the product was made** is no origin: "for slow mornings in Nakuru", "inspired by Oaxaca", "ships from Nakuru", "Oxford blue".
 - **"In" followed by something else** is no origin either: a material, a colour, a form, a number or a time ("Made in Small Batches", "Cast in Bronze"). A title-case headline writes these with a capital too, so `claim-rules.ts` names those kinds of word.
-- **Limits.** A name is told by its capital, so a place the model writes in lower case is found only when it is a listed country or city. "Blown in Murano glass" and "Nakuru-made" are not read as origins. In a title-case headline, an unusual word after "in" can be taken for a place; that costs the one line.
+- **Those words are also part of places' names,** so one of them alone decides nothing. "Black Forest", "Orange County", "Green Bay" and "High Wycombe" each hold a word that is not ordinary, and are places. "Small Batches", "Matte Black" and "Soft Merino" hold none, and are not. A colour or a material after a name makes it a look ("Oxford Blue", "Carrara Marble"), except after a word that only opens a place's name ("Cape Coral", "County Down").
+- **This does not find every origin.** What it misses:
+  - *Lower case:* a name is told by its capital, so "hand-thrown in nakuru" is found only when the place is a listed country or city.
+  - *Hyphens and compounds:* "Nakuru-made", "Kenya-made" and "Blown in Murano glass".
+  - *Other wordings:* "made with love in Nakuru", "made near Nakuru", "hand-thrown at our Nakuru studio", and "sourced from" or "designed in" a place that is not listed.
+  - *Names of ordinary words only:* "Made in Orange", "Made in Silver Spring"; and names with a colour or a material after another word, as in "East Walnut Hills".
+- **It can also take an ordinary phrase for a place** in a title-case headline: "Pressed in Place", "Made in Perfect Harmony". That costs the one line.
 
 **Care statements** (product owner, 2026-12-27). The merchant must state them, and their source is read like any ordinary statement's:
 
@@ -1753,7 +1759,7 @@ Before this change the economics and the assessment ran after every model call, 
 - **What the record says** (`brief_data.decisionContext`): `complete` or `partial`; the topics the models were given; the topics this brief shows that arrived too late for them; the steps that read them; and how long the decisions took. A variation that reuses its audience lists the copy step only, because its hooks were written earlier.
 - **A later failure never changes the readiness.** The verdict and the readiness are settled from the recorded economics run and the store's own data, before the guidance and before the assessment is recorded (`assessment-service.ts`). `brief_data.assessment.failed_steps` names what failed after them:
   - *`guidance`:* the readiness is recorded without it. The brief says that the places, channels and interests could not be worked out, and the models are told that they do not have them.
-  - *`recording`:* the brief keeps the readiness and the guidance, without a record ID. The evidence package says `not_recorded`.
+  - *`recording`:* the brief keeps the readiness and the guidance, without a record ID. The evidence package says `not_recorded`. **The brief goes ahead, and the merchant is not told** that the audit record is missing: only the saved brief, its package and the server log say so.
   - The product stays as eligible as it was, for this brief and for "Retry hooks", and a budget that was held stays held. A failure before the readiness is settled still allows no brief.
   - Any caller of `assessAndRecordProduct` gets an error in each case. The Meta recommendation (off) still reports `assessment_unavailable`.
 - **How often the 15 seconds run out is not known.** It depends on live database and Meta response times, so no offline run can measure it. `decidedAfterMs` makes it measurable from the first staging briefs.
@@ -1842,6 +1848,8 @@ Under the first version of this PR, 15 passed unchanged and the other 38 depende
 
 **Second review (2026-12-27).** Two corrections: a failure after the readiness was settled replaced it with "could not be assessed", and an origin in a place that was not listed passed. After them the replay gives the same findings for every brief.
 
+**Independent review (2026-12-27).** The origin correction had brought in a regression: a name was dropped when its first word, or any colour or material in it, was on the list of ordinary words. "Handmade in Black Forest" and "Made in Orange County" had been caught before it and then passed, even where Shopify said "Made in China". Now a name is dropped only when all its words are ordinary. A shorter form of a name counts as support only when it is a name itself, so "made in orange and blue" does not support "Made in Orange County". On 73 real place names, most with such a word, the earlier version missed 60 and this one misses 3. The replay's findings are again the same.
+
 **The approved live evaluation has not run.** When it is authorised, measure these separately:
 
 | Measure | How |
@@ -1872,7 +1880,17 @@ Under the first version of this PR, 15 passed unchanged and the other 38 depende
 |---|---|
 | `src/modules/{creative,intelligence,briefs,meta-recommendation}`, `src/platform/boundaries.test.ts` | 22 files, 770 passed |
 | `src/app/api/{campaigns,economics}`, `src/lib/campaigns`, `src/components/campaigns`, `evals/brief`, three `src/lib` files | 34 files, 538 passed |
-| The new and changed tests on the code before the corrections | 34 fail |
+| The new and changed tests on the code before the corrections | 35 fail: 32 for the two corrections, and 3 only because a label in the prompt was renamed |
+| `tsc --noEmit`; ESLint on the changed files | Clean |
+| `pnpm build`, full unit and database suites | Left to CI on the pull request |
+
+**Verification (local, after the independent review):** the affected tests only.
+
+| Check | Result |
+|---|---|
+| `src/modules/{creative,briefs}`, `src/lib/campaigns` | 28 files, 761 passed |
+| `src/app/api/campaigns`, `evals/brief` | 13 files, 363 passed |
+| The new tests on the code before this fix | 17 fail |
 | `tsc --noEmit`; ESLint on the changed files | Clean |
 | `pnpm build`, full unit and database suites | Left to CI on the pull request |
 
@@ -1914,6 +1932,7 @@ Passing tests show that the rules and the flow do what this section says. They d
   - **Omissions are shown** to the merchant, and **financial figures stay out of the prompts.**
   - No migration, database access, model call, merge or deployment is authorised by this. The $5 structured-output check and the $10 evaluation each need their own approval, and A1 to A3 stay separate.
 - **2026-12-27:** the product owner authorised two final corrections on the same branch, and nothing else: the readiness survives a later failure, and origins are found in places that no list holds. No rule about which products get a brief changed. PR #122 stays open for independent review.
+- **2026-12-27:** after the independent review, the product owner authorised the fix of the origin regression on the same branch, and nothing else. The readiness, the merchant notices and the accepted sources did not change. PR #122 stays open for independent review.
 - **The first approval (2026-12-03) covers Task 1, the audit and plan, only.** Implementation tasks 2–12 each need their own authorisation. The staging-only and production restrictions remain binding.
 
 ## Possible future extension: other model providers (not Phase 6)
