@@ -11,6 +11,7 @@
     "task5": 5,
     "task6": 10,
     "task6_repeat": 5,
+    "step3_thinking": 1.7,
     "task9": 5,
     "task10": 5,
     "task11": 50,
@@ -86,15 +87,36 @@
       "cost_usd": 1.85101,
       "open_reservations_usd": 0,
       "status": "ended"
+    },
+    {
+      "run_id": "step3-no-thinking-20261227",
+      "task": "step3_thinking",
+      "model": "claude-sonnet-5",
+      "started_at": "2026-12-27T15:15:22.826Z",
+      "attempts": 162,
+      "cost_usd": 1.290517,
+      "open_reservations_usd": 0,
+      "status": "ended"
+    },
+    {
+      "run_id": "step3-no-thinking-probes-20261227",
+      "task": "step3_thinking",
+      "model": "claude-sonnet-5",
+      "started_at": "2026-12-27T15:21:07.281Z",
+      "attempts": 32,
+      "cost_usd": 0.239634,
+      "open_reservations_usd": 0,
+      "status": "ended"
     }
   ],
   "totals": {
-    "phase_usd": 6.75769,
+    "phase_usd": 8.287841,
     "by_task_usd": {
       "task2": 2.030358,
       "task5": 0.244494,
       "task6": 1.892798,
-      "task6_repeat": 2.59004
+      "task6_repeat": 2.59004,
+      "step3_thinking": 1.530151
     }
   }
 }
