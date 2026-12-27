@@ -42,6 +42,8 @@ import {
 import { buildGenerationContext, productIdForName } from "@/lib/campaigns/insights";
 import { buildBriefPdfPayload, buildBriefText } from "@/lib/campaigns/brief";
 import { omissionLines } from "@/lib/brief-omissions";
+import { merchantChecks } from "@/lib/meta-confirmation";
+import { useMetaConfirmation } from "@/components/campaigns/meta-confirmation";
 import { parseBriefEconomics, type BriefEconomics } from "@/lib/brief-economics";
 import { parseBriefAssessment, type BriefAssessment } from "@/lib/brief-assessment";
 import {
@@ -106,6 +108,7 @@ function CampaignsContent() {
   const [errorMsg, setErrorMsg] = useState("");
   // What Meta's rules say about the product, asked before a new brief is written; and the brief that is waiting for it.
   const metaCheck = useMetaCheck();
+  const metaConfirmation = useMetaConfirmation();
   const [waitingBrief, setWaitingBrief] = useState<{ productName: string; overrides?: GenerationOverrides } | null>(null);
   const [showBuyCredits, setShowBuyCredits] = useState(false);
   const [pendingRecovery, setPendingRecovery] = useState<PendingGeneration | null>(null);
@@ -608,6 +611,7 @@ function CampaignsContent() {
           tone: activeTone,
           aiInsights: data.aiInsights,
           saved: { corrections: data.briefData?.corrections },
+          metaChecks: merchantChecks(data.briefData),
         };
         const next = isRegeneration ? [...prev, entry] : [entry];
         setSelectedVariationIndex(next.length - 1);
@@ -727,6 +731,7 @@ function CampaignsContent() {
         creative_hooks: hooks,
       });
       setProductAiInsights((current) => updateInsights(current));
+      if (currentVersionId) metaConfirmation.hooksChanged(currentVersionId);
       setVariations((current) => current.map((variation, index) =>
         index === selectedVariationIndex
           ? { ...variation, aiInsights: updateInsights(variation.aiInsights), saved: { ...variation.saved, recovered_creative_hooks: hooks, recovered_hooks_evidence: { omitted: result.omitted } } }
@@ -1100,6 +1105,10 @@ function CampaignsContent() {
               isFinalizing={isFinalizingBrief}
               errorMsg={errorMsg}
               leftOut={omissionLines(variations[selectedVariationIndex]?.saved, productName, variations[selectedVariationIndex]?.aiInsights?.creative_hooks)}
+              confirmation={campaignId && currentVersionId ? {
+                checks: variations[selectedVariationIndex]?.metaChecks ?? [], confirmed: metaConfirmation.isConfirmed(currentVersionId, false),
+                busy: metaConfirmation.busy, error: metaConfirmation.error, onConfirm: () => void metaConfirmation.confirm(campaignId, currentVersionId),
+              } : undefined}
               hooks={
                 variations[selectedVariationIndex]?.aiInsights?.creative_hooks ??
                 effectiveAiInsights?.creative_hooks

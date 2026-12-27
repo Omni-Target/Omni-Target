@@ -39,12 +39,15 @@ export function CreativeHooksCard({
   generationStatus,
   onRetry,
   retryError,
+  locked = false,
 }: {
   hooks?: CreativeHook[];
   loading?: boolean;
   generationStatus?: "generated" | "fallback";
   onRetry?: () => void;
   retryError?: string | null;
+  /** Not to be copied yet: the merchant has something to confirm first. */
+  locked?: boolean;
 }) {
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
 
@@ -203,7 +206,8 @@ export function CreativeHooksCard({
                       idx
                     )
                   }
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-medium text-subtle-foreground hover:bg-surface hover:text-foreground"
+                  disabled={locked}
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-medium text-subtle-foreground hover:bg-surface hover:text-foreground disabled:pointer-events-none disabled:opacity-55"
                 >
                   {isCopied ? (
                     <>

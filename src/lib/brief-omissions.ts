@@ -31,6 +31,8 @@ const WORDING: Readonly<Record<string, string>> = {
   copy_text_missing: "It was not finished.", hook_text_missing: "It was not finished.",
 };
 const TOO_LONG = "It was too long for its place.";
+/** A wording rule of Meta's for this product, whichever it was. */
+const META_RULE = "Meta's rules for this product do not allow the wording.";
 
 const FIELDS: ReadonlyMap<string, string> = new Map(Object.entries({
   headline: "the headline", primaryText: "the primary text", description: "the description", copywriterNote: "the note on this approach",
@@ -89,8 +91,9 @@ export function omissionLines(brief: SavedOmissions | null | undefined, productN
       if (said.length) add(reason, whole ? `${place}, which said ${quote(said)}` : `${quote(said)} in ${place}${now}`);
     }
     if (!claims.length) {
-      const rule = array(omission.ruleIds).find((id): id is string => typeof id === "string" && Object.hasOwn(WORDING, id));
-      add(rule ? WORDING[rule] : TOO_LONG, whole ? place : `part of ${place}${now}`);
+      const ids = array(omission.ruleIds).filter((id): id is string => typeof id === "string");
+      const rule = ids.find((id) => Object.hasOwn(WORDING, id));
+      add(ids.some((id) => id.startsWith("meta_")) ? META_RULE : rule ? WORDING[rule] : TOO_LONG, whole ? place : `part of ${place}${now}`);
     }
   }
 

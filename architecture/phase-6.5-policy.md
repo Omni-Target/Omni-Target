@@ -2630,7 +2630,7 @@ Before a new brief is written, the brief page asks whether Meta's rules let the 
   2. It assesses the product through the assessment service. If the product has no stored evidence, or has changed since, it stores the evidence once (0070) and assesses exactly that.
   3. It puts the result into words (`outcome.ts`). The links, questions and options are the active ruleset's own.
 - **What it never does:** call a model, write a brief, touch a credit, or say that Meta approved anything. If any part fails, the outcome is "unavailable", never a pass.
-- **This is not the gate.** It explains the rules on the page. The brief routes themselves do not refuse a product until the gate and migration 0072 are released together.
+- **This is not the gate.** It explains the rules on the page. The brief routes refuse a product only once the gate and migration 0072 are released together: see "The brief gate".
 
 | Outcome | What the merchant can do |
 |---|---|
@@ -2647,7 +2647,57 @@ Before a new brief is written, the brief page asks whether Meta's rules let the 
 | Check unavailable | Try again in a few minutes |
 
 - **Answers:** each is recorded with the person and the database's time. It stops counting when the product's facts or the question change, or after 12 months, and the question is then asked again with the reason. An answer can be withdrawn at any time.
-- **Wording rules (RA-5):** a result with a wording rule can now be kept when code checks the rule (five rules) or the merchant is asked to (three rules). `limits.ts` holds this for the recommendation and the check. Checking the brief's wording, and recording the merchant's confirmation, come with the gate.
+- **Wording rules (RA-5):** a result with a wording rule can now be kept when code checks the rule (five rules) or the merchant is asked to (three rules). `limits.ts` holds this for the recommendation and the check. Checking the brief's wording, and recording the merchant's confirmation, are part of the gate.
+
+#### The brief gate (owner decisions RA-2, RA-5 and RA-7, 2026-12-27; migration 0072)
+
+Built and tested, not released. Nothing in this section is live until the owner approves the exact pull request and the release window. Parts of PR #113 were reviewed against today's code and reused; PR #113 itself is not merged.
+
+**What it does.** No brief, variation or hooks retry reaches a model or a credit unless the product's recorded assessment, of exactly the evidence the brief is written from, allows a Meta ad.
+
+| Step | New brief and variation | Hooks retry |
+|---|---|---|
+| Before any model call, economics run or debit | The ruleset is ready; the brief's draft package is stored and assessed; the limits can be kept in the shop's own country | The brief records an assessment; the ruleset is ready; the brief's own package passes now, under the same limits |
+| While writing | The models are told the wording rules and the minimum age. The text is checked with the brief's other rules, in the one correction it already had | The same |
+| After the last model call | The same package is assessed again. A different answer saves nothing | The same |
+| When saving | The database makes its own check, under its locks (0071), and refuses a brief without an assessment (0072) | `save_recovered_hooks` makes the same check (0072) |
+
+- **A refusal is final and free:** coded, `charged: false`, nothing saved. The codes and their words are in `src/platform/ai/failures.ts`. No message says that Meta approved or refused anything.
+- **A product that synced while its draft was built** is drafted again once for a new brief. A variation is of its original package, so it is refused.
+- **Limits** (`meta-gate/constraints.ts`): the minimum age raises the lower end of the audience and never the upper; places outside the limits are taken out of the audience and the location advice, and the models are not told of them. A last check reads the objects that are about to be saved.
+- **The record:** each version keeps the assessment's ID, key and decision in columns, and the limits, what they changed and the ruleset in `brief_data.policy`. A trigger stops anyone changing them afterwards.
+
+**Wording rules (RA-5).** Code checks five of the eight, on every text of the ad: disease cures, weight loss from wearing alone, health claims for cannabis, a weapon offered, alcohol shown. "Checked" means only that none of the listed English wording was found. Three turn on meaning or on the picture. For those:
+
+1. The model is told the rule, and the brief records that it was not checked (`brief_data.policy.merchant_checks`).
+2. The review step, the brief page, the copied text and the PDF name it.
+3. The merchant confirms it before copying, downloading or finishing the brief (`POST /api/campaigns/[id]/acknowledge`). The database records the rules, the person and the time, once. New hooks clear the confirmation.
+4. It is always described as the merchant's own check, never as Omnitarget's check or Meta's approval.
+
+**Older briefs (RA-7).**
+
+| Saved brief | Read | Vary | Retry hooks |
+|---|---|---|---|
+| Before evidence packages were stored | Yes | No: start a new brief | No |
+| With a package, before the gate | Yes | Yes: the variation is checked like a new brief | No |
+| Since the gate | Yes | Yes | Yes |
+| Any, once Shopify has updated the product | Yes | No: start a new brief | No |
+
+The last row covers any update Shopify reports for the product, a stock change included, because the assessment is of the product as it was read.
+
+**The semantic review (PR #126).** That record recommended one more model call that reads the finished ad for meaning; its design (approach C) is on hold. The gate does not need it and adds no model call. The five checks are ordinary code inside the existing correction, and RA-5 gives the three rules of meaning to the merchant. If approach C is approved later, it can suggest an answer to those three; it would not replace the merchant's confirmation or this gate.
+
+**Closed for good:** `/api/store/insights` now answers 410 like `/api/generate-brief`. A search found no caller of either in the app, so `LEGACY_AI_ENDPOINTS_ENABLED` is removed.
+
+**Cost in time.** The gate adds database reads before the first model call (the `eligibility` stage of the timing line) and beside the wait for the records after the last. It has not been measured on staging; the first gated brief's timing line will show it.
+
+**Release order.** 0072 and the application need each other: the application before it cannot save a brief once 0072 is applied, and the one after it cannot save hooks or confirmations without it.
+
+1. The owner's Meta check is on for staging (`POLICY_OWNER_API_ENABLED`), so that a product that needs an answer can get one.
+2. The owner approves the exact commit and a window in which nobody makes a brief on staging. CI is green on that commit, and a fresh backup is verified.
+3. Apply 0072, then merge at once: the merge deploys staging. In between, an old page could still spend a model call on a brief that cannot be saved. It would not be charged.
+4. Check the refusals and holds, which call no model: a prohibited product, one that needs an answer, one without a category, an unsupported platform, the older briefs in the table above, and both retired endpoints. The missing, invalid and expired rulesets are proved by the automated tests only, because making them happen on staging would mean changing the ruleset.
+5. Until a gated brief is saved, 0072 can be taken back with its down script and the merge reverted. **The first saved brief is the point of no return:** the down script then refuses, and a fault is fixed forward. That brief is a paid call and needs its own approval.
 
 #### Where hardening could go later
 
@@ -2788,7 +2838,7 @@ A brief rests on a policy assessment, and the assessment on the shop's catalogue
   | C5 answers | the product's answer rows differ, or an answer that counted has expired |
   | C6 authorisations | the shop's authorisation rows differ, or one that counted has expired |
 
-**Known limitation until PR F.** No caller sends `p_policy` yet. The commit takes the locks but compares nothing, so a new brief generated before a redaction that names no workspace can still be saved after it, as before 0071. PR F (0072) sends `p_policy` and makes it mandatory.
+**Known limitation until 0072 is applied with the gate.** No caller sends `p_policy` before that. The commit takes the locks but compares nothing, so a new brief generated before a redaction that names no workspace can still be saved after it, as before 0071. PR F (0072) sends `p_policy` and makes it mandatory.
 
 **Not in PR E, each a separate follow-up:**
 - a late catalogue page can bring back a product that was deleted (a defect that predates PR E; page retries stay off until it is fixed);
@@ -3023,6 +3073,6 @@ A brief rests on a policy assessment, and the assessment on the shop's catalogue
   Still separately gated: turning on either API family; applying 0070 to 0072, including when (OA-6); merging PR #113; Phase 6 Task 5; anything on production.
 - **2026-12-27 (eligibility gate decisions):** The product owner approved RA-2, RA-4, RA-5, RA-7, OA-4, OA-5 and OA-6.
   - **Applied to staging the same day:** 0070, 0070a and 0071, in that order. Before: a verified off-site backup (`20261227T161328Z-gh52135715495-1`), a restore test that matched, green CI on the exact commit, and an up, down and up rehearsal on a local database. After: the catalogue matched the rehearsal with no difference, and no row changed except the three migration records. Saving a brief, a repeated save, a variation and evidence capture were checked in transactions that were rolled back, and a real one-product Shopify sync succeeded.
-  - **Built:** the merchant's Meta check, off by default.
+  - **Built:** the merchant's Meta check, off by default; and the brief gate with 0072, not merged, applied or deployed (see "The brief gate").
 
   Still separately gated: turning on `POLICY_OWNER_API_ENABLED` on staging; merging the gate; applying 0072; the first gated brief; the Meta recommendation; anything on production. PR #113 stays open and unmerged as a reference.

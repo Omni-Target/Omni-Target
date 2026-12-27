@@ -8,8 +8,9 @@
  *   TEST_DATABASE_URL=postgresql://...@127.0.0.1:5432/postgres pnpm test:db
  */
 import { randomUUID } from "node:crypto";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import pg from "pg";
+import { activeRuleset, briefInputs, retireActiveRuleset } from "./policy-fixture.mjs";
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url) throw new Error("TEST_DATABASE_URL is required. Provision a throwaway database with supabase/provision.mjs first.");
@@ -79,16 +80,30 @@ const grantIntent = (charge, { plan = "starter", creditable = true, status = "AC
   call("grant_intent_purchase", "shopify", charge, plan, status, false, creditable, 9, "USD", new Date().toISOString(), {});
 const recordShopPurchase = (shop, charge, { at, creditable = true, credits = 3, kind = "one_time", plan = "starter" } = {}) =>
   call("record_shop_purchase", shop, charge, kind, plan, credits, "ACTIVE", false, creditable, 9, "USD", at ?? new Date().toISOString(), {});
-const commit = (ws, actor, { requestId = randomUUID(), hash = "h", campaignId = null, product = "Lamp" } = {}) =>
-  call("commit_brief_generation", ws.id, actor, requestId, hash, campaignId,
+let ruleset;
+beforeAll(async () => { ruleset = await activeRuleset(q); });
+/** One stored package and assessment per workspace: the gate is not under test here. */
+const inputs = new Map();
+async function inputsOf(ws) {
+  if (!inputs.has(ws.id)) {
+    inputs.set(ws.id, q("select shop_key from public.shops where id = $1", [ws.shop])
+      .then(([{ shop_key: key }]) => briefInputs(q, { key, workspace: ws.id, actor: ws.owner }, ruleset)));
+  }
+  return inputs.get(ws.id);
+}
+async function commit(ws, actor, { requestId = randomUUID(), hash = "h", campaignId = null, product = "Lamp" } = {}) {
+  const { evidence, policy } = await inputsOf(ws);
+  return call("commit_brief_generation", ws.id, actor, requestId, hash, campaignId,
     { product_name: product, product_description: "d", campaign_goal: "sales", product_price: "10" },
-    { headline: "H", primary_text: "P", description: "D", cta: "Buy", copywriter_note: "n" }, {}, { ok: true });
+    { headline: "H", primary_text: "P", description: "D", cta: "Buy", copywriter_note: "n" }, {}, { ok: true }, evidence, JSON.stringify(policy));
+}
 
 afterAll(async () => {
   // Invariant over every workspace these tests created: its balance equals its ledger total.
   const drift = await q(`select a.workspace_id from public.credit_accounts a
     left join (select workspace_id, sum(quantity) total from public.credit_ledger group by workspace_id) l using (workspace_id)
     where a.workspace_id = any($1::uuid[]) and a.balance <> coalesce(l.total, 0)`, [created]);
+  await retireActiveRuleset(q);
   await pool.end();
   expect(created.length).toBeGreaterThan(30);
   expect(drift).toEqual([]);

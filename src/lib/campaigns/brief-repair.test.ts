@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CopyOutput, HookOutput } from "@/modules/creative/output-schema";
 import { claimEvidenceFromSnapshot } from "@/modules/briefs/evidence-package/claim-evidence";
 import { applyCorrections, correctionRequest, openDraft, pruneBrief, reviewBrief, reviewOutcome, type BriefDraft, type BriefRules } from "./brief-repair";
+import { BriefContentError } from "./generation-errors";
 
 /** Targeted correction (Phase 6, task 6; owner decision 2026-12-26): one bad line never costs the merchant the rest of the brief. */
 const TITLE = "Ember Oak Desk";
@@ -262,6 +263,35 @@ describe("a restricted word in the product's title costs neither the headline no
     const lines = LINES.map((hook) => ({ ...hook, on_screen_text: "Lab-tested to last" }));
     const rules = rulesFor("Vegan Leather Bag", "A bag.");
     expect(pruneBrief(openDraft({ ...PLAIN, headline: "Vegan Leather Bag" }, lines, rules), rules)).toMatchObject({ usable: false });
+  });
+});
+
+describe("Meta's wording rules (OT-ONEOFF-01; owner decision RA-5)", () => {
+  const META: BriefRules = { ...RULES, meta: { textRules: ["no_wearable_only_weight_claims", "no_inferiority_statements"], minimumAge: 18 } };
+  const CLAIM = "Lose weight just by wearing it.";
+
+  it("are checked on every text of the ad with its other rules, and only when the product has them", () => {
+    const one = draft({ primaryText: `${COPY.primaryText} ${CLAIM}`, copywriterNote: CLAIM }, withHook(1, { visual_cue: CLAIM }));
+    const meta = (rules: BriefRules) => reviewBrief(one, rules).problems.filter((problem) => problem.ruleId.startsWith("meta_"));
+    // The note is for the merchant and is no part of the ad.
+    expect(meta(META).map(({ field, ruleId }) => [field, ruleId])).toEqual([["primaryText", "meta_no_wearable_only_weight_claims"], ["hook_2.visual_cue", "meta_no_wearable_only_weight_claims"]]);
+    expect(meta(META)[0].message).toContain("Do not say or suggest that wearing the product is enough to lose weight.");
+    expect(meta(RULES)).toEqual([]);
+  });
+
+  it("cost the brief only the sentence or the hook that breaks one", () => {
+    const result = pruned(draft({ primaryText: `${COPY.primaryText} ${CLAIM}` }, withHook(1, { primary_text_hook: CLAIM })), META);
+    expect(result.draft).toMatchObject({ copy: { primaryText: COPY.primaryText }, hooks: [HOOKS[0], HOOKS[2]] });
+    expect(Object.fromEntries(result.omitted.map(({ field, ruleIds }) => [field, ruleIds.some((id) => id.startsWith("meta_"))]))).toEqual({ primaryText: true, hook_2: true });
+  });
+
+  it("refuse the brief, as Meta's rules and not as a style problem, when nothing usable is left", () => {
+    const result = pruneBrief(draft({ primaryText: CLAIM }), META);
+    expect(result.usable).toBe(false);
+    const { problems } = result as Extract<typeof result, { usable: false }>;
+    // What the merchant did not state comes first: they can add it to the product.
+    expect(BriefContentError.from(problems.filter((problem) => !problem.claim)).code).toBe("policy_constraint_violation");
+    expect(BriefContentError.from(reviewBrief(draft({ headline: "A certified oak desk" }), META).problems).code).toBe("claims_unsupported");
   });
 });
 

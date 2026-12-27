@@ -15,7 +15,8 @@ const params = {
   p_copy: {},
   p_context: {},
   p_response: {},
-  p_evidence: null,
+  p_evidence: { sha256: "a".repeat(64), canonical: "{}" },
+  p_policy: { assessment_id: "00000000-0000-4000-8000-0000000000a1", assessment_key: "e".repeat(64), constraints: [], answer_ids: [], authorisation_ids: [] },
 };
 
 describe("commitBriefGeneration", () => {
@@ -24,14 +25,21 @@ describe("commitBriefGeneration", () => {
     from.mockReset();
   });
 
-  it("sends the sealed evidence package with the commit, and rethrows a package from another shop as its own code (task 4)", async () => {
+  it("sends the sealed package and its policy assessment, and rethrows the commit's own refusals as their codes (task 4; 0071)", async () => {
     rpc.mockResolvedValue({ data: { campaignId: "campaign-1", versionId: "version-1" }, error: null });
-    const evidence = { sha256: "a".repeat(64), canonical: "{}" };
-    await commitBriefGeneration({ ...params, p_evidence: evidence });
-    expect(rpc).toHaveBeenCalledWith("commit_brief_generation", expect.objectContaining({ p_evidence: evidence }));
+    await commitBriefGeneration(params);
+    expect(rpc).toHaveBeenCalledWith("commit_brief_generation", expect.objectContaining({ p_evidence: params.p_evidence, p_policy: params.p_policy }));
 
-    rpc.mockResolvedValue({ data: null, error: { message: "evidence_package_scope", code: "P0001" } });
-    await expect(commitBriefGeneration({ ...params, p_evidence: evidence })).rejects.toThrow(/^evidence_package_scope$/);
+    const log = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      for (const message of ["evidence_package_scope", "policy_gate_changed"]) {
+        rpc.mockResolvedValue({ data: null, error: { message, code: "P0001", details: "c3_facts" } });
+        await expect(commitBriefGeneration(params)).rejects.toThrow(new RegExp(`^${message}$`));
+      }
+      expect(log).toHaveBeenCalledWith(expect.stringContaining("policy_gate_changed"), { check: "c3_facts" });
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it("returns the atomic RPC result", async () => {

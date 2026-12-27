@@ -15,6 +15,7 @@
 import { z } from "zod";
 import type { BriefPDFParams } from "./brief-pdf-types";
 import { MAX_OMISSION_LINE, MAX_OMISSION_LINES } from "./brief-omissions";
+import { MAX_MERCHANT_CHECK, MAX_MERCHANT_CHECKS } from "./meta-confirmation";
 
 export const MAX_PDF_BODY_BYTES = 512 * 1024;
 
@@ -87,6 +88,7 @@ const briefPdfParamsSchema = z.looseObject({
   campaignGoal: text(200),
   offerValidUntil: z.string().max(40).nullish(),
   leftOut: z.array(text(MAX_OMISSION_LINE)).max(MAX_OMISSION_LINES).optional(),
+  metaChecks: z.array(text(MAX_MERCHANT_CHECK)).max(MAX_MERCHANT_CHECKS + 1).optional(),
   copy: z.looseObject({
     headline: text(1000),
     primaryText: text(10_000),

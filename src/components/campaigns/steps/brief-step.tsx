@@ -13,6 +13,7 @@ import { ReadinessCard } from "../assessment-panels";
 import type { GeneratedCopy, AiInsights, StoreInsights } from "../types";
 import type { BriefPDFParams } from "@/lib/brief-pdf-types";
 import { offerValidityText } from "@/lib/offer-validity";
+import { MetaConfirmation, type MetaConfirmationProps } from "../meta-confirmation";
 import { OmissionsNotice } from "../omissions-notice";
 
 export interface BriefStepProps {
@@ -53,6 +54,8 @@ export interface BriefStepProps {
   /** Phase 6, task 6: when the earliest offer the copy states ends. */
   offerValidUntil?: string | null;
   leftOut?: readonly string[];
+  /** Absent when Meta's rules leave the merchant nothing to confirm (RA-5). */
+  confirmation?: MetaConfirmationProps;
   // Outer container class — defaults to a centered narrow column; the durable
   // /campaigns/[id] page overrides it to fill the width beside its rail.
   className?: string;
@@ -88,10 +91,12 @@ export function BriefStep({
   onConfirmZeroCost,
   offerValidUntil = null,
   leftOut = [],
+  confirmation,
   className = "mx-auto max-w-3xl",
 }: BriefStepProps) {
   const isGateway = gatewayInsight?.currentProductClassification === "Gateway";
   const offerValidity = offerValidityText(offerValidUntil);
+  const locked = confirmation !== undefined && confirmation.checks.length > 0 && !confirmation.confirmed;
   const hooksMissing = (aiInsights?.creative_hooks_status ?? aiInsights?.generation_status) === "fallback";
 
   return (
@@ -152,6 +157,7 @@ export function BriefStep({
       )}
 
       <div className="space-y-6">
+        {confirmation && <MetaConfirmation {...confirmation} />}
         <Card className="p-6">
           <h3 className="mb-5 text-sm font-semibold uppercase tracking-widest text-subtle-foreground">
             Ad copy
@@ -165,6 +171,7 @@ export function BriefStep({
               fieldKey="brief-headline"
               copiedField={copiedField}
               onCopy={onCopy}
+              locked={locked}
               emphasis="strong"
             />
             <CopyField
@@ -173,6 +180,7 @@ export function BriefStep({
               fieldKey="brief-primary"
               copiedField={copiedField}
               onCopy={onCopy}
+              locked={locked}
             />
             {generatedCopy.description && (
               <CopyField
@@ -181,6 +189,7 @@ export function BriefStep({
                 fieldKey="brief-desc"
                 copiedField={copiedField}
                 onCopy={onCopy}
+                locked={locked}
                 emphasis="muted"
               />
             )}
@@ -190,6 +199,7 @@ export function BriefStep({
               fieldKey="brief-cta"
               copiedField={copiedField}
               onCopy={onCopy}
+              locked={locked}
               emphasis="strong"
             />
           </div>
@@ -201,6 +211,7 @@ export function BriefStep({
           generationStatus={aiInsights?.creative_hooks_status ?? aiInsights?.generation_status}
           onRetry={onRetryHooks}
           retryError={hooksRetryError}
+          locked={locked}
         />
 
         <TargetingSummary
@@ -272,12 +283,13 @@ export function BriefStep({
             size="xl"
             className="w-full"
             isLoading={isDownloadingPdf}
+            disabled={locked}
             onClick={onDownloadPdf}
           >
             {!isDownloadingPdf && <Download className="size-4" />}
             {isDownloadingPdf ? "Preparing…" : "Generate PDF brief"}
           </Button>
-          <Button variant="secondary" className="w-full" onClick={onCopyBrief}>
+          <Button variant="secondary" className="w-full" disabled={locked} onClick={onCopyBrief}>
             {copiedField === "full-brief" ? (
               <>
                 <Check className="size-4" /> Copied

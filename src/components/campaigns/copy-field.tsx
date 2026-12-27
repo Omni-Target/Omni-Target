@@ -10,6 +10,7 @@ export function CopyField({
   copiedField,
   onCopy,
   emphasis = "default",
+  locked = false,
 }: {
   label: string;
   value: string;
@@ -17,6 +18,8 @@ export function CopyField({
   copiedField: string | null;
   onCopy: (text: string, field: string) => void;
   emphasis?: "default" | "strong" | "muted";
+  /** Not to be copied yet: the merchant has something to confirm first. */
+  locked?: boolean;
 }) {
   const copied = copiedField === fieldKey;
   return (
@@ -28,8 +31,9 @@ export function CopyField({
         <button
           type="button"
           onClick={() => onCopy(value, fieldKey)}
+          disabled={locked}
           aria-label={copied ? `${label} copied` : `Copy ${label}`}
-          className="inline-flex items-center gap-1 text-xs font-medium text-brand-600 transition-colors hover:text-brand-700"
+          className="inline-flex items-center gap-1 text-xs font-medium text-brand-600 transition-colors hover:text-brand-700 disabled:pointer-events-none disabled:opacity-55"
         >
           {copied ? (
             <>

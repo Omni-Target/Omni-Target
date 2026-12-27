@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PLATFORMS } from "@/modules/meta-gate/channels";
 
 /**
  * The brief request after Phase 6, task 4 (I1). The browser names the product by its Shopify ID and sends only its own
@@ -26,7 +27,8 @@ export const GenerateBriefRequest = z.strictObject({
   targetAudience: text(500).optional(),
   campaignGoal: text(100).optional(),
   tonePreference: text(100).optional(),
-  platform: text(100).optional(),
+  /** One of the governed channels, exactly as written; which of them a brief can be written for is the gate's (channels.ts). */
+  platform: z.enum(PLATFORMS).optional(),
   imageUrl: text(2_048).nullable().optional(),
   mediaUrl: text(2_048).nullable().optional(),
   isRegeneration: z.boolean().optional(),

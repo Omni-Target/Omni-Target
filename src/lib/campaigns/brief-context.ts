@@ -1,6 +1,7 @@
 import { countryName, describeBriefAssessment, type BriefAssessment } from "@/lib/brief-assessment";
 import { describeBriefEconomics, type BriefEconomics } from "@/lib/brief-economics";
 import { restrictedTitleWords, type ClaimEvidence } from "@/modules/creative/claims";
+import { META_RULE_GUIDANCE, type MetaAdRules } from "@/modules/creative/meta-wording";
 
 /**
  * What the model is told besides the product (Phase 6, task 6; owner decision 2026-12-26): the merchant's campaign, and
@@ -135,4 +136,13 @@ export function renderNameRule(evidence: ClaimEvidence): string {
   return words.length
     ? `The product's title contains ${words.map((word) => `"${word}"`).join(" and ")}, which may not be stated in the brief, even as part of the name. Refer to the product without it.`
     : "";
+}
+
+/** What Meta's rules ask of this product's ad, for every step that writes or corrects it. Empty when they ask nothing. */
+export function renderMetaRules(meta: MetaAdRules | undefined): string {
+  const rules = [
+    ...(meta?.textRules ?? []).map((rule) => META_RULE_GUIDANCE[rule]).filter(Boolean),
+    ...(meta?.minimumAge ? [`The ad may be shown only to people aged ${meta.minimumAge} and over: write for them, and never suggest a younger audience.`] : []),
+  ];
+  return rules.length ? `Meta's rules for advertising this product. Keep to each one in every text and in the visual direction:\n${rules.map((rule) => `- ${rule}`).join("\n")}` : "";
 }

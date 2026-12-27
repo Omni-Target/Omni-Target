@@ -109,3 +109,25 @@ describe("PDF", () => {
     expect(legacy).toContain("AI Interest Fashion");
   });
 });
+
+describe("a brief whose policy assessment limits its countries (OT-ONEOFF-01, R3-5)", () => {
+  const LIMIT = "Location limit: do not advertise this product in Norway, Sweden.";
+  const limited = (places: boolean): BriefAssessment => {
+    const a = assessment({ location_scope: { mode: "all_except", countries: ["SE", "NO"] } });
+    return places ? a : { ...a, guidance: { ...a.guidance!, geography: { ...a.guidance!.geography!, cities: [] } } };
+  };
+  /** The text, and the PDF from what the PDF route parses. */
+  const surfaces = async (a: BriefAssessment) => {
+    const parsed = parseBriefPdfParams(JSON.parse(JSON.stringify(payload(a))));
+    if (!parsed.ok) throw new Error("the PDF schema refused the brief");
+    return [buildBriefText({ ...common, assessment: a }), await buildBriefHTML(parsed.params)];
+  };
+
+  it("says the limit in the text and in the PDF, with places or without", async () => {
+    for (const a of [limited(true), limited(false)]) for (const surface of await surfaces(a)) expect(surface).toContain(LIMIT);
+  });
+
+  it("never calls a brief with no place left nationwide or worldwide", async () => {
+    for (const surface of await surfaces(limited(false))) expect(surface).not.toMatch(/nationwide|worldwide/i);
+  });
+});

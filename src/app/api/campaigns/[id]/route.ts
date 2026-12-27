@@ -4,6 +4,8 @@ import { finalizeBriefVersion, getBriefVersions, getCampaign, tenantFor } from "
 import { computeBudgetPlan, normalizeMaxTotalBudget, savedMaxTestBudget } from "@/lib/budget-plan";
 import { economicsForBrief } from "@/modules/economics/brief-run";
 import { assessmentForBrief } from "@/modules/intelligence/assessment-service";
+import { constrainForBrief } from "@/modules/meta-gate/constraints";
+import { CONFIRM_FIRST, needsConfirmation } from "@/lib/meta-confirmation";
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const authResult = await requireUser();
@@ -23,6 +25,10 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
   if (context && (typeof context !== "object" || Array.isArray(context))) {
     return NextResponse.json({ error: "Invalid brief context" }, { status: 400 });
   }
+  // The policy record and hooks written later are saved by the server alone (0072): a browser's copy of them is never stored.
+  for (const key of ["policy", "recovered_creative_hooks", "recovered_hooks_evidence"]) if (context) delete context[key];
+  // A brief with a rule of Meta's that no computer checked is not finished until its creator confirms it (RA-5).
+  if (body.status === "complete" && needsConfirmation(version)) return NextResponse.json({ error: CONFIRM_FIRST, code: "policy_confirmation_needed" }, { status: 409 });
   for (const key of ["selectedDuration", "selectedIntlDuration"]) {
     if (context?.[key] !== undefined && ![7, 14, 30].includes(context[key])) {
       return NextResponse.json({ error: "Invalid duration" }, { status: 400 });
@@ -48,7 +54,8 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     economics = await economicsForBrief({ userId, productId: savedProductId as string | number, testDays: context.selectedDuration,
       testLimit: explicitMax === undefined ? undefined : parsed });
     // Phase 5: the product's assessment, made again from the new run, on the server; a client-sent one is never stored.
-    assessment = await assessmentForBrief({ userId, productId: savedProductId, economics });
+    // The brief's policy limits still hold: places it left out are not suggested again (OT-ONEOFF-01).
+    assessment = constrainForBrief(await assessmentForBrief({ userId, productId: savedProductId, economics }), version.brief_data);
     context.productShopifyId = savedProductId;
     context.economics = economics;
     context.assessment = assessment;

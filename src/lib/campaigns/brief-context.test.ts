@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { claimEvidenceFromSnapshot } from "@/modules/briefs/evidence-package/claim-evidence";
 import type { BriefAssessment } from "@/lib/brief-assessment";
 import type { BriefEconomics } from "@/lib/brief-economics";
-import { decisionsFor, pricePosition, renderDecisions, renderNameRule, renderProductFacts } from "./brief-context";
+import { decisionsFor, pricePosition, renderDecisions, renderMetaRules, renderNameRule, renderProductFacts } from "./brief-context";
 
 /** What the models are told besides the product (Phase 6, task 6). The route's own test covers a full decision. ILLUSTRATIVE figures. */
 const economics = (over: Record<string, unknown> & { budget?: object } = {}) => ({
@@ -83,5 +83,15 @@ describe("the product's facts", () => {
   it("an ordinary title is stated as it is; only a restricted word in one is pointed out", () => {
     expect(renderNameRule(evidence("Scratch-Resistant Handmade Oak Desk"))).toBe("");
     expect(renderNameRule(evidence("Organic Cotton Tee"))).toMatch(/title contains "organic"/i);
+  });
+});
+
+describe("Meta's rules for the product (OT-ONEOFF-01)", () => {
+  it("are told as instructions, with the youngest the ad is shown to, and not at all when there are none", () => {
+    const text = renderMetaRules({ textRules: ["no_weapon_offered", "no_pinching_fat_directions"], minimumAge: 18 });
+    expect(text.match(/^- /gm)).toHaveLength(3);
+    for (const words of ["Do not offer a weapon for sale", "pinching body fat", "aged 18 and over"]) expect(text).toContain(words);
+    expect(text).not.toMatch(/no_weapon|approved/);
+    for (const none of [undefined, { textRules: [], minimumAge: null }]) expect(renderMetaRules(none)).toBe("");
   });
 });

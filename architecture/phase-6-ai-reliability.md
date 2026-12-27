@@ -1630,7 +1630,7 @@ An independent audit of PR #96 found four issues. This records what was changed 
 
 **The writer's note.** Null when the model gives none, or a blank one. The route, the review step, the brief page and the PDF no longer invent one, and show nothing in its place. Saved briefs keep the text they were saved with.
 
-**`/api/generate-brief`** answers 410 to every signed-in request, whatever `LEGACY_AI_ENDPOINTS_ENABLED` says, and its model code is removed. The shared retirement helper and `/api/store/insights` are unchanged.
+**`/api/generate-brief`** answers 410 to every signed-in request, whatever `LEGACY_AI_ENDPOINTS_ENABLED` says, and its model code is removed. The shared retirement helper and `/api/store/insights` are unchanged. (OT-ONEOFF-01 removed the flag and retired `/api/store/insights` for good as well: `phase-6.5-policy.md`.)
 
 **Evaluation harness.** Config `phase6-task5-v1`, checks `eval-checks-v3`: production's counting rules (a test compares the two), and the 300-character cap. The Task 2 baseline was scored with v2 and stays a measure of the old request. The run stage has not been re-run (no spending).
 

@@ -111,19 +111,6 @@ export interface PackagePerformanceMetrics {
   price_less_unit_cost: PriceLessUnitCost;
 }
 
-/**
- * A variation of a brief saved before packages keeps reading the snapshot by name, as it always did, so it records only
- * which snapshot that was.
- */
-export interface LegacyPerformanceMetrics {
-  version: typeof PERFORMANCE_METRICS_VERSION;
-  kind: "legacy";
-  snapshot: SnapshotReference;
-  targeting: "generated" | "reused";
-}
-
-export type PerformanceMetrics = PackagePerformanceMetrics | LegacyPerformanceMetrics;
-
 /** The snapshot the loader returned: its shop and `shop_insights.computed_at`. */
 interface ReferenceInput {
   shopKey: number;
@@ -251,19 +238,5 @@ export function packagePerformanceMetrics(params: {
       rule_version: NEW_LAUNCH_RULE_VERSION,
     },
     price_less_unit_cost: priceLessUnitCost(pkg, product),
-  };
-}
-
-/** The record for a variation of a legacy brief: the snapshot it was written from, and nothing else. */
-export function legacyPerformanceMetrics(params: {
-  snapshot: StoreData;
-  reference: ReferenceInput;
-  targeting: "generated" | "reused";
-}): LegacyPerformanceMetrics {
-  return {
-    version: PERFORMANCE_METRICS_VERSION,
-    kind: "legacy",
-    snapshot: snapshotReference(params.snapshot, params.reference),
-    targeting: params.targeting,
   };
 }

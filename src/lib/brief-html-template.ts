@@ -12,6 +12,7 @@ import { describeBriefBudget, describeBriefEconomics, formatAmount, parseBriefEc
 import { budgetHeld, describeBriefAssessment, holdBudgetText, parseBriefAssessment } from "./brief-assessment";
 import { offerValidityText } from "./offer-validity";
 import { OMISSIONS_HEADING } from "./brief-omissions";
+import { META_CHECKS_HEADING } from "./meta-confirmation";
 import fs from "fs";
 import path from "path";
 import { randomBytes } from "crypto";
@@ -535,7 +536,8 @@ export async function buildBriefHTML(
   const assessedGeo = assessment?.guidance?.given ? assessment.guidance.geography : null;
   const assessedPlaces = assessedGeo ? (assessedGeo.cities.length ? assessedGeo.cities : assessedGeo.regions).map((p) => p.name) : [];
   const primaryDomesticStr = assessmentText
-    ? assessedPlaces.join(", ") || (assessedGeo ? "Nationwide (no single city or region holds enough orders)" : "None suggested")
+    ? assessedPlaces.join(", ") || (assessment?.location_scope ? "No single place suggested; see the location limit"
+      : assessedGeo ? "Nationwide (no single city or region holds enough orders)" : "None suggested")
     : domesticLocs
       .map((l: { name?: string; city?: string }) => (l?.name || l?.city || "").split(",")[0].trim())
       .filter(Boolean)
@@ -648,6 +650,7 @@ export async function buildBriefHTML(
     `
     ${offerValidity ? `<div class="callout callout-info"><p class="prose">${esc(offerValidity)}</p></div>` : ""}
     ${params.leftOut?.length ? `<div class="callout callout-info"><div class="callout-label">${esc(OMISSIONS_HEADING)}</div>${params.leftOut.map((line) => `<p class="prose">${esc(line)}</p>`).join("")}</div>` : ""}
+    ${params.metaChecks?.length ? `<div class="callout callout-info"><div class="callout-label">${esc(META_CHECKS_HEADING)}</div>${params.metaChecks.map((line) => `<p class="prose">${esc(line)}</p>`).join("")}</div>` : ""}
     <p class="section-intro" style="margin-bottom:12px;">Click or drag across any clipping card below to copy clean text directly into Meta Ads Manager.</p>
     
     <div class="clip-card">

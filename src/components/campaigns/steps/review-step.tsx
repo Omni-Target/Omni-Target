@@ -8,6 +8,7 @@ import { AdPreview } from "../ad-preview";
 import { CopyField } from "../copy-field";
 import { CtaSelector } from "../cta-selector";
 import { CreativeHooksCard } from "../creative-hooks-card";
+import { MetaConfirmation, type MetaConfirmationProps } from "../meta-confirmation";
 import { OmissionsNotice } from "../omissions-notice";
 import type { SavedOmissions } from "@/lib/brief-omissions";
 import type { GeneratedCopy, AiInsights, CreativeHook } from "../types";
@@ -19,6 +20,8 @@ export interface BriefVariation {
   aiInsights?: AiInsights | null;
   /** What this attempt's brief records as left out (Phase 6, task 6). */
   saved?: SavedOmissions | null;
+  /** The points of Meta's rules the merchant confirms for this attempt (RA-5). */
+  metaChecks?: readonly string[];
 }
 
 const COCKPIT_TONES = [
@@ -54,6 +57,8 @@ export interface ReviewStepProps {
   isFinalizing?: boolean;
   errorMsg?: string;
   leftOut?: readonly string[];
+  /** Absent when Meta's rules leave the merchant nothing to confirm. */
+  confirmation?: MetaConfirmationProps;
   hooks?: CreativeHook[];
   hooksLoading?: boolean;
   hooksGenerationStatus?: "generated" | "fallback";
@@ -88,6 +93,7 @@ export function ReviewStep({
   isFinalizing = false,
   errorMsg,
   leftOut = [],
+  confirmation,
   hooks,
   hooksLoading = false,
   hooksGenerationStatus,
@@ -100,6 +106,8 @@ export function ReviewStep({
   const [selectedVoice, setSelectedVoice] = useState<string>(
     tone || "Let AI decide",
   );
+
+  const locked = confirmation !== undefined && confirmation.checks.length > 0 && !confirmation.confirmed;
 
   return (
     <div>
@@ -225,6 +233,7 @@ export function ReviewStep({
       )}
 
       <OmissionsNotice lines={leftOut} className="mb-6" />
+      {confirmation && <MetaConfirmation {...confirmation} className="mb-6" />}
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <div className="space-y-6 xl:col-span-8">
@@ -251,6 +260,7 @@ export function ReviewStep({
                   fieldKey="primaryText"
                   copiedField={copiedField}
                   onCopy={onCopy}
+                  locked={locked}
                 />
                 <CopyField
                   label="Headline"
@@ -258,6 +268,7 @@ export function ReviewStep({
                   fieldKey="headline"
                   copiedField={copiedField}
                   onCopy={onCopy}
+                  locked={locked}
                   emphasis="strong"
                 />
                 {generatedCopy.description && (
@@ -267,6 +278,7 @@ export function ReviewStep({
                     fieldKey="description"
                     copiedField={copiedField}
                     onCopy={onCopy}
+                    locked={locked}
                     emphasis="muted"
                   />
                 )}
@@ -340,6 +352,7 @@ export function ReviewStep({
           generationStatus={hooksGenerationStatus}
           onRetry={onRetryHooks}
           retryError={hooksRetryError}
+          locked={locked}
         />
       </div>
 
