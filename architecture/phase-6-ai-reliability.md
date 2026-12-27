@@ -2299,7 +2299,7 @@ Where the time went in the two new briefs. The stages follow one another and add
 - **All ten frames were stored** (675 by 1200, in the video's order), read by the route in 0.8 s while other work ran, and sent to the copy call. They added no waiting.
 - **The brief:** route 45.7 s, model calls 34.3 s, everything else 11.4 s. Preparation 5.9 s, eligibility 1.0 s, guidance 1.7 s, prompt 0.4 s, copy 27.4 s, audience and hooks 7.7 s, correction, records and last check 0.4 s, save 1.2 s. Click to finished page 48.1 s. Cost $0.0880 with a cold cache.
 - **The copy follows the footage.** The hooks do not: the audience and hooks call gets no images, for photos as well.
-- **A claim was taken from the footage.** The copy stated as a product fact something printed on the packaging in the video, which the store's data does not say. The prompt says that an image is not a source, but its line about videos does not. No rule caught it. This must be fixed before V2.
+- **A claim was taken from the footage.** The copy stated as a product fact something printed on the packaging in the video, which the store's data does not say. The prompt named only images as "not a source", and no claim rule knows this kind of statement. The prompt is corrected in PR #131; the effect on real briefs is not measured yet.
 
 **Found on the way:**
 
