@@ -1656,7 +1656,7 @@ An independent audit of PR #96 found four issues. This records what was changed 
 | Never | Nothing | Demand, scarcity and customer opinion; proof and "best"; amounts of money |
 
 - **Faithful, not identical.** A paraphrase passes. The brief may not add a fact, a figure or a better grade, or make a statement stronger: "scratch-resistant" does not support "scratch-proof", and "oak" does not support "solid oak". The weaker form of what the merchant said is always allowed.
-- **When the merchant's own statements disagree,** the most detailed source holds: the catalogue, then the notes, then the title. A plain denial in the notes ("not solid oak") ends an older statement, because it was typed for this brief.
+- **When the merchant's own statements disagree,** the most detailed source holds: the catalogue, then the notes, then the title. A plain denial in the notes ("not solid oak") ends an older statement, because it was typed for this brief. This does not reach origin, performance figures, patents and awards, whose sources are the catalogue and the title only.
 - **Names are written exactly.** An ordinary word inside the product's title or the brand's name is part of the name and claims nothing.
 - **Tags, product type, category, the picture and other products' names** state nothing. The category only decides how a word is read: "waterproof" is a quality on a coat and an ingress rating on a watch.
 - **Figures** must match after an exact conversion, with the same unit. "Up to 12 hours" in the source does not support "12 hours".
@@ -1681,7 +1681,11 @@ An independent audit of PR #96 found four issues. This records what was changed 
 
 Each uses words the merchant or this brief already has, so none adds a characteristic. Elsewhere in the text, a sentence that uses the title's word is shortened in the same way before it is left out. The brief is refused only when no primary text or no hook can stay.
 
-**Origin** is read from any way of making with a country or a known city: "hand-thrown in Japan", "blown in Italy", "stitched in Portugal". Finishing work ("painted", "finished", "dyed") is its own statement, so "finished in Italy" never supports "made in Italy". With a place the list does not hold, only the commonest verbs ("made", "crafted", "woven") are read, because "cast in Bronze" and "finished in Walnut" name materials.
+**Origin** is read from the sentence, not from a list of places: a verb of making, then "in", then a proper name. "Hand-thrown in Nakuru", "blown in Murano" and "handmade by artisans in Oaxaca" are origins, and so are "thrown in our Nakuru studio" and "woven in the heart of Oaxaca".
+- **Support** is the Shopify product data saying the same: any verb of making, in that place. The notes alone, another place, the country of a town, a sale there or a design there do not support it. Finishing work ("painted", "glazed", "dyed") is its own statement, so "finished in Italy" never supports "made in Italy".
+- **A place that is not where the product was made** is no origin: "for slow mornings in Nakuru", "inspired by Oaxaca", "ships from Nakuru", "Oxford blue".
+- **"In" followed by something else** is no origin either: a material, a colour, a form, a number or a time ("Made in Small Batches", "Cast in Bronze"). A title-case headline writes these with a capital too, so `claim-rules.ts` names those kinds of word.
+- **Limits.** A name is told by its capital, so a place the model writes in lower case is found only when it is a listed country or city. "Blown in Murano glass" and "Nakuru-made" are not read as origins. In a title-case headline, an unusual word after "in" can be taken for a place; that costs the one line.
 
 **Care statements** (product owner, 2026-12-27). The merchant must state them, and their source is read like any ordinary statement's:
 
@@ -1747,6 +1751,11 @@ Before this change the economics and the assessment ran after every model call, 
   - *The verdict and the readiness* are database reads and are required. They have 20 seconds. Without them no brief is written and nothing is charged.
   - *The guidance* (places, channels, interests) is optional, because Meta confirms the interests one request at a time. It has 15 seconds. After that the models are told exactly what is missing and must not guess. The brief is still saved with it. Nothing is calculated twice.
 - **What the record says** (`brief_data.decisionContext`): `complete` or `partial`; the topics the models were given; the topics this brief shows that arrived too late for them; the steps that read them; and how long the decisions took. A variation that reuses its audience lists the copy step only, because its hooks were written earlier.
+- **A later failure never changes the readiness.** The verdict and the readiness are settled from the recorded economics run and the store's own data, before the guidance and before the assessment is recorded (`assessment-service.ts`). `brief_data.assessment.failed_steps` names what failed after them:
+  - *`guidance`:* the readiness is recorded without it. The brief says that the places, channels and interests could not be worked out, and the models are told that they do not have them.
+  - *`recording`:* the brief keeps the readiness and the guidance, without a record ID. The evidence package says `not_recorded`.
+  - The product stays as eligible as it was, for this brief and for "Retry hooks", and a budget that was held stays held. A failure before the readiness is settled still allows no brief.
+  - Any caller of `assessAndRecordProduct` gets an error in each case. The Meta recommendation (off) still reports `assessment_unavailable`.
 - **How often the 15 seconds run out is not known.** It depends on live database and Meta response times, so no offline run can measure it. `decidedAfterMs` makes it measurable from the first staging briefs.
 - **Still not available before generation:** a Meta eligibility decision (A1–A3), measured customer age or gender (Shopify holds none), and results of ads the merchant ran elsewhere, beyond the marketing summary already stored.
 - **Age and gender stay the model's suggestions.** The prompt, the brief page, the PDF and the copied text now say that they are not customer data.
@@ -1831,6 +1840,8 @@ Under the first version of this PR, 15 passed unchanged and the other 38 depende
 
 **The offline cases** (`evals/brief/stages/merchant-led.test.ts`, run in CI) put hand-written drafts through the same steps: restricted titles, ordinary statements, origin and performance by source, care by category, contradictions, a brief with nothing left, every verdict and readiness, and missing, partial and complete decisions. The paid evaluation's run stage gives every case a product that may be advertised.
 
+**Second review (2026-12-27).** Two corrections: a failure after the readiness was settled replaced it with "could not be assessed", and an origin in a place that was not listed passed. After them the replay gives the same findings for every brief.
+
 **The approved live evaluation has not run.** When it is authorised, measure these separately:
 
 | Measure | How |
@@ -1844,7 +1855,7 @@ Under the first version of this PR, 15 passed unchanged and the other 38 depende
 | Merchant manual-edit rate | Not measurable yet: the app has no copy editor and records no edits. It needs a decision on what to record |
 | Cost per accepted brief | `cost.per_accepted_output_usd` |
 
-**Verification (local, on the final tree):**
+**Verification (local, before the second review):**
 
 | Check | Result |
 |---|---|
@@ -1854,6 +1865,16 @@ Under the first version of this PR, 15 passed unchanged and the other 38 depende
 | `tsc --noEmit`; ESLint on the changed files | Clean; 0 errors, 3 warnings that were there before |
 | `eval.sh ci` (no network); `pnpm build` | Pass |
 | Full unit and database suites | Left to CI on the pull request |
+
+**Verification (local, after the second review):** the affected tests only.
+
+| Check | Result |
+|---|---|
+| `src/modules/{creative,intelligence,briefs,meta-recommendation}`, `src/platform/boundaries.test.ts` | 22 files, 770 passed |
+| `src/app/api/{campaigns,economics}`, `src/lib/campaigns`, `src/components/campaigns`, `evals/brief`, three `src/lib` files | 34 files, 538 passed |
+| The new and changed tests on the code before the corrections | 34 fail |
+| `tsc --noEmit`; ESLint on the changed files | Clean |
+| `pnpm build`, full unit and database suites | Left to CI on the pull request |
 
 Passing tests show that the rules and the flow do what this section says. They do not show that the briefs are better: that needs the live evaluation.
 
@@ -1914,3 +1935,4 @@ The configuration module and the harness make such an evaluation possible withou
 - The production worker image includes ClamAV, with a daily signature refresh, if Task 8 adopts it.
 - Time-based deletion of documents is not enabled in production until the retention policy is approved.
 - Promptfoo and the evaluation containers are dev-only.
+- **2026-12-27:** the product owner authorised two final corrections on the same branch, and nothing else: the readiness survives a later failure, and origins are found in places that no list holds. No rule about which products get a brief changed. PR #122 stays open for independent review.
