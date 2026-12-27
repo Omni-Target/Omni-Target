@@ -2178,9 +2178,9 @@ Goal: the same or better briefs, much faster, at an average of at most $0.03 for
 
 | Step | What | Paid test | State |
 |---|---|---|---|
-| 1 | Record how long each stage takes | None | Implemented, in review |
-| 2 | The application's own delays: the staging functions' region, repeated reads, independent reads side by side, usage records, earlier media | None | Not started |
-| V1 | Briefs from a video: frames that really reach the model, or a clear stop | None | Not started |
+| 1 | Record how long each stage takes | None | Merged (PR #128) |
+| 2 | The application's own delays: repeated reads, independent reads side by side, usage records, earlier media. The staging functions' region is left for the owner | None | Implemented, in review, together with V1 |
+| V1 | Briefs from a video: frames that really reach the model, or a clear stop | None | Implemented, in review, together with step 2 |
 | 3 | Copy and correction without hidden thinking; a correction may answer `keep`; three small rule fixes | Yes | Not started |
 | 4 | One short read of the finished ad, Sonnet and Haiku compared on saved examples first | Yes | Not started |
 | 5 | The hooks start as soon as the copy's angle is known | Yes | Not started |
@@ -2188,7 +2188,7 @@ Goal: the same or better briefs, much faster, at an average of at most $0.03 for
 | 6 | Shorter prompts, smaller images, cache duration | Yes | Not started |
 | End | One full evaluation | Yes | Not started |
 
-**Spending.** At most $10 in total for all paid tests of this plan, video, retries and failed calls included. Spent so far: $0.00.
+**Spending.** At most $10 in total for all paid tests of this plan, video, retries and failed calls included. Spent so far: $0.14, for the three briefs of the first measurements.
 
 **Quality gates for steps 3 to 6:**
 
@@ -2198,16 +2198,19 @@ Goal: the same or better briefs, much faster, at an average of at most $0.03 for
 - Deterministic rules and eligibility stay the authority. `keep` never clears a restricted claim, and the short read can only take text out.
 - A failure at any point saves no incomplete brief and charges nothing.
 
-**Briefs from a video do not work today.** The route takes ten frames by rewriting a Cloudinary address, but uploads go to Cloudflare R2, whose addresses it cannot rewrite. No frame is made, no error is shown, and the model is still told that the ad uses a video. V1 fixes this before the plan can be called finished. It needs no new paid service and generates no new media. A video is creative context, never proof of a claim.
+**Briefs from a video did not work before V1.** The route took ten frames by rewriting a Cloudinary address, but uploads go to Cloudflare R2, whose addresses it cannot rewrite. No frame was made, no error was shown, and the model was still told that the ad uses a video. A video is creative context, never proof of a claim.
 
 **Prepared for Phase 7, not built here:** the events `stage`, `draft`, `correction`, `complete` and `stopped`. A draft is shown as unchecked and cannot be copied. Only the saved brief counts as complete. Saving and charging stay one transaction.
 
 #### Step 1: how long each stage takes (no migration)
 
-- **What is recorded:** when each stage started and how long it took, from the request's arrival. The stages are preparation, eligibility, media, waiting for guidance, copy, audience and hooks, correction, waiting for the assessment's record, last check, and save.
+- **What is recorded (version 2, since step 2):** two views of the same clock, never to be added together.
+  - **Stages** follow one another without a gap, so they add up to the whole: preparation, eligibility, media, waiting for guidance, writing the prompt, copy, audience and hooks, correction, waiting for the records, last check, and save.
+  - **Operations** are the single requests to the database, Meta, the exchange-rate and media hosts, and the model, each with its start and length. They overlap. For each kind, `busy` gives the time at least one was running, so two at once count once. `outsideModelMs` is the time no model call was running.
+  - Version 1 had gaps between its stages (about 0.4 s a brief, writing the prompt), and its copy and audience stages were 1.4 to 3.6 s longer than the model calls in them: usage records, exchange rates and rule checks. Both are now listed.
 - **Meta:** the time the interest research took, and whether Meta was asked or stored research was reused, apart from the time the copy had to wait for it.
 - **Images:** how many the copy call really received.
-- **Where:** with the brief (`context.timings`), up to the save. The save and the whole time cannot be in the row they measure, so they are in one log line ("Brief generation timings") for every request that reaches the route, however it ended. That line names the stage where the request stopped.
+- **Where:** with the brief (`context.timings`), up to the save. The save and the whole time cannot be in the row they measure, so they are, with the single operations, in one log line ("Brief generation timings") for every request that reaches the route, however it ended. That line names the stage where the request stopped.
 - **How it ended** is in the same line, with the HTTP status:
 
   | Outcome | Meaning |
@@ -2217,11 +2220,49 @@ Goal: the same or better briefs, much faster, at an average of at most $0.03 for
   | `unauthenticated`, `rate_limited`, `invalid_request` | Refused with 401, 429 or 400 before the product was looked up |
   | `refused` | Another known refusal before the eligibility check: no store, no credits, an unknown product, a variation that is not allowed |
   | `not_eligible` | Economics or readiness rule out a paid ad for the product |
-  | `failed` | An error, a model or a rule stopped it, or the save did not go through. The status is missing when the route threw |
+  | `failed` | An error, unreadable media, a model or a rule stopped it, or the save did not go through. The status is missing when the route threw |
 
 - **Identifiers:** the request and workspace IDs are in the line once the route knows them, and left out before that.
-- **Not in it:** text, product names, amounts, or anything an invalid request sent. Nothing reads a timing to decide anything, and a log line that fails does not change the answer.
+- **Not in it:** text, product names, addresses, amounts, or anything an invalid request sent. An operation is named by its database function, table or step. Nothing reads a timing to decide anything, and a log line that fails does not change the answer.
 - **Limits:** the clock starts when the route starts, so a cold start, the sign-in middleware and the network to the browser are not included. A visitor who is not signed in is normally sent to the login page by that middleware, and then no line is written. Log lines are kept only as long as the host keeps them.
+
+#### Step 2 and V1: the application's own delays, and briefs from a video (no migration)
+
+**Measured before.** Three real briefs on staging took 48.5 to 56.8 s, of which 21.9 to 24.7 s were outside the model. Most of that was database reads waiting for each other.
+
+| What was slow | What changed |
+|---|---|
+| Reads made one after another, some of them twice (the workspace four times, the 3.8 MB store snapshot twice) | Each is made once, early, and handed on within the request. Nothing is kept for another request |
+| Two database functions that take 2 to 6 s on their first use after a pause | They no longer hold up the reads that do not depend on them. The functions themselves need a migration, which is not part of this |
+| Each model call waited for the record of the one before | The records are written beside the next step. They are all written before the brief is saved, or before a failed request is answered |
+| A pattern built for each of a store's thousands of product names, for every text checked | A name is searched for only when the text holds all its words. The result is the same, and a test compares both on 3,000 texts |
+| The photo was fetched after the eligibility check | It is fetched during the check |
+
+**How many reads at once.** Three, and never two of the three large ones side by side. All at once overloaded staging's small database: light reads took five seconds, and the product's evidence hit the eight-second time limit in two of three runs. The product's evidence is read before the product's other data, and once more if it fails. All the reads of a brief, measured on staging without a model call:
+
+| | One after another | Now |
+|---|---|---|
+| First after a pause | 20.1 to 21.6 s | 9.7 s |
+| Later | 8.0 to 8.5 s | 3.2 to 3.4 s |
+
+**What did not change:** every check and its order, the prompts, the model settings, the correction, and the one transaction that saves and charges. Meta is still asked only about a product with a GO or PILOT verdict.
+
+**Photos and videos:**
+
+- When a merchant chooses a video, the browser takes ten frames across its length and stores them in R2 beside the video. No new service or dependency is involved.
+- The copy call gets all ten frames, in order. Frames are read only from the signed-in user's own upload folder.
+- A photo or video that cannot be read stops the request before any model call, with a clear message and no charge (`media_unreadable`, 422). Before, the brief was written as if it had been seen.
+- A video the browser cannot open is refused at upload, with advice to save it as MP4 (H.264).
+- Videos uploaded before this change have no frames and must be uploaded again.
+
+**Not verified yet:** a whole brief after these changes, and an upload of a video on staging. Each needs the owner's approval.
+
+**Left for the owner:**
+
+- **Copy without hidden thinking** (step 3) is the largest remaining gain, about 10 to 20 s. It changes what the model writes, so it needs its paid quality test.
+- **Hooks that start before the copy is finished** (step 5) could save 3 to 4 s. The hooks need the copy's angle, which the copy gives last, so the answer's order must change and be tested.
+- **The staging functions' region.** They run in the United States and the database is in Ireland.
+- **A migration** for the two slow database functions.
 
 ## Approval record
 

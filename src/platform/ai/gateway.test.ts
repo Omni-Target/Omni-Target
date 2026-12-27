@@ -16,7 +16,7 @@ import type { AttemptRecord } from "./attempts";
 import type { ModelMessage, ModelRequest } from "./client";
 import { failureBody, FAILURE_MESSAGES, FAILURE_STATUS, ModelCallError } from "./failures";
 import { responseContract } from "./structured-output";
-import { callModel, classifyError, settleModelAttempt, startGenerationRun, stopOutcome, type GatewayDeps } from "./gateway";
+import { callModel, classifyError, recordsWritten, settleModelAttempt, startGenerationRun, stopOutcome, type GatewayDeps } from "./gateway";
 import { MAX_TRANSIENT_RETRIES, MIN_ATTEMPT_MS, MODEL_BUDGET_MS, MODEL_ROUTING_VERSION, PRICE_VERSION, RETRY_WAIT_MS, STEP_CONFIG } from "./models";
 
 const SECRET_PRODUCT_TEXT = "Hand-beaded cowrie trousers, a private catalogue description";
@@ -131,6 +131,55 @@ describe("a successful attempt", () => {
     const result = await callModel("copy", request, h.run, h.deps);
     expect(result.recordId).toBeNull();
     expect(result.message.stop_reason).toBe("end_turn");
+  });
+});
+
+describe("a run that defers its records (generation performance)", () => {
+  /** The writes finish only when the test says so. */
+  function slow(outcomes: Outcome[]) {
+    const h = harness(outcomes);
+    const releases: Array<() => void> = [];
+    const written: string[] = [];
+    const until = () => new Promise<void>((resolve) => { releases.push(resolve); });
+    const deps: GatewayDeps = {
+      ...h.deps,
+      record: async (row) => { await until(); written.push(`${row.step} ${row.attempt} ${row.outcome}`); return `record-${row.attempt}`; },
+      settle: async (id, outcome) => { await until(); written.push(`${id} -> ${outcome}`); },
+    };
+    const release = async () => { while (releases.length) { releases.splice(0).forEach((go) => go()); await new Promise((resolve) => setTimeout(resolve)); } };
+    return { deps, written, release, run: startGenerationRun({ requestId: "r", workspaceId: "ws-1", userId: "user-1", budgetMs: 100_000, startedAt: 1_000_000, deferRecords: true }) };
+  }
+
+  it("answers before the record is written, and settles that same record once it is", async () => {
+    const { deps, written, release, run } = slow([message()]);
+    const result = await callModel("copy", request, run, deps);
+    await settleModelAttempt(run, result, "claims_unsupported", ["claims"], deps);
+    expect(written).toEqual([]);
+    expect(run.attempts).toMatchObject([{ step: "copy", outcome: "claims_unsupported" }]);
+    let done = false;
+    const all = recordsWritten(run).then(() => { done = true; });
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(done).toBe(false);
+    await release();
+    await all;
+    expect(written).toEqual(["copy 1 ok", "record-1 -> claims_unsupported"]);
+  });
+
+  it("keeps the record of a call that failed, and of each retry", async () => {
+    const { deps, written, release, run } = slow([status(529), status(529)]);
+    await failure(callModel("copy", request, run, deps));
+    const all = recordsWritten(run);
+    await release();
+    await all;
+    expect(written).toEqual(["copy 1 model_unavailable", "copy 2 model_unavailable"]);
+  });
+
+  it("a run that does not defer waits for each record, as every other caller relies on", async () => {
+    const h = harness([message()]);
+    expect(h.run.pendingRecords).toBeNull();
+    await callModel("copy", request, h.run, h.deps);
+    expect(h.rows).toHaveLength(1);
+    await expect(recordsWritten(h.run)).resolves.toBeUndefined();
   });
 });
 
@@ -372,7 +421,7 @@ describe("failure bodies", () => {
 
   it("use the approved statuses", () => {
     expect(FAILURE_STATUS).toEqual({
-      product_not_found: 404, product_not_eligible: 422, eligibility_unavailable: 503, model_timeout: 503, model_unavailable: 503, model_refused: 422, output_truncated: 502, output_invalid: 502,
+      product_not_found: 404, product_not_eligible: 422, eligibility_unavailable: 503, media_unreadable: 422, model_timeout: 503, model_unavailable: 503, model_refused: 422, output_truncated: 502, output_invalid: 502,
       claims_unsupported: 422, style_rules_failed: 422, targeting_unusable: 502, hooks_unusable: 502, policy_gate_busy: 503,
     });
   });

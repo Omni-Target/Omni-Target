@@ -1,3 +1,4 @@
+import { timed } from "@/platform/spans";
 import { getExchangeRateCache, setExchangeRateCache } from "./db";
 
 /**
@@ -65,9 +66,11 @@ export async function fetchExchangeRateSnapshot(): Promise<ExchangeRateSnapshot>
   // Cache miss or stale: fetch fresh and repopulate the cache.
   try {
     console.log("Fetching fresh exchange rates from API...");
-    const res = await fetch(FX_API_URL, { signal: AbortSignal.timeout(8000) });
-    if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
-    const json = await res.json();
+    const json = await timed("rates", "live", async () => {
+      const res = await fetch(FX_API_URL, { signal: AbortSignal.timeout(8000) });
+      if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
+      return res.json();
+    });
     const rates = json.rates as Record<string, number>;
 
     if (validRates(rates)) {

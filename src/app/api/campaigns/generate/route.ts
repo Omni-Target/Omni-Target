@@ -1,4 +1,3 @@
-import { fetchSafeImage } from "@/lib/safe-image-fetch";
 import { createHash, randomUUID } from "node:crypto";
 import { buildGenerationContext } from "@/lib/campaigns/insights";
 import { normalizeCopyPunctuation } from "@/lib/campaigns/validate-copy";
@@ -6,6 +5,13 @@ import { pruneBrief, type BriefRules } from "@/lib/campaigns/brief-repair";
 import { decisionsFor, renderNameRule, type BriefContext } from "@/lib/campaigns/brief-context";
 import { paidEligibility } from "@/lib/campaigns/paid-eligibility";
 import { generationOutcome, startTimings, type GenerationTimings } from "@/lib/campaigns/generation-timings";
+import { loadBriefVisuals, UnreadableMediaError } from "@/lib/campaigns/brief-media";
+import { startProductReads, startStoreReads } from "@/lib/campaigns/brief-reads";
+import { fetchExchangeRateSnapshot } from "@/lib/exchange-rates";
+import { withDatabaseLimit } from "@/platform/database-limit";
+import { recordingOperations } from "@/platform/spans";
+import { started } from "@/platform/started";
+import { currentWorkspaceFor } from "@/modules/workspaces/current";
 import type { BriefAssessment } from "@/lib/brief-assessment";
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/api/require-user";
@@ -21,18 +27,17 @@ import {
   ModelCallError,
   modelAccessConfigured,
   PRICE_VERSION,
+  recordsWritten,
   startGenerationRun,
   type FailureCode,
-  type ModelContentBlockParam,
+  type GenerationRun,
   type RefusedClaim,
 } from "@/platform/ai/gateway";
 import { promptVersion } from "@/platform/ai/attempts";
 import { COPY_SYSTEM } from "@/lib/campaigns/copy-prompt";
 import { economicsForBrief } from "@/modules/economics/brief-run";
-import { loadStoreInsights } from "@/modules/insights/read";
 import { getBriefVersions, getCampaign, getGenerationReceipt } from "@/modules/campaigns/repository";
 import { boundBriefEvidence } from "@/modules/briefs/evidence";
-import sharp from "sharp";
 import {
   BriefContentError,
   briefTarget,
@@ -49,7 +54,6 @@ import { reusableRecommendationsFromVersions, wellFormedHooks } from "@/lib/camp
 import { canonicalRegenerationProduct } from "@/lib/campaigns/regeneration-product";
 import type { StoreData, StoreProduct, TargetProduct } from "@/lib/store-data";
 
-import { creditStatusFor } from "@/modules/credits/ledger";
 import {
   buildEvidencePackage,
   lowestPrice,
@@ -71,7 +75,7 @@ import {
   renderCopyPrompt,
   type CopyPromptInput,
 } from "@/modules/briefs/evidence-package/prompt";
-import { parseGenerateRequest } from "@/modules/briefs/evidence-package/request";
+import { parseGenerateRequest, type GenerateBriefRequest } from "@/modules/briefs/evidence-package/request";
 import { loadEvidenceSource, loadStoredEvidencePackage } from "@/modules/briefs/evidence-package/repository";
 import { claimEvidenceFromPackage, claimEvidenceFromSnapshot, claimRecord } from "@/modules/briefs/evidence-package/claim-evidence";
 import { targetingInputsFromPackage } from "@/modules/briefs/evidence-package/targeting";
@@ -125,11 +129,21 @@ const GUIDANCE_WAIT_MS = 15_000;
 /** How long a refusal waits for the assessment it rests on to be recorded. */
 const REFUSAL_RECORD_WAIT_MS = 3_000;
 
+/** How many of a brief's database requests are under way at once. On staging's small database three were the fastest, and all at once overloaded it. */
+const DATABASE_REQUESTS_AT_ONCE = 3;
+
 /** The result, or null when it takes longer than this. The work itself goes on. */
 async function within<T>(work: Promise<T>, ms: number): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), ms); });
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
+/** What was asked for, without the request's own ID: the same ID with another request is not a repeat of it. */
+function requestHash(request: GenerateBriefRequest): string {
+  const asked: Partial<GenerateBriefRequest> = { ...request };
+  delete asked.requestId;
+  return createHash("sha256").update(JSON.stringify(asked)).digest("hex");
 }
 
 /** A coded failure before the commit: nothing was saved or charged, so the browser stops waiting (task 3). */
@@ -149,16 +163,17 @@ interface GenerationTrace {
   requestId?: string;
   workspaceId?: string;
   replayed: boolean;
+  run?: GenerationRun;
   interestResearch?: InterestResearchTiming;
   /** How many images the copy call really got. */
   visuals?: { kind: "image" | "video" | "none"; sent: number };
 }
 
 /** One line for every request that reaches the route, however it ended. It never changes the answer: a log that fails is let go. */
-function logTimings({ timings, replayed, ...known }: GenerationTrace, status: number | undefined) {
+function logTimings({ timings, replayed, requestId, workspaceId, interestResearch, visuals }: GenerationTrace, status: number | undefined) {
   try {
     const report = timings.report();
-    log.info("Brief generation timings", { outcome: generationOutcome(report, { status, replayed }), status, ...known, ...report });
+    log.info("Brief generation timings", { outcome: generationOutcome(report, { status, replayed }), status, requestId, workspaceId, interestResearch, visuals, ...report });
   } catch {
     // Nothing to do: the request has its answer.
   }
@@ -175,10 +190,12 @@ export async function POST(request: Request) {
   const trace: GenerationTrace = { timings: startTimings(startedAt), replayed: false };
   let status: number | undefined;
   try {
-    const response = await generateBrief(request, startedAt, trace);
+    const response = await recordingOperations(trace.timings, () => withDatabaseLimit(DATABASE_REQUESTS_AT_ONCE, () => generateBrief(request, startedAt, trace)));
     status = response.status;
     return response;
   } finally {
+    // However the request ended, what its model calls cost is on record before it answers.
+    if (trace.run) await recordsWritten(trace.run);
     logTimings(trace, status);
   }
 }
@@ -190,6 +207,10 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
   if (!authResult.ok) return authResult.response;
   const { userId } = authResult;
 
+  // Begun beside the limit, and used only when it lets the request through.
+  const arriving: Promise<unknown> = request.json().catch(() => null);
+  const workspaceRead = started(currentWorkspaceFor(userId));
+
   // AI generation is the most expensive endpoint (Anthropic + image processing).
   const limited = await enforceRateLimit({
     action: "campaigns:generate",
@@ -199,12 +220,33 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
   });
   if (!limited.ok) return limited.response;
 
+  // Everything this brief reads is begun here, as soon as it is known whose it is and what it is for. The questions below are
+  // asked in the same order as ever, and each waits only for its own answer.
+  const workspace = await workspaceRead;
+  // Task 4 (I1): a strict contract. Product details and store context from the browser are refused, by name.
+  const raw = await arriving;
+  const parsed = parseGenerateRequest(raw);
+  const store = startStoreReads(userId, workspace);
+  const asked = parsed.ok ? { requestId: parsed.request.requestId ?? randomUUID(), hash: requestHash(parsed.request) } : null;
+  const receiptRead = workspace && asked ? started(getGenerationReceipt({ userId, workspaceId: workspace.workspace_id }, asked.requestId, asked.hash)) : null;
+  const newProductId = parsed.ok && !parsed.request.isRegeneration ? parsed.request.productId! : null;
+  const visualsRead = started(loadBriefVisuals((parsed.ok && parsed.request.imageUrl) || null, userId));
+  // Tried once more when it fails: the first after a pause can come close to the database's time limit, the next is quick.
+  const readNewSource = (workspaceId: string, productId: number) => loadEvidenceSource(workspaceId, userId, productId);
+  const newSourceRead = workspace && newProductId !== null
+    ? started(readNewSource(workspace.workspace_id, newProductId).catch(() => readNewSource(workspace.workspace_id, newProductId))) : null;
+  // Its economics and assessment come after it: the evidence is the one large read no brief can do without, so nothing heavy
+  // runs beside it, and an unknown product needs none of them.
+  const newProductReads = newSourceRead ? started(newSourceRead.then((source) => (source ? startProductReads(store, newProductId!) : null))) : null;
+  const readRates = () => started(fetchExchangeRateSnapshot().then(({ rates }) => rates));
+  const newRatesRead = newProductId !== null ? readRates() : null;
+
   // The store snapshot as the worker last built it from the mirror (Phase 2, task 11), and the shop it is of.
-  const insights = await loadStoreInsights(userId!);
+  const insights = await store.insights;
 
   // Credit gate: the current workspace's balance and unlimited access, from the
   // ledger. The commit below re-checks both under the account lock.
-  const credits = await creditStatusFor(userId!);
+  const credits = await store.credits;
   if (!credits.workspaceId) {
     return NextResponse.json(
       { error: "no_workspace", message: "Connect your Shopify store before creating a brief.", charged: false },
@@ -219,24 +261,13 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
   const hasCredits = credits.balance > 0;
 
   try {
-    // Task 4 (I1): a strict contract. Product details and store context from the browser are refused, by name.
-    let raw: unknown = null;
-    try {
-      raw = await request.json();
-    } catch {
-      raw = null;
-    }
-    const parsed = parseGenerateRequest(raw);
     if (!parsed.ok) return NextResponse.json(parsed.body, { status: 400 });
     const body = parsed.request;
 
-    const requestId = body.requestId ?? randomUUID();
+    const { requestId, hash } = asked!;
     failureRequestId = requestId;
     trace.requestId = requestId;
-    const requestInput: Partial<typeof body> = { ...body };
-    delete requestInput.requestId;
-    const requestHash = createHash("sha256").update(JSON.stringify(requestInput)).digest("hex");
-    const receipt = await getGenerationReceipt(tenant, requestId, requestHash);
+    const receipt = await receiptRead;
     if (receipt) {
       trace.replayed = true;
       return NextResponse.json(receipt);
@@ -255,8 +286,8 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
     let saved: SavedProduct | null = null;
     let reusableRecommendations: MetaRecommendations | null = null;
     if (isRegeneration) {
-      const campaign = await getCampaign(tenant, body.campaignId!);
-      const versions = campaign ? await getBriefVersions(tenant, campaign.id) : [];
+      const readyRead = started(isBriefRegenerationCommitReady());
+      const [campaign, versions] = await Promise.all([getCampaign(tenant, body.campaignId!), getBriefVersions(tenant, body.campaignId!)]);
       if (!campaign || !versions.length) {
         return NextResponse.json({ error: "Original brief session not found. Please create a brief first." }, { status: 404 });
       }
@@ -267,7 +298,7 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
       if (!canonicalProduct) {
         return NextResponse.json({ error: SAME_PRODUCT_REQUIRED }, { status: 409 });
       }
-      if (!await isBriefRegenerationCommitReady()) {
+      if (!await readyRead) {
         return NextResponse.json({
           error: "Voice variations are temporarily unavailable while the brief save is being updated. No AI call was made. Please try again later.",
         }, { status: 503 });
@@ -315,7 +346,7 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
 
     // Task 4 (I1): the product is the one with this Shopify ID in the actor's own workspace and its bound shop. An
     // unknown product and another workspace's look the same; neither reaches a model, a save or a debit.
-    const source = regenerationPlan ? null : await loadEvidenceSource(workspaceId, userId!, body.productId!);
+    const source = regenerationPlan ? null : await newSourceRead;
     if (!regenerationPlan && !source) return coded("product_not_found", requestId);
 
     // Credit gate: block only if user has no credits AND it's not a free regeneration
@@ -331,7 +362,8 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
       console.error("[Model access] ANTHROPIC_API_KEY is not configured.");
       return coded("model_unavailable", requestId);
     }
-    const run = startGenerationRun({ requestId, workspaceId, userId: userId ?? null, budgetMs: MODEL_BUDGET_MS.brief, startedAt });
+    const run = startGenerationRun({ requestId, workspaceId, userId: userId ?? null, budgetMs: MODEL_BUDGET_MS.brief, startedAt, deferRecords: true });
+    trace.run = run;
 
     // The snapshot is used only when it is of the package's shop: calculated values never mix two shops.
     const packageShop = source ? Number(source.shop.shop_key) : regenerationPlan?.kind === "package" ? regenerationPlan.draft.shop.shop_key : insights.shopKey;
@@ -342,8 +374,10 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
     }
 
     let plan: GenerationPlan;
+    let productReads = newProductReads;
     if (regenerationPlan) {
       plan = regenerationPlan;
+      if (plan.kind === "package") productReads = started(startProductReads(store, plan.draft.product.shopify_id));
     } else if (source) {
       const merchantDescription = merchantDescriptionFor(body.merchantDescription, source);
       plan = {
@@ -373,21 +407,6 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
       // The package names the prompt as the gateway records it: the system prompt with this request's response schema.
       plan = { ...plan, draft: redraftEvidencePackage(plan.draft, { ...versionInputs, copySystemPrompt: promptVersion(COPY_SYSTEM, copyOutput.schema) }) };
     }
-    console.log("Selected platform:", platform);
-
-    // Detect if the media is a video:
-    // 1. Check Cloudinary URL path for /video/upload/
-    // 2. Fallback to file extension check
-    const isVideo = imageUrl
-      ? (imageUrl.includes("/video/upload/") || /\.(mp4|mov|webm)(\?|$)/i.test(imageUrl))
-      : false;
-
-    console.log("Media analysis:", {
-      imageUrl: imageUrl?.slice(0, 80),
-      isVideo,
-      hasUploadPath: imageUrl?.includes("/upload/")
-    });
-
     // The product the brief is written for, and what its text is held to (task 6): what the merchant says about the product,
     // judged anew at each check because an offer can end while the brief is being written. A package-backed brief: the
     // package's product, facts and siblings, the merchant's notes and brand, with offers and policies from the mirror as read
@@ -435,6 +454,7 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
       };
       targetingSnapshot = snapshot;
       productShopifyId = matchedProduct?.id ?? null;
+      if (Number.isSafeInteger(Number(productShopifyId ?? NaN))) productReads = started(startProductReads(store, Number(productShopifyId)));
       const evidence = claimEvidenceFromSnapshot({
         title: productName,
         brandName,
@@ -449,8 +469,9 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
     const siblings = siblingCatalog(targetingSnapshot, plan.kind === "package" ? plan.draft.code_only.sibling_titles : undefined);
     const rulesAt = (now: Date): BriefRules => ({ evidence: evidenceAt(now), target, catalog: siblings });
 
-    timings.end("preparation");
-    timings.begin("eligibility");
+    const ratesRead = reusableRecommendations ? null : newRatesRead ?? readRates();
+
+    timings.enter("eligibility");
     // Phase 4: the product's economics and budget, from the deterministic engine. Phase 5: then its recorded assessment
     // (readiness; for GO and PILOT, where buyers are, which channels sell it and the interests Meta confirmed). Both are
     // decided and recorded here, once, before any model is called.
@@ -458,9 +479,10 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
     let decidedAfterMs = 0;
     let settle: (assessment: BriefAssessment) => void = () => undefined;
     const readiness = new Promise<BriefAssessment>((resolve) => { settle = resolve; });
-    const economicsRun = economicsForBrief({ userId: userId!, productId: productShopifyId, testDays: 14 });
+    const reads = (await productReads) ?? undefined;
+    const economicsRun = economicsForBrief({ userId: userId!, productId: productShopifyId, testDays: 14, started: reads });
     const decided = economicsRun.then(async (economics) => {
-      const assessment = await assessmentForBrief({ userId: userId!, productId: productShopifyId, economics, onReadiness: settle, onInterestResearch: (timing) => { trace.interestResearch = timing; } });
+      const assessment = await assessmentForBrief({ userId: userId!, productId: productShopifyId, economics, onReadiness: settle, onInterestResearch: (timing) => { trace.interestResearch = timing; }, started: reads });
       decidedAfterMs = Date.now() - decidedFrom;
       return { economics, assessment };
     });
@@ -480,190 +502,20 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
       await within(decided, REFUSAL_RECORD_WAIT_MS).catch(() => undefined);
       return coded(eligibility.code, requestId, eligibility.message);
     }
-    timings.end("eligibility");
 
-    if (imageUrl) timings.begin("media");
-    const messageContent: ModelContentBlockParam[] = [];
-
-    // Max base64 size we'll send to Anthropic (4.5 MB leaves headroom under the 5 MB API limit)
-    const MAX_BASE64_BYTES = 4_500_000;
-
-    // Helper to fetch an image URL and convert to base64 with automatic resizing
-    const fetchImageBase64 = async (url: string) => {
-      try {
-        let fetchUrl = url;
-
-        // --- Shopify CDN: resize to 1200px wide + force JPEG via query params without breaking file hashes ---
-        if (fetchUrl.includes("cdn.shopify.com")) {
-          try {
-            const parsed = new URL(fetchUrl);
-            parsed.searchParams.set("width", "1200");
-            parsed.searchParams.set("format", "jpg");
-            fetchUrl = parsed.toString();
-          } catch {
-            fetchUrl = url;
-          }
-        }
-
-        // --- Cloudinary: add quality + resize transforms ---
-        if (fetchUrl.includes("res.cloudinary.com") && fetchUrl.includes("/upload/")) {
-          const uploadIdx = fetchUrl.indexOf("/upload/");
-          const base = fetchUrl.slice(0, uploadIdx + 8); // includes "/upload/"
-          const rest = fetchUrl.slice(uploadIdx + 8);
-          // Prepend resize + quality transforms (won't clash with existing transforms)
-          fetchUrl = `${base}w_1200,c_limit,q_auto:good,f_jpg/${rest}`;
-        }
-
-        console.log("Fetching image for AI (URL):", fetchUrl.slice(0, 120));
-
-        let res = await fetchSafeImage(fetchUrl);
-        // If resized CDN URL failed (e.g. 404 or CDN rejection), fallback to the original raw URL
-        if (!res.ok && fetchUrl !== url) {
-          console.warn(`Resized image URL returned ${res.status} ${res.statusText}, retrying with original URL: ${url}`);
-          res = await fetchSafeImage(url);
-        }
-        if (!res.ok) throw new Error(`Failed to fetch image: ${res.status} ${res.statusText}`);
-
-        const buffer = await res.arrayBuffer();
-        let contentType = (res.headers.get("content-type") || "image/jpeg")
-          .split(";")[0]
-          .trim()
-          .toLowerCase();
-
-        // Map common variations
-        if (contentType === "image/jpg") contentType = "image/jpeg";
-
-        const supported = ["image/jpeg", "image/png", "image/gif", "image/webp"];
-
-        let imgBuffer: Uint8Array = Buffer.from(buffer);
-
-        // If the CDN returned an unsupported type (like avif, tiff, heic), convert to jpeg with sharp
-        if (!supported.includes(contentType)) {
-          try {
-            console.info(`Converting image from ${contentType} to image/jpeg using sharp...`);
-            imgBuffer = await sharp(imgBuffer)
-              .resize({ width: 1200, withoutEnlargement: true })
-              .jpeg({ quality: 80, mozjpeg: true })
-              .toBuffer();
-            contentType = "image/jpeg";
-          } catch (convErr) {
-            console.warn(`Failed to convert image type ${contentType} with sharp:`, convErr);
-            return null;
-          }
-        }
-
-        // Progressive compression: if still over limit, use sharp to shrink until it fits.
-        // This guarantees visual analysis always works — we never skip the image.
-        const compressionSteps = [
-          { width: 1200, quality: 80 },
-          { width: 1200, quality: 60 },
-          { width: 1000, quality: 50 },
-          { width: 800,  quality: 40 },
-        ];
-
-        let base64 = Buffer.from(imgBuffer).toString("base64");
-
-        if (base64.length > MAX_BASE64_BYTES) {
-          console.info(
-            `Image too large (${(base64.length / 1_000_000).toFixed(1)} MB base64). Compressing with sharp...`
-          );
-
-          for (const step of compressionSteps) {
-            imgBuffer = await sharp(imgBuffer)
-              .resize({ width: step.width, withoutEnlargement: true })
-              .jpeg({ quality: step.quality, mozjpeg: true })
-              .toBuffer();
-
-            base64 = Buffer.from(imgBuffer).toString("base64");
-            contentType = "image/jpeg";
-
-            console.info(
-              `  → ${step.width}px @ q${step.quality}: ${(base64.length / 1_000_000).toFixed(2)} MB`
-            );
-
-            if (base64.length <= MAX_BASE64_BYTES) break;
-          }
-        }
-
-        return {
-          base64,
-          mediaType: contentType as "image/jpeg" | "image/png" | "image/gif" | "image/webp"
-        };
-      } catch (err) {
-        console.error("Error fetching image for AI:", err);
-        return null;
-      }
-    };
-
-    // Anthropic API only accepts base64 image blocks, not raw URLs
-    if (imageUrl && !isVideo) {
-      const imgData = await fetchImageBase64(imageUrl);
-      if (imgData) {
-        messageContent.push({
-          type: "image",
-          source: {
-            type: "base64",
-            media_type: imgData.mediaType as
-              | "image/jpeg"
-              | "image/png"
-              | "image/gif"
-              | "image/webp",
-            data: imgData.base64,
-          }
-        });
-      }
-    } else if (imageUrl && isVideo) {
-      // It's a video on Cloudinary. Generate a 10-frame storyboard.
-      const storyboardFrames = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90];
-      
-      const framePromises = storyboardFrames.map(async (percent) => {
-        const uploadIdx = imageUrl.indexOf("/upload/");
-        if (uploadIdx !== -1) {
-          const base = imageUrl.slice(0, uploadIdx + 8); // includes "/upload/"
-          const rest = imageUrl.slice(uploadIdx + 8);
-          // Replace video extension with .jpg for image output
-          const restAsJpg = rest.replace(/\.(mp4|mov|webm|avi)$/i, ".jpg");
-          // Insert Cloudinary transformation: start offset percent
-          const frameUrl = `${base}so_${percent}p/${restAsJpg}`;
-          
-          console.log(`Fetching storyboard frame ${percent}%:`, frameUrl);
-          
-          const imgData = await fetchImageBase64(frameUrl);
-          if (imgData) {
-            return {
-              type: "image" as const,
-              source: {
-                type: "base64" as const,
-                media_type: imgData.mediaType as "image/jpeg" | "image/png" | "image/gif" | "image/webp",
-                data: imgData.base64,
-              }
-            };
-          }
-        }
-        return null;
-      });
-
-      const resolvedFrames = (await Promise.all(framePromises)).filter(
-        (f): f is NonNullable<typeof f> => f !== null
-      );
-      messageContent.push(...resolvedFrames);
-    }
-
-    // The media stays identical across voice variations. Cache it separately
-    // from the tone-specific text so later variations can reuse image tokens.
-    const lastVisualBlock = messageContent[messageContent.length - 1];
-    if (lastVisualBlock?.type === "image") {
-      lastVisualBlock.cache_control = { type: "ephemeral" };
-    }
-    timings.end("media");
-    // How many images the copy call really gets: a photo or a video that could not be read is left out of the call.
-    trace.visuals = { kind: isVideo ? "video" : imageUrl ? "image" : "none", sent: messageContent.length };
+    // The merchant's photo, or the frames of their video, fetched while the product was checked. One that cannot be read ends
+    // the request here: no brief is written as if it had been seen.
+    if (imageUrl) timings.enter("media");
+    const visuals = await visualsRead;
+    trace.visuals = { kind: visuals.kind, sent: visuals.blocks.length };
 
     // Task 4 (G): the catalogue facts in the prompt are the package's, as captured (a legacy variation's: the saved
     // brief's and the server snapshot's). The merchant's own notes are shown under their own label.
     // The models read the decisions as finished, in words, to judge what to write about (task 6, owner decisions 2026-12-26
     // and 2026-12-27). No model calculates or changes one. Without the guidance they are told that it is missing.
-    const inTime = await timings.time("guidance_wait", () => decidedInTime);
+    timings.enter("guidance_wait");
+    const inTime = await decidedInTime;
+    timings.enter("prompt");
     const complete = inTime?.assessment.status === "assessed" && !inTime.assessment.failed_steps?.includes("guidance");
     const decisions = decisionsFor(economicsNow!, complete ? inTime!.assessment : readinessNow!, complete);
     const writing: BriefWriting = {
@@ -680,7 +532,7 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
       tone: tonePreference,
       decisions,
       nameRule: renderNameRule(evidenceAt(new Date())),
-      media: isVideo ? "video" as const : imageUrl ? "image" as const : "none" as const,
+      media: visuals.kind,
     };
     // Task 4, the 2026-12-06 decision: catalogue facts stay as the package captured them, while the product's and the
     // store's performance figures (role, new-launch status, order value, top locations and channel, unit cost) are this
@@ -699,17 +551,15 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
     const performanceMetrics: PerformanceMetrics = packageMetrics ?? legacyPerformanceMetrics({ snapshot, reference, targeting });
     const textContent = renderCopyPrompt(copyInput);
 
-    messageContent.push({ type: "text", text: textContent });
-
     // ── Step 1: Generate ad copy first ──────────────────────────────────────
     // The copywriter runs alone. Its output includes `angleUsed` — a one-sentence
     // summary of the primary psychological claim the copy leads on. That field
     // is then passed to the hooks engine so the brief's 3 hooks cover genuinely
     // different territory rather than converging on the same gateway angle.
-    timings.begin("copy");
+    timings.enter("copy");
     const copyCall = await callModel("copy", {
       system: COPY_SYSTEM,
-      messages: [{ role: "user", content: messageContent }],
+      messages: [{ role: "user", content: [...visuals.blocks, { type: "text", text: textContent }] }],
       output: copyOutput,
     }, run);
     const message = copyCall.message;
@@ -730,7 +580,6 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
     // The gateway has checked the answer's shape. What the rules find in it is recorded now, so first-pass acceptance stays
     // measurable; it is corrected below, together with the hooks.
     await recordReview(run, copyCall, { copy: normalizeCopyPunctuation(copyCall.output), hooks: [] }, rulesAt(new Date()));
-    timings.end("copy");
 
     // ── Step 2: Generate targeting profile with copy angle as exclusion ──────
     // The hooks engine receives the copy's angle as an explicit exclusion so its 3 hooks are forced to cover
@@ -744,7 +593,8 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
     if (reusableRecommendations) {
       recommendations = { ...reusableRecommendations, timing: timingFromOrders(targetingSnapshot) };
     } else {
-      recommendations = await timings.time("targeting", () => generateRecommendations(targetingSnapshot, undefined, userId, targetProductOverride, angleUsed, run, writing));
+      timings.enter("targeting");
+      recommendations = await generateRecommendations(targetingSnapshot, ratesRead ?? undefined, userId, targetProductOverride, angleUsed, run, writing);
       // AI-03: never charge for a brief whose AI targeting fell back to generic defaults. Throws before the commit (the
       // only credit debit).
       assertUsableTargeting(recommendations);
@@ -753,10 +603,13 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
     // ── Step 3: Correct what breaks a rule, and only that (task 6) ───────────
     // One call at most, for the copy and the hooks together. What is still wrong after it is left out; without a usable
     // headline, primary text or hook it throws, and the request ends before the commit. Text is never cut inside a sentence.
-    const finished = await timings.time("correction", () => finishBrief({ copy: copyCall.output, hooks: wellFormedHooks(recommendations.creative_hooks) }, writing, run));
+    timings.enter("correction");
+    const finished = await finishBrief({ copy: copyCall.output, hooks: wellFormedHooks(recommendations.creative_hooks) }, writing, run);
 
-    const { economics, assessment } = await timings.time("record_wait", () => decided);
-    timings.begin("final_check");
+    // The assessment this brief rests on, and the record of every model call, are written before it is saved.
+    timings.enter("record_wait");
+    const [{ economics, assessment }] = await Promise.all([decided, recordsWritten(run)]);
+    timings.enter("final_check");
     // The last check, on everything the brief will show, against the evidence as it is now: an offer may have ended since.
     // What it returns is what the brief records: each claim, and the facts it rests on.
     const checkedAt = new Date();
@@ -768,8 +621,7 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
     const sealed = plan.kind === "package" ? sealEvidencePackage(plan.draft, { economics, assessment }) : null;
     const packageProductId = plan.kind === "package" ? plan.draft.product.shopify_id : null;
     const generatedAt = new Date().toISOString();
-    timings.end("final_check");
-    const { version: timingsVersion, elapsedMs: beforeSaveMs, stages } = timings.report();
+    const { version: timingsVersion, elapsedMs: beforeSaveMs, stages, busy, outsideModelMs, ownWorkMs } = timings.report();
     const context = {
       schemaVersion: 2,
       // When this version was generated. The snapshot's own times are in performanceMetrics.snapshot, never here.
@@ -779,8 +631,8 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
       // api_usage_log). No copy or product text is in the summary.
       model: message.model,
       generation: generationSummary(run, MODEL_ROUTING_VERSION, PRICE_VERSION),
-      // How long each stage took up to the save. The save and the whole time are in the request's log line.
-      timings: { version: timingsVersion, beforeSaveMs, stages, interestResearch: trace.interestResearch ?? null, visuals: trace.visuals },
+      // Where the time went up to the save. The save, the whole time and each operation are in the request's log line.
+      timings: { version: timingsVersion, beforeSaveMs, stages, busy, outsideModelMs, ownWorkMs, interestResearch: trace.interestResearch ?? null, visuals: trace.visuals },
       brandName, productName, productPrice: targetProductOverride.price ?? undefined, goal: campaignGoal,
       generatedCopy: finalCopy, selectedCta: finalCopy.cta,
       aiInsights: recommendations,
@@ -822,8 +674,9 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
         merchantDescription: plan.merchantDescription,
       } : {}),
     };
-    const result = await timings.time("save", () => commitBriefGeneration({
-      p_workspace: workspaceId, p_user_id: userId!, p_request_id: requestId, p_request_hash: requestHash,
+    timings.enter("save");
+    const result = await commitBriefGeneration({
+      p_workspace: workspaceId, p_user_id: userId!, p_request_id: requestId, p_request_hash: hash,
       p_campaign_id: isRegeneration ? body.campaignId! : null,
       p_campaign: {
         brand_name: brandName,
@@ -848,7 +701,8 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
         advantage_plus_guidance: recommendations.advantage_plus_guidance,
       },
       p_evidence: sealed ? { sha256: sealed.sha256, canonical: sealed.canonical } : null,
-    }));
+    });
+    timings.finish();
     return NextResponse.json(result);
   } catch (error) {
     console.error("Campaign API Generation Error:", error);
@@ -900,6 +754,8 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
         : undefined;
       return coded(error.code, failureRequestId, imageMessage);
     }
+
+    if (error instanceof UnreadableMediaError) return coded("media_unreadable", failureRequestId, error.notice);
 
     if (error instanceof BriefContentError) {
       return error.claims.length ? claimsRefused(error.claims, failureRequestId) : coded(error.code, failureRequestId);

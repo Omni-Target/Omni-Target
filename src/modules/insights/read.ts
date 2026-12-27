@@ -1,7 +1,8 @@
 import "server-only";
 import type { StoreData } from "@/lib/store-data";
 import { supabaseAdmin } from "@/platform/supabase";
-import { currentWorkspaceFor } from "@/modules/workspaces/current";
+import { currentWorkspaceFor, type CurrentWorkspace } from "@/modules/workspaces/current";
+import { shopKeyFor } from "@/modules/ingestion/repository";
 import { readShopInsights } from "./repository";
 
 /**
@@ -21,13 +22,13 @@ export interface StoreInsightsRead {
 
 const disconnected: StoreInsightsRead = { connected: false, shopDomain: null, shopKey: null, data: null, computedAt: null, grantedScopes: [] };
 
-export async function loadStoreInsights(userId: string): Promise<StoreInsightsRead> {
-  const workspace = await currentWorkspaceFor(userId);
+/** `known`: the user's current workspace and its shop, when this request has read them already. */
+export async function loadStoreInsights(userId: string, known?: { workspace: CurrentWorkspace | null; shopKey: Promise<number | null> }): Promise<StoreInsightsRead> {
+  const workspace = known ? known.workspace : await currentWorkspaceFor(userId);
   if (!workspace || workspace.status !== "active" || !workspace.shop_domain) return disconnected;
-  const { data: shop, error } = await supabaseAdmin.from("shops").select("shop_key").eq("myshopify_domain", workspace.shop_domain).maybeSingle();
-  if (error) throw new Error(`shops read failed: ${error.message}`);
-  if (!shop) return { ...disconnected, connected: true, shopDomain: workspace.shop_domain };
-  const shopKey = Number(shop.shop_key);
+  const key = await (known?.shopKey ?? shopKeyFor(workspace.shop_domain));
+  if (key === null) return { ...disconnected, connected: true, shopDomain: workspace.shop_domain };
+  const shopKey = Number(key);
   const [stored, access] = await Promise.all([
     readShopInsights(shopKey),
     supabaseAdmin.from("shop_access").select("granted_scopes").eq("shop_key", shopKey).maybeSingle(),

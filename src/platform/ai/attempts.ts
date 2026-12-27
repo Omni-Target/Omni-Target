@@ -59,6 +59,11 @@ export interface GenerationRun {
   readonly userId: string | null;
   readonly deadline: number;
   readonly attempts: AttemptSummary[];
+  /**
+   * The writes of the run's records still under way, for a caller that does not hold its next step up for them and waits for
+   * them all (`recordsWritten`) before it saves or answers. Null: each is waited for where it is made.
+   */
+  readonly pendingRecords: Promise<unknown>[] | null;
 }
 
 export function startGenerationRun(input: {
@@ -67,6 +72,8 @@ export function startGenerationRun(input: {
   userId: string | null;
   budgetMs: number;
   startedAt?: number;
+  /** The caller will wait for the records itself, with `recordsWritten`. */
+  deferRecords?: boolean;
 }): GenerationRun {
   return {
     requestId: input.requestId,
@@ -74,7 +81,13 @@ export function startGenerationRun(input: {
     userId: input.userId,
     deadline: (input.startedAt ?? Date.now()) + input.budgetMs,
     attempts: [],
+    pendingRecords: input.deferRecords ? [] : null,
   };
+}
+
+/** Resolves once every record of the run is written. A write that failed was logged, and never fails the generation. */
+export async function recordsWritten(run: GenerationRun): Promise<void> {
+  while (run.pendingRecords?.length) await Promise.allSettled(run.pendingRecords.splice(0));
 }
 
 interface UsageLike {

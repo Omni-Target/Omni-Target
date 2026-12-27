@@ -26,9 +26,9 @@ vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
   }
   return { ...actual, default: Scripted };
 });
-const records = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[] }));
+const records = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[], before: (async () => {}) as () => Promise<unknown> }));
 vi.mock("@/platform/ai/records", () => ({
-  insertAttempt: async (row: Record<string, unknown>) => { records.rows.push({ ...row }); return `record-${records.rows.length}`; },
+  insertAttempt: async (row: Record<string, unknown>) => { await records.before(); records.rows.push({ ...row }); return `record-${records.rows.length}`; },
   settleAttempt: async (id: string | null, outcome: string, failedRuleIds: string[] | null) => {
     const row = records.rows[Number(String(id).replace("record-", "")) - 1];
     if (row && row.outcome === "ok") Object.assign(row, { outcome, failed_rule_ids: failedRuleIds });
@@ -41,7 +41,7 @@ vi.mock("@/lib/db", () => ({
   getExchangeRateCache: async () => null,
 }));
 // What the route checks before it reads the request: each lets the request through unless a test says otherwise.
-const preflight = vi.hoisted(() => ({ user: vi.fn(), limit: vi.fn(), credits: vi.fn(), insights: vi.fn(), receipt: vi.fn() }));
+const preflight = vi.hoisted(() => ({ user: vi.fn(), limit: vi.fn(), workspace: vi.fn(), credits: vi.fn(), insights: vi.fn(), receipt: vi.fn() }));
 vi.mock("@/lib/api/require-user", () => ({ requireUser: preflight.user }));
 vi.mock("@/lib/api/rate-limit", () => ({ enforceRateLimit: preflight.limit }));
 vi.mock("@/modules/credits/ledger", () => ({ creditStatusFor: preflight.credits }));
@@ -57,10 +57,18 @@ const runs = vi.hoisted(() => ({
   economics: (async () => null) as () => Promise<unknown>, assessment: (async () => null) as (onReadiness: (early: unknown) => void, onInterestResearch: (timing: unknown) => void) => Promise<unknown>,
 }));
 vi.mock("@/modules/economics/brief-run", () => ({
-  economicsForBrief: async (params: { productId: unknown }) => { runs.economicsAt = model.calls.length; runs.productIds.push(params.productId); return runs.economics(); },
+  economicsForBrief: async (params: { productId: unknown; started?: unknown }) => { early.given.economics = params.started; runs.economicsAt = model.calls.length; runs.productIds.push(params.productId); return runs.economics(); },
 }));
+// The reads the route begins early are plain database reads: here they answer nothing, and the two services decide.
+const early = vi.hoisted(() => ({ shopKey: vi.fn(), economics: vi.fn(), readiness: vi.fn(), guidance: vi.fn(), given: {} as Record<string, unknown> }));
+vi.mock("@/modules/workspaces/current", () => ({ currentWorkspaceFor: preflight.workspace }));
+vi.mock("@/modules/ingestion/repository", () => ({ shopKeyFor: early.shopKey }));
+vi.mock("@/modules/economics/service", () => ({ readEconomics: early.economics }));
 vi.mock("@/modules/intelligence/assessment-service", () => ({
-  assessmentForBrief: async (params: { onReadiness: (early: unknown) => void; onInterestResearch: (timing: unknown) => void }) => {
+  startReadinessReads: early.readiness,
+  startGuidanceReads: early.guidance,
+  assessmentForBrief: async (params: { onReadiness: (early: unknown) => void; onInterestResearch: (timing: unknown) => void; started?: unknown }) => {
+    early.given.assessment = params.started;
     runs.assessmentAt = model.calls.length;
     return runs.assessment(params.onReadiness, params.onInterestResearch);
   },
@@ -89,6 +97,7 @@ vi.mock("@/lib/exchange-rates", async (importOriginal) => {
 });
 
 import { createHash } from "node:crypto";
+import sharp from "sharp";
 import { POST } from "./route";
 import { isDefinitiveGenerationResponse } from "@/lib/campaigns/pending-generation";
 import { STEP_CONFIG } from "@/platform/ai/models";
@@ -232,11 +241,18 @@ beforeEach(() => {
   vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
   preflight.user.mockReset().mockResolvedValue({ ok: true, userId: "user_test" });
   preflight.limit.mockReset().mockResolvedValue({ ok: true });
+  preflight.workspace.mockReset().mockResolvedValue({ workspace_id: WORKSPACE, status: "active", shop_domain: "kasa.myshopify.com" });
   preflight.credits.mockReset().mockResolvedValue({ workspaceId: WORKSPACE, isUnlimited: false, balance: 3 });
   preflight.receipt.mockReset().mockResolvedValue(null);
   preflight.insights.mockReset().mockImplementation(async () => ({ connected: true, shopDomain: "kasa.myshopify.com", shopKey: shop.key, data: current.snapshot, computedAt: current.computedAt, grantedScopes: [] }));
+  early.shopKey.mockReset().mockImplementation(async () => shop.key);
+  early.economics.mockReset().mockResolvedValue({});
+  early.readiness.mockReset().mockImplementation(() => ({ shop: Promise.resolve({ context: null, policies: null }) }));
+  early.guidance.mockReset().mockReturnValue({});
+  early.given = {};
   model.calls = [];
   records.rows = [];
+  records.before = async () => {};
   campaigns.campaign = null;
   campaigns.versions = [];
   runs.economicsAt = -1;
@@ -1461,22 +1477,20 @@ describe("only a product Phases 4 and 5 allow is written for (owner decision 202
   });
 });
 
-describe("how long a brief takes (generation performance, step 1)", () => {
+describe("how long a brief takes (generation performance)", () => {
   /** The request's timing line, as logged. */
   const logged = () => vi.mocked(console.log).mock.calls.map(([line]) => String(line)).filter((line) => line.includes('"Brief generation timings"')).map((line) => JSON.parse(line));
-  const BEFORE_SAVE = ["preparation", "eligibility", "guidance_wait", "copy", "targeting", "correction", "record_wait", "final_check"];
-  const VIDEO = "https://media.example.com/uploads/user_test/1766800000000-reel.mp4";
-  const request = { requestId: REQUEST_ID, brandName: "KASA", productId: PRODUCT_ID };
+  const BEFORE_SAVE = ["preparation", "eligibility", "guidance_wait", "prompt", "copy", "targeting", "correction", "record_wait", "final_check"];
 
   it("saves what is known before the save with the brief, and logs one line with the save and the whole time", async () => {
     runs.assessment = async (onReadiness, onInterestResearch) => { onReadiness(READINESS_ONLY); onInterestResearch({ ms: 1_234, reason: "fresh" }); return ASSESSMENT; };
     expect((await generate([GOOD_COPY, TARGETING])).status).toBe(200);
     const { timings } = commit.mock.calls[0][0].p_context;
-    expect(timings).toEqual({ version: 1, beforeSaveMs: expect.any(Number), stages: expect.any(Object), interestResearch: { ms: 1_234, reason: "fresh" }, visuals: { kind: "none", sent: 0 } });
+    expect(timings).toEqual({ version: 2, beforeSaveMs: expect.any(Number), stages: expect.any(Object), busy: { model: { count: 2, ms: expect.any(Number) } }, outsideModelMs: expect.any(Number), ownWorkMs: expect.any(Number), interestResearch: { ms: 1_234, reason: "fresh" }, visuals: { kind: "none", sent: 0 } });
     expect(Object.keys(timings.stages)).toEqual(BEFORE_SAVE);
     const lines = logged();
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatchObject({ module: "brief-generation", requestId: REQUEST_ID, workspaceId: WORKSPACE, outcome: "saved", status: 200, unfinished: [], interestResearch: { ms: 1_234, reason: "fresh" } });
+    expect(lines[0]).toMatchObject({ module: "brief-generation", requestId: REQUEST_ID, workspaceId: WORKSPACE, outcome: "saved", status: 200, unfinished: null, interestResearch: { ms: 1_234, reason: "fresh" } });
     expect(Object.keys(lines[0].stages)).toEqual([...BEFORE_SAVE, "save"]);
     expect(lines[0].elapsedMs).toBeGreaterThanOrEqual(timings.beforeSaveMs);
     for (const written of [JSON.stringify(timings), JSON.stringify(lines[0])]) for (const text of [PRODUCT, DESCRIPTION, "KASA"]) expect(written).not.toContain(text);
@@ -1495,7 +1509,7 @@ describe("how long a brief takes (generation performance, step 1)", () => {
   });
 
   it.each([
-    ["the product may not be advertised", "eligibility", 422, "not_eligible", () => { runs.economics = async () => ({ ...ECONOMICS, verdict: "HOLD" }); return []; }],
+    ["the product may not be advertised", "eligibility", 422, "not_eligible", () => { runs.economics = async () => ({ ...ECONOMICS, verdict: "DO_NOT_LAUNCH" }); return []; }],
     ["the economics cannot be read", "eligibility", 503, "failed", () => { runs.economics = async () => { throw new Error("the database is away"); }; return []; }],
     ["the copy call times out", "copy", 503, "failed", () => [new APIConnectionTimeoutError()]],
     ["the hooks call is refused", "targeting", 422, "failed", () => [GOOD_COPY, answer([], "refusal")]],
@@ -1504,15 +1518,15 @@ describe("how long a brief takes (generation performance, step 1)", () => {
   ] as [string, string, number, string, () => Scripted[]][])("when %s, the answer is what it was, and the line says where it stopped", async (_when, stage, expected, outcome, arrange) => {
     const result = await generate(arrange());
     expect(result.status).toBe(expected);
-    expect(logged()).toMatchObject([{ requestId: REQUEST_ID, workspaceId: WORKSPACE, outcome, status: expected, unfinished: [stage] }]);
+    expect(logged()).toMatchObject([{ requestId: REQUEST_ID, workspaceId: WORKSPACE, outcome, status: expected, unfinished: stage }]);
   });
 
-  it("records how many images the copy call got: an uploaded video gives none today (defect, fixed in the video workstream)", async () => {
-    expect((await generate([GOOD_COPY, TARGETING], { ...request, imageUrl: VIDEO })).status).toBe(200);
-    const { timings } = commit.mock.calls[0][0].p_context;
-    expect(timings.visuals).toEqual({ kind: "video", sent: 0 });
-    expect(Object.keys(timings.stages)).toContain("media");
-    expect(promptOf(model.calls[0])).not.toContain('"type":"image"');
+  it("lists what the brief did by name, without anything it was about", async () => {
+    await generate([GOOD_COPY, TARGETING]);
+    const [{ operations, busy, outsideModelMs, elapsedMs }] = logged();
+    expect(operations.map(({ kind, name }: { kind: string; name: string }) => `${kind} ${name}`)).toEqual(["model copy", "model targeting"]);
+    expect(outsideModelMs).toBe(elapsedMs - busy.model.ms);
+    expect(commit.mock.calls[0][0].p_context.timings).not.toHaveProperty("operations");
   });
 
   describe("a request that ends before its product is checked", () => {
@@ -1523,8 +1537,8 @@ describe("how long a brief takes (generation performance, step 1)", () => {
     const known = { requestId: REQUEST_ID, workspaceId: WORKSPACE };
     /** The one line, and nothing else done: no model call, no attempt recorded, no save, no charge (the save is the only debit). */
     const expectOnly = (line: Record<string, unknown>) => {
-      expect(logged()).toEqual([{ ts: expect.any(String), level: "info", msg: "Brief generation timings", module: "brief-generation", version: 1, elapsedMs: expect.any(Number),
-        stages: { preparation: { startMs: 0, ms: expect.any(Number) } }, unfinished: ["preparation"], ...line }]);
+      expect(logged()).toEqual([{ ts: expect.any(String), level: "info", msg: "Brief generation timings", module: "brief-generation", version: 2, elapsedMs: expect.any(Number),
+        stages: { preparation: { startMs: 0, ms: expect.any(Number) } }, busy: {}, outsideModelMs: expect.any(Number), ownWorkMs: expect.any(Number), operations: [], unfinished: "preparation", ...line }]);
       expect([model.calls, records.rows, commit.mock.calls]).toEqual([[], [], []]);
     };
 
@@ -1566,5 +1580,206 @@ describe("how long a brief takes (generation performance, step 1)", () => {
     expect(await generate([GOOD_COPY, TARGETING])).toMatchObject({ status: 200, body: { campaignId: "c-1", versionId: "v-1" } });
     expect(commit).toHaveBeenCalledTimes(1);
     expect(model.calls).toHaveLength(2);
+  });
+});
+
+describe("the merchant's photo or video (generation performance)", () => {
+  const HOST = "https://media.example.com";
+  const VIDEO = `${HOST}/uploads/user_test/1766800000000-reel.mp4`;
+  const PHOTO = `${HOST}/uploads/user_test/1766800000000-pants.jpg`;
+  const withMedia = (imageUrl: string) => ({ requestId: REQUEST_ID, brandName: "KASA", productId: PRODUCT_ID, imageUrl });
+  const host = vi.fn();
+  type Block = { type: string; text?: string; source?: { media_type: string; data: string }; cache_control?: unknown };
+  const blocksOf = (call: { body: Record<string, unknown> }) => (call.body.messages as [{ content: Block[] }])[0].content;
+  /** A small image whose shade says which one it is. */
+  const image = (shade: number) => sharp({ create: { width: 40, height: 60, channels: 3, background: { r: shade, g: shade, b: shade } } }).jpeg().toBuffer();
+  const shadeOf = async (block: Block) => (await sharp(Buffer.from(block.source!.data, "base64")).stats()).channels[0].mean;
+
+  beforeEach(() => {
+    vi.stubEnv("R2_PUBLIC_URL", HOST);
+    host.mockReset().mockImplementation(async (url: string) => {
+      const frame = /\.frames\/(\d)\.jpg$/.exec(String(url));
+      if (!frame && String(url) !== PHOTO) return new Response("not found", { status: 404 });
+      return new Response(new Uint8Array(await image(frame ? 20 * Number(frame[1]) : 200)), { headers: { "content-type": "image/jpeg" } });
+    });
+    vi.stubGlobal("fetch", host);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** Nothing was asked of a model, recorded, saved or charged. */
+  const expectNothingDone = () => expect([model.calls, records.rows, commit.mock.calls]).toEqual([[], [], []]);
+
+  it("an uploaded video is seen: the copy call gets its ten frames in order, then the prompt, and the brief says so", async () => {
+    expect((await generate([GOOD_COPY, TARGETING], withMedia(VIDEO))).status).toBe(200);
+    const blocks = blocksOf(model.calls[0]);
+    expect(blocks.map(({ type }) => type)).toEqual([...Array(10).fill("image"), "text"]);
+    const shades = await Promise.all(blocks.slice(0, 10).map(shadeOf));
+    shades.forEach((shade, index) => expect(Math.abs(shade - 20 * index)).toBeLessThan(4));
+    expect(blocks.map(({ cache_control }) => Boolean(cache_control))).toEqual([...Array(9).fill(false), true, false]);
+    const { timings } = commit.mock.calls[0][0].p_context;
+    expect(timings).toMatchObject({ visuals: { kind: "video", sent: 10 }, busy: { media: { count: 10 } } });
+    expect(Object.keys(timings.stages)).toContain("media");
+  });
+
+  it("a photo is sent once, before the prompt", async () => {
+    expect((await generate([GOOD_COPY, TARGETING], withMedia(PHOTO))).status).toBe(200);
+    expect(blocksOf(model.calls[0]).map(({ type }) => type)).toEqual(["image", "text"]);
+    expect(host).toHaveBeenCalledTimes(1);
+    expect(commit.mock.calls[0][0].p_context.timings.visuals).toEqual({ kind: "image", sent: 1 });
+  });
+
+  it.each([
+    ["a video that was uploaded without frames", VIDEO, "Your video could not be read", () => host.mockImplementation(async () => new Response("not found", { status: 404 }))],
+    ["a video that lacks one frame", VIDEO, "Your video could not be read", () => {
+      const all = host.getMockImplementation()!;
+      host.mockImplementation(async (url: string) => (String(url).endsWith("/7.jpg") ? new Response("away", { status: 503 }) : all(url)));
+    }],
+    ["another person's video", `${HOST}/uploads/user_other/1766800000000-reel.mp4`, "Your video could not be read", () => undefined],
+    ["a photo that cannot be read", `${HOST}/uploads/user_test/gone.jpg`, "Product image could not be processed", () => undefined],
+  ] as [string, string, string, () => unknown][])("%s ends the request uncharged, before any model is called", async (_what, url, notice, arrange) => {
+    arrange();
+    const result = await generate([GOOD_COPY, TARGETING], withMedia(url));
+    expectCoded(result, "media_unreadable", 422);
+    expect(result.body.message).toContain(notice);
+    expectNothingDone();
+  });
+
+  it("a product that may not be advertised is refused for that, whatever its media", async () => {
+    runs.economics = async () => ({ ...ECONOMICS, verdict: "DO_NOT_LAUNCH" });
+    expectCoded(await generate([], withMedia(`${HOST}/uploads/user_test/gone.jpg`)), "product_not_eligible", 422);
+  });
+});
+
+describe("what a brief reads is started together, once, and only for its own workspace (generation performance)", () => {
+  /** A read that has begun, and answers when the test lets it. */
+  function held(mock: ReturnType<typeof vi.fn>) {
+    const answers = mock.getMockImplementation() as (...args: unknown[]) => unknown;
+    let release = () => undefined as void;
+    const open = new Promise<void>((resolve) => { release = resolve; });
+    mock.mockImplementation(async (...args: unknown[]) => { await open; return answers(...args); });
+    return () => release();
+  }
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+  it("does not wait for the snapshot to read the credits and the product, nor then the product's economics and assessment", async () => {
+    const release = held(preflight.insights);
+    const done = generate([GOOD_COPY, TARGETING]);
+    await settle();
+    expect(preflight.credits).toHaveBeenCalledTimes(1);
+    expect(mirror.lookups).toEqual([[WORKSPACE, "user_test", PRODUCT_ID]]);
+    expect(early.economics).toHaveBeenCalledWith(expect.objectContaining({ shopKey: 7, productIds: [PRODUCT_ID] }));
+    expect(early.readiness).toHaveBeenCalledWith({ shopKey: 7, shopDomain: "kasa.myshopify.com", productId: PRODUCT_ID }, expect.any(Promise));
+    expect(early.guidance).toHaveBeenCalledTimes(1);
+    expect(model.calls).toEqual([]);
+    release();
+    expect((await done).status).toBe(200);
+  });
+
+  it("reads the workspace, its shop and the snapshot once, and hands them on", async () => {
+    await generate([GOOD_COPY, TARGETING]);
+    expect([preflight.workspace, early.shopKey, preflight.insights, preflight.credits, early.economics, early.readiness, early.guidance].map((read) => read.mock.calls.length)).toEqual([1, 1, 1, 1, 1, 1, 1]);
+    const workspace = await preflight.workspace.mock.results[0].value;
+    expect(preflight.insights).toHaveBeenCalledWith("user_test", { workspace, shopKey: expect.any(Promise) });
+    expect(preflight.credits).toHaveBeenCalledWith("user_test", undefined, workspace);
+    expect(early.readiness.mock.calls[0][1]).toBe(preflight.insights.mock.results[0].value);
+    expect(early.given.economics).toMatchObject({ shopKey: 7, shopDomain: "kasa.myshopify.com", assessment: { asOf: expect.any(Date) } });
+    expect(early.given.assessment).toBe(early.given.economics);
+  });
+
+  it("asks whether the request was answered before without waiting for the store, and a repeat is still the same request without its ID", async () => {
+    const release = held(preflight.insights);
+    const done = generate([]);
+    await settle();
+    expect(preflight.receipt).toHaveBeenCalledTimes(1);
+    preflight.credits.mockResolvedValue({ workspaceId: WORKSPACE, isUnlimited: false, balance: 0 });
+    release();
+    await done;
+    const other = "2f6a1c3e-6b8f-4c1d-9a7e-0d1f2a3b4c5e";
+    await generate([], { requestId: other, brandName: "KASA", productId: PRODUCT_ID });
+    await generate([], { requestId: other, brandName: "KASA", productId: PRODUCT_ID, tonePreference: "Playful" });
+    const asked = preflight.receipt.mock.calls;
+    expect(asked.map(([tenant, id]) => [tenant, id])).toEqual([REQUEST_ID, other, other].map((id) => [{ userId: "user_test", workspaceId: WORKSPACE }, id]));
+    expect(asked[1][2]).toBe(asked[0][2]);
+    expect(asked[2][2]).not.toBe(asked[0][2]);
+  });
+
+  it("begins nothing for a request over its limit, and nothing about a product for a request without a shop", async () => {
+    const reads = [preflight.insights, preflight.credits, early.shopKey, early.economics, early.readiness, early.guidance];
+    preflight.limit.mockResolvedValue({ ok: false, response: Response.json({ code: "rate_limited" }, { status: 429 }) });
+    await generate([]);
+    await settle();
+    expect(reads.map((read) => read.mock.calls.length)).toEqual(reads.map(() => 0));
+    expect(mirror.lookups).toEqual([]);
+
+    preflight.limit.mockResolvedValue({ ok: true });
+    preflight.workspace.mockResolvedValue({ workspace_id: WORKSPACE, status: "active", shop_domain: null });
+    await generate([]);
+    await settle();
+    expect([early.shopKey, early.economics, early.readiness, early.guidance].map((read) => read.mock.calls.length)).toEqual([0, 0, 0, 0]);
+  });
+
+  it("reads the product itself first, and nothing more about one that is not in the shop", async () => {
+    const answers = mirror.source.getMockImplementation()!;
+    let release = () => undefined as void;
+    const open = new Promise<void>((resolve) => { release = resolve; });
+    mirror.source.mockImplementation(async (...args: [string, string, number]) => { await open; return answers(...args); });
+    const done = generate([GOOD_COPY, TARGETING]);
+    await settle();
+    expect([early.economics, early.readiness, early.guidance].map((read) => read.mock.calls.length)).toEqual([0, 0, 0]);
+    release();
+    expect((await done).status).toBe(200);
+    for (const read of [early.economics, early.readiness, early.guidance]) { expect(read).toHaveBeenCalledTimes(1); read.mockClear(); }
+    expect((await generate([], { requestId: REQUEST_ID, brandName: "KASA", productId: 999 })).status).toBe(404);
+    for (const read of [early.economics, early.readiness, early.guidance]) expect(read).not.toHaveBeenCalled();
+  });
+
+  it("two people's requests at the same time never share a read", async () => {
+    const [mine, theirs] = [WORKSPACE, "8fe41d08-0000-4000-8000-000000000002"];
+    preflight.user.mockResolvedValueOnce({ ok: true, userId: "user_a" }).mockResolvedValueOnce({ ok: true, userId: "user_b" });
+    preflight.workspace.mockImplementation(async (user: string) => ({ workspace_id: user === "user_a" ? mine : theirs, status: "active", shop_domain: `${user}.myshopify.com` }));
+    preflight.credits.mockImplementation(async (_user: string, _preferred: unknown, workspace: { workspace_id: string }) => ({ workspaceId: workspace.workspace_id, isUnlimited: false, balance: 0 }));
+    const [a, b] = await Promise.all([generate([]), generate([])]);
+    expect([a.status, b.status]).toEqual([402, 402]);
+    expect(preflight.insights.mock.calls.map(([user, known]) => [user, known.workspace.shop_domain])).toEqual([["user_a", "user_a.myshopify.com"], ["user_b", "user_b.myshopify.com"]]);
+    expect(mirror.lookups).toEqual([[mine, "user_a", PRODUCT_ID], [theirs, "user_b", PRODUCT_ID]]);
+    expect(early.readiness.mock.calls.map(([product]) => product.shopDomain)).toEqual(["user_a.myshopify.com", "user_b.myshopify.com"]);
+  });
+
+  it("tries the product's evidence once more when the database gives up on it", async () => {
+    mirror.source.mockImplementationOnce(() => { throw new Error("canceling statement due to statement timeout"); });
+    expect((await generate([GOOD_COPY, TARGETING])).status).toBe(200);
+    expect(mirror.lookups).toHaveLength(2);
+  });
+
+  it("an early read that fails is heard only where its answer is needed", async () => {
+    mirror.source.mockImplementation(() => { throw new Error("the database is away"); });
+    preflight.credits.mockResolvedValue({ workspaceId: null, isUnlimited: false, balance: 0 });
+    expect(await generate([])).toMatchObject({ status: 409, body: { error: "no_workspace" } });
+    preflight.credits.mockResolvedValue({ workspaceId: WORKSPACE, isUnlimited: false, balance: 3 });
+    expect((await generate([])).status).toBe(500);
+    expect(commit).not.toHaveBeenCalled();
+  });
+});
+
+describe("the record of each model call (generation performance)", () => {
+  it("does not hold the next call up, and is written before the brief is saved", async () => {
+    const order: string[] = [];
+    let release = () => undefined as void;
+    const open = new Promise<void>((resolve) => { release = resolve; });
+    records.before = async () => { await open; };
+    commit.mockImplementation(async () => { order.push(`save after ${records.rows.length} records`); return { campaignId: "c-1", versionId: "v-1" }; });
+    const done = generate([GOOD_COPY, TARGETING]);
+    await vi.waitFor(() => expect(model.calls).toHaveLength(2));
+    expect(records.rows).toEqual([]);
+    expect(commit).not.toHaveBeenCalled();
+    release();
+    expect((await done).status).toBe(200);
+    expect(order).toEqual(["save after 2 records"]);
+  });
+
+  it("is written before a request that failed is answered", async () => {
+    records.before = () => new Promise((resolve) => setTimeout(resolve, 30));
+    expectCoded(await generate([GOOD_COPY, new APIConnectionTimeoutError()]), "model_timeout", 503);
+    expect(trail()).toEqual([["copy", 1, "ok"], ["targeting", 1, "model_timeout"]]);
   });
 });

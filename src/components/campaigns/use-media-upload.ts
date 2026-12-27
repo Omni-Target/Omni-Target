@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import type { ChangeEvent, RefObject } from "react";
 import type { MediaValidationResult } from "@/lib/meta-specs";
-import { extractMediaDimensions, isVideoMedia } from "@/lib/campaigns/media";
+import { captureVideoFrames, extractMediaDimensions, isVideoMedia } from "@/lib/campaigns/media";
 
 export interface UseMediaUploadResult {
   fileInputRef: RefObject<HTMLInputElement | null>;
@@ -17,9 +17,20 @@ export interface UseMediaUploadResult {
   resetMedia: () => void;
 }
 
+const UNREADABLE_VIDEO =
+  "Your browser could not read this video, so a brief cannot be based on it. Save it as an MP4 (H.264) and upload it again, or use a photo.";
+
+/** Stores one file in the place the server prepared for it. */
+async function store(url: string, contentType: string, body: Blob): Promise<void> {
+  const response = await fetch(url, { method: "PUT", headers: { "Content-Type": contentType }, body });
+  if (!response.ok) throw new Error("Failed to upload file. Please try again.");
+}
+
 /**
- * Owns ad-creative state and the upload pipeline (presign → PUT → dimension
- * read → Meta spec validation), plus the derived `isVideo` flag.
+ * Owns ad-creative state and the upload pipeline (a video's still frames →
+ * presign → PUT → dimension read → Meta spec validation), plus the derived
+ * `isVideo` flag. A brief looks at a video through those frames, so a video is
+ * ready only when they are stored too.
  *
  * The flow/draft layer drives media state only through the semantic
  * `applyDraftImage` / `resetMedia` methods — never raw setters — so it can
@@ -44,6 +55,7 @@ export function useMediaUpload(): UseMediaUploadResult {
       if (!file) return;
 
       setMediaFile(file);
+      setMediaCloudUrl("");
       setUploadError("");
       setMediaValidation(null);
 
@@ -51,9 +63,22 @@ export function useMediaUpload(): UseMediaUploadResult {
       setMediaPreviewUrl(localUrl);
 
       const isVideoFile = file.type.startsWith("video/");
+      // Nothing is left behind that a brief could use without the merchant seeing it.
+      const fail = (message: string) => {
+        setUploadError(message);
+        setMediaFile(null);
+        setMediaPreviewUrl("");
+        setMediaCloudUrl("");
+      };
 
       setIsUploading(true);
       try {
+        const frames = isVideoFile ? await captureVideoFrames(file).catch(() => null) : [];
+        if (!frames) {
+          fail(UNREADABLE_VIDEO);
+          return;
+        }
+
         const res = await fetch("/api/upload", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -62,28 +87,19 @@ export function useMediaUpload(): UseMediaUploadResult {
 
         if (!res.ok) {
           const err = await res.json();
-          setUploadError(
-            err.error || "Failed to get upload URL. Please try again.",
-          );
-          setMediaFile(null);
-          setMediaPreviewUrl("");
+          fail(err.error || "Failed to get upload URL. Please try again.");
           return;
         }
 
-        const { presignedUrl, publicUrl } = await res.json();
+        const { presignedUrl, publicUrl, frameUploadUrls = [] } = (await res.json()) as {
+          presignedUrl: string; publicUrl: string; frameUploadUrls?: string[];
+        };
+        if (frameUploadUrls.length !== frames.length) throw new Error("Failed to upload file. Please try again.");
 
-        const uploadRes = await fetch(presignedUrl, {
-          method: "PUT",
-          headers: { "Content-Type": file.type },
-          body: file,
-        });
-
-        if (!uploadRes.ok) {
-          setUploadError("Failed to upload file. Please try again.");
-          setMediaFile(null);
-          setMediaPreviewUrl("");
-          return;
-        }
+        await Promise.all([
+          store(presignedUrl, file.type, file),
+          ...frames.map((frame, index) => store(frameUploadUrls[index], "image/jpeg", frame)),
+        ]);
 
         setMediaCloudUrl(publicUrl);
 
@@ -98,13 +114,11 @@ export function useMediaUpload(): UseMediaUploadResult {
         });
         setMediaValidation(validation);
       } catch (err) {
-        setUploadError(
+        fail(
           err instanceof Error
             ? err.message
             : "Upload failed. Please try again.",
         );
-        setMediaFile(null);
-        setMediaPreviewUrl("");
       } finally {
         setIsUploading(false);
       }

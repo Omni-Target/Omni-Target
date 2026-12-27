@@ -13,17 +13,18 @@ import type { GeographyEvidence } from "./geography";
  */
 const repo = vi.hoisted(() => ({
   recordedRecommendation: vi.fn(), productPageFacts: vi.fn(), shopAssessmentContext: vi.fn(), productGeographyEvidence: vi.fn(), productChannelEvidence: vi.fn(),
-  recordProductAssessment: vi.fn(), interestResearchPorts: () => ({}),
+  recordProductAssessment: vi.fn(), interestResearchPorts: () => ({}), productInterestEvidence: vi.fn(), latestInterestResearch: vi.fn(), interestSearchTokens: vi.fn(),
 }));
+const other = vi.hoisted(() => ({ workspace: vi.fn(), shopKey: vi.fn(), insights: vi.fn(), metaAccess: vi.fn() }));
 const research = vi.hoisted(() => vi.fn());
 vi.mock("./repository", () => repo);
 vi.mock("./interest-research", () => ({ researchProductInterests: research }));
-vi.mock("@/modules/credentials/meta", () => ({ getMetaAccessForShop: async () => ({ pixelId: "pixel" }) }));
-vi.mock("@/modules/ingestion/repository", () => ({ shopKeyFor: async () => 7 }));
-vi.mock("@/modules/insights/repository", () => ({ readShopInsights: async () => null }));
-vi.mock("@/modules/workspaces/current", () => ({ currentWorkspaceFor: async () => ({ status: "active", shop_domain: "kasa.myshopify.com" }) }));
+vi.mock("@/modules/credentials/meta", () => ({ getMetaAccessForShop: other.metaAccess }));
+vi.mock("@/modules/ingestion/repository", () => ({ shopKeyFor: other.shopKey }));
+vi.mock("@/modules/insights/repository", () => ({ readShopInsights: other.insights }));
+vi.mock("@/modules/workspaces/current", () => ({ currentWorkspaceFor: other.workspace }));
 
-import { assessAndRecordProduct, AssessmentIncompleteError, assessmentForBrief } from "./assessment-service";
+import { assessAndRecordProduct, AssessmentIncompleteError, assessmentForBrief, startGuidanceReads, startReadinessReads } from "./assessment-service";
 
 const RECOMMENDATION: RecordedRecommendation = {
   run_id: "economics-run-1", verdict: "PILOT", reasons: [], notes: [], economics: { purchase_event_basis: "placed" }, budget: { inventory: { units_for_ads: 40 } },
@@ -56,7 +57,14 @@ beforeEach(() => {
   repo.productGeographyEvidence.mockResolvedValue(GEOGRAPHY);
   repo.productChannelEvidence.mockResolvedValue(CHANNELS);
   repo.recordProductAssessment.mockResolvedValue("assessment-1");
-  research.mockResolvedValue([]);
+  research.mockReset().mockResolvedValue([]);
+  repo.productInterestEvidence.mockReset().mockResolvedValue({ store_median_price: null, products: [] });
+  repo.latestInterestResearch.mockReset().mockResolvedValue([]);
+  repo.interestSearchTokens.mockReset().mockResolvedValue([]);
+  other.workspace.mockReset().mockResolvedValue({ status: "active", shop_domain: "kasa.myshopify.com" });
+  other.shopKey.mockReset().mockResolvedValue(7);
+  other.insights.mockReset().mockResolvedValue(null);
+  other.metaAccess.mockReset().mockResolvedValue({ pixelId: "pixel", userToken: "merchant-token" });
   for (const level of ["log", "info", "warn", "error"] as const) vi.spyOn(console, level).mockImplementation(() => {});
 });
 
@@ -166,5 +174,64 @@ describe("a failure is never taken for a success", () => {
     expect(early).toEqual([]);
     expect(final).toEqual({ version: 1, status: "unavailable", unavailable_reason: "assessment_error" });
     expect(repo.recordProductAssessment).not.toHaveBeenCalled();
+  });
+});
+
+describe("reads a brief has already started (generation performance)", () => {
+  const product = { shopKey: 7, shopDomain: "kasa.myshopify.com", productId: 42 };
+  const AS_OF = new Date("2026-12-27T10:00:00Z");
+  const start = (snapshot = Promise.resolve({ data: null })) =>
+    ({ ...product, assessment: { asOf: AS_OF, readiness: startReadinessReads(product, snapshot), guidance: startGuidanceReads(product, AS_OF) } });
+  const brief = (started?: ReturnType<typeof start>, economics = ECONOMICS) => assessmentForBrief({ userId: "user_test", productId: 42, economics, started });
+
+  it("gives the same assessment from them, and reads nothing a second time: not the workspace, the shop or the store's snapshot", async () => {
+    const without = await brief();
+    expect([other.workspace, other.shopKey, other.insights].map((read) => read.mock.calls.length)).toEqual([1, 1, 1]);
+    const before = [repo.productPageFacts, repo.shopAssessmentContext, repo.productGeographyEvidence, repo.productChannelEvidence, repo.productInterestEvidence, repo.latestInterestResearch, other.metaAccess];
+    for (const mock of [...before, other.workspace, other.shopKey, other.insights]) mock.mockClear();
+    const withReads = await brief(start());
+    expect(withReads).toEqual({ ...without, assessed_at: AS_OF.toISOString() });
+    expect(before.map((read) => read.mock.calls.length)).toEqual(before.map(() => 1));
+    for (const read of [other.workspace, other.shopKey, other.insights]) expect(read).not.toHaveBeenCalled();
+  });
+
+  it("takes the product's quality from the snapshot the brief is reading, and does without one that cannot be read", async () => {
+    const quality = { calc_version: 1, flags: {}, counts: {} };
+    await brief(start(Promise.resolve({ data: { products: [{ id: "41", quality: { ...quality, calc_version: 9 } }, { id: "42", quality }] } }) as never));
+    expect(recorded().at(-1)!.inputs.readiness.quality).toEqual(quality);
+    await brief(start(Promise.reject(new Error("the database is away"))));
+    expect(recorded().at(-1)!.inputs.readiness.quality).toBeNull();
+  });
+
+  it("never asks Meta for a product whose verdict rules out an ad, although its reads were started", async () => {
+    repo.recordedRecommendation.mockResolvedValue({ ...RECOMMENDATION, verdict: "DO_NOT_LAUNCH" });
+    const final = await brief(start(), { ...ECONOMICS, verdict: "DO_NOT_LAUNCH" });
+    expect(final.guidance).toMatchObject({ given: false });
+    expect(research).not.toHaveBeenCalled();
+    expect(repo.interestSearchTokens).not.toHaveBeenCalled();
+  });
+
+  it("does not start the guidance's reads for such a product when nobody started them", async () => {
+    repo.recordedRecommendation.mockResolvedValue({ ...RECOMMENDATION, verdict: "DO_NOT_LAUNCH" });
+    await brief(undefined, { ...ECONOMICS, verdict: "DO_NOT_LAUNCH" });
+    for (const read of [repo.productGeographyEvidence, repo.productChannelEvidence, repo.productInterestEvidence, repo.latestInterestResearch]) expect(read).not.toHaveBeenCalled();
+  });
+
+  it("hands the research the reads and the shop's own Meta access, so neither is made again", async () => {
+    const reads = start();
+    await brief(reads);
+    const [ports, shopKey, ids] = research.mock.calls[0];
+    expect([shopKey, ids]).toEqual([7, [42]]);
+    expect(ports.evidence()).toBe(reads.assessment.guidance.interestEvidence);
+    expect(ports.latest()).toBe(reads.assessment.guidance.interestResearch);
+    await ports.tokens(7);
+    expect(repo.interestSearchTokens).toHaveBeenCalledWith(7, reads.assessment.readiness.metaAccess);
+  });
+
+  it("a started read that fails is what it was when it was made later: the readiness stands without the guidance", async () => {
+    repo.productGeographyEvidence.mockImplementation(fails("the database is away"));
+    expect(await brief(start())).toMatchObject({ status: "assessed", failed_steps: ["guidance"], guidance: { given: false } });
+    repo.productPageFacts.mockImplementation(fails("the database is away"));
+    expect(await brief(start())).toMatchObject({ status: "unavailable", unavailable_reason: "assessment_error" });
   });
 });

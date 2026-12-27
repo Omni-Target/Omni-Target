@@ -12,6 +12,8 @@ export const FAILURE_STATUS = Object.freeze({
   /** Phases 4 and 5 rule out a paid ad for the product; or whether they do is not known. No model is called (task 6). */
   product_not_eligible: 422,
   eligibility_unavailable: 503,
+  /** The merchant's photo or video cannot be read. No model is called: no brief is written as if it had been seen. */
+  media_unreadable: 422,
   model_timeout: 503,
   model_unavailable: 503,
   model_refused: 422,
@@ -34,6 +36,7 @@ export const FAILURE_MESSAGES: Readonly<Record<FailureCode, string>> = Object.fr
   product_not_found: "This product could not be found in your store. No credit was charged.",
   product_not_eligible: "This product is not ready for a paid ad, so nothing was written for it. No credit was charged.",
   eligibility_unavailable: "Omnitarget could not check whether this product is ready for a paid ad. Please try again in a moment. No credit was charged.",
+  media_unreadable: "Your photo or video could not be read, so no brief was written. No credit was charged.",
   model_timeout: "The AI did not respond in time. Please try again. No credit was charged.",
   model_unavailable: "The AI is temporarily unavailable. Please try again in a moment. No credit was charged.",
   model_refused: "The AI declined to write this brief. No credit was charged.",
