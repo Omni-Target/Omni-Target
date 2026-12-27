@@ -125,7 +125,7 @@ function sourceOf(url) {
 /** Schema shape: what a restore must reproduce besides the rows. */
 async function schemaState(client) {
   const one = async (sql) => Number((await client.query(sql)).rows[0].n);
-  const migrations = (await client.query("select id from public.schema_migrations order by id")).rows.map((row) => row.id);
+  const migrations = (await client.query("select id from public.schema_migrations order by id collate \"C\"")).rows.map((row) => row.id);
   const hasLedger = (await client.query("select to_regclass('public.credit_ledger') is not null as present")).rows[0].present;
   const ledger = hasLedger
     ? (await client.query(`select (select coalesce(sum(balance), 0) from public.credit_accounts)::bigint as balances,
