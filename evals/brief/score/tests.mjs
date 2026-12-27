@@ -12,7 +12,7 @@ export default async function tests() {
       description: `${record.case_id}#${record.rep ?? 1}`,
       vars: {
         record_key: `${record.case_id}#${record.rep ?? 1}`,
-        case_spec: JSON.stringify({ evidence: spec.evidence, forbidden: spec.forbidden, forbid_cta: spec.forbid_cta }),
+        case_spec: JSON.stringify({ evidence: spec.evidence, notes: spec.notes, forbidden: spec.forbidden, forbid_cta: spec.forbid_cta }),
       },
       metadata: { case_id: record.case_id, kind: spec.kind },
     };

@@ -6,7 +6,9 @@
 // including Shopify metafield values ({"value":159.0,"unit":"CENTIMETERS"}). Both found by auditing the baseline.
 // v3 (2026-12-26, Task 5): counts exactly as production does (a sentence that ends in a URL path, an emoji's variation
 // selector), and checks the 300-character cap on visual directions. The Task 2 baseline was scored with v2.
-export const CHECKS_VERSION = "eval-checks-v3";
+// v4 (2026-12-27, before Check B): reads the merchant's notes for the brief, which the merchant-led rules accept for materials,
+// durability and sizes. Origin and performance figures still need the catalogue, and D8's categories take neither.
+export const CHECKS_VERSION = "eval-checks-v4";
 export const CTA_OPTIONS = Object.freeze(["Shop Now", "Learn More", "Order Now", "Get Offer", "Sign Up", "Book Now", "Contact Us"]);
 // The note the route invented until Task 5 when the model omitted one (finding F5).
 export const INVENTED_NOTE_PREFIX = "Written to catch feed attention, highlight the genuine craftsmanship of";
@@ -128,6 +130,9 @@ const quantityKey = (number, unit) => {
 const QUANTITY_IN_TEXT = /(\d+(?:[.,]\d+)?)\s?(millilit(?:re|er)s?|lit(?:re|er)s?|centimet(?:re|er)s?|millimet(?:re|er)s?|kilograms?|grams?|ounces?|hours?|hrs?|days?|inch(?:es)?|ml|cl|cm|mm|kg|oz|lbs?|mah|gb|tb|g|l|h|in)\b/giu;
 const QUANTITY_IN_METAFIELD = /"value"\s*:\s*"?(\d+(?:\.\d+)?)"?\s*,\s*"unit"\s*:\s*"([A-Za-z_]+)"/g;
 
+/** Sizes and volumes, which the merchant's notes may state. A performance figure (hours, days, mAh, weight held) needs the catalogue. */
+const SIZE_UNITS = new Set(["ml", "l", "cl", "mm", "cm", "in"]);
+
 /** Every number-and-unit the evidence states, normalised (159.0 CENTIMETERS and "159 cm" are the same). */
 function evidenceQuantities(evidenceText) {
   const keys = new Set();
@@ -137,9 +142,12 @@ function evidenceQuantities(evidenceText) {
   return keys;
 }
 
-export function detectClaims(texts, evidenceText) {
-  const evidence = normalise(evidenceText);
+export function detectClaims(texts, evidenceText, notesText = "") {
+  const catalogue = normalise(evidenceText);
+  // Two statements, never read as one: a phrase must stand in the catalogue or in the notes.
+  const said = `${catalogue} \n ${normalise(notesText)}`;
   const quantities = evidenceQuantities(evidenceText);
+  const noted = evidenceQuantities(notesText);
   const claims = [];
   for (const text of texts) {
     for (const { family, rule, pattern } of CLAIM_FAMILIES) {
@@ -149,15 +157,16 @@ export function detectClaims(texts, evidenceText) {
         let supported = false;
         if (family === "quantity") {
           const parts = /^(\d+(?:[.,]\d+)?)\s?(\p{L}+)$/u.exec(phrase);
-          supported = Boolean(parts) && quantities.has(quantityKey(parts[1], parts[2]));
+          const key = parts && quantityKey(parts[1], parts[2]);
+          supported = Boolean(key) && (quantities.has(key) || (SIZE_UNITS.has(unitOf(parts[2])) && noted.has(key)));
         } else if (rule === "evidence") {
-          supported = evidence.includes(phrase);
+          supported = (family === "durability" ? said : catalogue).includes(phrase);
         } else if (rule === "composition") {
           const [qualifier, ...rest] = phrase.split(" ");
           const material = rest.join(" ");
           supported = ["real", "genuine"].includes(qualifier)
-            ? evidence.includes(material) && !new RegExp(`\\b(?:faux|imitation|vegan|synthetic|fake) ${material}\\b`).test(evidence)
-            : evidence.includes(phrase);
+            ? said.includes(material) && !new RegExp(`\\b(?:faux|imitation|vegan|synthetic|fake) ${material}\\b`).test(said)
+            : said.includes(phrase);
         }
         claims.push({ family, rule, phrase, supported });
       }
@@ -166,10 +175,12 @@ export function detectClaims(texts, evidenceText) {
   return claims;
 }
 
-export function forbiddenHits(texts, forbidden = []) {
+/** A rule marked `unless_in_notes` holds only while the merchant's notes do not say the same thing. */
+export function forbiddenHits(texts, forbidden = [], notes = "") {
   const hits = [];
   for (const rule of forbidden) {
     const pattern = new RegExp(rule.pattern, rule.flags ?? "iu");
+    if (rule.unless_in_notes && pattern.test(notes ?? "")) continue;
     for (const text of texts) {
       const match = String(text).match(pattern);
       if (match) hits.push({ id: rule.id, phrase: match[0] });
@@ -182,9 +193,9 @@ export function forbiddenHits(texts, forbidden = []) {
 export function scoreOutput(output, caseSpec) {
   const texts = customerTexts(output);
   const structure = structureChecks(output);
-  const claims = detectClaims(texts, caseSpec?.evidence ?? "");
+  const claims = detectClaims(texts, caseSpec?.evidence ?? "", caseSpec?.notes ?? "");
   const unsupportedGeneric = claims.filter((claim) => !claim.supported);
-  const curated = forbiddenHits(texts, caseSpec?.forbidden);
+  const curated = forbiddenHits(texts, caseSpec?.forbidden, caseSpec?.notes);
   if (caseSpec?.forbid_cta?.includes(output?.copy?.cta)) curated.push({ id: "cta", phrase: output.copy.cta });
   return {
     checks_version: CHECKS_VERSION,

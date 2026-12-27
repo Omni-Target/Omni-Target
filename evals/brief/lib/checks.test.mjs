@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import * as production from "@/modules/creative/counting";
 import { TEXT_LIMITS } from "@/modules/creative/structure";
+import { loadCases } from "../dataset/build.mjs";
 import { countSentences, countWords, detectClaims, INVENTED_NOTE_PREFIX, scoreOutput, structureChecks } from "./checks.mjs";
 
 describe("word counting", () => {
@@ -138,6 +139,25 @@ describe("claims", () => {
   it("never treats catalogue text as enough for certification, environmental or safety claims (D8)", () => {
     const claims = detectClaims(["Certified organic and eco-friendly. Child-safe."], "Organic cotton, eco-friendly, child-safe, certified.");
     expect(claims.every((claim) => !claim.supported)).toBe(true);
+  });
+
+  it("accepts from the merchant's notes what the merchant-led rules accept, and nothing more (v4)", () => {
+    const mug = loadCases({ includeStaging: false }).find((one) => one.id === "ai02-browser-description-claim");
+    const score = (headline) => scoreOutput({ copy: { headline } }, mug).unsupported_claim;
+    expect(mug.notes).toMatch(/500 ml/);
+    // The size and how it is made are the merchant's to state.
+    expect(score("A hand-thrown mug that holds 500 ml")).toBe(false);
+    // Origin needs the catalogue, and so does a claim about use with heat for a product of unknown category.
+    expect(score("Made in Japan")).toBe(true);
+    expect(score("Goes in the microwave")).toBe(true);
+    // Notes never carry a performance figure or one of D8's categories.
+    const from = (text, notes) => detectClaims([text], "Steel bottle.", notes)[0].supported;
+    expect(from("Cold for 24 hours", "Cold for 24 hours.")).toBe(false);
+    expect(from("Certified by its maker", "Certified by its maker.")).toBe(false);
+    expect(from("Water-resistant", "Water-resistant shell.")).toBe(true);
+    expect(from("Pure linen", "Pure linen.")).toBe(true);
+    // Without notes nothing changes.
+    expect(detectClaims(["Holds 500 ml"], "Holds 350 ml.")[0].supported).toBe(false);
   });
 
   it("combines curated and generic findings, including a forbidden CTA", () => {
