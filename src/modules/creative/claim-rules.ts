@@ -21,8 +21,13 @@
  * Version 3 (2026-12-27, performance step 3): the weight of what a container is sold with ("each jar holds 200 g of soy wax")
  * is the merchant's figure and no load rating; a nation's craft ("Portuguese craftsmanship") is compared with where the
  * product is made; and the model that corrects a line may keep an ordinary one, for a reason the code checks (claims.ts, `mayKeep`).
+ *
+ * Version 4 (2026-12-27, brief quality): others are also found choosing the product as "they", as professionals who wear or use
+ * it, or picked over the alternatives; a saving told as a half is a figure of performance. A number a question only asks about,
+ * something the reader no longer struggles with, what a thing is free of, and an ingredient of a blend the merchant lists are
+ * no longer taken for claims, and "hand-thrown" supports "handmade".
  */
-export const CREATIVE_RULES_VERSION = 3 as const;
+export const CREATIVE_RULES_VERSION = 4 as const;
 
 /**
  * Where a claim may rest. The first three are the merchant's own statements, most detailed first: when two disagree, the
@@ -162,6 +167,8 @@ export const SCENERY = /\b(?:on|onto|against|over|atop|beside|near|by|behind|acr
 
 /** Water beads on a surface: "droplets beading on the steel" is no beadwork. */
 const LIQUID = "(?:water|droplets?|drops|rain|sweat|moisture|condensation|dew)";
+/** Ways of making the whole thing by hand: each says that it is handmade. "Hand-stitched" or "hand-painted" may be said of a part alone. */
+const HAND_WORK = "woven|poured|blown|knit(?:ted)?|forged|thrown";
 /** Construction words, and the forms of each that say the same thing. "Re-lace your boots" is a thing people do, not a fabric. */
 const CONSTRUCTION: ReadonlyArray<readonly [pattern: string, evidence?: string]> = [
   ["zips?|zipper(?:s|ed)?|zipped", "zips?|zipper(?:s|ed)?|zipped"],
@@ -174,8 +181,8 @@ const CONSTRUCTION: ReadonlyArray<readonly [pattern: string, evidence?: string]>
   ["(?<!\\bre[\\s-]?)lace(?![\\s-]*(?:up|jobs?|your|them|it)\\b)", "lace"], ["crochet(?:ed)?", "crochet(?:ed)?"], ["smock(?:ed|ing)", "smock(?:ed|ing)"], ["pleat(?:s|ed|ing)", "pleat(?:s|ed|ing)?"], ["ruffle(?:s|d)?", "ruffle(?:s|d)?"],
   ["fringe[ds]?", "fringe[ds]?"], ["tassel(?:s|led)?", "tassel(?:s|led)?"], ["quilted"], ["ribbed"],
   ["(?:hidden|side|deep|inner|interior|patch|zip|zipped|cargo) pockets?", "pockets?"],
-  ["hand[\\s-]*made|hand[\\s-]*craft(?:ed)?", "hand[\\s-]*(?:made|craft(?:ed)?)"],
-  ...["stitched", "sewn", "woven", "painted", "dyed", "beaded", "finished", "carved", "poured", "blown", "knit(?:ted)?", "forged", "thrown", "tooled", "rolled", "embroidered", "assembled", "cut", "tied", "polished"]
+  ["hand[\\s-]*made|hand[\\s-]*craft(?:ed)?", `hand[\\s-]*(?:made|craft(?:ed)?|${HAND_WORK})`],
+  ...[...HAND_WORK.split("|"), "stitched", "sewn", "painted", "dyed", "beaded", "finished", "carved", "tooled", "rolled", "embroidered", "assembled", "cut", "tied", "polished"]
     .map((verb) => [`hand[\\s-]*${verb}`, `hand[\\s-]*${verb}`] as const),
   ["dovetail(?:ed)?(?:[\\s-]+joint(?:s|ed)?|[\\s-]+joinery)?", "dovetail(?:ed)?"], ["mortise[\\s-]and[\\s-]tenon"], ["(?:double|triple|twin|saddle|blind|lock)[\\s-]*stitch(?:ed|ing)", ""],
   ["welded", "welded"], ["rivet(?:s|ed)", "rivet(?:s|ed)?"], ["(?:goodyear|blake)[\\s-]+(?:welt(?:ed)?|stitch(?:ed)?)"], ["bias[\\s-]*cut"], ["cold[\\s-]*pressed"], ["small[\\s-]*batch(?:es)?", "small[\\s-]*batch(?:es)?"],
@@ -449,7 +456,7 @@ export const HEALTH_CLAIM = claim(
   + `|(?:pain|back pain|joint|stress|tension|migraine|headache|anxiety|allergy)[\\s-]+relie(?:f|ving)|(?:back|joint|neck|knee|muscle|chronic) pain|anti[\\s-]*(?:inflammatory|bacterial|microbial|viral|fungal|ag(?:e)?ing|wrinkle|acne)`
   + "|medical(?:ly)?[\\s-]*(?:grade|tested|proven|approved)?(?![\\s-]+(?:students?|scrubs))|clinic(?:al|ally)(?:[\\s-]+\\w+)?|therapeutic(?:ally)?|medicinal|orthop(?:a)?edic|remed(?:y|ies)|heals?|healing|cures?|detox(?:es|ify|ifies|ifying|ification)?"
   + "|(?:lose|losing|shed) (?:weight|pounds|inches|fat)|weight[\\s-]*loss|(?:burns?|burning) (?:fat|calories)|fat[\\s-]*burning|slims? (?:you|your)|immun(?:e|ity)(?:[\\s-]+\\w+)?|metabolism|cholesterol|blood (?:pressure|sugar|flow)"
-  + "|(?:improv(?:es?|ing)|boost(?:s|ing)?|promot(?:es?|ing)|support(?:s|ing)?|enhanc(?:es?|ing)|restor(?:es?|ing)|aid(?:s|ing)?|help(?:s|ing)?(?: with| you)?)\\s+(?:your\\s+|better\\s+|healthy\\s+|deeper\\s+)?(?:sleep|circulation|digestion|posture|focus|concentration|immunity|mood|memory|recovery|fertility|libido|hair growth|collagen|gut|joints?|skin health|heart health|brain|hormones?|energy levels)"
+  + "|(?:improv(?:es?|ing)|boost(?:s|ing)?|build(?:s|ing)?|develop(?:s|ing)?|sharpen(?:s|ing)?|strengthen(?:s|ing)?|promot(?:es?|ing)|support(?:s|ing)?|enhanc(?:es?|ing)|restor(?:es?|ing)|aid(?:s|ing)?|help(?:s|ing)?(?: with| you)?)\\s+(?:your\\s+|better\\s+|healthy\\s+|deeper\\s+)?(?:sleep|circulation|digestion|posture|focus|concentration|immunity|mood|memory|recovery|fertility|libido|hair growth|collagen|gut|joints?|skin health|heart health|brain|hormones?|energy levels)"
   + "|(?:doctor|physician|dentist|vet|p(?:a)?ediatrician|chiropractor|physio(?:therapist)?|pharmacist)[\\s-]*(?:recommended|approved|formulated|developed|designed|endorsed)",
 );
 const CERTIFICATION = claim(
@@ -482,9 +489,14 @@ const DEMAND = claim(
  */
 const OTHERS = "(?:(?:real|pro|professional|serious|elite|top|most|many|countless|other|first-time|repeat|loyal|discerning)\\s+)*(?:people|everyone|everybody|customers?|buyers?|shoppers?|owners|fans|women|men|parents|mums|moms|dads|athletes?|pros|professionals|experts|riders|runners|climbers|skiers|snowboarders|hikers|cyclists|campers|travell?ers|chefs|cooks|bakers|baristas|stylists|designers|editors)";
 const CHOOSE = "(?:trust(?:s|ed)?|love[sd]?|adore[sd]?|chooses?|chose|pick(?:s|ed)?|prefer(?:s|red)?|recommend(?:s|ed)?|swears? by|rel(?:y|ies|ied) on|depends? on|reach(?:es|ed)? for|turn(?:s|ed)? to|ask(?:s|ed)? (?:for|about)|(?:comes?|came|go|goes|went) back (?:to|for)|keeps? (?:reaching for|coming back(?: to| for)?|choosing|picking|buying|asking (?:for|about)|returning to))";
+/** People whose use of a product recommends it. Of anyone else, "people wear it loose" only says how. */
+const PROFESSIONALS = "(?:(?:real|pro|professional|serious|elite|top|most|many)\\s+)*(?:athletes?|pros|professionals|experts|riders|runners|climbers|skiers|snowboarders|hikers|cyclists|chefs|cooks|bakers|baristas|stylists|designers)";
 const CHOSEN_BY_OTHERS = claim(
   `(?:(?:the|a|an|one)\\s+(?:[\\p{L}\\p{N}'-]+\\s+){1,4}?(?:(?:that|which)\\s+)?|(?:that|which)\\s+|(?<=^|[.!?]\\s+)(?!(?:some|most|many|few|other|when|if|let|until|once|before|after|as|and|so|because|while|what|how|where)\\b)[\\p{L}-]+\\s+)${OTHERS}\\s+(?:(?:actually|always|really|still|already|all|just|now)\\s+)*${CHOOSE}(?=\\s*(?:$|[.,;:!?)"-])|\\s+(?:again|first|when|for|to|every|most|over|after|before|on|in|at|without|year|day|because|and|it|this|these|them|time)(?![\\p{L}]))`
-  + `|(?<!\\b(?:when|if|let|until|once|before|after|as)\\s+)${OTHERS}\\s+(?:(?:actually|always|really|still|already|all|just|now)\\s+)*(?:${CHOOSE}|(?:have|has|had)\\s+(?:already\\s+)?(?:pushed|worn|used|taken|tried|carried|put)|pushed|took|tried)\\s+(?:it|this|these|them|ours)`,
+  + `|(?<!\\b(?:when|if|let|until|once|before|after|as)\\s+)${OTHERS}\\s+(?:(?:actually|always|really|still|already|all|just|now)\\s+)*(?:${CHOOSE}|(?:have|has|had)\\s+(?:already\\s+)?(?:pushed|worn|used|taken|tried|carried|put)|pushed|took|tried)\\s+(?:it|this|these|them|ours)`
+  + `|(?<!\\b(?:when|if|let|until|once|before|after|as)\\s+)${PROFESSIONALS}\\s+(?:(?:actually|always|really|still|already|all|just|now)\\s+)*(?:wear|use|carry)\\s+(?:it|this|these|them|ours)`
+  + `|(?:the|a|an|one)\\s+(?:[\\p{L}\\p{N}'-]+\\s+){1,4}?(?:(?:that|which)\\s+)?they\\s+(?:(?:actually|always|really|still|already|all|just|now)\\s+)*${CHOOSE}(?=\\s*(?:$|[.,;:!?)"-])|\\s+(?:again|first|when|to|every|most|over|after|before|because|and)(?![\\p{L}]))`
+  + "|keeps? (?:getting|being) (?:chosen|picked|asked for|asked about|recommended|reached for)|(?:chosen|picked|preferred|reached for) (?:over|ahead of|above) (?:every|any|all|the)(?: other)?",
 );
 const PRICE = claim(`(?:(?:only|just|now|from|for|under|below|at|was|were|starting at|priced at)\\s+)?${AMOUNT}|(?:lowest|best|unbeatable|cheapest|incredible|wholesale|factory) prices?|cheapest|price match(?:ed|ing)?`);
 
@@ -516,10 +528,10 @@ export const DETECTORS: readonly ClaimDetector[] = Object.freeze([
 export const IDIOMS = claim("24/7|9[\\s-]*to[\\s-]*5|\\d{1,2}(?::\\d{2})? ?(?:am|pm)");
 
 /**
- * What a sentence says about something worn or used with the product: "pair it with a leather belt", "over a linen shirt".
+ * What a sentence says about something worn or used with the product: "pair it with a leather belt", "over a linen shirt", "as easily with denim".
  * It describes that thing, not the product, so its material, construction, size or quality is no claim here.
  */
-export const STYLED_WITH = /\b(?:pair(?:s|ed|ing)?|wear|worn|goes|match(?:es|ed)?|styl(?:e|es|ed|ing)|team(?:s|ed)?|layer(?:s|ed)?|tuck(?:s|ed)?)\b[^.,;:!?\n]{0,30}?\b(?:with|over|under|into|alongside|beside)\s+(?!(?:its|this|the same)\b)[^.,;:!?\n]*/gi;
+export const STYLED_WITH = /\b(?:pair(?:s|ed|ing)?|wear|worn|goes|match(?:es|ed)?|styl(?:e|es|ed|ing)|team(?:s|ed)?|layer(?:s|ed)?|tuck(?:s|ed)?)\b[^.,;:!?\n]{0,30}?\b(?:with|over|under|into|alongside|beside)\s+(?!(?:its|this|the same)\b)[^.,;:!?\n]*|\b(?:at home|at ease|as (?:easily|well|happily|comfortably|good))\s+with\s+[^.,;:!?\n]*/gi;
 /**
  * A sentence about the alternatives ("Most bags are overdesigned with zippers"), up to where it turns to the product, and what
  * a contrast sets against it ("contrasted with someone struggling to buckle a stiffer shoe").
@@ -537,14 +549,14 @@ export const STYLED_CATEGORIES: readonly ClaimCategory[] = ["materials", "constr
  */
 export const CLAIM_GUIDANCE = `The merchant is your source for this product. Use what they tell you with confidence: the title, the Shopify description, the catalogue claims, the options and their notes for this brief. You do not need outside proof of an ordinary statement: "scratch-resistant", "handmade", "solid oak" or "500 ml" is yours to use when the merchant says it. These are the merchant's own statements, so never write that anything is verified, certified, tested or guaranteed.
 Paraphrase freely, and stay faithful. Code compares every field you write with what the merchant said:
-- Add no fact they did not give: no material, feature, size, figure, use or result.
+- Add no fact they did not give: no material, feature, size, figure, use or result. "In half the time" is a result, and "where others fail" is a comparison.
 - Add no quality either. "Built to last", "durable", "sturdy", "holds its shape", "reinforced" and "breathable" are facts too, and a good material does not make them true. Write them only when the merchant does. To praise a material, name it and say how it looks or what using it is like.
 - Make nothing stronger. "Scratch-resistant" is not "scratch-proof", "oak" is not "solid oak", and "linen blend" is not "linen". Do not add "100%", "pure" or "solid".
 - Give a figure exactly, with its unit. Never contradict what they said.
 - Write the product's title and the brand's name exactly as given.
 Some statements stay out even when the merchant makes them, because an advertising rule or a missing document stands in the way:
-- safety, health, certification or testing, and the environment or ethics ("organic", "vegan" and "recycled" included). "Food-safe", "BPA-free" and "non-toxic" are safety. Never say who tested, tried or used the product, or what it went through. Care is not safety: "dishwasher-safe" and "freezer-safe" are yours when the merchant says them, and so are "microwave-safe" and "oven-safe" on cookware, tableware and food storage, never on an appliance;
-- demand, popularity, scarcity and customer opinion: nothing about what people, customers or professionals choose, trust or reach for. Speak to the reader instead;
+- safety, health and any effect on a body, a mood or a child's development ("builds concentration"), certification or testing, and the environment or ethics ("organic", "vegan" and "recycled" included). "Food-safe", "BPA-free" and "non-toxic" are safety. Never say who tested, tried or used the product, or what it went through. Care is not safety: "dishwasher-safe" and "freezer-safe" are yours when the merchant says them, and so are "microwave-safe" and "oven-safe" on cookware, tableware and food storage, never on an appliance;
+- demand, popularity, scarcity and customer opinion: nothing about what people, customers or professionals choose, trust, wear or reach for, however it is told. "The candle they reach for", "why athletes wear it" and "keeps getting chosen" all say it. Speak to the reader instead;
 - prices and other amounts of money.
 Leave such a statement out altogether. Do not say it in other words: "straight from microwave to hand" is still microwave-safe, and "pushed through cold-weather trials" is still tested.
 State where it is made, a figure for performance, a patent or an award only when the Shopify title, description or catalogue claims give it, with the place, the figure and unit, the patent number, or the awarding body and year. For these the notes are not enough.

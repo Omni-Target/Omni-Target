@@ -165,7 +165,7 @@ export function reviewBrief(draft: BriefDraft, rules: BriefRules): BriefReview {
   draft.hooks.forEach((hook, index) => {
     if (draft.hooks.slice(0, index).some((earlier) => earlier.angle === hook.angle)) repeats.set(index, `It uses the angle "${hook.angle}" again.`);
   });
-  for (const { later, shared } of repeatedHooks(draft.hooks, rules.target, rules.catalog)) {
+  for (const { later, shared } of repeatedHooks(draft.hooks, rules.target, rules.catalog, rules.evidence.brand)) {
     if (!repeats.has(later)) repeats.set(later, `It makes the same point as an earlier hook (${shared.slice(0, 4).join(", ")}).`);
   }
   const spare = unusedAngles(draft.hooks);

@@ -342,7 +342,7 @@ describe("hooks recovery reads the product from the server (Phase 6, task 4)", (
     });
     expect((await recover([hooks(offer)])).status).toBe(200);
     expect(mirror.source).toHaveBeenLastCalledWith(WORKSPACE, "user_test", 1001);
-    expect(save).toHaveBeenCalledWith(expect.anything(), "c-1", "v-1", offer, expect.objectContaining({ claimRulesVersion: 3, offerValidUntil: "2099-01-31T00:00:00.000Z" }), expect.objectContaining({ constraints: CONSTRAINTS }));
+    expect(save).toHaveBeenCalledWith(expect.anything(), "c-1", "v-1", offer, expect.objectContaining({ claimRulesVersion: 4, offerValidUntil: "2099-01-31T00:00:00.000Z" }), expect.objectContaining({ constraints: CONSTRAINTS }));
   });
 
   it("a package that was erased, or is another workspace's, is product_not_found (404) before any model call", async () => {

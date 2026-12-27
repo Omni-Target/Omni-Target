@@ -472,7 +472,7 @@ describe("fault injection on the targeting and hooks steps", () => {
 });
 
 describe("a line the correction keeps (performance step 3)", () => {
-  const DENIM = "Works as easily with denim as with bare ankles.";
+  const DENIM = "Looks right beside faded denim.";
   const answered = (id: string, keep: string, quote: string, text: string) => json({ corrections: [{ id, keep, quote, text }] });
 
   it("is saved exactly as written, charged once, and the brief records why; the model is told when it may", async () => {
@@ -789,7 +789,7 @@ describe("the product is the server's, found by its Shopify ID (Phase 6, task 4;
     // The brief names its package, and maps each claim, on every surface, to the facts that support it (task 6).
     expect(args.p_context.evidencePackage).toEqual({ sha256, schemaVersion: 1, capturedAt: pkg.captured_at });
     const { mapping, ...evidence } = args.p_context.evidence;
-    expect(evidence).toEqual({ rulesVersion: 1, claimRulesVersion: 3, currentSources: null, offerValidUntil: null });
+    expect(evidence).toEqual({ rulesVersion: 1, claimRulesVersion: 4, currentSources: null, offerValidUntil: null });
     expect(new Set(mapping.map((claim: { surface: string }) => claim.surface))).toEqual(new Set(["headline", "primary_text", "description", "writers_note", "hook_on_screen_text", "hook_primary_text", "hook_visual_direction"]));
     expect(mapping.map((claim: { claim: string }) => claim.claim.toLowerCase())).toEqual(expect.arrayContaining(["linen", "hand-beaded"]));
     for (const claim of mapping) expect(claim).toMatchObject({ route: "catalogue", fact_ids: ["product.description"], source_label: "From your Shopify product data" });
@@ -1113,7 +1113,7 @@ describe("what the brief claims (Phase 6, task 6)", () => {
     mirror.source.mockImplementation(store());
     expect((await generate([saying("Take 20% off."), TARGETING])).status).toBe(200);
     const { evidence } = commit.mock.calls[0][0].p_context;
-    expect(evidence).toMatchObject({ claimRulesVersion: 3, offerValidUntil: ENDS, currentSources: { offers: [{ value: { kind: "percentage", percent: 20 }, valid_until: ENDS }], policies: [] } });
+    expect(evidence).toMatchObject({ claimRulesVersion: 4, offerValidUntil: ENDS, currentSources: { offers: [{ value: { kind: "percentage", percent: 20 }, valid_until: ENDS }], policies: [] } });
     expect(evidence.mapping).toContainEqual(expect.objectContaining({ category: "offer", route: "discount", valid_until: ENDS }));
   });
 
