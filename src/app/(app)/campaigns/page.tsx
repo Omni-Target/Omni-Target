@@ -30,6 +30,9 @@ import { MediaStep } from "@/components/campaigns/steps/media-step";
 import { InputStep } from "@/components/campaigns/steps/input-step";
 import { ReviewStep, type BriefVariation } from "@/components/campaigns/steps/review-step";
 import { BriefStep } from "@/components/campaigns/steps/brief-step";
+import { MetaCheckPanel } from "@/components/campaigns/meta-check-panel";
+import { useMetaCheck } from "@/components/campaigns/use-meta-check";
+import { needsReading } from "@/lib/meta-eligibility";
 import { useMediaUpload } from "@/components/campaigns/use-media-upload";
 import { useStoreInsights } from "@/components/campaigns/use-store-insights";
 import {
@@ -58,14 +61,28 @@ type CampaignState =
   | "selection"
   | "media"
   | "input"
+  | "meta"
   | "generating"
   | "review"
   | "brief";
+
+/** What a brief is asked for with, when it is not what the form holds. */
+interface GenerationOverrides {
+  brandName?: string;
+  productName?: string;
+  productId?: string;
+  description?: string;
+  goal?: string;
+  tone?: string;
+  productPrice?: string;
+  imageUrl?: string;
+}
 
 const STEP_INDEX: Record<CampaignState, number> = {
   selection: 0,
   media: 0,
   input: 1,
+  meta: 1,
   generating: 1,
   review: 2,
   brief: 3,
@@ -87,6 +104,9 @@ function CampaignsContent() {
   const [viewState, setViewState] = useState<CampaignState>("selection");
   const [loadingDraft, setLoadingDraft] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
+  // What Meta's rules say about the product, asked before a new brief is written; and the brief that is waiting for it.
+  const metaCheck = useMetaCheck();
+  const [waitingBrief, setWaitingBrief] = useState<{ productName: string; overrides?: GenerationOverrides } | null>(null);
   const [showBuyCredits, setShowBuyCredits] = useState(false);
   const [pendingRecovery, setPendingRecovery] = useState<PendingGeneration | null>(null);
   const [recoveryStatus, setRecoveryStatus] = useState<"checking" | "unconfirmed" | "unavailable">("checking");
@@ -414,16 +434,8 @@ function CampaignsContent() {
 
   const handleGenerate = async (
     isRegeneration = false,
-    overrides?: {
-      brandName?: string;
-      productName?: string;
-      productId?: string;
-      description?: string;
-      goal?: string;
-      tone?: string;
-      productPrice?: string;
-      imageUrl?: string;
-    },
+    overrides?: GenerationOverrides,
+    metaChecked = false,
   ) => {
     // Guard against double-submission, including same-tick double-clicks that a
     // state-based check would miss (state updates are async). A ref flips
@@ -476,6 +488,18 @@ function CampaignsContent() {
     let pendingRequest: PendingGeneration | null = null;
     let responseConfirmed = false;
     try {
+      // Meta's rules first (OA-5): a product that is held, or allowed only with conditions, is explained before anything is
+      // written or charged. Where the check is not offered, there is nothing to ask.
+      const checkedProductId = Number(activeProductId);
+      if (!isRegeneration && !metaChecked && Number.isSafeInteger(checkedProductId) && checkedProductId > 0) {
+        const found = await metaCheck.run(checkedProductId);
+        if (found && needsReading(found)) {
+          setWaitingBrief({ productName: activeProductName, overrides });
+          setViewState("meta");
+          return;
+        }
+      }
+
       // Shown while the brief is generated; the saved brief carries the server's own.
       const { gatewayInsight: derivedGatewayInsight } =
         buildGenerationContext(storeInsights, activeProductName, activeProductId ? Number(activeProductId) : null);
@@ -653,6 +677,8 @@ function CampaignsContent() {
     setHooksRetryError(null);
     setActiveGenerationMeta(null);
     generationRequestRef.current = null;
+    metaCheck.clear();
+    setWaitingBrief(null);
     resetMedia();
     setViewState(finalState);
   };
@@ -808,6 +834,8 @@ function CampaignsContent() {
   const handleCreateNewBrief = () => {
     clearPendingGeneration();
     generationRequestRef.current = null;
+    metaCheck.clear();
+    setWaitingBrief(null);
     resetForm();
     resetMedia();
     setGeneratedCopy(null);
@@ -997,7 +1025,20 @@ function CampaignsContent() {
           )}
 
           {/* -- INPUT -- */}
-          {viewState === "input" && (
+          {viewState === "meta" && metaCheck.check && (
+            <MetaCheckPanel
+              check={metaCheck.check}
+              productName={waitingBrief?.productName ?? productName}
+              busy={metaCheck.busy}
+              error={metaCheck.error}
+              onBack={() => setViewState("input")}
+              onRecheck={metaCheck.recheck}
+              onAnswer={metaCheck.answer}
+              onWithdraw={metaCheck.withdraw}
+              onWriteBrief={() => handleGenerate(false, waitingBrief?.overrides, true)}
+            />
+          )}
+          {(viewState === "input" || (viewState === "meta" && !metaCheck.check)) && (
             <InputStep
               autoFilledFromStore={autoFilledFromStore}
               onBack={() =>

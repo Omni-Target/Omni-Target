@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { requireUser, enforceRateLimit, currentWorkspaceFor, owner } = vi.hoisted(() => ({
+const { requireUser, enforceRateLimit, currentWorkspaceFor, owner, eligibility } = vi.hoisted(() => ({
   requireUser: vi.fn(),
   enforceRateLimit: vi.fn(),
   currentWorkspaceFor: vi.fn(),
@@ -14,17 +14,21 @@ const { requireUser, enforceRateLimit, currentWorkspaceFor, owner } = vi.hoisted
     recordPolicyAuthorisation: vi.fn(),
     revokePolicyAuthorisation: vi.fn(),
   },
+  eligibility: { checkMetaEligibility: vi.fn(), eligibilityDeps: vi.fn((session: unknown) => ({ session })) },
 }));
 vi.mock("@/lib/api/require-user", () => ({ requireUser }));
 vi.mock("@/lib/api/rate-limit", () => ({ enforceRateLimit }));
 vi.mock("@/modules/workspaces/current", () => ({ currentWorkspaceFor }));
 vi.mock("@/modules/policy/owner", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/modules/policy/owner")>()), ...owner }));
 
+vi.mock("@/modules/meta-gate/eligibility", () => eligibility);
+
 import { NextResponse } from "next/server";
 import { POST as revokeAnswer } from "./answers/revoke/route";
 import { POST as recordAnswer } from "./answers/route";
 import { POST as revokeAuthorisation } from "./authorisations/revoke/route";
 import { GET as listAuthorisations, POST as recordAuthorisation } from "./authorisations/route";
+import { POST as checkEligibility } from "./eligibility/route";
 import { GET as questions } from "./questions/route";
 
 /**
@@ -54,8 +58,11 @@ const endpoints: Array<[string, () => Promise<Response>, keyof typeof owner]> = 
   ["POST authorisations/revoke", () => post(revokeAuthorisation, { id: WORKSPACE }), "revokePolicyAuthorisation"],
 ];
 
+/** The merchant's check (OA-5) reaches the policy module through meta-gate/eligibility.ts, not owner.ts, so it is listed apart. */
+const eligibilityEndpoint: [string, () => Promise<Response>] = ["POST eligibility", () => post(checkEligibility, { product_id: 2001 })];
+
 /** Everything an endpoint could reach: all must stay untouched while the family is off. */
-const reached = () => [requireUser, enforceRateLimit, currentWorkspaceFor, ...Object.values(owner)].reduce((n, fn) => n + fn.mock.calls.length, 0);
+const reached = () => [requireUser, enforceRateLimit, currentWorkspaceFor, ...Object.values(owner), ...Object.values(eligibility)].reduce((n, fn) => n + fn.mock.calls.length, 0);
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -67,7 +74,7 @@ describe("/api/policy while POLICY_OWNER_API_ENABLED is off (the default)", () =
     for (const fn of Object.values(owner)) fn.mockReset().mockResolvedValue({ ok: true, value: { done: true } });
   });
 
-  it.each(endpoints)("%s answers 503 before sign-in, the rate limit, the workspace and the module", async (_label, call) => {
+  it.each<[string, () => Promise<Response>]>([...endpoints.map(([label, call]): [string, () => Promise<Response>] => [label, call]), eligibilityEndpoint])("%s answers 503 before sign-in, the rate limit, the workspace and the module", async (_label, call) => {
     vi.stubEnv("META_RECOMMENDATION_ENABLED", "true"); // the other family's flag opens nothing here
     for (const value of [undefined, "", "false", "1", "TRUE", " true"]) {
       vi.stubEnv("POLICY_OWNER_API_ENABLED", value);
@@ -86,7 +93,7 @@ describe("/api/policy while POLICY_OWNER_API_ENABLED is off (the default)", () =
     expect(reached()).toBe(0);
   });
 
-  it("covers every handler under /api/policy: these six, each asking ownerSession first", () => {
+  it("covers every handler under /api/policy: these seven, each asking ownerSession first", () => {
     const root = join(process.cwd(), "src/app/api/policy");
     const routes = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
       const path = join(dir, name);
@@ -99,7 +106,7 @@ describe("/api/policy while POLICY_OWNER_API_ENABLED is off (the default)", () =
       for (const [, method, first] of bodies) expect(first, `${path} ${method}`).toMatch(/await ownerSession\(/);
       return bodies.map(([, method]) => `${method} ${path.slice(root.length + 1, -"/route.ts".length)}`);
     });
-    expect(handlers.sort()).toEqual(endpoints.map(([label]) => label).sort());
+    expect(handlers.sort()).toEqual([...endpoints, eligibilityEndpoint].map(([label]) => label).sort());
   });
 });
 
@@ -204,5 +211,35 @@ describe("/api/policy owner endpoints", () => {
       expect(response.status, code).toBe(status);
       expect(await response.json(), code).toEqual({ error: `Refused (${code})`, code });
     }
+  });
+});
+
+describe("POST /api/policy/eligibility", () => {
+  beforeEach(() => {
+    vi.stubEnv("POLICY_OWNER_API_ENABLED", "true");
+    requireUser.mockReset().mockResolvedValue({ ok: true, userId: "user-1" });
+    enforceRateLimit.mockReset().mockResolvedValue({ ok: true });
+    currentWorkspaceFor.mockReset().mockResolvedValue({ workspace_id: WORKSPACE, status: "active", shop_domain: "shop.myshopify.com" });
+    eligibility.eligibilityDeps.mockClear();
+    eligibility.checkMetaEligibility.mockReset().mockResolvedValue({ ok: true, eligibility: { outcome: "needs_answer" } });
+  });
+
+  it("checks the product for the session's own workspace, and returns every outcome as an answer rather than an error", async () => {
+    const response = await eligibilityEndpoint[1]();
+    expect([response.status, await response.json()]).toEqual([200, { outcome: "needs_answer" }]);
+    expect(eligibility.checkMetaEligibility.mock.calls).toEqual([[2001, { session: SESSION }]]);
+  });
+
+  it("answers 404 for a product that is not the workspace's own", async () => {
+    eligibility.checkMetaEligibility.mockResolvedValueOnce({ ok: false, code: "product_not_found" });
+    const response = await eligibilityEndpoint[1]();
+    expect([response.status, await response.json()]).toEqual([404, { error: "Product not found", code: "product_not_found" }]);
+  });
+
+  it("refuses a browser-supplied workspace, a malformed body and an unauthenticated user before the check", async () => {
+    for (const body of [{ product_id: 2001, workspace_id: WORKSPACE }, { product_id: "2001" }, { product_id: 0 }, {}]) expect((await post(checkEligibility, body)).status).toBe(400);
+    requireUser.mockResolvedValueOnce({ ok: false, response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) });
+    expect((await eligibilityEndpoint[1]()).status).toBe(401);
+    expect(eligibility.checkMetaEligibility).not.toHaveBeenCalled();
   });
 });
