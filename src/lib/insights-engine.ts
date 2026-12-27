@@ -489,6 +489,11 @@ export async function recordReview(run: GenerationRun, call: Parameters<typeof s
 const CORRECTION_SYSTEM = `You correct single fields of a Meta ad brief that is otherwise finished. For each field you get its current text and what is wrong with it. Write the field again so that every problem is gone, and keep what was right: its idea, its tone and its place in the brief. When the merchant said something weaker than the current text, say exactly that. When a statement may not be made at all, leave it out and write about something else the merchant says, or about the moment of using the product.
 Write calm, specific English. No exclamation marks, urgency, clichés, prices, stock counts, reviews or names of other products.
 
+The check that found the problems reads words, not meaning, so it can be wrong about a plain description. Only where a field says that you may keep it, you may leave its text as it is, for one of two reasons:
+- "merchant_says_it": the merchant says the same thing in slightly different words. Copy their exact words into quote.
+- "about_another_thing": the words are about something other than this product, such as what the customer wears with it or no longer needs. Copy into quote the words of the current text that name that thing, with the words the check found in them.
+Do not keep a line because it sounds likely, or because the product might well be so. In every other case keep is "no" and quote is empty. Always write the corrected text as well: code checks the reason, and uses your text when it does not hold.
+
 ${CLAIM_GUIDANCE}`;
 
 export interface FinishedBrief {
@@ -554,7 +559,7 @@ export async function generateCreativeHooksOnly(
   excludedAngle: string | null,
   writing: BriefWriting,
   run: GenerationRun,
-): Promise<{ hooks: HookOutput[]; omitted: Omission[] }> {
+): Promise<{ hooks: HookOutput[]; omitted: Omission[]; kept?: BriefDraft["kept"] }> {
   const rules = writing.rulesAt(new Date());
   const hooksCall = await callModel("hooks_recovery", {
     system: `Write three distinct Meta feed creative hooks for one product, from what the merchant says about it. Each hook must have a specific opening visual of at most ${TEXT_LIMITS.visualDirectionCharacters} characters, on-screen text of at most eight words, and an opening primary-text line. Use one practical benefit, one construction or material detail the merchant gives, and one styling or identity angle; where the merchant gives no such detail, write about the moment of use instead. Give each hook a different angle. Avoid generic lines such as "Style it your way" or "A closer look at the details". \n\n${CLAIM_GUIDANCE}`,
@@ -574,7 +579,7 @@ export async function generateCreativeHooksOnly(
   const hooks = hooksCall.output.creative_hooks;
   await recordReview(run, hooksCall, openDraft(null, hooks, rules), rules);
   const { draft, omitted } = await finishBrief({ copy: null, hooks }, writing, run);
-  return { hooks: draft.hooks, omitted };
+  return { hooks: draft.hooks, omitted, kept: draft.kept };
 }
 
 // ─── Health Scoring Functions ───

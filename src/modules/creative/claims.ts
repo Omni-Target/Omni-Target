@@ -1,8 +1,8 @@
 import {
-  ABOUT_OTHERS, AWARD_CLAIM, AWARD_EVIDENCE, BARE_MODEL, CLAIM_CATEGORIES, COMPATIBILITY_CLAIM, CONDITION, COOKING_CARE, CREATIVE_RULES_VERSION, DETECTORS, FOOD_IS_HEATED_IN_IT, FREE_SERVICE, HANDLING_TIME,
+  ABOUT_OTHERS, AWARD_CLAIM, AWARD_EVIDENCE, BARE_MODEL, CLAIM_CATEGORIES, COMPATIBILITY_CLAIM, CONDITION, COOKING_CARE, CREATIVE_RULES_VERSION, DETECTORS, FILLED_WITH, FOOD_IS_HEATED_IN_IT, FREE_SERVICE, HANDLING_TIME, HOW_IT_IS_MADE,
   IDIOMS, IS_ELECTRICAL, KINDS,
   LOAD_IS_A_CAPACITY, MATERIAL_CLAIM, MERCHANT_SOURCES, MODEL_CLAIM, OFFER_GENERIC, OFFER_UNSUPPORTABLE, OFFER_VALUE, ORIGIN_CLAIM, ORIGIN_IN, ORIGIN_MANNER, ORIGIN_VERBS, ORIGIN_WHERE, OTHER_VERSION, PARTLY,
-  PATENT_CLAIM, PATENT_NUMBER, PEOPLE_OF, POLICY_TYPES, PROP, QUALITIES, RANKING_CLAIM, RESISTS, SCENERY, STYLED_CATEGORIES, STYLED_WITH, THRESHOLD, UNCONDITIONAL_SCOPE, WATER,
+  PATENT_CLAIM, PATENT_NUMBER, PEOPLE_OF, POLICY_TYPES, PROP, QUALITIES, RANKING_CLAIM, RESISTS, SCENERY, SOLD_FILLED, STYLED_CATEGORIES, STYLED_WITH, THRESHOLD, UNCONDITIONAL_SCOPE, WATER,
   WATER_IS_A_RATING, placeNamed,
   type ClaimCategory, type EvidenceRoute, type MerchantSource,
 } from "./claim-rules";
@@ -210,6 +210,56 @@ export function refusal(claims: readonly UnsupportedClaim[], ending: string): { 
     message: `The brief could not be written without wording it may not use: ${phrases.slice(0, 3).join(", ")}${more}. ${ending}`,
     claims: claims.map((claim) => ({ ...claim, needs: CLAIM_CATEGORIES[claim.category].needs })),
   };
+}
+
+// ── A line the correcting model asks to keep ─────────────────────────────────────────────────────────────────────────
+
+/** Why a line may stay although a rule found something in it: the rules read words, and are sometimes wrong about them. */
+export const KEEP_REASONS = ["merchant_says_it", "about_another_thing"] as const;
+export type KeepReason = (typeof KEEP_REASONS)[number];
+export interface KeepRequest {
+  reason: KeepReason;
+  /** The merchant's own words, or the words of the line that name the other thing, with what the rule found in them. */
+  quote: string;
+}
+
+/**
+ * Whether this finding is one a model may ask to keep: a plain description (`STYLED_CATEGORIES`) that the merchant's
+ * information does not hold in those words. Never a restricted category, a figure, a name or a grade of material, which the
+ * rules compare exactly, nor anything the merchant contradicts.
+ */
+export function isKeepable(claim: UnsupportedClaim): boolean {
+  return STYLED_CATEGORIES.includes(claim.category) && claim.reason === "not_in_evidence" && !/\d/.test(claim.claim)
+    && !matches(claim.claim, MATERIAL_CLAIM).some(({ groups }) => groups!.grade ?? groups!.grade2);
+}
+
+/** Whether the reason holds. The code decides, on the merchant's words and the line's own: the model only points at them. */
+export function mayKeep(claim: UnsupportedClaim, text: string, { reason, quote }: KeepRequest, evidence: ClaimEvidence): boolean {
+  const words = clean(quote).replace(/^[\s"'.,;:!?]+|[\s"'.,;:!?]+$/g, "");
+  if (!isKeepable(claim) || !words) return false;
+  const quoted = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(words)}(?![\\p{L}\\p{N}])`, "giu");
+  if (reason === "merchant_says_it") {
+    return evidence.merchant.map(prepare).some((said) => said.statements.some((statement) => matches(statement, quoted).some((match) => saysAll(claim.claim, statement, match))));
+  }
+  // What lasts, holds or withstands, and how a thing is made, are read as the product's own whatever stands beside them.
+  if (claim.category === "durability" || HOW_IT_IS_MADE.test(claim.claim)) return false;
+  const own = [evidence.title, evidence.category ?? "", ...evidence.merchant.map((said) => said.text)].join(" ");
+  return words.toLowerCase().includes(claim.claim.toLowerCase()) && matches(clean(text), quoted).length > 0 && !shares(words, own);
+}
+
+/** Every word of the claim stands in the merchant's words, in order and undenied, and they count the same. */
+function saysAll(claim: string, statement: string, quote: RegExpMatchArray): boolean {
+  const wordsOf = (text: string) => matches(text, /[\p{L}\p{N}']+/gu);
+  const counts = (text: string) => wordsOf(text).map(([word]) => numberOf(word)).filter(Number.isFinite).sort().join();
+  const stem = (word: string) => word.toLowerCase().replace(/(?<=\p{L}{3})(?:ing|ed|es|s)$/u, "");
+  const given = wordsOf(quote[0]);
+  const needed = wordsOf(claim).filter(([word]) => word.length > 2);
+  let from = 0;
+  return needed.length > 0 && counts(claim) === counts(quote[0]) && needed.every(([word]) => {
+    const at = given.findIndex((one, index) => index >= from && stem(one[0]) === stem(word) && !isDenied(statement, quote.index! + one.index!, one[0].length));
+    from = at + 1;
+    return at >= 0;
+  });
 }
 
 /** The rules a review broke, for `failed_rule_ids`. */
@@ -469,7 +519,11 @@ function origin({ verb, verb2, place, people }: Record<string, string | undefine
   const places = nation ? `(?:the\\s+)?(?:${PEOPLE_OF[nation] ?? ""})` : `(?:the\\s+)?${escapeRegExp(bare).replaceAll(" ", "\\s+")}`;
   const act = (verb ?? verb2 ?? "").toLowerCase().replace(/-| /g, "");
   const field = all.filter((one) => /\b(?:origin|made in|manufactured in|country of manufacture)\b/i.test(one.key));
-  if (/^(?:leather|linen|wool|cotton|silk|denim|lace|marble|oak|steel|coffee|craftsmanship|craft|fabric|textiles?)$/.test(act)) return stated(all, sameWords(claim));
+  if (/^(?:leather|linen|wool|cotton|silk|denim|lace|marble|oak|steel|coffee|craftsmanship|craft|fabric|textiles?)$/.test(act)) {
+    const same = stated(all, sameWords(claim));
+    // "Portuguese craftsmanship" says the product is made there. A material's origin is another thing: only the same words say it.
+    if ("fact_ids" in same || same.reason === "contradicted" || !act.startsWith("craft")) return same;
+  }
   const finished = ORIGIN_VERBS.finished.test(act);
   const verbs = act === "designed" ? "designed"
     : finished ? `(?:hand[\\s-]?)?${act.replace(/^hand/, "")}`
@@ -619,7 +673,9 @@ function measurements(
       if (internal && !measure && (timed || quantity.worded || FILMING.test(part.text))) continue;
       // "Two people at the table" is a scene; "seats two" and "2-person" describe the product.
       if ((internal || quantity.worded) && /(?:people|guests|adults)$/i.test(part.text.slice(0, quantity.end))) continue;
-      if (quantity.dimension === "mass" && measure?.name === "load") {
+      const filled = measure?.name === "load" ? contents(part.text, quantity, from("dimensions")) : null;
+      if (filled) add("dimensions", start, length, filled);
+      else if (quantity.dimension === "mass" && measure?.name === "load") {
         const storage = evidence.category !== null && LOAD_IS_A_CAPACITY.test(evidence.category);
         add(storage ? "performance" : "safety", start, length, storage ? measured(quantity, "load", from("performance")) : UNAVAILABLE);
       } else {
@@ -649,6 +705,29 @@ function optionCount(phrase: string, evidence: ClaimEvidence): Verdict | null {
   }, []);
   const counted = lists.some((values) => values.size === numberOf(figure) && (/^option/i.test(noun) || /^size/i.test(noun) === [...values].every((value) => IS_A_SIZE.test(value))));
   return counted ? { fact_ids: options.map((said) => said.id), route: "title" } : null;
+}
+
+/**
+ * The weight of what a container is sold with, when the merchant gives that weight and names what it is. Null for anything
+ * else: another figure, a hedged one, contents nobody named, or a weight the merchant gives as a load or as the product's own.
+ */
+function contents(text: string, claimed: Quantity, all: readonly Prepared[]): Verdict | null {
+  const filledWith = (one: string, quantity: Quantity) => (SOLD_FILLED.test(one.slice(0, quantity.start)) ? FILLED_WITH.exec(one.slice(quantity.end))?.groups!.contents : undefined);
+  const what = claimed.dimension === "mass" && claimed.comparator === "" ? filledWith(text, claimed) : undefined;
+  if (!what || !("fact_ids" in stated(all, sameWords(what)))) return null;
+  const states = (one: Prepared) => one.statements.some((statement) => {
+    const said = quantities(statement);
+    return said.some((given, index) => {
+      if (!sameQuantity(claimed, given) || isFigureDenied(statement, given.start, given.end - given.start)) return false;
+      const measure = measureOf(statement, said, index)?.name ?? named(one.key)[0]?.name;
+      return !measure || (measure === "weight" && /\bnet\b/i.test(`${one.key} ${statement}`)) || filledWith(statement, given) !== undefined;
+    });
+  });
+  for (const route of MERCHANT_SOURCES) {
+    const fact_ids = all.filter((one) => one.source === route && states(one)).map((one) => one.id);
+    if (fact_ids.length) return { fact_ids, route };
+  }
+  return null;
 }
 
 /** The same figure and unit in one statement and, where the copy says what the figure measures, measuring the same thing. */

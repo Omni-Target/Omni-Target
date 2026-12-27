@@ -212,7 +212,7 @@ ${input.channelGuidance ? `${input.channelGuidance}\n` : ""}${input.geographicGu
   A 10-frame sequential storyboard of the video has been provided.
   Ensure the copy works perfectly alongside motion-heavy content.
   Do not refer to "this picture" or static imagery.
-  You may write about the action and the setting it shows. ${MERCHANT_WORDS_ONLY} A video is not a source, and neither are words that can be read in it, such as on a label or packaging.`
+  You may write about the action and the setting it shows. ${MERCHANT_WORDS_ONLY} A video is not a source, and neither are words that can be read in it, such as on a label or packaging. Another thing it shows, such as a tool or an accessory, does not come with the product unless the merchant says so: never suggest that it does.`
     : input.media === "image"
       ? `A product image has been provided.
 

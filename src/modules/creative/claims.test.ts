@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CLAIM_CATEGORIES, CREATIVE_RULES_VERSION, SAFETY_GROUPS, type ClaimCategory } from "./claim-rules";
-import { checkClaims, claimMessage, claimRuleIds, copyClaimTexts, hookClaimTexts, refusal, neutralTitle, restrictedTitleWords, withNeutralTitle, type ClaimEvidence, type ClaimSurface } from "./claims";
+import { CLAIM_CATEGORIES, CREATIVE_RULES_VERSION, SAFETY_GROUPS, STYLED_CATEGORIES, type ClaimCategory } from "./claim-rules";
+import { checkClaims, claimMessage, claimRuleIds, copyClaimTexts, hookClaimTexts, isKeepable, mayKeep, refusal, type KeepReason, neutralTitle, restrictedTitleWords, withNeutralTitle, type ClaimEvidence, type ClaimSurface } from "./claims";
 
 /** One product's sources: a description, metafields as [key, value], notes, the title, and current offers and policies. */
 function evidence(description = "", over: Partial<Omit<ClaimEvidence, "merchant">> & { fields?: [string, string][]; notes?: string } = {}): ClaimEvidence {
@@ -68,7 +68,7 @@ describe("each category accepts only the sources it is allowed (Task 6)", () => 
   });
 
   it("evidence, comparison and version come from one table with a rule for every category", () => {
-    expect(CREATIVE_RULES_VERSION).toBe(2);
+    expect(CREATIVE_RULES_VERSION).toBe(3);
     const routes = Object.fromEntries(Object.entries(CLAIM_CATEGORIES).map(([name, rule]) => [name, rule.routes.join()]));
     expect(routes).toEqual({
       safety: "", health: "", certification: "", environmental: "", demand: "", unclassified: "", price: "",
@@ -793,5 +793,139 @@ describe("faithful text is left as it was written", () => {
     expect(refused("Lead on the pocket rather than inventing material or ethical claims.", evidence(), "writers_note")).toEqual([]);
     expect(refused("Lead on the ethical sourcing.", evidence(), "writers_note")).toEqual(["environmental"]);
     expect(refused("Our ethical claims are simple.", evidence())).toEqual(["environmental"]);
+  });
+});
+
+describe("three corrections nobody needed (rules version 3, 2026-12-27)", () => {
+  const CANDLE = evidence("Scented soy wax candle in a glass jar. 200 g.", { title: "Soy Candle" });
+
+  it.each([
+    ["Each jar holds 200 g of scented soy wax.", CANDLE],
+    ["A straightforward glass jar holding 200g of scented soy wax.", CANDLE],
+    ["The pouch holds 250 grams of coffee.", evidence("Whole-bean coffee. Net weight: 250 g.")],
+    ["Every tin that holds 80 g of tea.", evidence("Loose-leaf tea.", { fields: [["net_weight", "80 g"]] })],
+  ])("the weight of what a container is sold with is the merchant's figure, not a load rating: %s", (copy, proof) => {
+    const found = check(copy, proof);
+    expect(found.unsupported).toEqual([]);
+    expect(found.supported).toContainEqual(expect.objectContaining({ category: "dimensions", route: "catalogue" }));
+  });
+
+  it.each([
+    ["another figure", "Each jar holds 250 g of scented soy wax.", CANDLE],
+    ["more than the merchant's figure", "Each jar holds up to 200 g of scented soy wax.", CANDLE],
+    ["contents nobody named", "Each jar holds 200 g of beeswax.", CANDLE],
+    ["no contents", "This jar holds 200 g.", CANDLE],
+    ["the product's own weight", "The jar holds 200 g of wax.", evidence("A wax jar. Weighs 200 g.")],
+    ["a load the merchant states", "The tin holds 20 kg of books.", evidence("A tin for books. Holds up to 20 kg.")],
+    ["something that carries a load", "The shelf holds 20 kg of books.", evidence("Wall shelf for books. 20 kg.")],
+    ["a basket", "The basket holds 5 kg of fruit.", evidence("Fruit basket. 5 kg.")],
+  ])("a load rating stays refused: %s", (_why, copy, proof) => {
+    expect(refused(copy, proof)).toContain("safety");
+  });
+
+  const MADE_THERE = evidence("Leather loafers with a stacked heel, made in Portugal.");
+  it.each(["Portuguese Craft. A Stacked Heel.", "Quiet Portuguese craftsmanship."])("a nation's craft is compared with where the product is made: %s", (copy) => {
+    const found = check(copy, MADE_THERE);
+    expect(found.unsupported).toEqual([]);
+    expect(found.supported).toContainEqual(expect.objectContaining({ category: "origin", route: "catalogue" }));
+    expect(check(copy, evidence("Loafers.", { fields: [["country_of_origin", "Portugal"]] })).unsupported).toEqual([]);
+  });
+
+  it.each([
+    ["another country", "Italian craftsmanship.", MADE_THERE],
+    ["designed there only", "Portuguese craftsmanship.", evidence("Designed in Portugal, made in China.")],
+    ["finished there only", "Portuguese craftsmanship.", evidence("Finished in Portugal.")],
+    ["denied", "Portuguese craftsmanship.", evidence("Not made in Portugal.")],
+    ["only in the notes", "Portuguese craftsmanship.", evidence("Leather loafers.", { notes: "Made in Portugal." })],
+    ["a material, which the place of making does not give", "Portuguese leather.", MADE_THERE],
+  ])("an origin still needs the Shopify product data: %s", (_why, copy, proof) => {
+    expect(refused(copy, proof)).toContain("origin");
+  });
+});
+
+describe("a line the correcting model may keep (rules version 3)", () => {
+  /** Every finding in the text, asked to stay for this reason. */
+  const keeps = (text: string, proof: ClaimEvidence, reason: KeepReason, quote: string, surface: ClaimSurface = "primary_text") => {
+    const { unsupported } = check(text, proof, surface);
+    expect(unsupported.length, "the rules find something to keep").toBeGreaterThan(0);
+    return unsupported.every((claim) => mayKeep(claim, text, { reason, quote }, proof));
+  };
+  const VEST = evidence("Lightweight running vest with two soft-flask pockets.", { title: "Trail Vest", category: null });
+  const CREAM = evidence("Face cream with shea butter and jojoba oil.", { title: "Face Cream" });
+  const TOTE = evidence("Cotton canvas tote bag with an internal pocket.", { title: "Canvas Tote" });
+
+  it.each<[string, string, ClaimEvidence, string]>([
+    ["the merchant's count, in their words", "The two flask pockets sit close to the body.", VEST, "two soft-flask pockets"],
+    ["one of the materials they list", "A jojoba oil and shea butter blend.", CREAM, "shea butter and jojoba oil"],
+  ])("the merchant says it: %s", (_label, text, proof, quote) => {
+    expect(keeps(text, proof, "merchant_says_it", quote)).toBe(true);
+  });
+
+  it.each<[string, string, ClaimEvidence, string]>([
+    ["words the merchant never wrote", "Handmade canvas for every day.", TOTE, "handmade canvas"],
+    ["words that say something else", "Handmade canvas for every day.", TOTE, "Cotton canvas"],
+    ["no quote", "The two flask pockets sit close.", VEST, ""],
+    ["another count", "The four flask pockets sit close.", VEST, "two soft-flask pockets"],
+    ["a count of something else in the same sentence", "The two flask pockets sit close.", evidence("Vest with two zips and four soft-flask pockets.", { category: null }), "two zips and four soft-flask pockets"],
+    ["a better grade", "Solid brass at the buckle.", evidence("Leather belt, solid feel, brass buckle."), "solid feel, brass buckle"],
+    ["something stronger", "The canvas is scratch-proof.", evidence("Scratch-resistant canvas."), "Scratch-resistant canvas"],
+    ["a quality nobody states", "The crew neck holds its shape.", evidence("Cotton jersey tee with a ribbed crew neck."), "ribbed crew neck"],
+    ["a word the merchant denies", "Handmade canvas for every day.", evidence("Canvas tote, not handmade."), "handmade"],
+    ["a source about another product", "A quilted finish.", evidence("Canvas tote. Pairs well with our quilted jacket."), "quilted jacket"],
+  ])("a reason that does not hold: %s", (_label, text, proof, quote) => {
+    expect(keeps(text, proof, "merchant_says_it", quote)).toBe(false);
+  });
+
+  it.each<[string, string, ClaimEvidence, string, ClaimSurface]>([
+    ["what it is worn with", "Works as easily with tailored trousers as it does with denim.", evidence("Linen shirt.", { title: "Linen Shirt" }), "denim", "description"],
+    ["what the customer is spared", "One smooth step in, no struggling with buckles.", evidence("Flat leather sandals.", { title: "Beach Sandals" }), "buckles", "hook_visual_direction"],
+    ["what the customer no longer needs", "Tired of juggling three layers?", evidence("Crew-neck jumper.", { title: "Fine Knit Jumper" }), "three layers", "hook_primary_text"],
+  ])("about another thing: %s", (_label, text, proof, quote, surface) => {
+    expect(keeps(text, proof, "about_another_thing", quote, surface)).toBe(true);
+  });
+
+  it.each<[string, string, ClaimEvidence, string]>([
+    ["the thing is the product", "Buckled canvas for every day.", TOTE, "Buckled canvas"],
+    ["how it is made is said of the product", "Handmade, for every day.", TOTE, "Handmade"],
+    ["a part the merchant names", "Solid brass at the buckle.", evidence("Leather belt with a brass buckle."), "Solid brass at the buckle"],
+    ["how long it lasts is said of the product", "Built to last through any commute.", TOTE, "Built to last through any commute"],
+    ["the thing is not in the line", "Denim for every day.", TOTE, "wooden table"],
+    ["the quote leaves out what the rule found", "Denim for every day.", TOTE, "every day"],
+    ["no quote", "Denim for every day.", TOTE, ""],
+  ])("not about another thing: %s", (_label, text, proof, quote) => {
+    expect(keeps(text, proof, "about_another_thing", quote)).toBe(false);
+  });
+
+  it("a figure is never kept: the rules compare it exactly already", () => {
+    expect(keeps("It weighs 200 g.", evidence("Holds 200 g."), "merchant_says_it", "Holds 200 g")).toBe(false);
+    expect(keeps("On a 40 cm shelf.", evidence("Lamp."), "about_another_thing", "shelf")).toBe(false);
+  });
+
+  /** One line per category that the rules refuse, each with a source that says exactly the same. */
+  const NEVER: Array<[ClaimCategory, string]> = [
+    ["safety", "Child-safe corners."], ["health", "Relieves back pain."], ["certification", "Lab tested."], ["environmental", "Made sustainably."],
+    ["demand", "The one people keep coming back for."], ["unclassified", "Clinically proven to work."], ["price", "Yours for $40."], ["offer", "Take 20% off."],
+    ["store_policy", "Free returns within 30 days."], ["patent", "Patented hinge."], ["award", "Award-winning design."], ["origin", "Made in Portugal."],
+    ["performance", "Runs for 12 hours on one charge."], ["compatibility", "Fits iPhone 15."], ["model_number", "Model X200."], ["statement", "Baking since 1987."],
+  ];
+  it("covers every category that is not a plain description", () => {
+    expect(new Set([...NEVER.map(([category]) => category), ...STYLED_CATEGORIES])).toEqual(new Set(Object.keys(CLAIM_CATEGORIES)));
+  });
+  it.each(NEVER)("%s is never kept, whatever the reason and the quote: %s", (category, text) => {
+    // A note is where a merchant could say anything, and where the restricted categories accept nothing.
+    const proof = evidence("A plain piece.", { notes: text });
+    for (const given of [proof, evidence("A plain piece.")]) {
+      const finding = { surface: "primary_text" as const, claim: text.replace(/\.$/, ""), category, reason: "not_in_evidence" as const };
+      expect(isKeepable(finding)).toBe(false);
+      for (const reason of ["merchant_says_it", "about_another_thing"] as const) expect(mayKeep(finding, text, { reason, quote: finding.claim }, given)).toBe(false);
+    }
+  });
+
+  it("what the merchant contradicts is never kept", () => {
+    const proof = evidence("The seams are not reinforced.", { notes: "Reinforced handles." });
+    const [claim] = check("Reinforced seams.", proof).unsupported;
+    expect(claim.reason).toBe("contradicted");
+    expect(isKeepable(claim)).toBe(false);
+    expect(mayKeep(claim, "Reinforced seams.", { reason: "merchant_says_it", quote: "Reinforced handles" }, proof)).toBe(false);
   });
 });

@@ -95,7 +95,7 @@ const text = (value: string, stop_reason = "end_turn") => ({
 const hooks = (creative_hooks: unknown[], stop_reason = "end_turn") => text(JSON.stringify({ creative_hooks }), stop_reason);
 
 /** The answer to the one correction: the new text of each field, by its ID. */
-const corrected = (fields: Record<string, string>) => text(JSON.stringify({ corrections: Object.entries(fields).map(([id, value]) => ({ id, text: value })) }));
+const corrected = (fields: Record<string, string>) => text(JSON.stringify({ corrections: Object.entries(fields).map(([id, value]) => ({ id, keep: "no", quote: "", text: value })) }));
 
 async function recover(script: unknown[], extra: Record<string, unknown> = {}) {
   model.script = [...script];
@@ -186,6 +186,17 @@ describe("hooks recovery", () => {
       expect(result.body.creative_hooks).toEqual(HOOKS.slice(1));
       expect(save).toHaveBeenCalledTimes(1);
     }
+  });
+
+  it("a line the correction keeps is saved as written, with the reason; a restricted one is not kept (performance step 3)", async () => {
+    const keep = (creative: typeof HOOKS) => recover([hooks(creative), text(JSON.stringify({ corrections: [{ id: "hook_1.primary_text_hook", keep: "about_another_thing", quote: "denim", text: "" }] }))]);
+    const plain = [{ ...HOOKS[0], primary_text_hook: "Tired of stiff denim by noon?" }, HOOKS[1], HOOKS[2]];
+    expect((await keep(plain)).body.creative_hooks).toEqual(plain);
+    expect(save.mock.calls[0][4]).toMatchObject({ omitted: [], kept: [{ field: "primary_text_hook", reason: "about_another_thing", claims: [{ claim: "denim" }] }] });
+    save.mockClear();
+    const restricted = [{ ...HOOKS[0], primary_text_hook: "Certified softer than denim." }, HOOKS[1], HOOKS[2]];
+    expect((await keep(restricted)).body.creative_hooks).toEqual(HOOKS.slice(1));
+    expect(save.mock.calls[0][4]).toMatchObject({ kept: [] });
   });
 
   it("tells the model what the merchant wants and what the brief already decided, from the saved brief", async () => {
@@ -329,7 +340,7 @@ describe("hooks recovery reads the product from the server (Phase 6, task 4)", (
     });
     expect((await recover([hooks(offer)])).status).toBe(200);
     expect(mirror.source).toHaveBeenLastCalledWith(WORKSPACE, "user_test", 1001);
-    expect(save).toHaveBeenCalledWith(expect.anything(), "c-1", "v-1", offer, expect.objectContaining({ claimRulesVersion: 2, offerValidUntil: "2099-01-31T00:00:00.000Z" }));
+    expect(save).toHaveBeenCalledWith(expect.anything(), "c-1", "v-1", offer, expect.objectContaining({ claimRulesVersion: 3, offerValidUntil: "2099-01-31T00:00:00.000Z" }));
   });
 
   it("a package that was erased, or is another workspace's, is product_not_found (404) before any model call", async () => {

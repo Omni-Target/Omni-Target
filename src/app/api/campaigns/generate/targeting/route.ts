@@ -217,12 +217,12 @@ export async function POST(request: Request) {
     const rulesAt = (now: Date) => ({ evidence: evidenceAt(now), target, catalog });
     const written = await generateCreativeHooksOnly(product, cleanAngleUsed, { rulesAt, context: { campaign, decisions } }, run);
     const checkedAt = new Date();
-    const checked = pruneBrief({ copy: null, hooks: written.hooks }, rulesAt(checkedAt));
+    const checked = pruneBrief({ copy: null, hooks: written.hooks, kept: written.kept }, rulesAt(checkedAt));
     if (!checked.usable) throw BriefContentError.from(checked.problems);
     const creativeHooks = checked.draft.hooks;
     const omitted = [...written.omitted, ...checked.omitted];
     if (tenant && body.campaignId && body.versionId) {
-      await saveRecoveredCreativeHooks(tenant, body.campaignId, body.versionId, creativeHooks, { ...claimRecord(checked.claims, evidenceAt(checkedAt), current, checkedAt), omitted });
+      await saveRecoveredCreativeHooks(tenant, body.campaignId, body.versionId, creativeHooks, { ...claimRecord(checked.claims, evidenceAt(checkedAt), current, checkedAt), omitted, kept: checked.draft.kept ?? [] });
     }
 
     return NextResponse.json({
