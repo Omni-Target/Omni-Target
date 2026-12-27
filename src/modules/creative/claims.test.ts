@@ -463,8 +463,51 @@ describe("names, places and awards", () => {
       expect(origins(text, NOTHING_SAID)).toEqual([]);
     });
 
+    /** Names made of a word that is also a colour, a material or a description, which one part alone never settles. */
+    const ORDINARY_WORDS_IN_A_NAME = ["Handmade in Black Forest", "Made in Orange County", "Made in Green Bay", "Made in High Wycombe"];
+    const SURFACES = ["headline", "primary_text", "description", "hook_on_screen_text", "hook_primary_text", "hook_visual_direction", "writers_note"] as const;
+
+    it.each([
+      ...ORDINARY_WORDS_IN_A_NAME, "Handmade in the Black Forest", "Woven in Stone Town", "Hand-thrown in Marble Falls", "Hand-carved in Walnut Creek", "Made in Deep River", "Made in Small Heath", "Made in Winter Park",
+      "Made in Three Rivers", "Made in Cape Coral", "Woven in County Down",
+    ])("finds a place whose name holds an ordinary word: %s", (text) => {
+      expect(origins(`${text}.`, NOTHING_SAID)).toEqual([text]);
+      expect(origins(`${text}.`, evidence("Made in China."))).toEqual([text]);
+      expect(origins(`${text}.`, evidence("A mug.", { notes: `${text}.` }))).toEqual([text]);
+      expect(origins(`${text}.`, evidence(`${text}.`))).toEqual([]);
+    });
+
+    it("finds each of them in every field of a brief, and nothing where the place is not where it was made", () => {
+      for (const surface of SURFACES) {
+        for (const text of ORDINARY_WORDS_IN_A_NAME) {
+          expect(origins(text, evidence("Made in China."), surface), `${surface}: ${text}`).toEqual([text]);
+          expect(origins(text, evidence(`${text}, by a family workshop.`), surface), `${surface}: ${text}`).toEqual([]);
+        }
+        for (const text of ["Inspired by the Black Forest", "For slow mornings in Green Bay", "Ships from Orange County", "Loved in High Wycombe", "Made in Small Batches"]) {
+          expect(origins(text, evidence("Made in China."), surface), `${surface}: ${text}`).toEqual([]);
+        }
+      }
+    });
+
+    it("takes a colour or a material in the source for no part of a place", () => {
+      expect(origins("Made in Orange County.", evidence("Made in orange and blue."))).toEqual(["Made in Orange County"]);
+      expect(origins("Handmade in Black Forest.", evidence("Handmade in black walnut."))).toEqual(["Handmade in Black Forest"]);
+      expect(origins("Hand-carved in Walnut Creek.", evidence("Hand-carved in walnut."))).toEqual(["Hand-carved in Walnut Creek"]);
+      expect(origins("Made in Orange County Since 1987", evidence("Made in Orange County, California."))).toEqual([]);
+    });
+
+    it.each([
+      // Ordinary words only, however many, and what a headline runs on to after them.
+      "Made in Small Batches Daily", "Cast in Bronze Daily", "Finished in Matte Black", "Hand-Carved in Red Oak", "Made in Black and White", "Finished in Warm Tones", "Printed in Bold Stripes", "Woven in Linen Blend",
+      "Woven in Classic Herringbone", "Finished in Gold Leaf", "Made in Three Easy Steps", "Made in Limited Numbers", "Made in Such Detail", "Painted in Shades of Blue",
+      // A colour or a material after a name.
+      "Finished in Oxford Blue", "Finished in Forest Green", "Carved in Carrara Marble", "Blown in Murano Glass", "Cast in Sterling Silver", "Carved in North American Walnut", "Painted in Black Forest style",
+    ])("claims no origin in a headline's capitals: %s", (text) => {
+      expect(origins(text, NOTHING_SAID, "headline")).toEqual([]);
+    });
+
     it("is read in every field of a brief", () => {
-      for (const surface of ["headline", "primary_text", "description", "hook_on_screen_text", "hook_primary_text", "hook_visual_direction", "writers_note"] as const) {
+      for (const surface of SURFACES) {
         expect(origins("Hand-thrown in Nakuru", NOTHING_SAID, surface), surface).toEqual(["Hand-thrown in Nakuru"]);
         expect(origins("Hand-thrown in Nakuru", evidence("Hand-thrown in Nakuru."), surface), surface).toEqual([]);
         expect(origins("For slow mornings in Nakuru", NOTHING_SAID, surface), surface).toEqual([]);

@@ -427,13 +427,15 @@ function compatible(match: RegExpMatchArray, all: readonly Prepared[]): Verdict 
 
 /**
  * An origin in a place that is not listed. A title-case headline can run on past the name ("Hand-Thrown in Nakuru Daily"), so
- * its first words are tried too, where the source gives them as the whole name.
+ * its first words are tried too, where they are a name themselves and the source gives them as the whole of it: "made in orange
+ * and blue" never supports "Made in Orange County".
  */
 function originIn(verb: string, place: string, all: readonly Prepared[]): Verdict {
   const words = place.split(" ");
   const whole = origin({ verb, place }, place, all);
   for (let count = words.length - 1; !("fact_ids" in whole) && count > 0; count -= 1) {
     const name = words.slice(0, count).join(" ");
+    if (!placeNamed(name)) continue;
     const longer = new RegExp(`(?<![\\p{L}])${escapeRegExp(name)}\\s+\\p{Lu}`, "u");
     const verdict = origin({ verb, place: name }, name, all, (statement) => !longer.test(statement));
     if ("fact_ids" in verdict) return verdict;

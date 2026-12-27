@@ -280,18 +280,29 @@ export const ORIGIN_IN = new RegExp(`(?<![\\p{L}\\p{N}])(?<verb>${MADE}|${FINISH
 
 const COLOURS = "black|white|gr[ae]y|red|blue|green|yellow|orange|purple|violet|pink|brown|beige|cream|ivory|navy|indigo|teal|turquoise|burgundy|maroon|crimson|scarlet|olive|khaki|tan|mustard|ochre|rust|coral|lavender|taupe|colou?rs?";
 const SUBSTANCE = `${listed}|${inContext}|${COLOURS}`;
-/** What "in" can open besides a place. A title-case headline writes these with a capital too: "Made in Small Batches". */
-const NOT_A_PLACE = new RegExp(`^(?:${[
-  // What it is made of, or coloured with.
-  SUBSTANCE, "clay|fabrics?|metals?|threads?|yarns?|paint|ink|enamel|lacquer|glaze|varnish",
-  // Which, and how many.
-  "an?|all|any|both|each|every|half|its|many|more|most|my|no|one|our|own|same|several|single|some|such|that|the|their|these|this|those|two|three|four|five|six|seven|eight|nine|ten|your|about|around|between|just|less|only|over|under",
+/**
+ * Words that "in" can open besides a place, which a title-case headline writes with a capital too: "Made in Small Batches".
+ * Many are also part of a place's name ("Black Forest", "High Wycombe"), so one of them alone decides nothing: placeNamed().
+ */
+const FORMS = [
   // In what form, manner or time.
-  "batch(?:es)?|bulk|days?|details?|editions?|family|front|home|hours?|house|layers?|limited|lots?|minutes?|months?|numbers?|order|pairs?|parts?|pieces?|quantit(?:y|ies)|rows?|runs?|season|sections?|sets?|shapes?|sizes?|small|stages?|steps?|strips?|style|time|weeks?|years?",
+  "batch(?:es)?|bulk|days?|details?|editions?|go|halves|hours?|layers?|lots?|minutes?|months?|numbers?|order|pairs?|parts?|pieces?|quantit(?:y|ies)|rows?|runs?|season|sections?|sets?|shapes?|sitting|sizes?|stages?|steps?|strips?|style|time|weeks?|years?",
+  "always|bloom|daily|forever|today|weekly",
+  // In what cloth, pattern or finish.
+  "blends?|burl|cables?|checks?|coats?|colou?rways?|finish(?:es)?|fits?|flannel|foil|folds?|gauge|gauze|grain|herringbone|hues?|jacquard|knits?|leaf|lines?|muslin|panels?|patina|patterns?|percale|prints?|ribs?|sateen|shades?|sheen|shine|stripes?|textures?|tones?|veneers?|weaves?",
+].join("|");
+const DESCRIBING = [
+  SUBSTANCE, "clay|fabrics?|metals?|threads?|yarns?|paint|ink|enamel|lacquer|glaze|varnish",
+  "half|several|single|one|two|three|four|five|six|seven|eight|nine|ten",
   "january|february|march|april|may|june|july|august|september|october|november|december|spring|summer|autumn|fall|winter",
-  // How it looks.
-  "bold|classic|contrast(?:ing)?|cool|custom|dark|deep|extra|fine|fresh|full|gloss(?:y)?|heavy(?:weight)?|high|light(?:weight)?|low|matte?|modern|muted|natural|neutral|original|pastel|perfect|plain|premium|pure|raw|rich|signature|smooth|soft|solid|super|thick|thin|traditional|true|vibrant|warm|wide",
-].join("|")})$`, "iu");
+  "big|bold|classic|contrast(?:ing)?|cool|custom|dark|deep|easy|extra|family|fine|fresh|front|full|gloss(?:y)?|heavy(?:weight)?|high|home|house|large|light(?:weight)?|limited|low|matte?|modern|muted|natural|neutral|original|pastel|perfect|plain|premium|pure|raw|rich|signature|simple|small|smooth|soft|solid|super|thick|thin|traditional|true|vibrant|warm|wide",
+].join("|");
+/** Grammar, which opens no name at all: "Made in Such Detail". */
+const OPENS_NO_NAME = /^(?:an?|all|any|both|each|every|its|many|more|most|my|no|our|own|same|some|such|that|the|their|these|this|those|your|about|around|between|just|less|only|over|under)$/i;
+const IS_FORM = new RegExp(`^(?:${FORMS})$`, "iu");
+const IS_ORDINARY = new RegExp(`^(?:${FORMS}|${DESCRIBING})$`, "iu");
+/** Before a colour or a material these make a place of it: "Cape Coral", "County Down". */
+const OPENS_A_PLACE = /^(?:cape|county|fort|mount|port)$/i;
 const IS_SUBSTANCE = new RegExp(`^(?:${SUBSTANCE})$`, "iu");
 /** After a name, these make it a look or a material: "Oxford blue", "Oaxaca style", "Egyptian cotton". */
 const MAKES_IT_A_LOOK = new RegExp(`^[\\s-]+(?:inspired|styled?|tones?|hues?|shades?|${SUBSTANCE})(?![\\p{L}])`, "iu");
@@ -299,6 +310,17 @@ const MAKES_IT_A_LOOK = new RegExp(`^[\\s-]+(?:inspired|styled?|tones?|hues?|sha
 const ENDS_A_NAME = /^(?:and|or|for|with|by|from|to|at|in|on|since|that|this|your|you|our|every|each|its|is|are|as|so|then|when|where|who|we|it|the|an?|just|only|not|no|but|using|like)$/i;
 const JOINS_A_NAME = /^(?:de|del|di|da|do|la|las|los|le|el|al|of|on|upon)$/;
 const IS_WORKPLACE = new RegExp(`^${WORKPLACE}$`, "i");
+
+/**
+ * Whether capitalised words name something. They do when one of them is no ordinary word: "Forest" in "Black Forest", but
+ * none in "Small Batches" or "Indigo Blue". What an ordinary phrase runs on to is no name ("Small Batches Made Easy"), and a
+ * colour or a material after the name makes it a look ("Oxford Blue").
+ */
+function isName(words: readonly string[]): boolean {
+  const own = words.findIndex((word) => !IS_ORDINARY.test(word) && !JOINS_A_NAME.test(word));
+  if (own < 0 || OPENS_NO_NAME.test(words[0]) || words.slice(1, own).some((word) => IS_FORM.test(word))) return false;
+  return OPENS_A_PLACE.test(words[0]) || !words.slice(own + 1).some((word) => IS_SUBSTANCE.test(word));
+}
 
 /**
  * The place a verb of making names, however little known: a proper name straight after "in", or one before a workplace ("our
@@ -315,7 +337,7 @@ export function placeNamed(after: string): string | null {
     name.push(word);
   }
   while (name.length && JOINS_A_NAME.test(name.at(-1)!)) name.pop();
-  if (!name.length || NOT_A_PLACE.test(name[0]) || name.some((word) => IS_SUBSTANCE.test(word)) || /-(?:inspired|styled?)$/i.test(name.at(-1)!)) return null;
+  if (!name.length || !isName(name) || /-(?:inspired|styled?)$/i.test(name.at(-1)!)) return null;
   if (own && !IS_WORKPLACE.test(words[name.length] ?? "")) return null;
   const place = name.join(" ");
   return MAKES_IT_A_LOOK.test(after.slice(own.length + place.length)) ? null : place;
