@@ -2179,8 +2179,8 @@ Goal: the same or better briefs, much faster, at an average of at most $0.03 for
 | Step | What | Paid test | State |
 |---|---|---|---|
 | 1 | Record how long each stage takes | None | Merged (PR #128) |
-| 2 | The application's own delays: repeated reads, independent reads side by side, usage records, earlier media. The staging functions' region is left for the owner | None | Merged, together with V1 (PR #129). Two whole briefs measured |
-| V1 | Briefs from a video: frames that really reach the model, or a clear stop | None | Merged, together with step 2 (PR #129). Not yet tried with an upload on staging |
+| 2 | The application's own delays: repeated reads, independent reads side by side, usage records, earlier media. The staging functions' region is left for the owner | None | Merged, together with V1 (PR #129). Three whole briefs measured |
+| V1 | Briefs from a video: frames that really reach the model, or a clear stop | None | Merged, together with step 2 (PR #129). One brief from an uploaded video made on staging |
 | 3 | Copy and correction without hidden thinking; a correction may answer `keep`; three small rule fixes | Yes | Not started |
 | 4 | One short read of the finished ad, Sonnet and Haiku compared on saved examples first | Yes | Not started |
 | 5 | The hooks start as soon as the copy's angle is known | Yes | Not started |
@@ -2188,7 +2188,7 @@ Goal: the same or better briefs, much faster, at an average of at most $0.03 for
 | 6 | Shorter prompts, smaller images, cache duration | Yes | Not started |
 | End | One full evaluation | Yes | Not started |
 
-**Spending.** At most $10 in total for all paid tests of this plan, video, retries and failed calls included. Spent so far: $0.25, for five measured briefs: three before step 2 ($0.14) and two after it ($0.11).
+**Spending.** At most $10 in total for all paid tests of this plan, video, retries and failed calls included. Spent so far: $0.34, for six measured briefs: three before step 2 ($0.14) and three after it ($0.20).
 
 **Quality gates for steps 3 to 6:**
 
@@ -2287,11 +2287,24 @@ Where the time went in the two new briefs. The stages follow one another and add
 - **A warm cache** made the second brief 47% cheaper. It does not explain its shorter time: the copy call also wrote less.
 - These are single runs, not statistics. The store's snapshot was also rebuilt between the two pairs, and is larger now.
 
-**Not verified yet: an upload of a video on staging.** The third approved brief was to use a product's own video, and was not made. Of the 85 products whose media is recorded, one has a video. It is a YouTube link, not a file that can be uploaded, and that product has a DO_NOT_LAUNCH verdict, so the route would refuse it. No other footage was used in its place.
+**A brief from an uploaded video works on staging (2026-12-27).** The owner supplied a ten-second upright MP4 for the same product. It was uploaded through the campaign pages, and one brief was made from it, saved on the first attempt for one credit.
+
+| Upload, in the browser | |
+|---|---|
+| Taking the ten frames | 1.3 s |
+| Asking for the upload addresses | 1.3 s |
+| Storing the video (5.1 MB) and ten frames (0.7 MB) | 33.3 s, on a slow connection |
+| File chosen to ready | 36.3 s |
+
+- **All ten frames were stored** (675 by 1200, in the video's order), read by the route in 0.8 s while other work ran, and sent to the copy call. They added no waiting.
+- **The brief:** route 45.7 s, model calls 34.3 s, everything else 11.4 s. Preparation 5.9 s, eligibility 1.0 s, guidance 1.7 s, prompt 0.4 s, copy 27.4 s, audience and hooks 7.7 s, correction, records and last check 0.4 s, save 1.2 s. Click to finished page 48.1 s. Cost $0.0880 with a cold cache.
+- **The copy follows the footage.** The hooks do not: the audience and hooks call gets no images, for photos as well.
+- **A claim was taken from the footage.** The copy stated as a product fact something printed on the packaging in the video, which the store's data does not say. The prompt says that an image is not a source, but its line about videos does not. No rule caught it. This must be fixed before V2.
 
 **Found on the way:**
 
 - **A store cannot be connected on the hosted staging site.** The Shopify app allows the return addresses of the live site and of `localhost` only. The test store was reconnected through a local copy of the app. Staging and the live site share one Shopify app; a separate one for staging is the lasting fix.
+- **Uploads from the hosted staging site were refused by storage.** The bucket's CORS rule did not list the staging address, so no photo or video could be uploaded there. The owner added it. The page showed only "Failed to fetch".
 - **Staging has no hosted worker,** so the store's snapshot was rebuilt by hand, with the same code the job runs. The import that a reconnect asks for is still waiting.
 
 **Left for the owner:**
