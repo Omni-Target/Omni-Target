@@ -5,6 +5,7 @@ vi.mock("@/platform/supabase", () => ({ supabaseAdmin: { from: m.from, rpc: m.rp
 vi.mock("@/modules/workspaces/current", () => ({ currentWorkspaceFor: m.currentWorkspaceFor }));
 
 import {
+  acknowledgeBriefRules,
   finalizeBriefVersion,
   getBriefVersions,
   getCampaign,
@@ -91,15 +92,28 @@ describe("tenant guard (Phase 1 task 7)", () => {
     expect(m.rpc).not.toHaveBeenCalled();
   });
 
-  it("saves recovered hooks only on this creator's version in this workspace, keeping its generation context", async () => {
-    const read = query({ data: { brief_data: { generatedCopy: { headline: "Saved" } } }, error: null });
-    const write = query({ data: { id: "v-1" }, error: null });
-    m.from.mockReturnValueOnce(read).mockReturnValueOnce(write);
+  it("saves recovered hooks through the database function that checks the policy assessment, for this creator and workspace only", async () => {
     const hooks = [{ angle: "Craft", visual_cue: "Seams", on_screen_text: "Hand sewn", primary_text_hook: "See the stitches." }];
     const evidence = { claimRulesVersion: 3, mapping: [], currentSources: null, offerValidUntil: null };
-    await saveRecoveredCreativeHooks(ctx, "c-1", "v-1", hooks, evidence);
-    guarded(read);
-    guarded(write);
-    expect(write.update).toHaveBeenCalledWith({ brief_data: { generatedCopy: { headline: "Saved" }, recovered_creative_hooks: hooks, recovered_hooks_evidence: evidence } });
+    const policy = { assessment_id: "a-1", assessment_key: "e".repeat(64), constraints: [], answer_ids: [], authorisation_ids: [] };
+    m.rpc.mockResolvedValueOnce({ data: null, error: null });
+    await saveRecoveredCreativeHooks(ctx, "c-1", "v-1", hooks, evidence, policy);
+    expect(m.rpc).toHaveBeenCalledWith("save_recovered_hooks", {
+      p_workspace: "ws-1", p_user_id: "user-1", p_campaign_id: "c-1", p_version_id: "v-1", p_hooks: hooks, p_evidence: evidence, p_policy: policy,
+    });
+    expect(m.from).not.toHaveBeenCalled();
+    // Its refusals keep their codes; a lock it could not get in time is the gate being busy.
+    for (const [error, code] of [[{ code: "P0001", message: "policy_gate_changed" }, "policy_gate_changed"], [{ code: "55P03", message: "canceling statement due to lock timeout" }, "policy_gate_busy"]] as const) {
+      m.rpc.mockResolvedValueOnce({ data: null, error });
+      await expect(saveRecoveredCreativeHooks(ctx, "c-1", "v-1", hooks, evidence, policy)).rejects.toThrow(code);
+    }
+  });
+
+  it("records a confirmation for this creator's own version, and passes on the database's refusal (RA-5)", async () => {
+    m.rpc.mockResolvedValueOnce({ data: { by: "user-1" }, error: null });
+    await expect(acknowledgeBriefRules(ctx, "c-1", "v-1")).resolves.toEqual({ by: "user-1" });
+    expect(m.rpc).toHaveBeenCalledWith("acknowledge_brief_rules", { p_workspace: "ws-1", p_user_id: "user-1", p_campaign_id: "c-1", p_version_id: "v-1" });
+    m.rpc.mockResolvedValueOnce({ data: null, error: { message: "version_not_found" } });
+    await expect(acknowledgeBriefRules(ctx, "c-9", "v-9")).rejects.toThrow("version_not_found");
   });
 });

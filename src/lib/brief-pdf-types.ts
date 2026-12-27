@@ -79,6 +79,8 @@ export interface BriefPDFParams {
   offerValidUntil?: string | null;
   /** What the ad leaves out and why, as the brief page shows it (Phase 6, task 6). */
   leftOut?: string[];
+  /** The points of Meta's rules that no computer checked, and whether the merchant confirmed them (RA-5). */
+  metaChecks?: string[];
   copy: {
     headline: string;
     primaryText: string;

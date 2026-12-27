@@ -224,11 +224,6 @@ describe("model access goes through one configuration and one gateway (Phase 6, 
     expect(files.find((file) => file.path === "platform/ai/gateway.ts")!.text).toMatch(/output_config: \{ format: \{ type: "json_schema"/);
   });
 
-  it("the retired /api/generate-brief holds no way to call a model (task 5)", () => {
-    const route = files.find((file) => file.path === "app/api/generate-brief/route.ts")!.text;
-    expect(imports(route).sort()).toEqual(["@/lib/api/require-user", "@/lib/api/retired-endpoint"]);
-  });
-
   it("no source writes a note in place of one the model did not give (task 5; D7)", () => {
     expect(files.filter((file) => /Written to catch|copywriterNote\s*(?:\|\||\?\?)\s*\n?\s*["'`][^"'`]/.test(file.text)).map((file) => file.path)).toEqual([]);
   });
@@ -282,12 +277,12 @@ describe("the brief's product comes from the server, and its package is sealed a
     expect(route).not.toMatch(/calculated\.(gateway|new_launch)/);
   });
 
-  it("stores a package outside the commit only through capture.ts, which calls no model, reached only by the Meta recommendation and the merchant's Meta check (OT-ONEOFF-01 PR B and PR D; RA-3; OA-5)", () => {
+  it("stores a package outside the commit only through capture.ts, which calls no model, reached only by the Meta recommendation, the merchant's Meta check and the brief gate (OT-ONEOFF-01; RA-3; OA-5)", () => {
     // store_evidence_package (0070) is called by the package repository alone, for capture.ts alone. Capture is for the
     // merchant flow and never for G2: since PR D the Meta recommendation's stages (meta-recommendation/deps.ts, after the
     // channel-readiness precheck) call it, and so does the merchant's check of one product (meta-gate/eligibility.ts, OA-5),
-    // so that a question can be answered before the first brief. No other route, page, job, policy file or operator
-    // script reaches it.
+    // so that a question can be answered before the first brief. The brief gate (meta-gate/gate.ts) stores the brief's own
+    // draft through it, after the same precheck. No other route, page, job, policy file or operator script reaches it.
     expect(files.filter((file) => /\bstore_evidence_package\b/.test(withoutComments(file.text))).map((file) => file.path))
       .toEqual(["modules/briefs/evidence-package/repository.ts"]);
     expect(files.filter((file) => /\bstoreEvidencePackage\b/.test(withoutComments(file.text))).map((file) => file.path).sort())
@@ -298,15 +293,15 @@ describe("the brief's product comes from the server, and its package is sealed a
     const capture = files.find((file) => file.path === "modules/briefs/evidence-package/capture.ts")!;
     expect(capture.text).toMatch(/^import ["']server-only["'];/m);
     expect([...capture.text.matchAll(/^import\s+(?:type\s+)?(?:[^"']*\sfrom\s+)?["']([^"']+)["']/gm)].map((m) => m[1]).sort())
-      .toEqual(["./build", "./repository", "@/lib/store-data", "server-only"]);
-    const users = files.filter((file) => file.path !== capture.path && /evidence-package\/capture["']|\bcaptureEvidencePackage\b/.test(file.text));
-    expect(users.map((file) => file.path).sort()).toEqual(["modules/meta-gate/eligibility.ts", "modules/meta-recommendation/deps.ts"]);
+      .toEqual(["./build", "./repository", "./types", "@/lib/store-data", "server-only"]);
+    const users = files.filter((file) => file.path !== capture.path && /evidence-package\/capture["']|\b(?:captureEvidencePackage|storeDraftPackage)\b/.test(file.text));
+    expect(users.map((file) => file.path).sort()).toEqual(["modules/meta-gate/eligibility.ts", "modules/meta-gate/gate.ts", "modules/meta-recommendation/deps.ts"]);
     const ops = join(process.cwd(), "scripts/ops");
     const opsFiles = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
       const path = join(dir, name);
       return statSync(path).isDirectory() ? opsFiles(path) : /\.(ts|mts|mjs|js)$/.test(name) ? [path] : [];
     });
-    expect(opsFiles(ops).filter((path) => /store_evidence_package|evidence-package\/capture|captureEvidencePackage/.test(readFileSync(path, "utf8")))).toEqual([]);
+    expect(opsFiles(ops).filter((path) => /store_evidence_package|evidence-package\/capture|captureEvidencePackage|storeDraftPackage/.test(readFileSync(path, "utf8")))).toEqual([]);
   });
 
   it("keeps the evidence package module away from models, economics and the assessment engine", () => {
@@ -344,30 +339,33 @@ describe("the policy engine is deterministic and offline (Phase 6.5, task 2; FR1
     expect(offenders).toEqual([]);
   });
 
-  it("is reached by the owner endpoints through owner.ts, and by the Meta recommendation and the merchant's Meta check through service.ts; no brief route, page or job assesses yet", () => {
+  it("is reached by the owner endpoints through owner.ts, and by the Meta recommendation, the merchant's Meta check and the brief gate through service.ts; no page or job assesses", () => {
     // Task 6.5-5: the owner's questions, answers and authorisation records (/api/policy), through owner.ts. OT-ONEOFF-01
     // PR D: the Meta recommendation's stages (meta-recommendation/deps.ts) call the assessment service, and its
     // orchestrator reads the service's types only. OA-5: the merchant's check (meta-gate/eligibility.ts) assesses one
-    // product and reads its questions. The brief-route gate is not implemented.
+    // product and reads its questions. The brief gate (meta-gate/gate.ts) assesses a brief's own package, and its limits are
+    // applied with the engine's own reading of them (meta-gate/constraints.ts, pure).
     const users = files.filter((file) => !file.path.startsWith("modules/policy/") && /@\/modules\/policy\//.test(file.text));
     const ownerUsers = [
       "app/api/policy/_shared/owner-route.ts", "app/api/policy/answers/revoke/route.ts", "app/api/policy/answers/route.ts",
       "app/api/policy/authorisations/revoke/route.ts", "app/api/policy/authorisations/route.ts", "app/api/policy/questions/route.ts",
     ];
-    const gateUsers = ["modules/meta-gate/eligibility.ts", "modules/meta-gate/limits.ts", "modules/meta-gate/outcome.ts"];
+    const pureGateUsers = ["modules/meta-gate/limits.ts", "modules/meta-gate/outcome.ts"];
+    const gateUsers = ["modules/meta-gate/constraints.ts", "modules/meta-gate/eligibility.ts", "modules/meta-gate/gate.ts", ...pureGateUsers];
     expect(users.map((file) => file.path).sort()).toEqual([...ownerUsers, ...gateUsers, "modules/meta-recommendation/deps.ts", "modules/meta-recommendation/orchestrator.ts"].sort());
     // The two pure files read types only.
-    for (const file of users.filter((f) => gateUsers.slice(1).includes(f.path))) {
+    for (const file of users.filter((f) => pureGateUsers.includes(f.path))) {
       expect([...file.text.matchAll(/^import (?!type )[^;]*@\/modules\/policy\//gm)].map((m) => m[0]), file.path).toEqual([]);
     }
+    expect(imports(files.find((file) => file.path === "modules/meta-gate/constraints.ts")!.text).filter((specifier) => specifier.startsWith("@/modules/policy/"))).toEqual(["@/modules/policy/engine"]);
     for (const file of users.filter((f) => !gateUsers.includes(f.path))) {
       const expected = ownerUsers.includes(file.path) ? ["@/modules/policy/owner"] : ["@/modules/policy/service"];
       expect(imports(file.text).filter((specifier) => specifier.startsWith("@/modules/policy/")), file.path).toEqual(expected);
     }
     const orchestrator = files.find((file) => file.path === "modules/meta-recommendation/orchestrator.ts")!;
     expect(orchestrator.text).toMatch(/^import type \{[^}]*\} from "@\/modules\/policy\/service";$/m);
-    expect(files.filter((file) => /\bassessProductPolicy\b/.test(file.text) && !file.path.startsWith("modules/policy/")).map((file) => file.path))
-      .toEqual(["modules/meta-gate/eligibility.ts", "modules/meta-recommendation/deps.ts"]);
+    expect(files.filter((file) => /\bassessProductPolicy\b/.test(file.text) && !file.path.startsWith("modules/policy/")).map((file) => file.path).sort())
+      .toEqual(["modules/meta-gate/eligibility.ts", "modules/meta-gate/gate.ts", "modules/meta-recommendation/deps.ts"]);
   });
 
   it("offers the merchant's Meta check only through its own endpoint; it calls no model and touches no credit or brief (OA-5)", () => {
@@ -460,6 +458,53 @@ describe("the policy service's I/O layer (Phase 6.5, tasks 6.5-4 and 6.5-5)", ()
   it("never builds, seals or stores a Task 4 package: it reads the stored one, and the specification's rebuild waits for the brief-route gate (A1)", () => {
     const PACKAGE_MAKING = /\b(buildEvidencePackage|sealEvidencePackage|redraftEvidencePackage|loadEvidenceSource|commit_brief_generation)\b/;
     expect(policyFiles.filter((file) => PACKAGE_MAKING.test(withoutComments(file.text))).map((file) => file.path)).toEqual([]);
+  });
+});
+
+describe("no brief or hook is written without the Meta gate (OT-ONEOFF-01; owner decision RA-2)", () => {
+  const text = (path: string) => files.find((file) => file.path === path)?.text ?? "";
+  /** Every file that can reach a model, and how it passes the gate. The insights engine is reached only through these. */
+  const GATED: Record<string, RegExp> = {
+    "app/api/campaigns/generate/route.ts": /\bpassMetaGate\(/,
+    "app/api/campaigns/generate/targeting/route.ts": /\bpassMetaGateForVersion\(/,
+  };
+  const ENGINE = "lib/insights-engine.ts";
+  const MODEL_CALL = /\b(?:callModel|generateRecommendations|generateCreativeHooksOnly|finishBrief)\(/g;
+
+  it("every file that reaches the model or an insights-engine generation function is a gated route, and calls the gate first", () => {
+    const reaching = files.filter((file) => !file.path.startsWith("platform/ai/") && file.path !== ENGINE && [...withoutComments(file.text).matchAll(MODEL_CALL)].length > 0);
+    expect(reaching.map((file) => file.path).sort()).toEqual(Object.keys(GATED).sort());
+    for (const file of reaching) {
+      const code = withoutComments(file.text);
+      const gate = code.search(GATED[file.path]);
+      expect(gate, file.path).toBeGreaterThan(0);
+      expect(code.search(MODEL_CALL), file.path).toBeGreaterThan(gate);
+      expect(code.slice(gate), file.path).toMatch(/if \(!gate\.ok\) return refusalResponse\(/);
+    }
+    const importers = files.filter((file) => /import \{[^}]*\b(?:generateRecommendations|generateCreativeHooksOnly|finishBrief|callModel)\b[^}]*\} from/.test(file.text)).map((file) => file.path).sort();
+    expect(importers).toEqual([...Object.keys(GATED), ENGINE].sort());
+  });
+
+  it("the save of a brief and of later hooks always carries the assessment, and hooks are saved only by the checked function", () => {
+    expect(text("lib/db.ts")).toMatch(/p_evidence: \{ sha256: string; canonical: string \};/);
+    expect(text("lib/db.ts")).toMatch(/p_policy: CommitPolicy;/);
+    expect(text("app/api/campaigns/generate/route.ts")).toMatch(/p_policy: commitPolicy\(confirmed\.pass\)/);
+    expect(text("app/api/campaigns/generate/targeting/route.ts")).toMatch(/commitPolicy\(confirmed\.pass\)/);
+    expect(files.filter((file) => /recovered_creative_hooks/.test(withoutComments(file.text)) && /supabaseAdmin/.test(file.text)).map((file) => file.path)).toEqual([]);
+  });
+
+  it("the retired routes only check the session and answer 410, and nothing reads their old flag (SEC-08)", () => {
+    for (const path of ["app/api/generate-brief/route.ts", "app/api/store/insights/route.ts"]) {
+      expect(imports(text(path)).sort(), path).toEqual(["@/lib/api/require-user", "@/lib/api/retired-endpoint"]);
+    }
+    expect(files.filter((file) => /LEGACY_AI_ENDPOINTS_ENABLED/.test(file.text)).map((file) => file.path)).toEqual([]);
+  });
+
+  it("applies the limits without I/O, a clock or a model", () => {
+    const constraints = text("modules/meta-gate/constraints.ts");
+    expect(constraints).toMatch(/^import type \{ MetaRecommendations \} from "@\/lib\/insights-engine";$/m);
+    expect(imports(constraints).filter((specifier) => /supabase|platform|repository|service/.test(specifier))).toEqual([]);
+    for (const path of ["constraints", "limits", "channels", "outcome"]) expect(withoutComments(text(`modules/meta-gate/${path}.ts`)), path).not.toMatch(/\bDate\b|\bfetch\(|process\.env|Math\.random/);
   });
 });
 

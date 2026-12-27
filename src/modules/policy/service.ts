@@ -17,8 +17,8 @@ import { prepareTaxonomy, type TaxonomyLoad } from "./taxonomy";
 
 /**
  * The on-demand policy assessment service (Phase 6.5, task 6.5-4; spec "Service contract"). The single entry point:
- * one product, one channel, for the actor's own workspace. No background, bulk or scheduled reassessment, and no
- * route, page or job calls it yet (the brief-route gate is amendment A1, pending owner approval).
+ * one product, one channel, for the actor's own workspace. No background, bulk or scheduled reassessment. The Meta
+ * recommendation (meta-recommendation/deps.ts) and the brief gate (meta-gate/gate.ts) call it; no page or job does.
  *
  * Order:
  *  0. ownership: the shop bound to the actor's own active workspace, and the product in that shop's mirror. A workspace

@@ -23,6 +23,8 @@ import { buildBriefPdfPayload, buildBriefText } from "@/lib/campaigns/brief";
 import { savedMaxTestBudget } from "@/lib/budget-plan";
 import { savedOfferValidUntil } from "@/lib/offer-validity";
 import { omissionLines } from "@/lib/brief-omissions";
+import { CONFIRM_FIRST, confirmationLines, merchantChecks } from "@/lib/meta-confirmation";
+import { useMetaConfirmation } from "@/components/campaigns/meta-confirmation";
 import { parseBriefEconomics, type BriefEconomics } from "@/lib/brief-economics";
 import { parseBriefAssessment, type BriefAssessment } from "@/lib/brief-assessment";
 
@@ -48,6 +50,8 @@ interface BriefData {
   recovered_hooks_evidence?: unknown;
   /** Phase 6, task 6: what was corrected or left out. */
   corrections?: unknown;
+  /** The policy assessment the version was written under, with the points no computer checked (OT-ONEOFF-01). */
+  policy?: unknown;
   generatedAt?: string;
   brandName?: string;
   productName?: string;
@@ -93,6 +97,8 @@ export interface BriefVersionRow {
   cta: string | null;
   copywriter_note: string | null;
   is_selected: boolean;
+  /** Set once the merchant confirmed the points of Meta's rules that no computer checked. */
+  policy_acknowledgement?: unknown;
 }
 
 function versionToCopy(v: BriefVersionRow): GeneratedCopy {
@@ -179,6 +185,12 @@ export function BriefView({
     () => omissionLines({ corrections, recovered_hooks_evidence, recovered_creative_hooks }, productName, aiInsights?.creative_hooks),
     [corrections, recovered_hooks_evidence, recovered_creative_hooks, productName, aiInsights],
   );
+  // The points of Meta's rules the merchant confirms before copying, downloading or finishing this variation (RA-5).
+  const metaConfirmation = useMetaConfirmation();
+  const { policy } = bd;
+  const metaChecks = useMemo(() => merchantChecks({ policy }), [policy]);
+  const confirmed = metaConfirmation.isConfirmed(activeVersionId, Boolean(activeVersion?.policy_acknowledgement));
+  const metaLines = useMemo(() => confirmationLines(metaChecks, confirmed), [metaChecks, confirmed]);
   const productPrice = bd.productPrice ?? (campaign.product_price ? Number(campaign.product_price) : undefined);
 
   // The copy shown + exported is whichever variation is being viewed.
@@ -271,6 +283,7 @@ export function BriefView({
         assessment,
         offerValidUntil,
         leftOut,
+        metaChecks: metaLines,
       }),
     [
       maxTestBudget,
@@ -293,6 +306,7 @@ export function BriefView({
       isNewLaunch,
       offerValidUntil,
       leftOut,
+      metaLines,
     ],
   );
 
@@ -319,6 +333,7 @@ export function BriefView({
       assessment,
       offerValidUntil,
       leftOut,
+      metaChecks: metaLines,
     });
     navigator.clipboard.writeText(briefText);
     setCopiedField("full-brief");
@@ -346,6 +361,7 @@ export function BriefView({
         throw new Error(result.error || "Could not generate usable hooks. Please try again.");
       }
       setLocalRecoveredHooks((current) => ({ ...current, [activeVersionId]: result.creative_hooks }));
+      metaConfirmation.hooksChanged(activeVersionId);
       queryClient.invalidateQueries({ queryKey: BRIEFS_QUERY_KEY });
       router.refresh();
     } catch (error) {
@@ -357,6 +373,7 @@ export function BriefView({
 
   // Finalize the chosen variation before leaving this page.
   const handleFinalize = async () => {
+    if (metaChecks.length && !confirmed) return setSaveError(CONFIRM_FIRST);
     setFinalizing(true);
     setSaveError("");
     try {
@@ -472,6 +489,10 @@ export function BriefView({
             assessment={assessment}
             offerValidUntil={offerValidUntil}
             leftOut={leftOut}
+            confirmation={activeVersionId ? {
+              checks: metaChecks, confirmed, busy: metaConfirmation.busy, error: metaConfirmation.error,
+              onConfirm: () => void metaConfirmation.confirm(campaign.id, activeVersionId),
+            } : undefined}
             recalculating={recalculating}
             onConfirmZeroCost={hasEconomics ? () => void recalculate(undefined, selectedDuration, true) : undefined}
           />

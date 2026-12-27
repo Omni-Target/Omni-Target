@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { StoreDiscountEvidence } from "@/lib/store-data";
 import type { CtaLabel } from "@/modules/creative/cta";
 import { buildEvidencePackage, type EvidenceSource } from "./build";
-import { eligibleCtas, LEGACY_CTAS, OFFER_CONTEXT_MAX_AGE_MS } from "./cta-eligibility";
+import { eligibleCtas, OFFER_CONTEXT_MAX_AGE_MS } from "./cta-eligibility";
 import type { EvidencePackage } from "./types";
 
 // Which buttons one product may use, from its evidence (Phase 6, task 5; I4). Whatever is not confirmed is left out.
@@ -61,7 +61,6 @@ describe("Learn More", () => {
   it("is always eligible, and is all there is without evidence", () => {
     expect(eligibleCtas({ pkg: packageOf(mirror()), source: null, now: NOW })).toEqual(["Learn More"]);
     expect(forNewBrief({ product: { status: "draft" } })).toEqual(["Learn More"]);
-    expect(LEGACY_CTAS).toEqual(["Learn More"]);
   });
 
   it("is all there is when the mirror read is another product, store or workspace", () => {

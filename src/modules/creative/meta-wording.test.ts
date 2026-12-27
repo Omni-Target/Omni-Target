@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import v3 from "@/modules/policy/rulesets/meta/v3.json";
-import { CHECKED_META_RULES, metaWordingProblems, uncheckedMetaRules } from "./meta-wording";
+import { CHECKED_META_RULES, META_RULE_GUIDANCE, metaWordingProblems, uncheckedMetaRules } from "./meta-wording";
 
 const problems = (rule: string, text: string) => metaWordingProblems([{ surface: "primary_text" as const, text }], [rule]).map((problem) => problem.rule);
 
@@ -31,5 +31,17 @@ describe("Meta's word-checkable wording rules (task 6; A3-b)", () => {
     const texts = [{ surface: "hook_visual_direction" as const, text: "A glass of beer on the bar." }];
     expect(metaWordingProblems(texts, [])).toEqual([]);
     expect(metaWordingProblems(texts, ["no_alcohol_depiction"])).toEqual([{ rule: "no_alcohol_depiction", surface: "hook_visual_direction", text: "beer" }]);
+  });
+
+  it("lets an alcohol-free drink be called by its own name, and nothing else (RA-5)", () => {
+    const said = (text: string, title: string) => metaWordingProblems([{ surface: "headline" as const, text }], ["no_alcohol_depiction"], title).map((problem) => problem.text);
+    expect(said("Meet Alcohol-Free Sparkling Rosé Wine.", "Alcohol-Free Sparkling Rosé Wine")).toEqual([]);
+    expect(said("Meet Alcohol-Free Sparkling Rosé Wine, better than champagne.", "Alcohol-Free Sparkling Rosé Wine")).toEqual(["champagne"]);
+    // A title that does not say it is alcohol-free excuses nothing.
+    expect(said("Meet Sparkling Rosé Wine.", "Sparkling Rosé Wine")).toEqual(["Wine"]);
+  });
+
+  it("tells the model each rule of the ruleset", () => {
+    expect(Object.keys(META_RULE_GUIDANCE).sort()).toEqual(Object.keys(v3.constraint_catalogue.text_rules).sort());
   });
 });

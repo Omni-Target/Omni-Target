@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// /api/generate-brief is retired for good (Phase 6, task 5; SEC-08): 410 whatever the legacy flag says. That it holds no
+// /api/generate-brief is retired for good (Phase 6, task 5; SEC-08): always 410. That it holds no
 // way to call a model is checked in src/platform/boundaries.test.ts.
 const auth = vi.hoisted(() => ({ requireUser: vi.fn() }));
 vi.mock("@/lib/api/require-user", () => ({ requireUser: auth.requireUser }));
@@ -15,13 +15,11 @@ beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 afterEach(() => {
-  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
 describe("the retired /api/generate-brief", () => {
-  it.each([undefined, "false", "true"])("answers 410 and logs the hit with LEGACY_AI_ENDPOINTS_ENABLED=%s", async (flag) => {
-    vi.stubEnv("LEGACY_AI_ENDPOINTS_ENABLED", flag);
+  it("answers 410 and logs the hit", async () => {
     const response = await hit();
     expect(response.status).toBe(410);
     expect(await response.json()).toEqual({ error: "This endpoint has been retired.", code: "endpoint_retired" });

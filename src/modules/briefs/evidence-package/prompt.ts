@@ -1,7 +1,7 @@
 import { pricePosition, renderDecisions, type Decision } from "@/lib/campaigns/brief-context";
 import { getChannelBehavioralGuidance, getGeographicBuyingDynamics } from "@/lib/campaigns/qualitative-guidance";
 import { summarizeMarketingHistory } from "@/lib/marketing-evidence";
-import type { StoreData, StoreMarketingEvidence } from "@/lib/store-data";
+import type { StoreMarketingEvidence } from "@/lib/store-data";
 import { saleablePrices } from "./build";
 import type { PackagePerformanceMetrics } from "./performance-metrics";
 import type { EvidencePackage } from "./types";
@@ -11,7 +11,7 @@ import type { EvidencePackage } from "./types";
  * description, price, tags, claims, variants, the store's country and currency, marketing history) come from the evidence
  * package, as captured; the performance figures (the product's role and new-launch status, the store's average order
  * value, top locations and top channel) come from the store's current snapshot, as recorded with the brief version
- * (performance-metrics.ts). For a legacy regeneration everything comes from the saved brief and the server's snapshot.
+ * (performance-metrics.ts).
  * The merchant's own notes for the brief are shown under their own label, as another thing the merchant says about the
  * product. What Omnitarget's engines decided (economics, readiness, market) follows, for judgement only. Sibling products
  * never appear: they stay in code. Nothing is described as verified: catalogue data is the merchant's Shopify
@@ -26,6 +26,8 @@ export interface CopyPromptInput {
   decisions: readonly Decision[] | null;
   /** A word in the title that no brief may state; empty when there is none. */
   nameRule: string;
+  /** What Meta's rules ask of this product's ad; empty or absent when they ask nothing. */
+  metaRules?: string;
   tags: string[];
   /** "key: value" per catalogue claim. */
   catalogueClaims: string[];
@@ -56,6 +58,7 @@ export interface BriefSettings {
   media: "image" | "video" | "none";
   decisions: readonly Decision[] | null;
   nameRule: string;
+  metaRules?: string;
 }
 
 const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
@@ -104,6 +107,7 @@ export function copyPromptInputFromPackage(
     merchantDescription,
     decisions: settings.decisions,
     nameRule: settings.nameRule,
+    metaRules: settings.metaRules,
     tags: pkg.context.tags.value,
     catalogueClaims: facts.filter((f) => f.kind === "catalogue_claim").map((f) => `${f.key}: ${f.text}`),
     storeCountry: countryName(pkg.context.store_country.value),
@@ -128,55 +132,6 @@ export function copyPromptInputFromPackage(
   };
 }
 
-/**
- * The prompt input for a variation of a legacy brief (one saved before evidence packages): the product as the brief
- * saved it, found in the server's snapshot by name as such briefs always were, and the store context from that
- * snapshot. Nothing comes from the browser; whether it was a new launch is what the brief recorded.
- */
-export function copyPromptInputFromLegacyBrief(params: {
-  snapshot: StoreData;
-  saved: { productName: string; productDescription: string; productPrice: string | null; isNewLaunch: boolean };
-  settings: BriefSettings;
-}): CopyPromptInput {
-  const { snapshot, saved, settings } = params;
-  const name = saved.productName.trim().toLowerCase();
-  const product = (snapshot.products ?? []).find((p) => p.name.trim().toLowerCase() === name);
-  const currency = snapshot.store?.currency || "USD";
-  const topLocations = (snapshot.orders?.top_locations ?? []).slice(0, 5);
-  const channel = snapshot.orders?.acquisition_channels?.[0];
-  const role = product?.product_decision?.role ?? product?.gateway_classification ?? null;
-  const median = product?.gateway_evidence?.velocity_vs_median?.median ?? 0;
-  return {
-    brandName: settings.brandName,
-    productTitle: saved.productName,
-    description: saved.productDescription,
-    merchantDescription: null,
-    decisions: settings.decisions,
-    nameRule: settings.nameRule,
-    tags: product?.tags ?? [],
-    catalogueClaims: (product?.catalog_claims ?? []).map((claim) => `${claim.key}: ${claim.value}`),
-    storeCountry: snapshot.store?.country || null,
-    topLocations,
-    price: saved.productPrice,
-    pricePosition: pricePosition(parseFloat(String(saved.productPrice ?? "").replace(/[^0-9.]/g, "")), snapshot.orders?.average_order_value),
-    currency,
-    marketing: summarizeMarketingHistory(snapshot.prespend?.marketing_history),
-    audience: settings.audience,
-    goal: settings.goal,
-    tone: settings.tone,
-    variants: null,
-    channelGuidance: getChannelBehavioralGuidance(channel?.channel, channel?.percentage),
-    geographicGuidance: getGeographicBuyingDynamics(snapshot.store?.country || null, currency, topLocations),
-    media: settings.media,
-    gateway: {
-      value: role,
-      velocityAboveMedian: (product?.order_velocity ?? 0) > median,
-      repeatRateAboveTenPercent: (product?.repeat_purchase_rate ?? 0) > 0.1,
-    },
-    newLaunch: saved.isNewLaunch,
-  };
-}
-
 /** Beside a photo or a video: what the ad shows is creative context, never proof of a claim. */
 const MERCHANT_WORDS_ONLY =
   "State a material, closure or feature only when the merchant's own words give it: the title, the Shopify description, the catalogue claims, the variants or the notes.";
@@ -192,7 +147,7 @@ Product: ${input.productTitle}
 Shopify product description: ${input.description || "None recorded"}
 Shopify catalogue claims (the merchant's own Shopify product data): ${input.catalogueClaims.join("; ") || "None recorded"}
 Shopify catalog tags (internal merchant labels, never state them as product facts): ${input.tags.join(", ") || "None recorded"}
-${input.merchantDescription ? `Merchant's notes for this brief (their own words, and as good a source as the Shopify description): ${input.merchantDescription}\n` : ""}${input.nameRule ? `${input.nameRule}\n` : ""}
+${input.merchantDescription ? `Merchant's notes for this brief (their own words, and as good a source as the Shopify description): ${input.merchantDescription}\n` : ""}${input.nameRule ? `${input.nameRule}\n` : ""}${input.metaRules ? `${input.metaRules}\n` : ""}
 Store Primary Country: ${input.storeCountry || "Unknown"}
 Top Customer Locations: ${locations}
 Product Price: ${input.price || "Unknown"}

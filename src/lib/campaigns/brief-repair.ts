@@ -1,5 +1,6 @@
 import { checkClaims, claimMessage, claimRuleIds, isKeepable, mayKeep, neutralTitle, withNeutralTitle, type ClaimEvidence, type ClaimReview, type ClaimSurface, type ClaimText, type KeepRequest, type UnsupportedClaim } from "@/modules/creative/claims";
 import { sentences } from "@/modules/creative/counting";
+import { metaWordingProblems, META_RULE_GUIDANCE, type MetaAdRules } from "@/modules/creative/meta-wording";
 import type { CopyOutput, Correction, HookOutput } from "@/modules/creative/output-schema";
 import { fieldLimitErrors, TEXT_LIMITS } from "@/modules/creative/structure";
 import { getForbiddenSiblingProducts, repeatedHooks, sanitizeLeakedTokens, type CatalogItem, type TargetProductContext } from "@/lib/validate-brief";
@@ -44,6 +45,8 @@ export interface BriefRules {
   /** The product, and the store's other products, whose names may not appear. */
   target: TargetProductContext;
   catalog: CatalogItem[];
+  /** What Meta's rules ask of this product's ad (the Meta gate's answer); absent when no gate decides, as in the evaluation. */
+  meta?: MetaAdRules;
 }
 
 type FieldKind = "headline" | "primaryText" | "description" | "copywriterNote" | "on_screen_text" | "primary_text_hook" | "visual_cue";
@@ -101,6 +104,14 @@ function siblingNames({ target, catalog }: BriefRules): readonly string[] {
   return names;
 }
 
+/** The problems of Meta's own wording rules are named for the rule they break. */
+const META_PROBLEM = "meta_";
+export const isMetaProblem = ({ ruleId }: Pick<FieldProblem, "ruleId">) => ruleId.startsWith(META_PROBLEM);
+/** The writer's note is for the merchant and is no part of the ad. */
+const metaProblems = (field: string, text: string, rules: BriefRules): FieldProblem[] => (kindOf(field) === "copywriterNote" ? []
+  : metaWordingProblems([claimText(field, text)], rules.meta?.textRules ?? [], rules.evidence.title)
+    .map(({ rule, text: found }) => ({ field, ruleId: `${META_PROBLEM}${rule}`, message: `It says "${found}". ${META_RULE_GUIDANCE[rule]}` })));
+
 /** What one field breaks: what it may not say, then its limits. An omitted description or note breaks nothing. */
 function fieldProblems(field: string, text: string, rules: BriefRules, siblings: readonly string[], kept: readonly KeptLine[] = []): FieldProblem[] {
   const kind = kindOf(field);
@@ -111,6 +122,7 @@ function fieldProblems(field: string, text: string, rules: BriefRules, siblings:
   }
   return [
     ...checkClaims([claimText(field, text)], rules.evidence).unsupported.filter((claim) => !stays(claim)).map((claim) => ({ field, ruleId: `claim_${claim.category}`, message: claimMessage(claim), claim })),
+    ...metaProblems(field, text, rules),
     ...(isInternal(kind) ? [] : wordingErrors(text, siblings).map((message) => ({ field, ruleId: "copy_wording", message }))),
     ...(kind === "copywriterNote" || kind === "primary_text_hook" ? [] : fieldLimitErrors(kind, text)).map((rule) => ({
       field, ruleId: rule.id, message: rule.message,
@@ -270,7 +282,7 @@ function prune(draft: BriefDraft, rules: BriefRules, tolerated: ReadonlyArray<Fi
   const passes = (field: string, text: string) => !fieldProblems(field, text, rules, siblings).some(matters);
   /** The text with only what may stay, and whether more than a word of the product's title went. */
   const permitted = (field: string, text: string): { text: string; what: "title_words" | "sentences" } => {
-    const sound = (sentence: string) => fieldProblems(field, sentence, rules, siblings).every((problem) => !problem.claim && problem.ruleId !== "copy_wording");
+    const sound = (sentence: string) => fieldProblems(field, sentence, rules, siblings).every((problem) => !problem.claim && problem.ruleId !== "copy_wording" && !isMetaProblem(problem));
     const all = sentences(text);
     const kept = all.map((sentence) => (sound(sentence) ? sentence : withNeutralTitle(sentence, rules.evidence))).filter(sound);
     // Over a limit, or wrong only as a whole: the last sentences go first.

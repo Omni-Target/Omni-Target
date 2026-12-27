@@ -14,6 +14,7 @@ import { getAdvantagePlusGuidance } from "@/lib/advantage-plus";
 import { getInternationalStrategies } from "@/lib/market-geography";
 import { offerValidityText } from "@/lib/offer-validity";
 import { OMISSIONS_HEADING } from "@/lib/brief-omissions";
+import { META_CHECKS_HEADING } from "@/lib/meta-confirmation";
 import { computeBudgetPlan, describeBudgetPlan, type BudgetPlan } from "@/lib/budget-plan";
 import { describeBriefEconomics, type BriefEconomics } from "@/lib/brief-economics";
 import { assessmentTextLines, holdBudgetText, type BriefAssessment } from "@/lib/brief-assessment";
@@ -91,6 +92,8 @@ export interface BuildBriefPdfPayloadParams {
   offerValidUntil?: string | null;
   /** Phase 6, task 6: what the ad leaves out and why (lib/brief-omissions.ts). */
   leftOut?: readonly string[];
+  /** The points of Meta's rules that no computer checked, and that the merchant confirmed them (lib/meta-confirmation.ts). */
+  metaChecks?: readonly string[];
 }
 
 function usableCreativeHooks(aiInsights: AiInsights | null | undefined): CreativeHook[] {
@@ -164,6 +167,7 @@ export function buildBriefPdfPayload({
   assessment,
   offerValidUntil,
   leftOut = [],
+  metaChecks = [],
 }: BuildBriefPdfPayloadParams): BriefPDFParams {
   const cp = storeInsights?.products?.find((p) => p.name === productName);
   const finalProductPrice =
@@ -294,6 +298,7 @@ export function buildBriefPdfPayload({
     campaignGoal: goal,
     offerValidUntil: offerValidUntil ?? null,
     leftOut: [...leftOut],
+    metaChecks: [...metaChecks],
     copy: {
       headline: generatedCopy.headline,
       primaryText: generatedCopy.primaryText,
@@ -472,6 +477,8 @@ export interface BuildBriefTextParams {
   offerValidUntil?: string | null;
   /** Phase 6, task 6: what the ad leaves out and why (lib/brief-omissions.ts). */
   leftOut?: readonly string[];
+  /** The points of Meta's rules that no computer checked, and that the merchant confirmed them (lib/meta-confirmation.ts). */
+  metaChecks?: readonly string[];
 }
 
 /** Builds the plain-text campaign brief copied to the clipboard. Pure. */
@@ -487,6 +494,7 @@ export function buildBriefText({
   assessment,
   offerValidUntil,
   leftOut = [],
+  metaChecks = [],
 }: BuildBriefTextParams): string {
   const monthlyOrders =
     storeInsights?.orders?.orders_last_30_days ?? 0;
@@ -596,6 +604,7 @@ export function buildBriefText({
     "",
     ...(offerValidity ? [offerValidity, ""] : []),
     ...(leftOut.length ? [`${OMISSIONS_HEADING.toUpperCase()}:`, ...leftOut.map((line) => `- ${line}`), ""] : []),
+    ...(metaChecks.length ? [`${META_CHECKS_HEADING.toUpperCase()}:`, ...metaChecks.map((line) => `- ${line}`), ""] : []),
     ...hooksSection,
     "── TARGET AUDIENCE & CAMPAIGN SETTINGS ──",
     `Campaign Type: ${guidance.campaign_type}`,

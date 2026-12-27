@@ -5,7 +5,8 @@ import { APIConnectionTimeoutError } from "@anthropic-ai/sdk";
 /**
  * Hooks recovery under fault injection (Phase 6, task 3). The route, the gateway and the hook validator run as they
  * are; the model answers from a script, generation records and the save are captured. Recovery is credit-free, and
- * every failure is still coded with `charged: false` and the request ID.
+ * every failure is still coded with `charged: false` and the request ID. The Meta gate runs as it is too (OT-ONEOFF-01), over
+ * a scripted policy service.
  */
 const model = vi.hoisted(() => ({ script: [] as unknown[], calls: [] as { body: Record<string, unknown>; options: Record<string, unknown> }[] }));
 vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
@@ -54,11 +55,25 @@ const mirror = vi.hoisted(() => ({ source: vi.fn() }));
 vi.mock("@/modules/briefs/evidence-package/repository", () => ({
   loadStoredEvidencePackage: async (sha: string) => stored.load(sha),
   loadEvidenceSource: async (...args: unknown[]) => mirror.source(...args),
+  storeEvidencePackage: vi.fn(),
 }));
+const policy = vi.hoisted(() => ({
+  readiness: { kind: "ready" } as unknown, results: [] as unknown[], assessments: [] as Array<Record<string, unknown> & { modelCalls: number }>, home: "NG" as string | null,
+}));
+vi.mock("@/modules/policy/service", () => ({
+  defaultPolicyServiceDeps: () => ({}),
+  policyChannelReadiness: async () => policy.readiness,
+  assessProductPolicy: async (input: Record<string, unknown>) => {
+    policy.assessments.push({ ...input, modelCalls: model.calls.length });
+    return policy.results.length > 1 ? policy.results.shift() : policy.results[0];
+  },
+}));
+vi.mock("@/modules/intelligence/repository", () => ({ shopAssessmentContext: async () => ({ context: { shop_country: policy.home } }) }));
 
 import { POST } from "./route";
 import { STEP_CONFIG } from "@/platform/ai/models";
 import { buildEvidencePackage, parseStoredPackage, sealEvidencePackage, type EvidenceSource } from "@/modules/briefs/evidence-package/build";
+import { assessed, excluded, minAge, recommendations, textRule } from "@/modules/meta-gate/__fixtures__/policy";
 
 const PRODUCT = "Ego Pants (Noir)";
 const snapshot = {
@@ -97,6 +112,34 @@ const hooks = (creative_hooks: unknown[], stop_reason = "end_turn") => text(JSON
 /** The answer to the one correction: the new text of each field, by its ID. */
 const corrected = (fields: Record<string, string>) => text(JSON.stringify({ corrections: Object.entries(fields).map(([id, value]) => ({ id, keep: "no", quote: "", text: value })) }));
 
+const SIBLING = "Sahara Crop Top";
+function packageFor(workspace: string) {
+  const source = {
+    workspace_id: workspace,
+    shop: { shop_key: 7, shopify_shop_id: 555, myshopify_domain: "kasa.myshopify.com" },
+    product: {
+      shopify_id: 1001, title: PRODUCT, handle: null, status: "ACTIVE", product_type: "Pants", vendor: null, category: null, category_id: null,
+      tags: ["linen"], description_excerpt: "Wide-leg linen pants with hand-beaded cowrie details.", description_truncated: false,
+      is_gift_card: false, published_at: null, shopify_created_at: null, shopify_updated_at: null, synced_at: "2026-09-25T00:00:00Z",
+      fields_version: 3, online_store_url: null,
+    },
+    variants: [], metafields: [], metaobjects: [],
+    settings: null, context: null, sibling_titles: [SIBLING],
+  };
+  const draft = buildEvidencePackage({
+    source: source as unknown as EvidenceSource, snapshot: null, capturedAt: "2026-10-01T00:00:00.000Z",
+    merchantDescription: null, versions: { copySystemPrompt: "sha256:x", modelRouting: "x" },
+  });
+  return sealEvidencePackage(draft, { economics: null, assessment: null });
+}
+
+const CONSTRAINTS = [minAge(18), excluded("NO")];
+/** The saved version, as the commit writes it since migration 0072. */
+const versionOf = (sha: string | null, briefData: Record<string, unknown> = {}, change: Record<string, unknown> = {}) => ({
+  id: "v-1", evidence_package_sha256: sha, policy_assessment_key: "e".repeat(64),
+  brief_data: { ...DECIDED, evidencePackage: { sha256: sha }, aiInsights: recommendations([18, 44]), policy: { constraints: CONSTRAINTS }, ...briefData }, ...change,
+});
+
 async function recover(script: unknown[], extra: Record<string, unknown> = {}) {
   model.script = [...script];
   const response = await POST(new Request("http://test.invalid/api/campaigns/generate/targeting", {
@@ -121,9 +164,11 @@ beforeEach(() => {
   model.calls = [];
   records.rows = [];
   save.mockReset().mockResolvedValue(undefined);
-  versions.list = [{ id: "v-1", evidence_package_sha256: null, brief_data: DECIDED }];
+  const sealed = packageFor(WORKSPACE);
+  versions.list = [versionOf(sealed.sha256)];
+  Object.assign(policy, { readiness: { kind: "ready" }, results: [assessed({ constraints: CONSTRAINTS })], assessments: [], home: "NG" });
   campaign.row = { id: "c-1", product_name: PRODUCT, product_description: "Wide-leg linen pants with hand-beaded cowrie details.", product_price: "10000" };
-  stored.load.mockReset().mockResolvedValue(null);
+  stored.load.mockReset().mockImplementation(async (sha: string) => (sha === sealed.sha256 ? parseStoredPackage(sealed.canonical) : null));
   mirror.source.mockReset().mockResolvedValue(null);
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -211,7 +256,7 @@ describe("hooks recovery", () => {
   it("writes hooks for a brief whose guidance or recording failed: its readiness stands, and the model is told what is missing", async () => {
     const { economics, assessment } = DECIDED;
     for (const [failed_steps, guidance] of [[["guidance"], { given: false, reason: "Could not be worked out." }], [["recording"], { given: true }]] as const) {
-      versions.list = [{ id: "v-1", evidence_package_sha256: null, brief_data: { economics, assessment: { ...assessment, failed_steps, guidance } } }];
+      versions.list = [versionOf(packageFor(WORKSPACE).sha256, { economics, assessment: { ...assessment, failed_steps, guidance } })];
       model.calls = [];
       expect((await recover([hooks(HOOKS)])).status).toBe(200);
       const prompt = JSON.stringify(model.calls[0].body.messages);
@@ -247,46 +292,12 @@ describe("hooks recovery", () => {
 });
 
 describe("hooks recovery reads the product from the server (Phase 6, task 4)", () => {
-  const SIBLING = "Sahara Crop Top";
-  function packageFor(workspace: string) {
-    const source = {
-      workspace_id: workspace,
-      shop: { shop_key: 7, shopify_shop_id: 555, myshopify_domain: "kasa.myshopify.com" },
-      product: {
-        shopify_id: 1001, title: PRODUCT, handle: null, status: "ACTIVE", product_type: "Pants", vendor: null, category: null, category_id: null,
-        tags: ["linen"], description_excerpt: "Wide-leg linen pants with hand-beaded cowrie details.", description_truncated: false,
-        is_gift_card: false, published_at: null, shopify_created_at: null, shopify_updated_at: null, synced_at: "2026-09-25T00:00:00Z",
-        fields_version: 3, online_store_url: null,
-      },
-      variants: [], metafields: [], metaobjects: [],
-      settings: null, context: null, sibling_titles: [SIBLING],
-    };
-    const draft = buildEvidencePackage({
-      source: source as unknown as EvidenceSource, snapshot: null, capturedAt: "2026-10-01T00:00:00.000Z",
-      merchantDescription: null, versions: { copySystemPrompt: "sha256:x", modelRouting: "x" },
-    });
-    return sealEvidencePackage(draft, { economics: null, assessment: null });
-  }
-
-  it("a legacy brief recovers from what it saved, never from a description or price the browser sends", async () => {
-    // Even with nothing saved, the browser's description is not used: the server's snapshot of the product is.
-    campaign.row = { ...campaign.row, product_description: null, product_price: null };
+  it("a brief recovers from its own package, never from a description or price the browser sends, with no sibling title in the prompt", async () => {
     const result = await recover([hooks(HOOKS)], { productDescription: "Made of pure silk.", productPrice: "1" });
     expect(result.status).toBe(200);
     const prompt = JSON.stringify(model.calls[0].body.messages);
     expect(prompt).toContain("Wide-leg linen pants with hand-beaded cowrie details.");
     expect(prompt).not.toContain("pure silk");
-  });
-
-  it("a brief made from a package recovers from that package, with no sibling title in the prompt", async () => {
-    const sealed = packageFor(WORKSPACE);
-    stored.load.mockImplementation(async (sha: string) => (sha === sealed.sha256 ? parseStoredPackage(sealed.canonical) : null));
-    versions.list = [{ id: "v-1", evidence_package_sha256: sealed.sha256, brief_data: { ...DECIDED, evidencePackage: { sha256: sealed.sha256 } } }];
-    const result = await recover([hooks(HOOKS)]);
-    expect(result.status).toBe(200);
-    expect(stored.load).toHaveBeenCalledWith(sealed.sha256);
-    const prompt = JSON.stringify(model.calls[0].body.messages);
-    expect(prompt).toContain("Wide-leg linen pants with hand-beaded cowrie details.");
     expect(prompt).not.toContain(SIBLING);
   });
 
@@ -305,9 +316,6 @@ describe("hooks recovery reads the product from the server (Phase 6, task 4)", (
   });
 
   it("saves and returns what it left out, so that the brief can say so (owner decision 2026-12-27)", async () => {
-    const sealed = packageFor(WORKSPACE);
-    stored.load.mockResolvedValue(parseStoredPackage(sealed.canonical));
-    versions.list = [{ id: "v-1", evidence_package_sha256: sealed.sha256, brief_data: { ...DECIDED, evidencePackage: { sha256: sealed.sha256 } } }];
     const result = await recover([hooks([HOOKS[0], HOOKS[1], { ...HOOKS[2], on_screen_text: "Selling fast." }]), corrected({})]);
     expect(result.body.creative_hooks).toEqual(HOOKS.slice(0, 2));
     expect(result.body.omitted).toMatchObject([{ field: "hook_3", angle: HOOKS[2].angle, what: "hook", claims: [{ category: "demand" }] }]);
@@ -315,24 +323,18 @@ describe("hooks recovery reads the product from the server (Phase 6, task 4)", (
   });
 
   it("accepts what the merchant typed for the brief as their own statement (task 6)", async () => {
-    const sealed = packageFor(WORKSPACE);
-    stored.load.mockResolvedValue(parseStoredPackage(sealed.canonical));
-    versions.list = [{ id: "v-1", evidence_package_sha256: sealed.sha256, brief_data: { ...DECIDED, evidencePackage: { sha256: sealed.sha256 }, merchantDescription: "Handmade, with a pure silk lining." } }];
+    versions.list = [versionOf(packageFor(WORKSPACE).sha256, { merchantDescription: "Handmade, with a pure silk lining." })];
     const silk = [{ ...HOOKS[0], visual_cue: "Close-up of the pure silk lining." }, HOOKS[1], HOOKS[2]];
     expect((await recover([hooks(silk)])).body.creative_hooks).toEqual(silk);
     expect(JSON.stringify(model.calls[0].body.messages)).toContain("Merchant's notes for this brief: Handmade, with a pure silk lining.");
   });
 
   it("checks an offer against the store as it is now, and saves what the hooks rest on (task 6)", async () => {
-    const sealed = packageFor(WORKSPACE);
-    stored.load.mockResolvedValue(parseStoredPackage(sealed.canonical));
-    versions.list = [{ id: "v-1", evidence_package_sha256: sealed.sha256, brief_data: { ...DECIDED, evidencePackage: { sha256: sealed.sha256 } } }];
     const offer = [HOOKS[0], HOOKS[1], { ...HOOKS[2], on_screen_text: "Take 20% off." }];
     expect((await recover([hooks(offer), corrected({})])).body.creative_hooks).toEqual(HOOKS.slice(0, 2));   // the mirror could not be read
 
-    const pkg = parseStoredPackage(sealed.canonical);
     mirror.source.mockResolvedValue({
-      workspace_id: WORKSPACE, shop: { shop_key: 7 }, product: { shopify_id: pkg.product.shopify_id }, variants: [], settings: null,
+      workspace_id: WORKSPACE, shop: { shop_key: 7 }, product: { shopify_id: 1001 }, variants: [], settings: null,
       context: { fields_version: 2, marketing: [], synced_at: new Date().toISOString(), discounts: [{
         id: "gid://shopify/DiscountAutomaticNode/1", title: "20%", summary: "", status: "ACTIVE", type: "DiscountAutomaticBasic", starts_at: null,
         ends_at: "2099-01-31T00:00:00Z", value: { kind: "percentage", percentage: 0.2 }, buyers: "all", minimum: "none", items: { kind: "all" },
@@ -340,16 +342,93 @@ describe("hooks recovery reads the product from the server (Phase 6, task 4)", (
     });
     expect((await recover([hooks(offer)])).status).toBe(200);
     expect(mirror.source).toHaveBeenLastCalledWith(WORKSPACE, "user_test", 1001);
-    expect(save).toHaveBeenCalledWith(expect.anything(), "c-1", "v-1", offer, expect.objectContaining({ claimRulesVersion: 3, offerValidUntil: "2099-01-31T00:00:00.000Z" }));
+    expect(save).toHaveBeenCalledWith(expect.anything(), "c-1", "v-1", offer, expect.objectContaining({ claimRulesVersion: 3, offerValidUntil: "2099-01-31T00:00:00.000Z" }), expect.objectContaining({ constraints: CONSTRAINTS }));
   });
 
   it("a package that was erased, or is another workspace's, is product_not_found (404) before any model call", async () => {
-    versions.list = [{ id: "v-1", evidence_package_sha256: null, brief_data: { ...DECIDED, evidencePackage: { sha256: "f".repeat(64) } } }];
+    versions.list = [versionOf("f".repeat(64), {}, { evidence_package_sha256: null })];
     expectCoded(await recover([hooks(HOOKS)]), "product_not_found", 404);
     const other = packageFor("8fe41d08-0000-4000-8000-000000000999");
     stored.load.mockResolvedValue(parseStoredPackage(other.canonical));
-    versions.list = [{ id: "v-1", evidence_package_sha256: other.sha256, brief_data: DECIDED }];
+    versions.list = [versionOf(other.sha256)];
     expectCoded(await recover([hooks(HOOKS)]), "product_not_found", 404);
     expect(model.calls).toHaveLength(0);
+  });
+});
+
+describe("hooks recovery passes the Meta gate (OT-ONEOFF-01; owner decisions RA-2, RA-5 and RA-7)", () => {
+  /** Refused with no model call, no generation record and nothing saved. */
+  async function expectRefused(code: string, status: number) {
+    expectCoded(await recover([hooks(HOOKS)]), code, status);
+    expect(model.calls).toHaveLength(0);
+    expect(records.rows).toHaveLength(0);
+  }
+
+  it("assesses the version's own package before the model and again after it, and saves the hooks with the last assessment", async () => {
+    policy.results = [assessed({ constraints: CONSTRAINTS, id: "00000000-0000-4000-8000-000000000001" }), assessed({ constraints: CONSTRAINTS, id: "00000000-0000-4000-8000-000000000002" })];
+    expect((await recover([hooks(HOOKS)])).status).toBe(200);
+    const input = { workspaceId: WORKSPACE, actorId: "user_test", productId: 1001, channel: "meta", packageSha256: versions.list[0].evidence_package_sha256 };
+    expect(policy.assessments).toEqual([{ ...input, modelCalls: 0 }, { ...input, modelCalls: 1 }]);
+    expect(save).toHaveBeenCalledWith({ userId: "user_test", workspaceId: WORKSPACE }, "c-1", "v-1", expect.any(Array), expect.any(Object), {
+      assessment_id: "00000000-0000-4000-8000-000000000002", assessment_key: "e".repeat(64), constraints: CONSTRAINTS, answer_ids: ["answer-1"], authorisation_ids: [],
+    });
+  });
+
+  it("refuses a brief that records no assessment: one saved before packages, or before the gate", async () => {
+    const sha = String(versions.list[0].evidence_package_sha256);
+    for (const version of [{ id: "v-1", evidence_package_sha256: null, brief_data: DECIDED }, versionOf(sha, {}, { policy_assessment_key: null }), versionOf(sha, { policy: undefined })]) {
+      versions.list = [version];
+      await expectRefused("policy_brief_predates_checks", 409);
+    }
+    expect(policy.assessments).toHaveLength(0);
+  });
+
+  it.each<[string, number, () => unknown]>([
+    ["policy_withheld", 409, () => assessed({ decision: "withhold", constraints: CONSTRAINTS })],
+    ["policy_brief_predates_checks", 409, () => assessed({ constraints: [minAge(21), excluded("NO")] })],
+    ["product_changed_since_brief", 409, () => ({ kind: "refused", channel: "meta", code: "policy_unavailable", problems: ["evidence_inconsistent"] })],
+    ["policy_unavailable", 503, () => ({ kind: "refused", channel: "meta", code: "policy_unavailable", problems: ["the workspace could not be read"] })],
+  ])("refuses %s (%i)", async (code, status, result) => {
+    policy.results = [result()];
+    await expectRefused(code, status);
+  });
+
+  it("refuses while the rules are not ready, without assessing", async () => {
+    policy.readiness = { kind: "refused", channel: "meta", code: "policy_ruleset_missing", problems: [] };
+    await expectRefused("policy_ruleset_missing", 503);
+    expect(policy.assessments).toHaveLength(0);
+  });
+
+  it("refuses when the home market has moved to one the limits exclude, or whose minimum age the saved audience does not reach", async () => {
+    policy.home = "NO";
+    await expectRefused("policy_target_market_excluded", 422);
+    const constraints = [minAge(50, "US")];
+    policy.home = "US";
+    policy.results = [assessed({ constraints })];
+    versions.list = [versionOf(String(versions.list[0].evidence_package_sha256), { policy: { constraints } })];
+    await expectRefused("policy_age_range_incompatible", 422);
+  });
+
+  it("saves nothing when the product may no longer be advertised by the time the hooks are written", async () => {
+    policy.results = [assessed({ constraints: CONSTRAINTS }), assessed({ decision: "withhold", constraints: CONSTRAINTS })];
+    expectCoded(await recover([hooks(HOOKS)]), "policy_changed_during_generation", 409);
+    expect(model.calls).toHaveLength(1);
+  });
+
+  it("holds the hooks to the wording rules, in the same one correction", async () => {
+    const constraints = [textRule("no_wearable_only_weight_claims")];
+    policy.results = [assessed({ constraints })];
+    versions.list = [versionOf(String(versions.list[0].evidence_package_sha256), { policy: { constraints } })];
+    const bad = { ...HOOKS[0], primary_text_hook: "Lose weight just by wearing these pants." };
+    expect((await recover([hooks([bad, HOOKS[1], HOOKS[2]]), corrected({})])).body.creative_hooks).toEqual(HOOKS.slice(1));
+    expect(model.calls).toHaveLength(2);
+    for (const call of model.calls) expect(JSON.stringify(call.body.messages)).toContain("wearing the product is enough to lose weight");
+  });
+
+  it.each([["policy_gate_changed", 409], ["policy_gate_busy", 503], ["policy_brief_predates_checks", 409]] as const)("reports the save's own refusal, %s", async (code, status) => {
+    save.mockRejectedValue(new Error(code));
+    const result = await recover([hooks(HOOKS)]);
+    expect(result).toMatchObject({ status, body: { code, charged: false } });
+    expect(save).toHaveBeenCalledTimes(1);
   });
 });

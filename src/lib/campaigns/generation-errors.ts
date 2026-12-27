@@ -1,5 +1,5 @@
 import type { UnsupportedClaim } from "@/modules/creative/claims";
-import { reviewOutcome, type FieldProblem } from "./brief-repair";
+import { isMetaProblem, reviewOutcome, type FieldProblem } from "./brief-repair";
 
 /**
  * Brief-generation failure types that mean "nothing was saved or charged".
@@ -13,7 +13,7 @@ import { reviewOutcome, type FieldProblem } from "./brief-repair";
  */
 export class BriefContentError extends Error {
   constructor(
-    readonly code: "hooks_unusable" | "style_rules_failed" | "claims_unsupported" = "hooks_unusable",
+    readonly code: "hooks_unusable" | "style_rules_failed" | "claims_unsupported" | "policy_constraint_violation" = "hooks_unusable",
     readonly claims: readonly UnsupportedClaim[] = [],
   ) {
     super("No usable brief was left after its correction.");
@@ -21,7 +21,9 @@ export class BriefContentError extends Error {
   }
 
   static from(problems: readonly FieldProblem[]): BriefContentError {
-    return new BriefContentError(reviewOutcome(problems)?.outcome, problems.flatMap(({ claim }) => (claim ? [claim] : [])));
+    const claims = problems.flatMap(({ claim }) => (claim ? [claim] : []));
+    // The merchant can add the missing detail for a claim, so that is said first; Meta's rules are the reason otherwise.
+    return new BriefContentError(!claims.length && problems.some(isMetaProblem) ? "policy_constraint_violation" : reviewOutcome(problems)?.outcome, claims);
   }
 }
 

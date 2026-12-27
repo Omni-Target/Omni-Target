@@ -1630,7 +1630,7 @@ An independent audit of PR #96 found four issues. This records what was changed 
 
 **The writer's note.** Null when the model gives none, or a blank one. The route, the review step, the brief page and the PDF no longer invent one, and show nothing in its place. Saved briefs keep the text they were saved with.
 
-**`/api/generate-brief`** answers 410 to every signed-in request, whatever `LEGACY_AI_ENDPOINTS_ENABLED` says, and its model code is removed. The shared retirement helper and `/api/store/insights` are unchanged.
+**`/api/generate-brief`** answers 410 to every signed-in request, whatever `LEGACY_AI_ENDPOINTS_ENABLED` says, and its model code is removed. The shared retirement helper and `/api/store/insights` are unchanged. (OT-ONEOFF-01 removed the flag and retired `/api/store/insights` for good as well: `phase-6.5-policy.md`.)
 
 **Evaluation harness.** Config `phase6-task5-v1`, checks `eval-checks-v3`: production's counting rules (a test compares the two), and the 300-character cap. The Task 2 baseline was scored with v2 and stays a measure of the old request. The run stage has not been re-run (no spending).
 
@@ -2313,7 +2313,7 @@ Where the time went in the two new briefs. The stages follow one another and add
 
 - **Copy without hidden thinking** (step 3) was the largest remaining gain. It failed its quality test, so it is not used (see its result below).
 - **Hooks that start before the copy is finished** (step 5) could save 3 to 4 s. The hooks need the copy's angle, which the copy gives last, so the answer's order must change and be tested.
-- **The staging functions' region.** They run in the United States and the database is in Ireland.
+- **The staging functions' region: settled, Dublin.** The database is in Ireland, and the functions ran in the United States until 2026-12-27, when the owner had them moved to Dublin. Database reads take about a third of the time there. Shopify's Admin API first answered HTTP 403 to the app in Dublin, and in London and Frankfurt too. The owner found why: the Shopify app has a network access rule, which lists the allowed networks and countries, and Ireland was not among the countries. With Ireland added, the same commit is accepted from Dublin. Before an environment moves to another region or host, add its network and country to that rule and test one Shopify call. Production uses the same Shopify app, so the rule covers it too: removing an entry can cut production off.
 - **A migration** for the two slow database functions.
 
 #### Step 3: copy without thinking, and fewer needless corrections (no migration)

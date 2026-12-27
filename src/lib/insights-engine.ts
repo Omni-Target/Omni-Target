@@ -25,7 +25,7 @@ import { TEXT_LIMITS } from "@/modules/creative/structure";
 import { CLAIM_GUIDANCE } from "@/modules/creative/claim-rules";
 import type { ClaimEvidence } from "@/modules/creative/claims";
 import { applyCorrections, correctionRequest, openDraft, pruneBrief, reviewBrief, reviewOutcome, type BriefDraft, type BriefRules, type Omission } from "./campaigns/brief-repair";
-import { pricePosition, renderCampaign, renderDecisions, renderNameRule, renderProductFacts, statableOffers, type BriefContext } from "./campaigns/brief-context";
+import { pricePosition, renderCampaign, renderDecisions, renderMetaRules, renderNameRule, renderProductFacts, statableOffers, type BriefContext } from "./campaigns/brief-context";
 
 // Model access goes through @/platform/ai/gateway (Phase 6, task 3). Every step here answers in structured JSON, checked by
 // the gateway against the contracts in modules/creative (task 5).
@@ -341,7 +341,7 @@ async function generateRawTargetingProfile(
 - Price: ${targetProductPrice}
 - Catalogue claims recorded in Shopify metafields and metaobjects: ${catalogClaims}
 - Options: ${rules.evidence.merchant.filter(({ source, text }) => source === "title" && text !== rules.evidence.title).map(({ text }) => text).join(", ") || "None"}
-${renderNameRule(rules.evidence)}
+${[renderNameRule(rules.evidence), renderMetaRules(rules.meta)].filter(Boolean).join("\n")}
 ${writing ? `${renderCampaign(writing.context.campaign)}\n\n${renderDecisions(writing.context.decisions)}\n` : ""}
 Product Performance & Customer Entry Signals:
 - Role in Store: ${productRole}
@@ -520,7 +520,7 @@ export async function finishBrief(answer: BriefDraft, writing: BriefWriting, run
         system: CORRECTION_SYSTEM,
         messages: [{
           role: "user",
-          content: [renderProductFacts(rules.evidence), renderNameRule(rules.evidence), renderCampaign(writing.context.campaign), correctionRequest(first, problems)].filter(Boolean).join("\n\n"),
+          content: [renderProductFacts(rules.evidence), renderNameRule(rules.evidence), renderMetaRules(rules.meta), renderCampaign(writing.context.campaign), correctionRequest(first, problems)].filter(Boolean).join("\n\n"),
         }],
         output: CORRECTIONS_CONTRACT,
       }, run);
@@ -569,6 +569,7 @@ export async function generateCreativeHooksOnly(
         renderProductFacts(rules.evidence),
         `Category: ${product.product_type || "unspecified"}\nTags (internal labels, never product facts): ${(product.tags || []).join(", ") || "none"}`,
         renderNameRule(rules.evidence),
+        renderMetaRules(rules.meta),
         renderCampaign(writing.context.campaign),
         renderDecisions(writing.context.decisions),
         excludedAngle ? `Ad copy already leads with: ${excludedAngle}. Make the three hooks additive.` : "",

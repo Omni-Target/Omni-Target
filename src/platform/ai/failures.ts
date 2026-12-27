@@ -5,6 +5,11 @@
  *
  * The body also carries the message in `error`, the field the existing brief and hooks pages already display, so this
  * change needs no client change.
+ *
+ * The Meta rules gate's refusals (OT-ONEOFF-01) are of two kinds. Before any model call: the channel, the ruleset, the
+ * assessment, the limits and the brief's age. After the model calls, with nothing saved: policy_changed_during_generation,
+ * policy_constraint_violation, policy_gate_changed, policy_gate_busy and, for a new audience, policy_age_range_incompatible.
+ * The same words serve a brief and its hooks. No message says that Meta approved or refused anything.
  */
 
 export const FAILURE_STATUS = Object.freeze({
@@ -23,6 +28,22 @@ export const FAILURE_STATUS = Object.freeze({
   style_rules_failed: 422,
   targeting_unusable: 502,
   hooks_unusable: 502,
+  channel_generation_unsupported: 422,
+  policy_ruleset_missing: 503,
+  policy_ruleset_invalid: 503,
+  policy_ruleset_stale: 409,
+  policy_unavailable: 503,
+  policy_withheld: 409,
+  policy_constraint_unsupported: 409,
+  policy_target_market_excluded: 422,
+  policy_no_permitted_country: 422,
+  policy_age_range_incompatible: 422,
+  product_changed_since_brief: 409,
+  policy_brief_predates_checks: 409,
+  policy_changed_during_generation: 409,
+  policy_constraint_violation: 422,
+  /** The commit itself refused: the assessment no longer held under its locks (migrations 0071 and 0072). */
+  policy_gate_changed: 409,
   /** The commit itself refused: it could not get a lock in time and rolled back (migration 0071). */
   policy_gate_busy: 503,
 } as const);
@@ -46,6 +67,21 @@ export const FAILURE_MESSAGES: Readonly<Record<FailureCode, string>> = Object.fr
   style_rules_failed: "This brief could not be written within the writing rules. Please retry. No credit was charged.",
   targeting_unusable: "Audience targeting could not be generated. Please retry. No credit was charged.",
   hooks_unusable: "Creative hooks could not be generated. Please retry. No credit was charged.",
+  channel_generation_unsupported: "Briefs can only be written for Facebook and Instagram. No credit was charged.",
+  policy_ruleset_missing: "We can't check products against Meta's rules right now, so nothing was written. Please try again later. No credit was charged.",
+  policy_ruleset_invalid: "We can't check products against Meta's rules right now, so nothing was written. Please try again later. No credit was charged.",
+  policy_ruleset_stale: "Our last review of Meta's rules is out of date, so nothing can be written until we finish a new one. Please try again later. No credit was charged.",
+  policy_unavailable: "We couldn't check this product against Meta's rules, so nothing was written. Please try again in a few minutes. No credit was charged.",
+  policy_withheld: "Our check against Meta's rules doesn't clear this product, so nothing was written. No credit was charged.",
+  policy_constraint_unsupported: "Meta's rules set conditions for this product that we can't apply yet, so nothing was written. No credit was charged.",
+  policy_target_market_excluded: "Our check against Meta's rules doesn't clear this product for your store's country, so nothing was written. No credit was charged.",
+  policy_no_permitted_country: "We couldn't confirm a country where this product may be advertised, so nothing was written. No credit was charged.",
+  policy_age_range_incompatible: "The audience for this ad is younger than Meta's rules allow for this product, so nothing was saved. Please start a new brief. No credit was charged.",
+  product_changed_since_brief: "This product has changed in Shopify since the brief was made. Please start a new brief for it. No credit was charged.",
+  policy_brief_predates_checks: "This brief was made before we checked products against Meta's rules. You can still read it. To write more, please start a new brief for the product. No credit was charged.",
+  policy_changed_during_generation: "The product, or our check of it against Meta's rules, changed while this was being written, so nothing was saved. Please try again. No credit was charged.",
+  policy_constraint_violation: "What was written didn't keep to Meta's rules for this product, so nothing was saved. Please try again. No credit was charged.",
+  policy_gate_changed: "The product, or our check of it against Meta's rules, changed while this was being saved, so nothing was saved. Please try again. No credit was charged.",
   policy_gate_busy: "Your store's data was being updated, so this brief was not saved. Please try again in a moment. No credit was charged.",
 });
 

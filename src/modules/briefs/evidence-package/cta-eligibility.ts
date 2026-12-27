@@ -19,9 +19,6 @@ import type { EvidencePackage, Fact } from "./types";
  */
 export const OFFER_CONTEXT_MAX_AGE_MS = 24 * 3_600_000;
 
-/** A brief saved before evidence packages has no evidence to decide from. */
-export const LEGACY_CTAS: readonly CtaLabel[] = Object.freeze(confirmedCtas(new Set<CtaLabel>(["Learn More"])));
-
 export function eligibleCtas(params: {
   pkg: EvidencePackage;
   /** The mirror as it is now, for a variation too. Null when it could not be read. */

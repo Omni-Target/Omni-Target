@@ -12,20 +12,24 @@
  *   TEST_DATABASE_URL=postgresql://...@127.0.0.1:5432/postgres pnpm test:db
  */
 import { createHash, randomUUID } from "node:crypto";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import pg from "pg";
+import { activeRuleset, briefInputs, retireActiveRuleset } from "./policy-fixture.mjs";
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url) throw new Error("TEST_DATABASE_URL is required. Provision a throwaway database with supabase/provision.mjs first.");
 if (!/@(127\.0\.0\.1|localhost)[:/]/.test(url)) throw new Error("Database tests run only against a local or CI database.");
 
 const pool = new pg.Pool({ connectionString: url, max: 8 });
-afterAll(() => pool.end());
 
 /** Fixtures and inspection, as the database owner. */
 const q = async (sql, params) => (await pool.query(sql, params)).rows;
 const one = async (sql, params) => (await q(sql, params))[0];
 const json = (value) => JSON.stringify(value);
+
+let ruleset; // for the one case that saves a brief
+beforeAll(async () => { ruleset = await activeRuleset(q); });
+afterAll(async () => { await retireActiveRuleset(q); await pool.end(); });
 
 // ── Transactions that wait ───────────────────────────────────────────────────
 
@@ -204,9 +208,10 @@ const transferRow = (s) => ["select 1 from public.ownership_transfers where id =
 
 const brief = async (s) => {
   await q("select public.adjust_workspace_credits($1, 50, $2, 'test_fixture', 'fixture balance', '{}'::jsonb)", [s.workspace, randomUUID()]);
+  const { evidence, policy } = await briefInputs(q, s, ruleset);
   const id = randomUUID();
   s.campaign = (await run(["commit_brief_generation", s.workspace, s.actor, id, `h-${id}`, null, json({ product_name: "P", product_description: "d", campaign_goal: "sales", product_price: "5.00" }),
-    json({ headline: "H", primary_text: "P", description: "D", cta: "Shop now", copywriter_note: "n" }), json({ schemaVersion: 2 }), json({ ok: true }), null])).campaignId;
+    json({ headline: "H", primary_text: "P", description: "D", cta: "Shop now", copywriter_note: "n" }), json({ schemaVersion: 2 }), json({ ok: true }), json(evidence), json(policy)])).campaignId;
   s.version = (await one("select id from public.campaign_brief_versions where campaign_id = $1", [s.campaign])).id;
 };
 const purchase = async (s) => {
