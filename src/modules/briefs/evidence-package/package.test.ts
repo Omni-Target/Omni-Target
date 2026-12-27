@@ -476,6 +476,16 @@ describe("the copy prompt from the package (task 4, G)", () => {
     expect(renderCopyPrompt(copyPromptInputFromPackage(pkg, settings, null, metricsFor(pkg)))).not.toContain("Merchant's notes");
   });
 
+  it("takes product facts from the merchant's words, never from what a photo or a video shows or has written on it", () => {
+    const pkg = build();
+    const prompt = (media: "image" | "video" | "none") => renderCopyPrompt(copyPromptInputFromPackage(pkg, { ...settings, media }, null, metricsFor(pkg)));
+    const merchantOnly = "State a material, closure or feature only when the merchant's own words give it";
+    expect(prompt("video")).toContain(`${merchantOnly}: the title, the Shopify description, the catalogue claims, the variants or the notes. A video is not a source, and neither are words that can be read in it, such as on a label or packaging.`);
+    expect(prompt("video")).toContain("You may write about the action and the setting it shows.");
+    expect(prompt("image")).toContain(`${merchantOnly}: the title, the Shopify description, the catalogue claims, the variants or the notes. An image alone is not a source.`);
+    expect(prompt("none")).not.toContain("not a source");
+  });
+
   it("gives the targeting step the package's product and only the discounts that apply", () => {
     const { product, snapshot: forTargeting } = targetingInputsFromPackage(build(), snapshot, null);
     expect(product).toMatchObject({ id: "1001", name: "Ego Pants (Noir)", description: "Wide-leg pants with hand-beaded cowrie details.", price: 450, tags: ["Linen", "summer"] });

@@ -1616,6 +1616,9 @@ describe("the merchant's photo or video (generation performance)", () => {
     const shades = await Promise.all(blocks.slice(0, 10).map(shadeOf));
     shades.forEach((shade, index) => expect(Math.abs(shade - 20 * index)).toBeLessThan(4));
     expect(blocks.map(({ cache_control }) => Boolean(cache_control))).toEqual([...Array(9).fill(false), true, false]);
+    // Creative context, never proof of a claim: said with the frames, and in the standing rules.
+    expect(blocks[10].text).toContain("A video is not a source");
+    expect(JSON.stringify(model.calls[0].body.system)).toContain("Neither an image nor a video is a source");
     const { timings } = commit.mock.calls[0][0].p_context;
     expect(timings).toMatchObject({ visuals: { kind: "video", sent: 10 }, busy: { media: { count: 10 } } });
     expect(Object.keys(timings.stages)).toContain("media");
