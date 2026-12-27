@@ -2313,7 +2313,7 @@ Where the time went in the two new briefs. The stages follow one another and add
 
 - **Copy without hidden thinking** (step 3) was the largest remaining gain. It failed its quality test, so it is not used (see its result below).
 - **Hooks that start before the copy is finished** (step 5) could save 3 to 4 s. The hooks need the copy's angle, which the copy gives last, so the answer's order must change and be tested.
-- **The staging functions' region.** They ran in the United States, and the database is in Ireland. The owner moved them to Dublin on 2026-12-27: database reads now take about a third of the time.
+- **The staging functions' region.** They run in the United States, and the database is in Ireland. On 2026-12-27 the owner had them moved to Dublin, where database reads took about a third of the time. But Shopify's Admin API answered HTTP 403 to the app there, and in London and Frankfurt too, while the same commit with the same settings was accepted in the United States. So they are back in the United States. Why Shopify refuses those regions is not known. Test one Shopify call before moving any environment to another region.
 - **A migration** for the two slow database functions.
 
 #### Step 3: copy without thinking, and fewer needless corrections (no migration)
