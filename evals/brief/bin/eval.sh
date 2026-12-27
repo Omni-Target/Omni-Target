@@ -12,6 +12,7 @@
 #   structure <run-id>             send each of the app's four answer formats twice (spend guarded)
 #   formats <structure-id> <run-id>  judge Check A from those probes and a run's full briefs (no network, no key)
 #   score <run-id>                 score a run with Promptfoo, then aggregate
+#   paired <sheets|verdict> <baseline-run> <candidate-run>  blind sheets for two runs, then the three gates (no network, no key)
 #   ci                             CI check: no-network probe, then the scorer on the committed fixtures
 set -euo pipefail
 
@@ -148,6 +149,7 @@ case "$command" in
   structure) node "$EVAL/bin/launch.mjs" structure "$@" ;;
   formats) node "$EVAL/bin/format-check.mjs" "$@" ;;
   score) score "$@" ;;
+  paired) node "$EVAL/bin/paired.mjs" "$@" ;;
   ci) ci ;;
-  *) sed -n '2,17p' "$0"; exit 2 ;;
+  *) sed -n '2,18p' "$0"; exit 2 ;;
 esac

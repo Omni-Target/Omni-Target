@@ -57,7 +57,7 @@ if (command === "prepare") {
   const git = (args) => spawnSync("git", args, { cwd: ROOT, encoding: "utf8" }).stdout.trim();
   const appClean = git(["status", "--porcelain", "--", "src"]) === "";
   const sourceCommit = `${git(["rev-parse", "HEAD"])}${appClean ? "" : " (src modified)"}`;
-  const passthrough = ["EVAL_REPS_SYNTHETIC", "EVAL_REPS_STAGING", "EVAL_MAX_CASES", "EVAL_CASE_FILTER", "EVAL_CONCURRENCY", "EVAL_TASK", "EVAL_DATASET"]
+  const passthrough = ["EVAL_REPS_SYNTHETIC", "EVAL_REPS_STAGING", "EVAL_MAX_CASES", "EVAL_CASE_FILTER", "EVAL_CONCURRENCY", "EVAL_TASK", "EVAL_DATASET", "EVAL_THINKING"]
     .filter((name) => process.env[name] !== undefined).flatMap((name) => ["-e", name]);
   const proxy = "http://p6-egress:3128";
   docker([

@@ -1,6 +1,6 @@
-import { checkClaims, claimMessage, claimRuleIds, neutralTitle, withNeutralTitle, type ClaimEvidence, type ClaimReview, type ClaimSurface, type ClaimText, type UnsupportedClaim } from "@/modules/creative/claims";
+import { checkClaims, claimMessage, claimRuleIds, isKeepable, mayKeep, neutralTitle, withNeutralTitle, type ClaimEvidence, type ClaimReview, type ClaimSurface, type ClaimText, type KeepRequest, type UnsupportedClaim } from "@/modules/creative/claims";
 import { sentences } from "@/modules/creative/counting";
-import type { CopyOutput, HookOutput } from "@/modules/creative/output-schema";
+import type { CopyOutput, Correction, HookOutput } from "@/modules/creative/output-schema";
 import { fieldLimitErrors, TEXT_LIMITS } from "@/modules/creative/structure";
 import { getForbiddenSiblingProducts, repeatedHooks, sanitizeLeakedTokens, type CatalogItem, type TargetProductContext } from "@/lib/validate-brief";
 import { normalizeCopyPunctuation, wordingErrors } from "./validate-copy";
@@ -12,7 +12,8 @@ import { normalizeCopyPunctuation, wordingErrors } from "./validate-copy";
  *  1. `reviewBrief` finds what is wrong, field by field.
  *  2. `correctionRequest` asks for new text for those fields alone, in one request. The model call is the caller's
  *     (`finishBrief` in lib/insights-engine.ts), and there is at most one.
- *  3. `applyCorrections` takes only the fields asked for.
+ *  3. `applyCorrections` takes only the fields asked for. The model may ask to keep a line in which the rules found only a
+ *     plain description, and code decides whether its reason holds. Everything else is corrected as before.
  *  4. `pruneBrief` leaves out what still breaks a rule: a restricted word of the product's own title, the sentence, else
  *     the field or the hook. A headline that cannot stay becomes the title or, where the title holds a restricted word,
  *     another permitted text. No usable brief is left only when no primary text or no hook can stay. Length alone never
@@ -25,6 +26,17 @@ export interface BriefDraft {
   /** Null in the hooks-only recovery, whose copy is already saved. */
   copy: CopyOutput | null;
   hooks: HookOutput[];
+  /** The lines the correction kept, and why. Every review checks each reason again. */
+  kept?: readonly KeptLine[];
+}
+
+/** One line that stays although a rule found a plain description in it that the merchant did not give in those words. */
+export interface KeptLine extends KeepRequest {
+  /** Which kind of field, without the hook's number: that changes when an earlier hook is left out. */
+  field: FieldKind;
+  /** The whole field. Other text in the same field was not kept. */
+  text: string;
+  claims: Array<Pick<UnsupportedClaim, "claim" | "category">>;
 }
 
 export interface BriefRules {
@@ -61,7 +73,7 @@ const ASKED_FOR: Readonly<Record<FieldKind, string>> = {
   headline: `the headline: a statement of at most ${TEXT_LIMITS.headlineWords} words`,
   primaryText: `the primary text: ${TEXT_LIMITS.primaryTextSentences.min} or ${TEXT_LIMITS.primaryTextSentences.max} sentences`,
   description: `the description: exactly 1 sentence of at most ${TEXT_LIMITS.descriptionWords} words`,
-  copywriterNote: "the writer's note to the merchant: 1 sentence on why this copy suits the product and audience",
+  copywriterNote: "the writer's note to the merchant: 1 sentence on why this copy suits the product and audience, with nothing about the campaign, its test or its budget, or about what people in this market know, own or have tried",
   on_screen_text: `the on-screen text: at most ${TEXT_LIMITS.hookOnScreenWords} words`,
   primary_text_hook: "the opening line of the hook's primary text: 1 or 2 sentences",
   visual_cue: `the visual direction for the film or photo: action, light and framing, at most ${TEXT_LIMITS.visualDirectionCharacters} characters`,
@@ -90,14 +102,15 @@ function siblingNames({ target, catalog }: BriefRules): readonly string[] {
 }
 
 /** What one field breaks: what it may not say, then its limits. An omitted description or note breaks nothing. */
-function fieldProblems(field: string, text: string, rules: BriefRules, siblings: readonly string[]): FieldProblem[] {
+function fieldProblems(field: string, text: string, rules: BriefRules, siblings: readonly string[], kept: readonly KeptLine[] = []): FieldProblem[] {
   const kind = kindOf(field);
+  const stays = (claim: UnsupportedClaim) => kept.some((line) => line.field === kind && line.text === text && mayKeep(claim, text, line, rules.evidence));
   if (!text.trim()) {
     return kind === "description" || kind === "copywriterNote" ? []
       : [{ field, ruleId: field.startsWith("hook_") ? "hook_text_missing" : "copy_text_missing", message: "It is missing. Write it." }];
   }
   return [
-    ...checkClaims([claimText(field, text)], rules.evidence).unsupported.map((claim) => ({ field, ruleId: `claim_${claim.category}`, message: claimMessage(claim), claim })),
+    ...checkClaims([claimText(field, text)], rules.evidence).unsupported.filter((claim) => !stays(claim)).map((claim) => ({ field, ruleId: `claim_${claim.category}`, message: claimMessage(claim), claim })),
     ...(isInternal(kind) ? [] : wordingErrors(text, siblings).map((message) => ({ field, ruleId: "copy_wording", message }))),
     ...(kind === "copywriterNote" || kind === "primary_text_hook" ? [] : fieldLimitErrors(kind, text)).map((rule) => ({
       field, ruleId: rule.id, message: rule.message,
@@ -134,7 +147,7 @@ export function openDraft(copy: CopyOutput | null, hooks: readonly HookOutput[],
 export function reviewBrief(draft: BriefDraft, rules: BriefRules): BriefReview {
   const texts = textsOf(draft);
   const siblings = siblingNames(rules);
-  const problems = texts.flatMap(({ field, text }) => fieldProblems(field, text, rules, siblings));
+  const problems = texts.flatMap(({ field, text }) => fieldProblems(field, text, rules, siblings, draft.kept));
 
   const repeats = new Map<number, string>();
   draft.hooks.forEach((hook, index) => {
@@ -163,6 +176,10 @@ export function reviewOutcome(problems: readonly FieldProblem[]): { outcome: "cl
   };
 }
 
+/** Whether the model may ask to keep a field: nothing but plain description was found in it, and no other rule is broken. */
+const mayBeKept = (field: string, problems: readonly FieldProblem[]): boolean =>
+  problems.filter((problem) => problem.field === field).every(({ claim }) => claim !== undefined && isKeepable(claim));
+
 /** Every field to correct, with its text, what is wrong with it and what it must be. */
 export function correctionRequest(draft: BriefDraft, problems: readonly FieldProblem[]): string {
   const texts = textsOf(draft);
@@ -175,6 +192,7 @@ export function correctionRequest(draft: BriefDraft, problems: readonly FieldPro
       `This is ${ASKED_FOR[kindOf(field)]}.${angleOf(field) ? ` Hook angle: "${angleOf(field)}".` : ""}`,
       `Current text: ${text.trim() ? JSON.stringify(text) : "none"}`,
       ...problems.filter((problem) => problem.field === field).map((problem) => `Fix: ${problem.message}`),
+      ...(mayBeKept(field, problems) ? ["You may keep this one, for one of the two reasons."] : []),
     ].join("\n");
   });
   const rest = texts.filter(({ field, text }) => text.trim() && !wrong.includes(field)).map(({ field, text }) => `${field}: ${JSON.stringify(text)}`);
@@ -185,10 +203,23 @@ export function correctionRequest(draft: BriefDraft, problems: readonly FieldPro
   ].join("\n\n");
 }
 
-/** The draft with the corrected fields. An ID that was not asked for, and an empty text, change nothing. */
-export function applyCorrections(draft: BriefDraft, problems: readonly FieldProblem[], corrections: ReadonlyArray<{ id: string; text: string }>, rules: BriefRules): BriefDraft {
+/**
+ * The draft with the corrected fields. An ID that was not asked for, and an empty text, change nothing. A line the model asks
+ * to keep stays as it is when the reason holds for everything found in it; otherwise its new text is used.
+ */
+export function applyCorrections(draft: BriefDraft, problems: readonly FieldProblem[], corrections: ReadonlyArray<Pick<Correction, "id" | "text"> & Partial<Correction>>, rules: BriefRules): BriefDraft {
   const asked = new Set(problems.map((problem) => problem.field));
-  const given = new Map(corrections.filter(({ id, text }) => asked.has(id) && text.trim()).map(({ id, text }) => [id, text.trim()]));
+  const texts = textsOf(draft);
+  const kept = new Map<string, KeptLine>();
+  for (const { id, keep = "no", quote = "" } of corrections) {
+    if (keep === "no" || !asked.has(id) || !mayBeKept(id, problems)) continue;
+    const { text } = texts.find(({ field }) => field === id)!;
+    const claims = problems.flatMap((problem) => (problem.field === id && problem.claim ? [problem.claim] : []));
+    if (claims.every((claim) => mayKeep(claim, text, { reason: keep, quote }, rules.evidence))) {
+      kept.set(id, { field: kindOf(id), text, reason: keep, quote, claims: claims.map(({ claim, category }) => ({ claim, category })) });
+    }
+  }
+  const given = new Map(corrections.filter(({ id, text }) => asked.has(id) && !kept.has(id) && text.trim()).map(({ id, text }) => [id, text.trim()]));
   const copy = draft.copy && { ...draft.copy, ...Object.fromEntries(COPY_FIELDS.filter((field) => given.has(field)).map((field) => [field, given.get(field)!])) };
   const hooks = draft.hooks.map((hook, index) => {
     const rewriteFor = problems.find((problem) => problem.rewriteFor && problem.field === hookField(index, "on_screen_text"))?.rewriteFor;
@@ -199,7 +230,7 @@ export function applyCorrections(draft: BriefDraft, problems: readonly FieldProb
       ...Object.fromEntries(HOOK_FIELDS.filter((name) => given.has(hookField(index, name))).map((name) => [name, given.get(hookField(index, name))!])),
     };
   });
-  return openDraft(copy, hooks, rules);
+  return { ...openDraft(copy, hooks, rules), ...(kept.size ? { kept: [...kept.values()] } : {}) };
 }
 
 export interface Omission {
@@ -290,6 +321,8 @@ function prune(draft: BriefDraft, rules: BriefRules, tolerated: ReadonlyArray<Fi
     }
   }
 
-  const pruned = { copy, hooks };
+  const left = textsOf({ copy, hooks });
+  const kept = draft.kept?.filter((line) => left.some(({ field, text }) => kindOf(field) === line.field && text === line.text));
+  const pruned: BriefDraft = { copy, hooks, ...(kept ? { kept } : {}) };
   return { usable: true, draft: pruned, omitted, claims: reviewBrief(pruned, rules).claims };
 }

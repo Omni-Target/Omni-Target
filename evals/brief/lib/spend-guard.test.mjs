@@ -80,6 +80,17 @@ describe("hard limits", () => {
     expect(guard.status().totals.tasks.task2).toBe(10 * MICROS_PER_USD);
   });
 
+  it("holds performance step 3 to $1.70 over all its runs, open reservations included", () => {
+    expect(TASK_ALLOCATIONS_MICROS.step3_thinking).toBe(1_700_000);
+    const guard = createSpendGuard({ journalPath });
+    init(guard);
+    guard.startRun({ run_id: "s1", task: "step3_thinking" });
+    guard.reserve({ run_id: "s1", attempt_id: "a1", model: "m", amount_micros: 1_650_000 });
+    expect(refusalOf(() => guard.reserve({ run_id: "s1", attempt_id: "a2", model: "m", amount_micros: 50_001 }))).toBe("task_allocation");
+    guard.startRun({ run_id: "s2", task: "step3_thinking" });
+    expect(refusalOf(() => guard.reserve({ run_id: "s2", attempt_id: "b1", model: "m", amount_micros: 50_001 }))).toBe("task_allocation");
+  });
+
   it("adds an allocation approved after the journal began, holds every run to it, and never changes one", () => {
     const guard = createSpendGuard({ journalPath });
     guard.init({

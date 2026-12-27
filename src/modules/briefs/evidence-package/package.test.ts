@@ -482,6 +482,7 @@ describe("the copy prompt from the package (task 4, G)", () => {
     const merchantOnly = "State a material, closure or feature only when the merchant's own words give it";
     expect(prompt("video")).toContain(`${merchantOnly}: the title, the Shopify description, the catalogue claims, the variants or the notes. A video is not a source, and neither are words that can be read in it, such as on a label or packaging.`);
     expect(prompt("video")).toContain("You may write about the action and the setting it shows.");
+    expect(prompt("video")).toContain("Another thing it shows, such as a tool or an accessory, does not come with the product unless the merchant says so: never suggest that it does.");
     expect(prompt("image")).toContain(`${merchantOnly}: the title, the Shopify description, the catalogue claims, the variants or the notes. An image alone is not a source.`);
     expect(prompt("none")).not.toContain("not a source");
   });

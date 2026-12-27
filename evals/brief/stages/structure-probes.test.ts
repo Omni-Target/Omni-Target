@@ -21,7 +21,7 @@ vi.mock("@/platform/ai/client", async (importOriginal) => {
   const answers: Record<string, () => unknown> = {
     copy: () => ({ headline: "Ready for the day", primaryText: "One less decision. Keep it by the door.", description: "Made for daily use.", cta: "Shop Now", copywriterNote: null, angleUsed: "Ease" }),
     targeting: () => ({ demographics: { gender: "All", demographic_justification: "Anyone.", age_min: 25, age_max: 45, age_reasoning: "The price." }, creative_hooks: three() }),
-    copy_retry: () => ({ corrections: [{ id: "headline", text: "Ready for the day" }] }),
+    copy_retry: () => ({ corrections: [{ id: "headline", keep: "no", quote: "", text: "Ready for the day" }] }),
     hooks_recovery: () => ({ creative_hooks: three() }),
   };
   return {

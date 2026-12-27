@@ -42,6 +42,20 @@ export const STEP_CONFIG: Readonly<Record<ModelStep, StepConfig>> = Object.freez
 });
 
 /**
+ * The candidate of performance step 3: the copy and its correction written without Sonnet 5's hidden thinking. Nothing in the
+ * application uses it. The evaluation harness puts it in place of the settings above (evals/brief/stages/routing.ts), and it
+ * becomes the default only in a later change, once the paired evaluation has passed its three quality gates.
+ */
+export const COPY_WITHOUT_THINKING = Object.freeze({
+  MODEL_ROUTING_VERSION: "routing-2026-12-27.sonnet-copy-no-thinking",
+  STEP_CONFIG: Object.freeze({
+    ...STEP_CONFIG,
+    copy: Object.freeze({ ...STEP_CONFIG.copy, thinking: NO_THINKING }),
+    copy_retry: Object.freeze({ ...STEP_CONFIG.copy_retry, thinking: NO_THINKING }),
+  }) as Readonly<Record<ModelStep, StepConfig>>,
+});
+
+/**
  * Prices in US dollars per million tokens, pinned as the evaluation's price table (anthropic-2026-12-03). Cache writes
  * without a TTL breakdown are priced at the 1-hour rate, the dearer, so a recorded cost never understates.
  */

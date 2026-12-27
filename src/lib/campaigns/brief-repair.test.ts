@@ -96,6 +96,87 @@ describe("the correction", () => {
   });
 });
 
+describe("a line the correction keeps (performance step 3)", () => {
+  const VEST = rulesFor("Trail Vest", "Running vest with two soft-flask pockets.");
+  const vestCopy = { ...COPY, headline: "Light on every trail", primaryText: "The two flask pockets sit close. The rest is air.", description: "Works as well over denim as over tights." };
+  const vestHooks = HOOKS.map((hook, index) => (index === 1 ? { ...hook, on_screen_text: "Run your own line" } : hook));
+  const open = (copy: Partial<CopyOutput> = {}, hooks = vestHooks) => openDraft({ ...vestCopy, copywriterNote: null, ...copy }, hooks, VEST);
+  const reviewed = (one: BriefDraft) => reviewBrief(one, VEST).problems;
+  const KEEP_POCKETS = { id: "primaryText", keep: "merchant_says_it", quote: "two soft-flask pockets", text: "It has pockets for two soft flasks." } as const;
+  const KEEP_DENIM = { id: "description", keep: "about_another_thing", quote: "denim", text: "Works over any layer." } as const;
+
+  it("stays exactly as written, through the last check too, and the brief records why", () => {
+    const one = open();
+    expect([...new Set(reviewed(one).map((problem) => problem.field))]).toEqual(["primaryText", "description"]);
+    const kept = applyCorrections(one, reviewed(one), [KEEP_POCKETS, KEEP_DENIM], VEST);
+    expect(kept.copy).toEqual(one.copy);
+    expect(reviewed(kept)).toEqual([]);
+    const final = pruned(pruned(kept, VEST).draft, VEST);
+    expect(final).toMatchObject({ draft: { copy: one.copy, hooks: vestHooks }, omitted: [] });
+    expect(final.draft.kept).toMatchObject([
+      { field: "primaryText", reason: "merchant_says_it", quote: "two soft-flask pockets", claims: [{ category: "dimensions" }] },
+      { field: "description", reason: "about_another_thing", quote: "denim", claims: [{ claim: "denim", category: "materials" }] },
+    ]);
+  });
+
+  it("is corrected instead when the reason does not hold", () => {
+    const one = open();
+    const fixed = applyCorrections(one, reviewed(one), [{ ...KEEP_POCKETS, quote: "two flask pockets, handmade" }, { ...KEEP_DENIM, keep: "merchant_says_it" }], VEST);
+    expect(fixed.copy).toMatchObject({ primaryText: KEEP_POCKETS.text, description: KEEP_DENIM.text });
+    expect(fixed.kept ?? []).toEqual([]);
+  });
+
+  it("is offered only where nothing but plain description was found", () => {
+    const one = open({ headline: "Certified pockets", primaryText: "Certified, with two flask pockets.", description: "Free returns over denim." }, vestHooks.map((hook, index) => (index === 0 ? { ...hook, on_screen_text: "Made in Portugal" } : hook)));
+    expect(correctionRequest(one, reviewed(one))).not.toMatch(/may keep/i);
+    const plain = open({ headline: "Certified pockets" });
+    const parts = correctionRequest(plain, reviewed(plain)).split("\n\n");
+    expect(parts.filter((part) => /may keep/i.test(part)).map((part) => /^id: (\S+)/.exec(part)?.[1])).toEqual(["primaryText", "description"]);
+  });
+
+  it.each<[string, Partial<CopyOutput>, HookOutput[], string]>([
+    ["a restricted claim beside a plain one", { primaryText: "Certified, with two flask pockets. The rest is air." }, vestHooks, "primaryText"],
+    ["demand", { description: "The one runners keep coming back for, over denim." }, vestHooks, "description"],
+    ["a price", { description: "Yours for $40, over denim." }, vestHooks, "description"],
+    ["an origin", { description: "Made in Portugal, for denim days." }, vestHooks, "description"],
+    ["a store policy", { description: "Free returns within 30 days, denim or not." }, vestHooks, "description"],
+    ["wording", { description: "Step into denim days." }, vestHooks, "description"],
+    ["another product's name", { description: "Denim, next to the Tidewater Lamp." }, vestHooks, "description"],
+    ["a length", { headline: "Two flask pockets that sit close on every trail you run this year and next" }, vestHooks, "headline"],
+    ["a repeated hook", {}, vestHooks.map((hook, index) => (index === 2 ? { ...hook, angle: "Problem / Friction" as const, primary_text_hook: "Over denim, too." } : hook)), "hook_3.primary_text_hook"],
+  ])("never overrides a hard rule: %s", (_label, copy, hooks, field) => {
+    const one = open(copy, hooks);
+    const found = reviewed(one);
+    expect(found.map((problem) => problem.field)).toContain(field);
+    for (const keep of ["merchant_says_it", "about_another_thing"] as const) {
+      for (const quote of ["two soft-flask pockets", "denim"]) {
+        const result = applyCorrections(one, found, [{ id: field, keep, quote, text: "" }], VEST);
+        expect(result.kept ?? []).toEqual([]);
+        expect(reviewed(result).filter((problem) => problem.field === field)).toEqual(found.filter((problem) => problem.field === field));
+      }
+    }
+  });
+
+  it("is checked again every time: a kept line written into a draft clears nothing the rules refuse", () => {
+    const text = "Certified for denim days.";
+    const forged: BriefDraft = { ...open({ description: text }), kept: [{ field: "description", text, reason: "about_another_thing", quote: "denim", claims: [] }] };
+    expect(reviewed(forged).map((problem) => problem.ruleId)).toContain("claim_certification");
+    const elsewhere: BriefDraft = { ...open(), kept: [{ field: "headline", text: vestCopy.description, reason: "about_another_thing", quote: "denim", claims: [] }] };
+    expect(reviewed(elsewhere).map((problem) => problem.field)).toContain("description");
+  });
+
+  it("follows its hook when an earlier one is left out, and goes when its own is", () => {
+    const hooks = vestHooks.map((hook, index) => ({ ...hook, ...(index === 0 ? { on_screen_text: "Certified" } : {}), ...(index === 2 ? { primary_text_hook: "Swap the denim for a trail." } : {}) }));
+    const one = open({ primaryText: "It sits close. The rest is air.", description: "A vest for the long way home." }, hooks);
+    const kept = applyCorrections(one, reviewed(one), [{ id: "hook_3.primary_text_hook", keep: "about_another_thing", quote: "denim", text: "" }], VEST);
+    const result = pruned(kept, VEST);
+    expect(result.draft.hooks.map((hook) => hook.primary_text_hook)).toEqual([HOOKS[1].primary_text_hook, "Swap the denim for a trail."]);
+    expect(result.draft.kept).toHaveLength(1);
+    expect(pruned(result.draft, VEST).omitted).toEqual([]);
+    expect(pruned({ ...result.draft, hooks: result.draft.hooks.slice(0, 1) }, VEST).draft.kept).toEqual([]);
+  });
+});
+
 describe("what is still wrong is left out, and nothing else", () => {
   it("one sentence of the primary text", () => {
     const result = pruned(draft({ primaryText: "Handmade from solid oak. It is scratch-proof. The surface is scratch-resistant." }));

@@ -17,8 +17,12 @@
  * Version 2 (2026-12-27, after the live evaluation): a restricted claim is also found when it is told as a use or a story
  * ("straight from microwave to hand", "athletes pushed it through testing", "the size people reach for"), and words about
  * a prop or another product, the merchant's own option counts and short device names are no longer taken for claims.
+ *
+ * Version 3 (2026-12-27, performance step 3): the weight of what a container is sold with ("each jar holds 200 g of soy wax")
+ * is the merchant's figure and no load rating; a nation's craft ("Portuguese craftsmanship") is compared with where the
+ * product is made; and the model that corrects a line may keep an ordinary one, for a reason the code checks (claims.ts, `mayKeep`).
  */
-export const CREATIVE_RULES_VERSION = 2 as const;
+export const CREATIVE_RULES_VERSION = 3 as const;
 
 /**
  * Where a claim may rest. The first three are the merchant's own statements, most detailed first: when two disagree, the
@@ -247,6 +251,14 @@ export const IS_ELECTRICAL = claim(
 );
 /** Shopify categories in which "holds 20 kg" describes storage. Anywhere else, unknown included, it is a load rating. */
 export const LOAD_IS_A_CAPACITY = /^(?:Luggage & Bags|Office Supplies)(?: >|$)|\b(?:Household Storage|Storage & Organization)\b/i;
+/**
+ * "Each jar holds 200 g of scented soy wax": before the figure, a container that is sold with something in it; after it, what
+ * that is. A thing that is itself loaded by the customer (a shelf, a basket, a bag) is not one.
+ */
+export const SOLD_FILLED = /\b(?:jar|tin|tub|tube|sachet|packet|pouch|bottle|canister|carton|vial|candle)s?\s+(?:(?:that|which)\s+)?(?:holds?|holding)\s*$/i;
+export const FILLED_WITH = new RegExp(
+  "^\\s+of\\s+(?:(?!(?:and|or|with|for|in|on|to|that|which|from)\\b)[\\p{L}'-]+\\s+){0,4}?(?<contents>[\\p{L}'-]+)(?=\\s*(?:$|[.,;:!?)-]|(?:and|or|with|for|in|on|to|that|which|from|per|inside)\\b))", "iu",
+);
 
 // ── Named things ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -515,6 +527,8 @@ export const STYLED_WITH = /\b(?:pair(?:s|ed|ing)?|wear|worn|goes|match(?:es|ed)
 export const ABOUT_OTHERS = /(?:(?<=^|[.!?;:\n]\s*)(?:Most|Many|Some|Other|Ordinary|Typical|Regular|Conventional|Cheap)\s+(?!of\b|(?:days?|mornings?|nights?|evenings?|weekends?|weeks?|seasons?|times?|moments?|linen|cotton|leather|silk|wool)\b)|\b(?:contrast(?:ed|ing|s)?|compar(?:ed|ing)|as opposed|versus|vs\.?)\s+(?:(?:with|to|against)\s+)?(?!(?:the|this|our|its)\b))[^.;!?\n]*?(?=[.;!?\n]|,?\s+(?:but|yet|while|whereas|this|these|ours?|its?|it's|here)\b|\s-\s|$)/gi;
 /** Things a visual direction puts beside the product: "a clean velvet tray", "a backpack side pocket". */
 export const PROP = "(?:trays?|box(?:es)?|cases?|pouch(?:es)?|bags?|backpacks?|rucksacks?|totes?|suitcases?|purses?|wallets?|baskets?|bowls?|plates?|cups?|mugs?|glass(?:es)?|jars?|vases?|napkins?|blankets?|throws?|pillows?|cushions?|towels?|coats?|jackets?|blazers?|cardigans?|jumpers?|sweaters?|shirts?|t-?shirts?|tees?|jeans|trousers|pants|skirts?|dress(?:es)?|scar(?:f|ves)|belts?|hats?|gloves?|boots?|shoes?|sneakers?|trainers?|socks?|sandals?|chairs?|tables?|benches|bench|sofas?|rugs?|curtains?|cloths?|boards?|walls?|floors?|doors?|cars?|seats?)";
+/** Words for how a thing was made. In an ad they are said of the product, never of what stands beside it. */
+export const HOW_IT_IS_MADE = /\bhand[\s-]*\p{L}|batch|stitch|weld|rivet|dovetail|tenon|pressed|roasted|milled|machined|\bcut\b/iu;
 export const STYLED_CATEGORIES: readonly ClaimCategory[] = ["materials", "construction", "durability", "dimensions"];
 
 /**

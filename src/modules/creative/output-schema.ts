@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { responseContract, type ResponseContract } from "@/platform/ai/structured-output";
+import { KEEP_REASONS, type KeepReason } from "./claims";
 import type { CtaLabel } from "./cta";
 
 /**
@@ -87,7 +88,17 @@ export const HOOKS_CONTRACT: ResponseContract<{ creative_hooks: HookOutput[] }> 
   z.strictObject({ creative_hooks: hooks }),
 );
 
-/** The one correction of a brief: the new text of each field it was asked to correct, by the field's ID, and nothing else. */
-export const CORRECTIONS_CONTRACT: ResponseContract<{ corrections: Array<{ id: string; text: string }> }> = responseContract<{ corrections: Array<{ id: string; text: string }> }>(
-  z.strictObject({ corrections: z.array(z.strictObject({ id: z.string(), text: z.string() })) }),
+export interface Correction {
+  /** The field's ID, as it was asked. */
+  id: string;
+  /** "no", or why the line should stay as it is. Code decides whether the reason holds (claims.ts, `mayKeep`). */
+  keep: "no" | KeepReason;
+  /** The words the reason rests on. Empty for "no". */
+  quote: string;
+  /** The field's whole new text, always: it is used unless the line is kept. */
+  text: string;
+}
+/** The one correction of a brief: for each field it was asked about, its new text or a reason to keep it, and nothing else. */
+export const CORRECTIONS_CONTRACT: ResponseContract<{ corrections: Correction[] }> = responseContract<{ corrections: Correction[] }>(
+  z.strictObject({ corrections: z.array(z.strictObject({ id: z.string(), keep: oneOf(["no", ...KEEP_REASONS]), quote: z.string(), text: z.string() })) }),
 );

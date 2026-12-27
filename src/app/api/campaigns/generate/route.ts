@@ -655,9 +655,10 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
       assessment,
       // Task 6: the claim rules this version was checked under, and what each claim rests on.
       evidence: { ...(plan.kind === "package" ? { rulesVersion: EVIDENCE_RULES_VERSION } : {}), ...claimRecord(final.claims, evidenceAt(checkedAt), current, checkedAt) },
-      // Task 6: the fields the one correction was asked for, what had to be left out and why, and the words of the product's own
-      // title that no ad states. The brief shows the last two in plain words (lib/brief-omissions.ts).
-      corrections: { corrected: finished.corrected, omitted: [...finished.omitted, ...final.omitted], titleWords: restrictedTitleClaims(evidenceAt(checkedAt)).map(({ claim, category }) => ({ claim, category })) },
+      // Task 6: the fields the one correction was asked for, what had to be left out and why, the lines it kept with the reason
+      // code accepted (performance step 3), and the words of the product's own title that no ad states. The brief shows what
+      // was left out, and those words, in plain language (lib/brief-omissions.ts).
+      corrections: { corrected: finished.corrected, omitted: [...finished.omitted, ...final.omitted], kept: final.draft.kept ?? [], titleWords: restrictedTitleClaims(evidenceAt(checkedAt)).map(({ claim, category }) => ({ claim, category })) },
       // Task 6: which of the decisions above the models were given, by topic, and which this brief shows although they came
       // too late for the models. A reused audience and its hooks were written earlier, without them.
       decisionContext: {

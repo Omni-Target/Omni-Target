@@ -107,7 +107,7 @@ PILLAR 4: UNIVERSAL COPYWRITING MANDATES & CONSTRAINTS
 2. Creative Visual Grounding:
    - When an image is provided: Let it set the mood — form, color tones, and real-world setting.
    - When a video storyboard is provided: Write copy that complements motion, pacing, and dynamic on-screen transitions. Never refer to "this picture" or static imagery when a video storyboard is provided.
-   - Neither an image nor a video is a source: never state a material, feature or quality because it appears to be visible there, or because it is written there, such as on a label or packaging.
+   - Neither an image nor a video is a source: never state a material, feature or quality because it appears to be visible there, or because it is written there, such as on a label or packaging. Never suggest that another thing shown there, such as a tool or an accessory, comes with the product, unless the merchant says so.
 3. Sell the Outcome, Not the Specs:
    - Do not merely summarize the raw product description.
    - Pull 1 or 2 striking physical or material details that the merchant gives to anchor credibility, then sell how using, owning, or experiencing the product transforms daily life.
@@ -148,7 +148,7 @@ WHAT EACH FIELD HOLDS
 - primaryText: ${TEXT_LIMITS.primaryTextSentences.min} to ${TEXT_LIMITS.primaryTextSentences.max} punchy sentences. Sentence 1 hooks the moment or feeling. Sentence 2 grounds it in specific product details. Sentence 3 is an action or memorable truth.
 - description: Exactly 1 sentence of at most ${TEXT_LIMITS.descriptionWords} words. A specific physical detail that adds fresh information not repeated in the primary text.
 - cta: One of the available buttons.
-- copywriterNote: A single concise sentence explaining the strategic copywriting rationale for this specific product and audience (written like you're advising a busy e-commerce founder: no fluff or jargon, lead with why this angle, sensory grounding, or psychological tension converts in this market). Null when you have no specific rationale to give.
+- copywriterNote: A single concise sentence explaining the strategic copywriting rationale for this specific product and audience (written like you're advising a busy e-commerce founder: no fluff or jargon, lead with why this angle, sensory grounding, or psychological tension converts in this market). Write only about the product and the words of the ad: nothing about the campaign, its test or its budget, and nothing about what people in this market know, own or have tried, unless the merchant says it. Null when you have no specific rationale to give.
 - angleUsed: One sentence naming the primary psychological angle and lead claim this copy centres on (e.g. 'First-time buyer confidence: pull-on fit with no sizing anxiety' or 'Material truth: hand-beaded cowrie shell hem as the hero sensory detail'). The hooks engine reads this to ensure its 3 hooks cover genuinely different territory.`;
 
 /** The copy step's system prompt as sent. One constant, so the prompt version the package records is the gateway's. */

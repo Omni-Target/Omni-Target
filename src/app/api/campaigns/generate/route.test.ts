@@ -210,7 +210,7 @@ const DEMOGRAPHICS = { gender: "All", age_min: 25, age_max: 44, demographic_just
 const targetingWith = (changes: Record<string, unknown>) => json({ demographics: DEMOGRAPHICS, creative_hooks: HOOKS, ...changes });
 const TARGETING = targetingWith({});
 /** The answer to the one correction: the new text of each field, by its ID. */
-const corrected = (fields: Record<string, string>) => json({ corrections: Object.entries(fields).map(([id, text]) => ({ id, text })) });
+const corrected = (fields: Record<string, string>) => json({ corrections: Object.entries(fields).map(([id, text]) => ({ id, keep: "no", quote: "", text })) });
 /** A whole hook as corrected fields. */
 const rewritten = (number: number, hook: (typeof HOOKS)[number]) => ({
   [`hook_${number}.on_screen_text`]: hook.on_screen_text, [`hook_${number}.primary_text_hook`]: hook.primary_text_hook, [`hook_${number}.visual_cue`]: hook.visual_cue,
@@ -446,6 +446,50 @@ describe("fault injection on the targeting and hooks steps", () => {
   });
 });
 
+describe("a line the correction keeps (performance step 3)", () => {
+  const DENIM = "Works as easily with denim as with bare ankles.";
+  const answered = (id: string, keep: string, quote: string, text: string) => json({ corrections: [{ id, keep, quote, text }] });
+
+  it("is saved exactly as written, charged once, and the brief records why; the model is told when it may", async () => {
+    const result = await generate([copyWith({ description: DENIM }), TARGETING, answered("description", "about_another_thing", "denim", "Easy to wear.")]);
+    expect(result.status).toBe(200);
+    expect(trail()).toEqual([["copy", 1, "claims_unsupported"], ["targeting", 1, "ok"], ["copy_retry", 1, "ok"]]);
+    expect(commit).toHaveBeenCalledTimes(1);
+    const { p_copy, p_context } = commit.mock.calls[0][0];
+    expect(p_copy.description).toBe(DENIM);
+    expect(p_context.corrections).toMatchObject({
+      corrected: [{ field: "description", ruleIds: ["claim_materials"] }], omitted: [],
+      kept: [{ field: "description", text: DENIM, reason: "about_another_thing", quote: "denim", claims: [{ claim: "denim", category: "materials" }] }],
+    });
+    // It rests on nothing the merchant said, and the brief does not pretend that it does.
+    expect(JSON.stringify(p_context.evidence.mapping)).not.toMatch(/denim/i);
+    expect(promptOf(model.calls[2])).toContain("You may keep this one");
+    expect(JSON.stringify(model.calls[2].body.system)).toContain("code checks the reason, and uses your text when it does not hold");
+  });
+
+  it.each<[string, string, string]>([
+    ["a restricted claim", "Certified for denim days.", "claim_certification"],
+    ["demand", "The pair people keep coming back for, over denim.", "claim_demand"],
+    ["a price", "Yours for $40, over denim.", "claim_price"],
+    ["a policy", "Free returns within 30 days, denim or not.", "claim_store_policy"],
+  ])("%s is never kept: the line is left out, and the rest is saved", async (_label, description, rule) => {
+    const result = await generate([copyWith({ description }), TARGETING, answered("description", "about_another_thing", "denim", "")]);
+    expect(result.status).toBe(200);
+    expect(promptOf(model.calls[2])).not.toContain("You may keep this one");
+    const { p_copy, p_context } = commit.mock.calls[0][0];
+    expect(p_copy).toMatchObject({ headline: COPY.headline, description: "" });
+    expect(p_context.corrections.kept).toEqual([]);
+    expect(p_context.corrections.omitted).toMatchObject([{ field: "description", ruleIds: expect.arrayContaining([rule]) }]);
+  });
+
+  it("a reason that does not hold gives way to the corrected text", async () => {
+    await generate([copyWith({ description: DENIM }), TARGETING, answered("description", "merchant_says_it", "goes with denim", "Easy to wear.")]);
+    const { p_copy, p_context } = commit.mock.calls[0][0];
+    expect(p_copy.description).toBe("Easy to wear.");
+    expect(p_context.corrections.kept).toEqual([]);
+  });
+});
+
 describe("the approved text limits (Task 5; I3)", () => {
   const LONG_HEADLINE = copyWith({ headline: "Wide-leg linen pants that are made to move with you" });
   const failedRules = () => records.rows.map((row) => row.failed_rule_ids);
@@ -518,6 +562,12 @@ describe("the approved text limits (Task 5; I3)", () => {
 });
 
 describe("the writer's note (Task 5; D7)", () => {
+  it("is asked for the product and the ad's words, never the campaign, its test or what a market's people know (performance step 3)", async () => {
+    await generate([copyWith({ copywriterNote: "Lab tested." }), TARGETING, corrected({ copywriterNote: "Leads on the cut." })]);
+    expect(JSON.stringify(model.calls[0].body.system)).toContain("nothing about the campaign, its test or its budget, and nothing about what people in this market know, own or have tried, unless the merchant says it");
+    expect(promptOf(model.calls[2])).toContain("with nothing about the campaign, its test or its budget, or about what people in this market know, own or have tried");
+  });
+
   it.each([null, "", "  "])("a note of %j is saved as null: nothing is written in its place", async (copywriterNote) => {
     const result = await generate([copyWith({ copywriterNote }), TARGETING]);
     expect(result.status).toBe(200);
@@ -714,7 +764,7 @@ describe("the product is the server's, found by its Shopify ID (Phase 6, task 4;
     // The brief names its package, and maps each claim, on every surface, to the facts that support it (task 6).
     expect(args.p_context.evidencePackage).toEqual({ sha256, schemaVersion: 1, capturedAt: pkg.captured_at });
     const { mapping, ...evidence } = args.p_context.evidence;
-    expect(evidence).toEqual({ rulesVersion: 1, claimRulesVersion: 2, currentSources: null, offerValidUntil: null });
+    expect(evidence).toEqual({ rulesVersion: 1, claimRulesVersion: 3, currentSources: null, offerValidUntil: null });
     expect(new Set(mapping.map((claim: { surface: string }) => claim.surface))).toEqual(new Set(["headline", "primary_text", "description", "writers_note", "hook_on_screen_text", "hook_primary_text", "hook_visual_direction"]));
     expect(mapping.map((claim: { claim: string }) => claim.claim.toLowerCase())).toEqual(expect.arrayContaining(["linen", "hand-beaded"]));
     for (const claim of mapping) expect(claim).toMatchObject({ route: "catalogue", fact_ids: ["product.description"], source_label: "From your Shopify product data" });
@@ -1053,7 +1103,7 @@ describe("what the brief claims (Phase 6, task 6)", () => {
     mirror.source.mockImplementation(store());
     expect((await generate([saying("Take 20% off."), TARGETING])).status).toBe(200);
     const { evidence } = commit.mock.calls[0][0].p_context;
-    expect(evidence).toMatchObject({ claimRulesVersion: 2, offerValidUntil: ENDS, currentSources: { offers: [{ value: { kind: "percentage", percent: 20 }, valid_until: ENDS }], policies: [] } });
+    expect(evidence).toMatchObject({ claimRulesVersion: 3, offerValidUntil: ENDS, currentSources: { offers: [{ value: { kind: "percentage", percent: 20 }, valid_until: ENDS }], policies: [] } });
     expect(evidence.mapping).toContainEqual(expect.objectContaining({ category: "offer", route: "discount", valid_until: ENDS }));
   });
 
@@ -1107,7 +1157,7 @@ describe("what the brief claims (Phase 6, task 6)", () => {
     campaigns.versions = [{ attempt_number: 1, evidence_package_sha256: null, brief_data: { productName: PRODUCT } }];
     expect((await generate([copyWith({ cta: "Learn More" }), TARGETING], variation())).status).toBe(200);
     const { evidence } = commit.mock.calls[0][0].p_context;
-    expect(evidence).toMatchObject({ claimRulesVersion: 2, currentSources: null, offerValidUntil: null });
+    expect(evidence).toMatchObject({ claimRulesVersion: 3, currentSources: null, offerValidUntil: null });
     expect(evidence).not.toHaveProperty("rulesVersion");
     expect(evidence.mapping).toContainEqual(expect.objectContaining({ category: "materials", fact_ids: ["snapshot.description"] }));
     commit.mockClear();
@@ -1618,7 +1668,11 @@ describe("the merchant's photo or video (generation performance)", () => {
     expect(blocks.map(({ cache_control }) => Boolean(cache_control))).toEqual([...Array(9).fill(false), true, false]);
     // Creative context, never proof of a claim: said with the frames, and in the standing rules.
     expect(blocks[10].text).toContain("A video is not a source");
-    expect(JSON.stringify(model.calls[0].body.system)).toContain("Neither an image nor a video is a source");
+    const system = JSON.stringify(model.calls[0].body.system);
+    expect(system).toContain("Neither an image nor a video is a source");
+    // A tool in the footage does not come with the product (performance step 3).
+    expect(blocks[10].text).toContain("Another thing it shows, such as a tool or an accessory, does not come with the product unless the merchant says so");
+    expect(system).toContain("Never suggest that another thing shown there, such as a tool or an accessory, comes with the product, unless the merchant says so");
     const { timings } = commit.mock.calls[0][0].p_context;
     expect(timings).toMatchObject({ visuals: { kind: "video", sent: 10 }, busy: { media: { count: 10 } } });
     expect(Object.keys(timings.stages)).toContain("media");
