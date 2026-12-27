@@ -140,7 +140,7 @@ describe("the offline evaluation of merchant-led generation", () => {
       expected.notice.forEach((line, index) => expect(notice[index]).toMatch(line));
     } else if (!expected.corrected) expect(notice).toEqual([]);
     // Whatever happened, the brief that is left breaks no rule.
-    expect(reviewBrief(result.draft, rulesFor(product)).problems.filter((problem) => !problem.length)).toEqual([]);
+    expect(reviewBrief(result.draft, rulesFor(product)).problems.filter((problem) => !problem.mild)).toEqual([]);
   });
 
   it("refuses a brief that has nothing left to say, and never for the title alone", () => {

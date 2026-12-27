@@ -25,6 +25,7 @@ import { TEXT_LIMITS } from "@/modules/creative/structure";
 import { CLAIM_GUIDANCE } from "@/modules/creative/claim-rules";
 import type { ClaimEvidence } from "@/modules/creative/claims";
 import { applyCorrections, correctionRequest, openDraft, pruneBrief, reviewBrief, reviewOutcome, type BriefDraft, type BriefRules, type Omission } from "./campaigns/brief-repair";
+import { DEFAULT_BRAND_VOICE, renderBrandVoice } from "@/modules/creative/brand-voice";
 import { pricePosition, renderCampaign, renderDecisions, renderMetaRules, renderNameRule, renderProductFacts, statableOffers, type BriefContext } from "./campaigns/brief-context";
 
 // Model access goes through @/platform/ai/gateway (Phase 6, task 3). Every step here answers in structured JSON, checked by
@@ -121,7 +122,7 @@ Under Meta's 2026 Advantage+ system:
 1. Seed Suggestions Only: Any interest or demographic input provided to Meta's Ads Manager serves solely as a "seed suggestion" for initial delivery. It is never a hard constraint or exclusionary boundary once conversion signals begin registering.
 2. Hard Boundaries: Location, minimum age, and language are the ONLY remaining hard constraints respected by the delivery system.
 3. Behavior Tags Exclusion: Manual behavioral tags (e.g. "Engaged Shoppers", "Frequent Travelers") are soft suggestions already internalized by Meta's algorithmic graph. Do NOT output behavioral tags.
-4. Creative IS Targeting: In 2026, creative assets — the visual cue, the on-screen overlay text, and the opening primary text hook — do 100% of the audience segmentation work that manual interest stacking used to do. The creative itself filters, attracts, and converts the exact right prospective customer.
+4. Creative IS Targeting: In 2026, creative assets (the visual cue, the on-screen overlay text and the opening primary text hook) do 100% of the audience segmentation work that manual interest stacking used to do. The creative itself filters, attracts, and converts the exact right prospective customer.
 5. Locations and Interests Are Not Yours to Choose: Omnitarget takes locations from the product's recorded orders and Shopify's market and shipping settings, and interests from Meta's own verified targeting options. Never name a city, region, country, or interest in any field, and never assume where buyers are.
 
 ═══════════════════════════════════════════════════════════════════
@@ -341,7 +342,7 @@ async function generateRawTargetingProfile(
 - Price: ${targetProductPrice}
 - Catalogue claims recorded in Shopify metafields and metaobjects: ${catalogClaims}
 - Options: ${rules.evidence.merchant.filter(({ source, text }) => source === "title" && text !== rules.evidence.title).map(({ text }) => text).join(", ") || "None"}
-${[renderNameRule(rules.evidence), renderMetaRules(rules.meta)].filter(Boolean).join("\n")}
+${[renderNameRule(rules.evidence), renderMetaRules(rules.meta), renderBrandVoice(rules.voice ?? DEFAULT_BRAND_VOICE)].filter(Boolean).join("\n")}
 ${writing ? `${renderCampaign(writing.context.campaign)}\n\n${renderDecisions(writing.context.decisions)}\n` : ""}
 Product Performance & Customer Entry Signals:
 - Role in Store: ${productRole}
@@ -375,7 +376,7 @@ Instructions for this generation:
 5. Marketing Context Awareness: Note the merchant's Shopify Marketing History. If the merchant has no prior paid ad spend recorded, guide the founder on respecting the initial 7-day learning phase and establishing baseline metrics. If the store has previously run paid campaigns, tailor the recommendations to build upon and scale their past acquisition channels.
 6. Evidence Boundary: First-order, high-spend, repeat, and return metrics are internal planning evidence. Do not turn them into customer-facing ad claims, guarantees, or predictions of Meta performance. Feature only this target product in the brief.
 7. No Locations or Interests: Do not suggest where to advertise or which interests to target; Omnitarget decides both from recorded orders and Meta's verified targeting options.
-${excludedAngle ? `8. ANGLE EXCLUSION — CRITICAL: The ad copy for this campaign has already been written and leads on this primary angle: "${excludedAngle}". None of your 3 creative hooks may centre on this claim as their primary hook. Your hooks must be genuinely additive — covering psychological territory the copy does not. A founder seeing copy and hooks that all say the same thing loses confidence in both.` : ""}
+${excludedAngle ? `8. ANGLE EXCLUSION (CRITICAL): The ad copy for this campaign has already been written and leads on this primary angle: "${excludedAngle}". None of your 3 creative hooks may centre on this claim as their primary hook. Your hooks must be genuinely additive: they cover psychological territory the copy does not. A founder seeing copy and hooks that all say the same thing loses confidence in both.` : ""}
 Generate a high-converting Advantage+ campaign brief for "${targetProductTitle}" following all rules in the system prompt.`;
 
   try {
@@ -520,7 +521,7 @@ export async function finishBrief(answer: BriefDraft, writing: BriefWriting, run
         system: CORRECTION_SYSTEM,
         messages: [{
           role: "user",
-          content: [renderProductFacts(rules.evidence), renderNameRule(rules.evidence), renderMetaRules(rules.meta), renderCampaign(writing.context.campaign), correctionRequest(first, problems)].filter(Boolean).join("\n\n"),
+          content: [renderProductFacts(rules.evidence), renderNameRule(rules.evidence), renderMetaRules(rules.meta), renderBrandVoice(rules.voice ?? DEFAULT_BRAND_VOICE), renderCampaign(writing.context.campaign), correctionRequest(first, problems)].filter(Boolean).join("\n\n"),
         }],
         output: CORRECTIONS_CONTRACT,
       }, run);
@@ -570,6 +571,7 @@ export async function generateCreativeHooksOnly(
         `Category: ${product.product_type || "unspecified"}\nTags (internal labels, never product facts): ${(product.tags || []).join(", ") || "none"}`,
         renderNameRule(rules.evidence),
         renderMetaRules(rules.meta),
+        renderBrandVoice(rules.voice ?? DEFAULT_BRAND_VOICE),
         renderCampaign(writing.context.campaign),
         renderDecisions(writing.context.decisions),
         excludedAngle ? `Ad copy already leads with: ${excludedAngle}. Make the three hooks additive.` : "",

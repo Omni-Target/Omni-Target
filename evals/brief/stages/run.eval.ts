@@ -45,6 +45,7 @@ vi.mock("@/modules/policy/service", async () => {
 vi.mock("@/modules/intelligence/repository", () => ({ shopAssessmentContext: async () => ({ context: null }) }));
 // What the route reads at once, without a database: the snapshot and the credits as above. Economics and the assessment are given.
 vi.mock("@/modules/workspaces/current", () => ({ currentWorkspaceFor: async () => ({ workspace_id: "eval-workspace", status: "active", shop_domain: "eval.invalid" }) }));
+vi.mock("@/modules/workspaces/brand-voice", async () => ({ brandVoiceFor: async () => (await import("@/modules/creative/brand-voice")).DEFAULT_BRAND_VOICE }));
 vi.mock("@/lib/campaigns/brief-reads", async () => {
   const { loadStoreInsights } = await import("@/modules/insights/read");
   const { creditStatusFor } = await import("@/modules/credits/ledger");

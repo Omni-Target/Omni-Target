@@ -62,6 +62,8 @@ vi.mock("@/modules/economics/brief-run", () => ({
 // The reads the route begins early are plain database reads: here they answer nothing, and the two services decide.
 const early = vi.hoisted(() => ({ shopKey: vi.fn(), economics: vi.fn(), readiness: vi.fn(), guidance: vi.fn(), given: {} as Record<string, unknown> }));
 vi.mock("@/modules/workspaces/current", () => ({ currentWorkspaceFor: preflight.workspace }));
+const brand = vi.hoisted(() => ({ voice: vi.fn() }));
+vi.mock("@/modules/workspaces/brand-voice", () => ({ brandVoiceFor: brand.voice }));
 vi.mock("@/modules/ingestion/repository", () => ({ shopKeyFor: early.shopKey }));
 vi.mock("@/modules/economics/service", () => ({ readEconomics: early.economics }));
 vi.mock("@/modules/intelligence/assessment-service", () => ({
@@ -116,6 +118,7 @@ import sharp from "sharp";
 import { POST } from "./route";
 import { isDefinitiveGenerationResponse } from "@/lib/campaigns/pending-generation";
 import { STEP_CONFIG } from "@/platform/ai/models";
+import { DEFAULT_BRAND_VOICE } from "@/modules/creative/brand-voice";
 import { buildEvidencePackage, parseStoredPackage, sealEvidencePackage, type EvidenceSource } from "@/modules/briefs/evidence-package/build";
 import { canonicalJson } from "@/modules/briefs/evidence-package/canonical";
 import { REMOVED_REQUEST_FIELDS } from "@/modules/briefs/evidence-package/request";
@@ -262,6 +265,7 @@ beforeEach(() => {
   preflight.credits.mockReset().mockResolvedValue({ workspaceId: WORKSPACE, isUnlimited: false, balance: 3 });
   preflight.receipt.mockReset().mockResolvedValue(null);
   preflight.insights.mockReset().mockImplementation(async () => ({ connected: true, shopDomain: "kasa.myshopify.com", shopKey: shop.key, data: current.snapshot, computedAt: current.computedAt, grantedScopes: [] }));
+  brand.voice.mockReset().mockResolvedValue(DEFAULT_BRAND_VOICE);
   early.shopKey.mockReset().mockImplementation(async () => shop.key);
   early.economics.mockReset().mockResolvedValue({});
   early.readiness.mockReset().mockImplementation(() => ({ shop: Promise.resolve({ context: null, policies: null }) }));
@@ -468,6 +472,73 @@ describe("fault injection on the targeting and hooks steps", () => {
       for (const index of kept) expect(hooks[index]).toEqual(HOOKS[index]);
       expect(hooks[number - 1]).toMatchObject({ on_screen_text: replacement.on_screen_text });
     }
+  });
+});
+
+describe("the workspace's brand voice (task 9)", () => {
+  const VOICE = { emDashesAllowed: false, avoidedWords: ["effortless"], defaultTone: "Minimal & Editorial" };
+  const saved = () => commit.mock.calls[0][0];
+
+  it("is read for the user's own workspace, and every step that writes is told it", async () => {
+    brand.voice.mockResolvedValue(VOICE);
+    const result = await generate([copyWith({ description: "Effortless wide-leg linen pants" }), TARGETING, corrected({ description: COPY.description })]);
+    expect(result.status).toBe(200);
+    expect(brand.voice.mock.calls).toEqual([[WORKSPACE]]);
+    expect(model.calls).toHaveLength(3);
+    for (const call of model.calls) {
+      expect(promptOf(call)).toContain("use no em-dash");
+      expect(promptOf(call)).toContain('Words this brand never uses. Leave them out of every text a customer reads: \\"effortless\\".');
+      expect(promptOf(call)).toContain("Tone: Minimal & Editorial");
+      expect(JSON.stringify(call.body.system)).not.toMatch(/effortless\\"\./);
+    }
+    expect(promptOf(model.calls[2])).toContain("which this brand never uses");
+    expect(trail()).toEqual([["copy", 1, "style_rules_failed"], ["targeting", 1, "ok"], ["copy_retry", 1, "ok"]]);
+    expect(saved().p_copy.description).toBe(COPY.description);
+    expect(saved().p_context.corrections).toMatchObject({ corrected: [{ field: "description", ruleIds: ["voice_avoided_word"] }], omitted: [] });
+    expect(saved().p_context.brandVoice).toEqual({ version: 1, ...VOICE, tone: "Minimal & Editorial" });
+    expect(saved().p_campaign.tone_preference).toBe("Minimal & Editorial");
+  });
+
+  it("the tone chosen for a brief comes first, and \"Let AI decide\" leaves it to the workspace", async () => {
+    brand.voice.mockResolvedValue(VOICE);
+    const body = { requestId: REQUEST_ID, brandName: "KASA", productId: PRODUCT_ID };
+    await generate([GOOD_COPY, TARGETING], { ...body, tonePreference: "Bold & Direct" });
+    expect(saved().p_campaign.tone_preference).toBe("Bold & Direct");
+    commit.mockClear();
+    await generate([GOOD_COPY, TARGETING], { ...body, tonePreference: "Let AI decide" });
+    expect(saved().p_campaign.tone_preference).toBe("Minimal & Editorial");
+  });
+
+  it("under the defaults no em-dash reaches the copy or the hooks, and none costs a model call", async () => {
+    const result = await generate([
+      copyWith({ headline: "Wide-leg linen \u2014 made to move", primaryText: `${PRODUCT} are wide-leg linen pants \u2014 finished by hand. They carry hand-beaded cowrie details.`, copywriterNote: "Leads on the cut \u2014 and the beadwork." }),
+      targetingWith({ creative_hooks: hooksWith({ on_screen_text: "Room \u2014 in every step.", visual_cue: "Open wide \u2014 the cut in motion." }) }),
+    ]);
+    expect(result.status).toBe(200);
+    expect(trail().map(([step]) => step)).toEqual(["copy", "targeting"]);
+    expect(saved().p_copy.headline).toBe("Wide-leg linen, made to move");
+    expect(JSON.stringify([saved().p_copy, saved().p_context.aiInsights.creative_hooks])).not.toContain("\u2014");
+  });
+
+  it("a workspace that allows em-dashes keeps them", async () => {
+    brand.voice.mockResolvedValue({ ...VOICE, emDashesAllowed: true });
+    await generate([copyWith({ headline: "Wide-leg linen \u2014 made to move" }), TARGETING]);
+    expect(saved().p_copy.headline).toBe("Wide-leg linen \u2014 made to move");
+    expect(promptOf(model.calls[0])).not.toContain("use no em-dash");
+  });
+
+  it("settings that cannot be read end the request before a model call: nothing is saved or charged", async () => {
+    brand.voice.mockRejectedValue(new Error("workspace_brand_voice could not be read"));
+    const result = await generate([GOOD_COPY, TARGETING]);
+    expect(result.status).toBe(500);
+    expect(model.calls).toHaveLength(0);
+    expect(commit).not.toHaveBeenCalled();
+  });
+
+  it("a product the Meta gate refuses stays refused, whatever the brand voice", async () => {
+    brand.voice.mockResolvedValue(VOICE);
+    policy.results = [assessed({ decision: "withhold" })];
+    expectRefusedBeforeModels(await generate([GOOD_COPY, TARGETING]), "policy_withheld", 409);
   });
 });
 

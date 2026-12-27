@@ -28,6 +28,8 @@ export interface CopyPromptInput {
   nameRule: string;
   /** What Meta's rules ask of this product's ad; empty or absent when they ask nothing. */
   metaRules?: string;
+  /** The workspace's brand voice, as instructions. */
+  voiceRules?: string;
   tags: string[];
   /** "key: value" per catalogue claim. */
   catalogueClaims: string[];
@@ -59,6 +61,8 @@ export interface BriefSettings {
   decisions: readonly Decision[] | null;
   nameRule: string;
   metaRules?: string;
+  /** The workspace's brand voice, as instructions. */
+  voiceRules?: string;
 }
 
 const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
@@ -108,6 +112,7 @@ export function copyPromptInputFromPackage(
     decisions: settings.decisions,
     nameRule: settings.nameRule,
     metaRules: settings.metaRules,
+    voiceRules: settings.voiceRules,
     tags: pkg.context.tags.value,
     catalogueClaims: facts.filter((f) => f.kind === "catalogue_claim").map((f) => `${f.key}: ${f.text}`),
     storeCountry: countryName(pkg.context.store_country.value),
@@ -147,7 +152,7 @@ Product: ${input.productTitle}
 Shopify product description: ${input.description || "None recorded"}
 Shopify catalogue claims (the merchant's own Shopify product data): ${input.catalogueClaims.join("; ") || "None recorded"}
 Shopify catalog tags (internal merchant labels, never state them as product facts): ${input.tags.join(", ") || "None recorded"}
-${input.merchantDescription ? `Merchant's notes for this brief (their own words, and as good a source as the Shopify description): ${input.merchantDescription}\n` : ""}${input.nameRule ? `${input.nameRule}\n` : ""}${input.metaRules ? `${input.metaRules}\n` : ""}
+${input.merchantDescription ? `Merchant's notes for this brief (their own words, and as good a source as the Shopify description): ${input.merchantDescription}\n` : ""}${input.nameRule ? `${input.nameRule}\n` : ""}${input.metaRules ? `${input.metaRules}\n` : ""}${input.voiceRules ? `${input.voiceRules}\n` : ""}
 Store Primary Country: ${input.storeCountry || "Unknown"}
 Top Customer Locations: ${locations}
 Product Price: ${input.price || "Unknown"}
@@ -173,13 +178,13 @@ ${input.channelGuidance ? `${input.channelGuidance}\n` : ""}${input.geographicGu
 
   Before writing a single word of copy, silently assess two things:
   1. What is this image primarily communicating? (e.g. product in use or on a person, craft detail or texture close-up, lifestyle or setting context, scale and form, flat lay or product-only shot)
-  2. What does this image NOT show — and therefore what must the copy carry?
+  2. What does this image NOT show, and what must the copy therefore carry?
 
   Your copy and the image must never be doing the same job:
   - If the image shows the product in use or on a model/person → copy sells the experience of using/owning it, the occasion or friction it unlocks, or the one physical detail that earns it a place in someone's daily life or routine. Never describe the shape the eye can already see.
-  - If the image shows craft detail, texture, or a close-up → copy sells the identity and transformation — who the customer becomes, what moment this product is made for.
-  - If the image shows a lifestyle, dynamic, or editorial context → copy anchors to product truth — what it is made of, what specific physical detail makes this product worth buying, what distinguishes it from anything else.
-  - If the image is a flat lay, product-only, or white-background shot → copy sells the transformation — what changes for the person who owns this, what problem it solves, what feeling, utility, or elevation it creates in real-world use.
+  - If the image shows craft detail, texture, or a close-up → copy sells the identity and transformation: who the customer becomes, what moment this product is made for.
+  - If the image shows a lifestyle, dynamic, or editorial context → copy anchors to product truth: what it is made of, what specific physical detail makes this product worth buying, what distinguishes it from anything else.
+  - If the image is a flat lay, product-only, or white-background shot → copy sells the transformation: what changes for the person who owns this, what problem it solves, what feeling, utility, or elevation it creates in real-world use.
 
   In every case: never describe what the eye already sees. ${MERCHANT_WORDS_ONLY} An image alone is not a source.`
       : "";
@@ -197,11 +202,11 @@ ${input.channelGuidance ? `${input.channelGuidance}\n` : ""}${input.geographicGu
       : "";
 
   const newLaunch = input.newLaunch
-    ? `NEW LAUNCH BRIEF: This product has sold fewer than 3 units in the store's recorded orders — sell the sensory design and utility, not the track record.
+    ? `NEW LAUNCH BRIEF: This product has sold fewer than 3 units in the store's recorded orders. Sell the sensory design and utility, not the track record.
   CRITICAL for New Launches:
   - Lead with the form, materials, finish and daily use as the merchant describes them.
-  - Ban generic announcement clichés like "Introducing...", "The [Product] is here", or "First look — see it before it's part of everyone's rotation".
-  - NEVER use social proof phrases like "loved by thousands", "our best-seller", or "customers say" — there is no purchase history to back this up.
+  - Ban generic announcement clichés like "Introducing...", "The [Product] is here", or "First look: see it before it's part of everyone's rotation".
+  - NEVER use social proof phrases like "loved by thousands", "our best-seller", or "customers say": there is no purchase history to back this up.
   - NEVER use scarcity tactics like "selling fast" or "only X left".
   - Sell why this product solves a real customer friction or elevates a daily routine (e.g. effortless daily use, refined finish, versatile application from morning to night).`
     : "";
