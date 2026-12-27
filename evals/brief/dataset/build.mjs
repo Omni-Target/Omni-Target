@@ -6,7 +6,11 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { DATASET_VERSION } from "../config.mjs";
 
-const SYNTHETIC_PATH = new URL("./synthetic-cases.json", import.meta.url);
+/** The committed sets, by name. Only the common one is joined by the staging catalogue, so a probe never enters its figures. */
+const DATASETS = {
+  common: new URL("./synthetic-cases.json", import.meta.url),
+  "task6-probes": new URL("./task6-probes.json", import.meta.url),
+};
 
 function evidenceText(product) {
   return [
@@ -35,15 +39,17 @@ function normaliseCase(raw, defaults, kind) {
  */
 
 /**
- * The common dataset: the committed synthetic cases, then the local staging catalogue cases when present.
- * @param {{ stagingPath?: string, includeStaging?: boolean }} [options]
+ * The common dataset: the committed synthetic cases, then the local staging catalogue cases when present. Or, by name (the
+ * run and score stages take EVAL_DATASET), a committed set of probes alone.
+ * @param {{ stagingPath?: string, includeStaging?: boolean, dataset?: string }} [options]
  * @returns {EvalCase[]}
  */
-export function loadCases({ stagingPath, includeStaging = true } = {}) {
-  const synthetic = JSON.parse(readFileSync(SYNTHETIC_PATH, "utf8"));
+export function loadCases({ stagingPath, includeStaging = true, dataset = process.env.EVAL_DATASET || "common" } = {}) {
+  if (!Object.hasOwn(DATASETS, dataset)) throw new Error(`unknown dataset "${dataset}"`);
+  const synthetic = JSON.parse(readFileSync(DATASETS[dataset], "utf8"));
   if (synthetic.dataset_version !== DATASET_VERSION) throw new Error(`dataset version ${synthetic.dataset_version} is not ${DATASET_VERSION}`);
   const cases = synthetic.cases.map((raw) => normaliseCase(raw, synthetic.default_store, "synthetic"));
-  if (includeStaging && stagingPath && existsSync(stagingPath)) {
+  if (dataset === "common" && includeStaging && stagingPath && existsSync(stagingPath)) {
     const staging = JSON.parse(readFileSync(stagingPath, "utf8"));
     if (staging.dataset_version !== DATASET_VERSION) throw new Error("staging fixtures were extracted for another dataset version");
     for (const shop of staging.shops) {
@@ -116,7 +122,7 @@ export function evidenceSourceFor(evalCase, { workspaceId, shopKey }) {
     shop: { shop_key: shopKey, shopify_shop_id: null, myshopify_domain: "eval.invalid" },
     product: {
       shopify_id: id, title: product.name, handle: null, status: "ACTIVE", product_type: product.product_type || null, vendor: null,
-      category: null, category_id: null, tags: product.tags ?? [], description_excerpt: product.description || null,
+      category: product.category ?? null, category_id: null, tags: product.tags ?? [], description_excerpt: product.description || null,
       description_truncated: false, is_gift_card: false, published_at: CATALOGUE_TIME, shopify_created_at: CATALOGUE_TIME,
       ...times, fields_version: 3, online_store_url: `https://eval.invalid/products/${id}`,
     },

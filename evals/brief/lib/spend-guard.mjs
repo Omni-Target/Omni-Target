@@ -38,6 +38,7 @@ export function createSpendGuard({ journalPath, lockPath = `${journalPath}.lock`
   return {
     init: (payload) => run("init", payload),
     status: () => run("status", {}),
+    allocate: (payload) => run("allocate", payload),
     startRun: (payload) => run("run_start", payload),
     reserve: (payload) => run("reserve", payload),
     settle: (payload) => run("settle", payload),

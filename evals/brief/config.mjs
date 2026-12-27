@@ -5,7 +5,8 @@ export const DATASET_VERSION = "phase6-brief-v1";
 // task4: the run stage sends the task 4 request (productId; the description as the merchant's notes), not product facts.
 // task5: the four steps answer in structured JSON, and the case's product is published, so it qualifies for Shop Now.
 // task6: the merchant-led prompts, one correction for the copy and the hooks together, and claims checked by the app.
-export const EVAL_CONFIG_VERSION = "phase6-task6-v1";
+// task6-v2: the same request and dataset, with claim rules 2 and the prompt wording that goes with them.
+export const EVAL_CONFIG_VERSION = "phase6-task6-v2";
 
 // D4 and D12: hard limits, in micro-US-dollars (1 USD = 1,000,000).
 export const MICROS_PER_USD = 1_000_000;
@@ -15,6 +16,8 @@ export const TASK_ALLOCATIONS_MICROS = Object.freeze({
   task2: 10 * MICROS_PER_USD,
   task5: 5 * MICROS_PER_USD,
   task6: 10 * MICROS_PER_USD,
+  // The repeat of Check B and its probes: $5 for both together, retries included (product owner, 2026-12-27).
+  task6_repeat: 5 * MICROS_PER_USD,
   task9: 5 * MICROS_PER_USD,
   task10: 5 * MICROS_PER_USD,
   task11: 50 * MICROS_PER_USD,

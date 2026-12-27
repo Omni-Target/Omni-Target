@@ -1672,7 +1672,7 @@ An independent audit of PR #96 found four issues. This records what was changed 
 
 | Part | Where |
 |---|---|
-| The rule table, detectors and prompt guidance, `CREATIVE_RULES_VERSION = 1` | `src/modules/creative/claim-rules.ts` |
+| The rule table, detectors and prompt guidance, `CREATIVE_RULES_VERSION = 2` (1 until the quality follow-up below) | `src/modules/creative/claim-rules.ts` |
 | Reading text: statements, negation, figures and units | `src/modules/creative/claim-text.ts` |
 | Checking claims and mapping each to what it rests on | `src/modules/creative/claims.ts` |
 | What the merchant said, current offers and policies, and the saved record | `src/modules/briefs/evidence-package/claim-evidence.ts` |
@@ -1935,6 +1935,52 @@ Under the first version of this PR, 15 passed unchanged and the other 38 depende
 | `pnpm build`, full unit and database suites | Left to CI on the pull request |
 
 Passing tests show that the rules and the flow do what this section says. They do not show that the briefs are better: that needs the live evaluation, whose results follow.
+
+#### Rules version 2: the quality follow-up (2026-12-27; no migration)
+
+Check B found two problems: a restricted statement passed when it was said another way, and about a quarter of the corrections changed text that was already faithful. This corrects both. The categories, their sources and the D8 limits are the same as in version 1.
+
+**Now found:**
+
+| What passed or was invented | What is read now |
+|---|---|
+| "Goes straight from microwave to hand" | A heating or cleaning appliance told as something the product goes in, comes out of or is used with. The category still decides: ordinary care for tableware and cookware, a safety statement elsewhere |
+| "Put through its paces by athletes" | Testing, trials or use by other people, in any words. It needs a document (D8) |
+| "The size people reach for" | Other people choosing, trusting or returning to the product. Demand and customer opinion have no source |
+| "Built to last", "made to outlast", "sturdy" | One group: made to last, endure or hold up. It is an everyday quality, so the merchant's own statement supports it |
+
+**Why the model kept writing "built to last".** Three of our own prompts asked for it: a tone line that named "value longevity", the advice to "address quality confidence" when buyers open a product and do not buy, and a material angle that said nothing about conclusions from a material. All three now ask only for what the merchant says. The writing guidance names the usual invented qualities as facts, and says that a restricted statement must not be reworded.
+
+**No longer corrected:**
+
+| What was corrected | What was wrong |
+|---|---|
+| Props and other products in a scene ("brass lamp", "leather that needs re-lacing") | Every noun was read as the product. In a visual direction, a material on something the merchant never names belongs to that thing. A sentence about the alternative is read as being about the alternative |
+| "Two quiet shades", "sizes 8 to 14" | Option counts were compared with figures in the text, not with the merchant's own options |
+| "iPad Air (5th gen)" | A short form of the merchant's own words |
+| Hooks sharing "your", "with", "when" | Ordinary words counted as repeated content. The product's own noun does not count either |
+| "The board is waxed", in the middle of a sentence | The rule against announcements matched any "the ... is" |
+
+**Checked without a model.** The saved first drafts of Check B went through both versions. All four briefs with a missed claim are now caught. Of the 25 needless corrections, 24 are gone; the one left is "Why carry more than four slots?", which reads "more than four" as a figure. Of the same 66 drafts, 31 need no correction (24 before). This measures the rules on text already written, not what the model writes with the new prompts. The second live evaluation measures that.
+
+**Limits:**
+
+- It still reads words, not meaning. "Tough", "keeps its edge" and "made to handle daily life" are not read as durability.
+- For a product with no Shopify category whose text never says what it is, a visual direction can treat the product's own noun as a prop. Customer text is not affected.
+- Words the merchant uses and D8 restricts ("organic", "recycled", "tested") are still corrected. That is the approved limit, not a mistake of the rules.
+
+**The second evaluation** repeats Check B: the same 66 briefs, model and repetitions. The prompts differ in the lines above. Thirteen invented probe products (`evals/brief/dataset/task6-probes.json`) run and score apart from it. Both share one $5 allocation in the spend guard.
+
+**Verification (local):** the affected tests only.
+
+| Check | Result |
+|---|---|
+| `src/modules/creative`, `src/modules/briefs/evidence-package` | 666 passed |
+| `src/lib`, `src/app/api/campaigns`, `src/modules/campaigns` | 827 passed |
+| `evals/brief` | 240 passed |
+| The new tests on the code before this change | 40 fail |
+| `tsc --noEmit`; ESLint on the changed files | Clean |
+| `pnpm build`, full unit and database suites | Left to CI on the pull request |
 
 ### Live checks A and B (2026-12-27)
 
