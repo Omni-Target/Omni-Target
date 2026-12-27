@@ -127,6 +127,29 @@ describe("an assessment whose readiness is settled", () => {
   });
 });
 
+describe("how long the interest research took (generation performance, step 1)", () => {
+  const timed = async () => {
+    const timings: unknown[] = [];
+    const final = await assessmentForBrief({ userId: "user_test", productId: 42, economics: ECONOMICS, onInterestResearch: (timing) => timings.push(timing) });
+    return { timings, final };
+  };
+
+  const INPUTS = { rules_version: 1, product_id: 42, not_researched: null, seeds: [], gender: { value: null, evidence: null }, price_tier: { tier: "unknown", price: null, store_median_price: null } };
+
+  it("is reported once, with why the research was made or reused, and changes nothing in the assessment", async () => {
+    research.mockResolvedValue([{ product_id: 42, reason: "unavailable", inputs: INPUTS, research: null, unavailable: "Meta's interest search did not answer." }]);
+    const { final: untimed } = await assess();
+    expect(await timed()).toEqual({ timings: [{ ms: expect.any(Number), reason: "unavailable" }], final: { ...untimed, assessed_at: expect.any(String) } });
+  });
+
+  it("is reported without a reason when the research fails, and the failure stays what it was", async () => {
+    research.mockImplementation(fails("Meta is away"));
+    const { timings, final } = await timed();
+    expect(timings).toEqual([{ ms: expect.any(Number), reason: null }]);
+    expect(final).toMatchObject({ status: "assessed", failed_steps: ["guidance"] });
+  });
+});
+
 describe("a failure is never taken for a success", () => {
   it("a caller that needs the whole assessment gets an error that names what failed", async () => {
     const params = { shopKey: 7, shopDomain: "kasa.myshopify.com", productId: 42, economicsRunId: "economics-run-1", requestedBy: "user_test" };

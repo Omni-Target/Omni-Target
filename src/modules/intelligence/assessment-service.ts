@@ -8,7 +8,7 @@ import type { ProductQuality } from "@/modules/quality/rules";
 import { currentWorkspaceFor } from "@/modules/workspaces/current";
 import { createLogger } from "@/platform/logger";
 import { ASSESSMENT_VERSION, assessProduct, guidanceAllowed, type AssessmentInputs, type ProductAssessment } from "./assessment";
-import { researchProductInterests } from "./interest-research";
+import { researchProductInterests, type ProductInterestResearch } from "./interest-research";
 import * as repo from "./repository";
 import { toBriefAssessment, unavailableAssessment } from "./snapshot";
 
@@ -39,6 +39,9 @@ export class AssessmentIncompleteError extends Error {
   }
 }
 
+/** How long the interest research took, and why it was made or reused (`fresh`: Meta was not asked). The reason is null when it failed. */
+export interface InterestResearchTiming { ms: number; reason: ProductInterestResearch["reason"] | null }
+
 /**
  * Gathers the product's evidence, assesses it, and records the assessment with its inputs (0064). `onReadiness` receives
  * the assessment as soon as the verdict and the readiness are settled, before the guidance, which asks Meta and can be
@@ -48,6 +51,7 @@ export class AssessmentIncompleteError extends Error {
 export async function assessAndRecordProduct(params: {
   shopKey: number; shopDomain: string; productId: number; economicsRunId: string; requestedBy: string; now?: Date;
   onReadiness?: (assessment: ProductAssessment) => void;
+  onInterestResearch?: (timing: InterestResearchTiming) => void;
 }): Promise<{ id: string; inputs: AssessmentInputs; assessment: ProductAssessment }> {
   const { shopKey, productId } = params;
   const now = params.now ?? new Date();
@@ -71,10 +75,14 @@ export async function assessAndRecordProduct(params: {
   let guidanceError: unknown = null;
   if (guidanceAllowed(recommendation.verdict)) {
     try {
+      const researchFrom = Date.now();
+      let researched: InterestResearchTiming["reason"] = null;
       const [geography, channels, interests] = await Promise.all([
         repo.productGeographyEvidence(shopKey, [productId], now),
         repo.productChannelEvidence(shopKey, [productId], now),
-        researchProductInterests(repo.interestResearchPorts(), shopKey, [productId], { requestedBy: params.requestedBy }).then((r) => r[0] ?? null),
+        researchProductInterests(repo.interestResearchPorts(), shopKey, [productId], { requestedBy: params.requestedBy })
+          .then((r) => { researched = r[0]?.reason ?? null; return r[0] ?? null; })
+          .finally(() => params.onInterestResearch?.({ ms: Date.now() - researchFrom, reason: researched })),
       ]);
       const complete: AssessmentInputs = {
         ...settled,
@@ -112,6 +120,7 @@ export async function assessAndRecordProduct(params: {
  */
 export async function assessmentForBrief(params: {
   userId: string; productId: unknown; economics: BriefEconomics | null | undefined; onReadiness?: (assessment: BriefAssessment) => void;
+  onInterestResearch?: (timing: InterestResearchTiming) => void;
 }): Promise<BriefAssessment> {
   const workspace = await currentWorkspaceFor(params.userId);
   if (!workspace || workspace.status !== "active" || !workspace.shop_domain) return unavailableAssessment("shop_not_connected");
@@ -125,7 +134,7 @@ export async function assessmentForBrief(params: {
     const shopKey = await shopKeyFor(workspace.shop_domain);
     if (shopKey === null) return unavailableAssessment("shop_not_connected");
     const { id, assessment } = await assessAndRecordProduct({ shopKey, shopDomain: workspace.shop_domain, productId, economicsRunId: runId,
-      requestedBy: params.userId, onReadiness: (early) => params.onReadiness?.(toBriefAssessment(early, null)) });
+      requestedBy: params.userId, onReadiness: (early) => params.onReadiness?.(toBriefAssessment(early, null)), onInterestResearch: params.onInterestResearch });
     return toBriefAssessment(assessment, id);
   } catch (error) {
     if (error instanceof AssessmentIncompleteError) {

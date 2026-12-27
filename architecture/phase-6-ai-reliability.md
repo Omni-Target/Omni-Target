@@ -47,7 +47,8 @@ The scope is the Phase 0 plan (rev. 2), recovered verbatim. It is the authority 
 - brief content fixes, including Meta creative specs;
 - one `BudgetPlan`;
 - clean copy export;
-- FE-01 to FE-11.
+- FE-01 to FE-11;
+- the live progress view (owner, 2026-12-27). Phase 6 only prepares the backend for its events, listed in "Generation performance".
 
 **Labels:**
 - **[C]** a confirmed requirement quoted above.
@@ -82,6 +83,7 @@ The scope is the Phase 0 plan (rev. 2), recovered verbatim. It is the authority 
 
 | D15 | 2026-12-27 | **Task 7 is removed from the active scope.** Since D1 was amended, the merchant's own word already supports an ordinary product statement, so a generic attestation and invitation system would add steps without adding trust. It leaves the implementation sequence and the release checklist. Its specification is kept for traceability. The provenance and audit records that tasks 4 to 6 save stay as they are |
 | D16 | 2026-12-27 | **Task 8 is deferred until after the Meta eligibility gate, and narrowed** to supporting documents for (a) certifications and regulatory approvals and (b) environmental and ethical claims, where an issuer and supporting evidence can be identified. Unchanged by it:<ul><li>Health, medical and safety-critical claims stay unavailable, also where a document is uploaded.</li><li>Origin and quantified performance keep needing the Shopify product data.</li><li>Patents and awards keep their catalogue rules.</li><li>A document is never described as independently verified by Omnitarget.</li></ul>Before any implementation, a narrow specification covers the eligible categories, the required identifying fields, document provenance, owner access, scanning, retention and deletion. A one-time request for a document may be considered there. No upload, storage, migration or malware scanning is built now |
+| D17 | 2026-12-27 | **The generation performance plan is approved,** with the work on briefs made from a video. Steps, spending limit and quality gates are in "Generation performance". It includes one narrow exception to the Haiku rule of Task 11, for the step 4 experiment only: Haiku may point at text that may be a problem and name its category. It may not decide eligibility, overrule a deterministic rule, or certify a claim as safe or proven. Code makes the final decision |
 
 **Still pending elsewhere:** the CEO's decision on the AI's age and gender suggestions (Phase 5 defaults review). Phase 6 leaves those fields unchanged and only validates their structure.
 
@@ -2168,6 +2170,59 @@ Eleven of the 27 are uncertain. Without them it is 16 of 63 (25.4%), still above
 
 The second point adds a model call, so it is the product owner's decision.
 
+### Generation performance (approved 2026-12-27; in progress)
+
+Goal: the same or better briefs, much faster, at an average of at most $0.03 for a standard brief. The baseline is the repeat of Check B: 20.5 s of model time at the median, 38.0 s at p95, and $0.028 a brief without images and with a warm prompt cache.
+
+**One pull request for each step, each into `staging`, each stopping for the owner's review:**
+
+| Step | What | Paid test | State |
+|---|---|---|---|
+| 1 | Record how long each stage takes | None | Implemented, in review |
+| 2 | The application's own delays: the staging functions' region, repeated reads, independent reads side by side, usage records, earlier media | None | Not started |
+| V1 | Briefs from a video: frames that really reach the model, or a clear stop | None | Not started |
+| 3 | Copy and correction without hidden thinking; a correction may answer `keep`; three small rule fixes | Yes | Not started |
+| 4 | One short read of the finished ad, Sonnet and Haiku compared on saved examples first | Yes | Not started |
+| 5 | The hooks start as soon as the copy's angle is known | Yes | Not started |
+| V2 | Evaluation of briefs from a video | Yes, its cost reported first | Not started |
+| 6 | Shorter prompts, smaller images, cache duration | Yes | Not started |
+| End | One full evaluation | Yes | Not started |
+
+**Spending.** At most $10 in total for all paid tests of this plan, video, retries and failed calls included. Spent so far: $0.00.
+
+**Quality gates for steps 3 to 6:**
+
+- No more restricted claims than the baseline, counted separately for copy and hooks.
+- First-pass acceptance not below 52%.
+- Blind ratings within 0.25 points of the current texts.
+- Deterministic rules and eligibility stay the authority. `keep` never clears a restricted claim, and the short read can only take text out.
+- A failure at any point saves no incomplete brief and charges nothing.
+
+**Briefs from a video do not work today.** The route takes ten frames by rewriting a Cloudinary address, but uploads go to Cloudflare R2, whose addresses it cannot rewrite. No frame is made, no error is shown, and the model is still told that the ad uses a video. V1 fixes this before the plan can be called finished. It needs no new paid service and generates no new media. A video is creative context, never proof of a claim.
+
+**Prepared for Phase 7, not built here:** the events `stage`, `draft`, `correction`, `complete` and `stopped`. A draft is shown as unchecked and cannot be copied. Only the saved brief counts as complete. Saving and charging stay one transaction.
+
+#### Step 1: how long each stage takes (no migration)
+
+- **What is recorded:** when each stage started and how long it took, from the request's arrival. The stages are preparation, eligibility, media, waiting for guidance, copy, audience and hooks, correction, waiting for the assessment's record, last check, and save.
+- **Meta:** the time the interest research took, and whether Meta was asked or stored research was reused, apart from the time the copy had to wait for it.
+- **Images:** how many the copy call really received.
+- **Where:** with the brief (`context.timings`), up to the save. The save and the whole time cannot be in the row they measure, so they are in one log line ("Brief generation timings") for every request that reaches the route, however it ended. That line names the stage where the request stopped.
+- **How it ended** is in the same line, with the HTTP status:
+
+  | Outcome | Meaning |
+  |---|---|
+  | `saved` | The brief was saved |
+  | `replayed` | Answered before: the saved answer was sent again, and nothing was written |
+  | `unauthenticated`, `rate_limited`, `invalid_request` | Refused with 401, 429 or 400 before the product was looked up |
+  | `refused` | Another known refusal before the eligibility check: no store, no credits, an unknown product, a variation that is not allowed |
+  | `not_eligible` | Economics or readiness rule out a paid ad for the product |
+  | `failed` | An error, a model or a rule stopped it, or the save did not go through. The status is missing when the route threw |
+
+- **Identifiers:** the request and workspace IDs are in the line once the route knows them, and left out before that.
+- **Not in it:** text, product names, amounts, or anything an invalid request sent. Nothing reads a timing to decide anything, and a log line that fails does not change the answer.
+- **Limits:** the clock starts when the route starts, so a cold start, the sign-in middleware and the network to the browser are not included. A visitor who is not signed in is normally sent to the login page by that middleware, and then no line is written. Log lines are kept only as long as the host keeps them.
+
 ## Approval record
 
 - **2026-12-03:** revision 4 approved in principle, and revision 5 records the final safeguards.
@@ -2226,6 +2281,12 @@ The second point adds a model call, so it is the product owner's decision.
   - **Task 6's quality is not accepted.** Both missed criteria stand.
   - **Staging briefs** stay limited to controlled internal testing, as above. No further paid evaluation is approved.
   - **Next is a design, not code:** a short implementation proposal and test strategy for the two recommended changes in "Check B, repeated". The product owner reviews it before any work starts.
+- **2026-12-27:** the product owner approved the generation performance plan, with additions (D17):
+  - **Approved:** steps 1 to 6 in order, the video workstream inside the same plan, and paid tests up to $10 in total, one stage at a time. Spending is reported after each stage, and what is left is not used up automatically.
+  - **Application changes are for staging only.** A shared setting is changed on the staging project, never in a file that production also uses.
+  - **The longer review proposed after Check B, repeated,** is replaced by the short read of step 4.
+  - **Need separate approval:** every merge, any change to what the merchant reads (the shorter gender and age wording included), fewer video frames before the video evaluation, any new paid service, any migration.
+  - Creating new images or videos is not part of this phase or of Phase 7.
 - **The first approval (2026-12-03) covers Task 1, the audit and plan, only.** Implementation tasks 2–12 each need their own authorisation. The staging-only and production restrictions remain binding.
 
 ## Possible future extension: other model providers (not Phase 6)
