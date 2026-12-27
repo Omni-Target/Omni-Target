@@ -2179,7 +2179,7 @@ Goal: the same or better briefs, much faster, at an average of at most $0.03 for
 | Step | What | Paid test | State |
 |---|---|---|---|
 | 1 | Record how long each stage takes | None | Merged (PR #128) |
-| 2 | The application's own delays: repeated reads, independent reads side by side, usage records, earlier media. The staging functions' region is left for the owner | None | Merged, together with V1 (PR #129). Not yet measured with a whole brief |
+| 2 | The application's own delays: repeated reads, independent reads side by side, usage records, earlier media. The staging functions' region is left for the owner | None | Merged, together with V1 (PR #129). Two whole briefs measured |
 | V1 | Briefs from a video: frames that really reach the model, or a clear stop | None | Merged, together with step 2 (PR #129). Not yet tried with an upload on staging |
 | 3 | Copy and correction without hidden thinking; a correction may answer `keep`; three small rule fixes | Yes | Not started |
 | 4 | One short read of the finished ad, Sonnet and Haiku compared on saved examples first | Yes | Not started |
@@ -2188,7 +2188,7 @@ Goal: the same or better briefs, much faster, at an average of at most $0.03 for
 | 6 | Shorter prompts, smaller images, cache duration | Yes | Not started |
 | End | One full evaluation | Yes | Not started |
 
-**Spending.** At most $10 in total for all paid tests of this plan, video, retries and failed calls included. Spent so far: $0.14, for the three briefs of the first measurements.
+**Spending.** At most $10 in total for all paid tests of this plan, video, retries and failed calls included. Spent so far: $0.25, for five measured briefs: three before step 2 ($0.14) and two after it ($0.11).
 
 **Quality gates for steps 3 to 6:**
 
@@ -2257,12 +2257,42 @@ Goal: the same or better briefs, much faster, at an average of at most $0.03 for
 
 **Merged and live on staging (2026-12-27).** PR #129 is merge commit `02b46745f4fa5390cefb8eedd264b456e2e1d0dd`. CI on that commit passed (run `52112188026`, Verify and Database). `staging.app.omnitarget.co` serves deployment `dpl_CQmsunvGxu8UujMvuoT4pUbQMYqq`, state Ready.
 
-**Not verified yet:** a whole brief after these changes, and an upload of a video on staging. The figures above are for database reads only, so whether a merchant's wait is shorter is still open.
+**Measured after the change (2026-12-27).** Two briefs for the same product, with its own photo and the same choices as before, made through the campaign pages. Both were saved on the first attempt, for one credit each.
 
-**Three measured briefs were approved for this (two with a photo, one with a video) and none was made.** No credit and no model cost was used; the total spent stays $0.14. Two things stand in the way:
+| | Before, first | Before, again | After, first | After, again |
+|---|---|---|---|---|
+| Whole route | 48.5 s | 56.8 s | 50.4 s | 43.5 s |
+| Model calls | 26.2 s | 34.9 s | 37.4 s | 33.2 s |
+| **Everything else** | **22.3 s** | **21.9 s** | **13.0 s** | **10.3 s** |
+| Click to finished brief on the page | Not measured | Not measured | 52.8 s | 45.1 s |
+| Words the copy call wrote, in tokens | 1,246 | 2,198 | 2,690 | 2,212 |
+| Cost | $0.0593 | $0.0388 | $0.0734 | $0.0388 |
 
-- **The campaign pages cannot be reached.** The test store's Shopify access had expired, and Shopify refused to renew it. Its stored product snapshot is schema 9, and the app reads only schema 10, so it needs a new one, which needs that access. Until the store is reconnected, Products and Campaigns lead back to the dashboard. After that, the worker that builds snapshots has to run once; staging has no hosted one.
-- **No suitable product for the video brief was found.** Media counts are stored for only 100 of the store's products, and the kind of media for none. The one product likely to have a video has a DO_NOT_LAUNCH verdict (it would lose money on each sale), so the route refuses it before any model call.
+Where the time went in the two new briefs. The stages follow one another and add up to the route:
+
+| Stage | First | Again |
+|---|---|---|
+| Preparation (mostly database reads) | 6.3 s | 5.4 s |
+| Eligibility | 1.4 s | 0.5 s |
+| Photo, fetched during the stages before | 0 s | 0 s |
+| Waiting for guidance (stored Meta research was used again) | 2.5 s | 1.3 s |
+| Writing the prompt | 0.4 s | 0.4 s |
+| Copy | 31.1 s | 27.4 s |
+| Audience and hooks | 7.2 s | 6.3 s |
+| Correction, records and last check | 0.5 s | 0.6 s |
+| Save | 1.0 s | 1.5 s |
+
+- **The application's own part is about half of what it was:** 9 to 12 s less.
+- **The merchant's whole wait is not reliably shorter yet.** The model takes three quarters of it and varies more than what was saved. The first new brief was slower than the first old one, because its copy call wrote more than twice as much.
+- **A warm cache** made the second brief 47% cheaper. It does not explain its shorter time: the copy call also wrote less.
+- These are single runs, not statistics. The store's snapshot was also rebuilt between the two pairs, and is larger now.
+
+**Not verified yet: an upload of a video on staging.** The third approved brief was to use a product's own video, and was not made. Of the 85 products whose media is recorded, one has a video. It is a YouTube link, not a file that can be uploaded, and that product has a DO_NOT_LAUNCH verdict, so the route would refuse it. No other footage was used in its place.
+
+**Found on the way:**
+
+- **A store cannot be connected on the hosted staging site.** The Shopify app allows the return addresses of the live site and of `localhost` only. The test store was reconnected through a local copy of the app. Staging and the live site share one Shopify app; a separate one for staging is the lasting fix.
+- **Staging has no hosted worker,** so the store's snapshot was rebuilt by hand, with the same code the job runs. The import that a reconnect asks for is still waiting.
 
 **Left for the owner:**
 
