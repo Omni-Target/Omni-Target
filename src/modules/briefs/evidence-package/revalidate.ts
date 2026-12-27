@@ -4,7 +4,9 @@ import { getForbiddenSiblingProducts } from "@/lib/validate-brief";
 import { EVIDENCE_RULES_VERSION, type EvidencePackage, type Fact } from "./types";
 
 /**
- * Validation against an evidence package (Phase 6, task 4; F4, I1). The existing validators run unchanged, on inputs
+ * Validation against an evidence package under evidence rules 1 (Phase 6, task 4; F4, I1). Kept to re-validate the briefs
+ * saved with those rules; a brief written since task 6 is checked by modules/creative/claims.ts, and only the sibling
+ * titles below are still read from here. The validators run unchanged, on inputs
  * taken only from the package: the copy is checked against the facts the evidence rules accept (title, Shopify
  * description, catalogue claims), and against the package's own sibling titles. Product type, category and tags are
  * hints for the validator's category check only, never evidence. Each claim the validators recognise is mapped to the

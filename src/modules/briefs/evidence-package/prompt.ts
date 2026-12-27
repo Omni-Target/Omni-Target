@@ -1,3 +1,4 @@
+import { pricePosition, renderDecisions, type Decision } from "@/lib/campaigns/brief-context";
 import { getChannelBehavioralGuidance, getGeographicBuyingDynamics } from "@/lib/campaigns/qualitative-guidance";
 import { summarizeMarketingHistory } from "@/lib/marketing-evidence";
 import type { StoreData, StoreMarketingEvidence } from "@/lib/store-data";
@@ -11,8 +12,9 @@ import type { EvidencePackage } from "./types";
  * package, as captured; the performance figures (the product's role and new-launch status, the store's average order
  * value, top locations and top channel) come from the store's current snapshot, as recorded with the brief version
  * (performance-metrics.ts). For a legacy regeneration everything comes from the saved brief and the server's snapshot.
- * Nothing comes from the browser. The merchant's own notes are shown apart, as context that supports no claim. Sibling
- * products never appear: they stay in code. Nothing is described as verified: catalogue data is the merchant's Shopify
+ * The merchant's own notes for the brief are shown under their own label, as another thing the merchant says about the
+ * product. What Omnitarget's engines decided (economics, readiness, market) follows, for judgement only. Sibling products
+ * never appear: they stay in code. Nothing is described as verified: catalogue data is the merchant's Shopify
  * data, and the gateway class and new-launch status are Omnitarget's calculations.
  */
 export interface CopyPromptInput {
@@ -20,13 +22,19 @@ export interface CopyPromptInput {
   productTitle: string;
   description: string;
   merchantDescription: string | null;
+  /** The recorded economics and assessment, in words (lib/campaigns/brief-context.ts). */
+  decisions: readonly Decision[] | null;
+  /** A word in the title that no brief may state; empty when there is none. */
+  nameRule: string;
   tags: string[];
   /** "key: value" per catalogue claim. */
   catalogueClaims: string[];
   storeCountry: string | null;
   topLocations: Array<{ city?: string; province?: string; country?: string; percentage?: number }>;
+  /** The product's published price: the only amount in the prompt. The copywriter judges from it how big a purchase this is. */
   price: string | null;
-  aov: number | null;
+  /** The price beside the store's usual order, in words. */
+  pricePosition: string;
   currency: string;
   marketing: string;
   audience: string;
@@ -46,6 +54,8 @@ export interface BriefSettings {
   goal: string;
   tone: string;
   media: "image" | "video" | "none";
+  decisions: readonly Decision[] | null;
+  nameRule: string;
 }
 
 const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
@@ -92,12 +102,14 @@ export function copyPromptInputFromPackage(
     productTitle: pkg.product.title,
     description: facts.find((f) => f.kind === "description")?.text ?? "",
     merchantDescription,
+    decisions: settings.decisions,
+    nameRule: settings.nameRule,
     tags: pkg.context.tags.value,
     catalogueClaims: facts.filter((f) => f.kind === "catalogue_claim").map((f) => `${f.key}: ${f.text}`),
     storeCountry: countryName(pkg.context.store_country.value),
     topLocations,
     price: price ? `${price} ${currency}` : null,
-    aov: metrics.store.average_order_value,
+    pricePosition: pricePosition(prices.length ? Number(prices[0]) : null, metrics.store.average_order_value),
     currency,
     marketing: summarizeMarketingHistory(pkg.context.marketing.value as StoreMarketingEvidence[]),
     audience: settings.audience,
@@ -139,12 +151,14 @@ export function copyPromptInputFromLegacyBrief(params: {
     productTitle: saved.productName,
     description: saved.productDescription,
     merchantDescription: null,
+    decisions: settings.decisions,
+    nameRule: settings.nameRule,
     tags: product?.tags ?? [],
     catalogueClaims: (product?.catalog_claims ?? []).map((claim) => `${claim.key}: ${claim.value}`),
     storeCountry: snapshot.store?.country || null,
     topLocations,
     price: saved.productPrice,
-    aov: snapshot.orders?.average_order_value ?? null,
+    pricePosition: pricePosition(parseFloat(String(saved.productPrice ?? "").replace(/[^0-9.]/g, "")), snapshot.orders?.average_order_value),
     currency,
     marketing: summarizeMarketingHistory(snapshot.prespend?.marketing_history),
     audience: settings.audience,
@@ -174,11 +188,11 @@ Product: ${input.productTitle}
 Shopify product description: ${input.description || "None recorded"}
 Shopify catalogue claims (the merchant's own Shopify product data): ${input.catalogueClaims.join("; ") || "None recorded"}
 Shopify catalog tags (internal merchant labels, never state them as product facts): ${input.tags.join(", ") || "None recorded"}
-${input.merchantDescription ? `Merchant's notes for this brief (context only: state nothing from them as a product fact unless the Shopify description or catalogue claims above also state it): ${input.merchantDescription}\n` : ""}
+${input.merchantDescription ? `Merchant's notes for this brief (their own words, and as good a source as the Shopify description): ${input.merchantDescription}\n` : ""}${input.nameRule ? `${input.nameRule}\n` : ""}
 Store Primary Country: ${input.storeCountry || "Unknown"}
 Top Customer Locations: ${locations}
 Product Price: ${input.price || "Unknown"}
-Store AOV: ${input.aov ?? "Unknown"}
+Price Position: ${input.pricePosition}
 Store Currency: ${input.currency}
 Shopify Marketing History: ${input.marketing}
 
@@ -207,7 +221,7 @@ ${input.channelGuidance ? `${input.channelGuidance}\n` : ""}${input.geographicGu
   - If the image shows a lifestyle, dynamic, or editorial context → copy anchors to product truth — what it is made of, what specific physical detail makes this product worth buying, what distinguishes it from anything else.
   - If the image is a flat lay, product-only, or white-background shot → copy sells the transformation — what changes for the person who owns this, what problem it solves, what feeling, utility, or elevation it creates in real-world use.
 
-  In every case: never describe what the eye already sees. Never claim any material, closure, or feature not explicitly stated in the product title, the Shopify product description, or the Shopify catalogue claims.`
+  In every case: never describe what the eye already sees. State a material, closure or feature only when the merchant's own words give it: the title, the Shopify description, the catalogue claims, the variants or the notes. An image alone is not a source.`
       : "";
 
   const gateway = input.gateway.value === "Gateway"
@@ -225,19 +239,19 @@ ${input.channelGuidance ? `${input.channelGuidance}\n` : ""}${input.geographicGu
   const newLaunch = input.newLaunch
     ? `NEW LAUNCH BRIEF: This product has sold fewer than 3 units in the store's recorded orders — sell the sensory design and utility, not the track record.
   CRITICAL for New Launches:
-  - Lead with the sensory truth of the form, materials, tactile finish, and daily utility.
+  - Lead with the form, materials, finish and daily use as the merchant describes them.
   - Ban generic announcement clichés like "Introducing...", "The [Product] is here", or "First look — see it before it's part of everyone's rotation".
   - NEVER use social proof phrases like "loved by thousands", "our best-seller", or "customers say" — there is no purchase history to back this up.
   - NEVER use scarcity tactics like "selling fast" or "only X left".
   - Sell why this product solves a real customer friction or elevates a daily routine (e.g. effortless daily use, refined finish, versatile application from morning to night).`
     : "";
 
-  const sparse = input.description.trim().split(/\s+/).filter(Boolean).length < 30
-    ? `SPARSE DESCRIPTION ALERT: The Shopify product description is minimal (under 30 words).
-  CRITICAL — do NOT extrapolate, invent, or assume any material, closure, fabric blend, fit detail, or feature not explicitly stated.
-  Stay anchored exclusively to what is confirmed in the product title, the Shopify product description, the Shopify catalogue claims, or what is directly visible in the image.
-  Narrow and specific copy grounded in confirmed truth always outperforms broad plausible-sounding copy. Write less and mean more.`
+  const sparse = `${input.description} ${input.merchantDescription ?? ""}`.trim().split(/\s+/).filter(Boolean).length < 30
+    ? `SHORT DESCRIPTION: The merchant has said little about this product (under 30 words), so make full use of it.
+  Everything they do say counts: the title, the catalogue claims, the variants and the notes.
+  Do NOT invent or assume a material, closure, fabric blend, fit detail or feature they do not mention.
+  Where they are silent, write about the moment of use, the occasion or the feeling. Narrow and specific copy outperforms broad, plausible-sounding copy.`
     : "";
 
-  return [context, media, gateway, newLaunch, sparse].join("\n\n").replace(/\n{3,}/g, "\n\n").trim();
+  return [context, media, gateway, newLaunch, sparse, renderDecisions(input.decisions)].join("\n\n").replace(/\n{3,}/g, "\n\n").trim();
 }

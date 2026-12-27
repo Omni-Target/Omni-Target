@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countCharacters, countSentences, countWords, TEXT_COUNT_RULES_VERSION } from "./counting";
+import { countCharacters, countSentences, countWords, sentences, TEXT_COUNT_RULES_VERSION } from "./counting";
 
 // The approved counting rules (Phase 6, task 5; I3). A changed expectation here means a new TEXT_COUNT_RULES_VERSION.
 
@@ -33,6 +33,11 @@ describe("words", () => {
 });
 
 describe("sentences", () => {
+  it("returns them whole and in order, exactly as written", () => {
+    expect(sentences('See shop.example.com, e.g. for a 3.5 l jug. She said "go." Really?!\nSoft… ✨')).toEqual(["See shop.example.com, e.g. for a 3.5 l jug.", 'She said "go."', "Really?!", "Soft…"]);
+    expect(sentences("  ✨ ")).toEqual([]);
+  });
+
   it.each([
     ["One. Two.", 2], ["One! Two? Three…", 3], ["Wait... then go.", 2], ["Really?! Yes.", 2], ["No end mark", 1], ["Ends here. And trails", 2],
     // What does not end a sentence.

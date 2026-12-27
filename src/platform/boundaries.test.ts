@@ -109,16 +109,23 @@ describe("financial figures come only from the economics engine (Phase 4, task 8
     expect(offenders).toEqual([]);
   });
 
-  it("no file that calls a language model imports the economics engine, except the brief route, which runs it after every model call", () => {
+  it("no file that calls a language model imports the economics engine, except the brief route, which runs it before any model call", () => {
     const offenders = files.filter((file) => usesAnthropic(file.text) && /@\/modules\/economics\//.test(file.text) && file.path !== "app/api/campaigns/generate/route.ts")
       .map((file) => file.path);
     expect(offenders).toEqual([]);
     const route = files.find((file) => file.path === "app/api/campaigns/generate/route.ts")!.text;
     expect(usesAnthropic(route)).toBe(true);
-    const lastModelCall = Math.max(route.lastIndexOf("messages.create("), route.lastIndexOf("callModel("), route.lastIndexOf("generateRecommendations("), route.lastIndexOf("generateCreativeHooksOnly("));
-    const economics = route.indexOf("economicsForBrief(");
-    expect(lastModelCall).toBeGreaterThan(0);
-    expect(economics).toBeGreaterThan(lastModelCall);
+    // Merchant-led revision (2026-12-26): the decisions are made once, by the engines, before a model writes; it reads them as context.
+    expect(route.match(/economicsForBrief\(/g)).toHaveLength(1);
+    expect(route.indexOf("economicsForBrief(")).toBeLessThan(route.indexOf("callModel("));
+    // And they decide whether a brief may be written at all (owner decision 2026-12-27), on every way to a model call.
+    expect(route.indexOf("= paidEligibility(")).toBeGreaterThan(route.indexOf("economicsForBrief("));
+    expect(route.indexOf("= paidEligibility(")).toBeLessThan(route.indexOf("callModel("));
+    const hooks = files.find((file) => file.path === "app/api/campaigns/generate/targeting/route.ts")!.text;
+    expect(hooks.indexOf("= paidEligibility(")).toBeGreaterThan(0);
+    expect(hooks.indexOf("= paidEligibility(")).toBeLessThan(hooks.indexOf("generateCreativeHooksOnly(product"));
+    // The engine that calls the models gets the results as text and cannot reach the engines.
+    expect(imports(files.find((file) => file.path === "lib/insights-engine.ts")!.text).filter((specifier) => /modules\/(economics|intelligence)/.test(specifier))).toEqual([]);
   });
 });
 
@@ -147,17 +154,16 @@ describe("locations, channels and interests never come from the AI (Phase 5, tas
     expect(files.some((file) => file.path === "lib/meta-interest-resolver.ts" || /meta-interest-resolver/.test(file.text))).toBe(false);
   });
 
-  it("no file that calls a language model uses the intelligence module, except the brief route, which assesses after every model call", () => {
+  it("no file that calls a language model uses the intelligence module, except the brief route, which assesses before any model call", () => {
     const offenders = files.filter((file) => usesModel(file.text) && /@\/modules\/intelligence\//.test(file.text) && file.path !== "app/api/campaigns/generate/route.ts")
       .map((file) => file.path);
     expect(offenders).toEqual([]);
     const route = text("app/api/campaigns/generate/route.ts");
     expect(usesModel(route)).toBe(true);
-    const lastModelCall = Math.max(route.lastIndexOf("messages.create("), route.lastIndexOf("callModel("), route.lastIndexOf("generateRecommendations("), route.lastIndexOf("generateCreativeHooksOnly("));
     const economics = route.indexOf("economicsForBrief(");
     const assessment = route.indexOf("assessmentForBrief(");
-    expect(lastModelCall).toBeGreaterThan(0);
-    expect(assessment).toBeGreaterThan(lastModelCall);
+    expect(route.match(/assessmentForBrief\(/g)).toHaveLength(1);
+    expect(assessment).toBeLessThan(route.indexOf("callModel("));
     expect(assessment).toBeGreaterThan(economics);   // it quotes the run the economics engine has just recorded
   });
 });
@@ -227,11 +233,27 @@ describe("model access goes through one configuration and one gateway (Phase 6, 
     expect(files.filter((file) => /Written to catch|copywriterNote\s*(?:\|\||\?\?)\s*\n?\s*["'`][^"'`]/.test(file.text)).map((file) => file.path)).toEqual([]);
   });
 
-  it("the creative rules are pure: no model, database, network, clock, randomness or environment (task 5)", () => {
+  it("only what Meta confirmed is called verified where a merchant or a model reads it (task 6)", () => {
+    const shown = files.filter((file) => /^(?:components\/campaigns|app\/\(app\)\/campaigns|lib\/campaigns)\//.test(file.path)
+      || ["lib/brief-html-template.ts", "lib/insights-engine.ts", "lib/shopify-readiness.ts", "lib/validate-brief.ts", "modules/briefs/evidence-package/prompt.ts"].includes(file.path));
+    expect(shown.length).toBeGreaterThan(20);
+    const lines = shown.flatMap((file) => withoutComments(file.text).split("\n").filter((line) => /\bverified\b/i.test(line) && !/\bMeta\b/.test(line)).map((line) => `${file.path}: ${line.trim()}`));
+    expect(lines).toEqual([]);
+  });
+
+  it("no prompt offers an unsupported claim as an example, or takes an image or a title as proof (task 6)", () => {
+    const prompts = files.filter((file) => ["lib/insights-engine.ts", "lib/campaigns/copy-prompt.ts", "modules/briefs/evidence-package/prompt.ts"].includes(file.path));
+    expect(prompts).toHaveLength(3);
+    for (const file of prompts) {
+      expect(file.text, file.path).not.toMatch(/risk[\s-]*free|hassle[\s-]*free|inaugural batch|superior durability|high customer demand|(?:visible|shown|seen) in the (?:product )?image (?:is|are|as|may)/i);
+    }
+  });
+
+  it("the creative rules are pure: no model, database, network, clock, randomness or environment (tasks 5 and 6)", () => {
     const creative = files.filter((file) => file.path.startsWith("modules/creative/"));
-    expect(creative.map((file) => file.path).sort()).toEqual(["counting", "cta", "output-schema", "structure"].map((name) => `modules/creative/${name}.ts`));
+    expect(creative.map((file) => file.path).sort()).toEqual(["claim-rules", "claim-text", "claims", "counting", "cta", "meta-wording", "output-schema", "structure"].map((name) => `modules/creative/${name}.ts`));
     for (const file of creative) {
-      expect(imports(file.text).filter((specifier) => !["zod", "@/platform/ai/structured-output", "./counting", "./cta"].includes(specifier)), file.path).toEqual([]);
+      expect(imports(file.text).filter((specifier) => !["zod", "@/platform/ai/structured-output"].includes(specifier) && !specifier.startsWith("./")), file.path).toEqual([]);
       expect(withoutComments(file.text), file.path).not.toMatch(/\bDate\b|\bMath\.random\(|\brandomUUID\(|\bprocess\.env\b|\bfetch\(|\bIntl\b/);
     }
   });

@@ -70,6 +70,7 @@ if (args.mode === "ci") {
   const accepted = scored.filter((item) => item.accepted);
   const synthetic = scored.filter((item) => item.spec?.kind === "synthetic");
   const staging = scored.filter((item) => item.spec?.kind === "staging");
+  const corrected = scored.filter((item) => item.record.steps?.copy_retry);
   const structureKeys = ["structural_ok", "headline_ok", "primary_ok", "description_ok", "cta_ok", "hooks_count_ok", "hooks_on_screen_ok", "visual_directions_ok", "hooks_angles_distinct", "note_present", "note_invented"];
   const structure = Object.fromEntries(structureKeys.map((key) => [key, rate(accepted.filter((item) => item.score.structure[key]).length, accepted.length)]));
   const familyCounts = {};
@@ -115,6 +116,13 @@ if (args.mode === "ci") {
       hooks_recovery_rate: rate(scored.filter((item) => item.record.hooks_recovered).length, scored.length),
       synthetic_acceptance_rate: rate(synthetic.filter((item) => item.accepted).length, synthetic.length),
       staging_acceptance_rate: rate(staging.filter((item) => item.accepted).length, staging.length),
+    },
+    // One correction call per brief at most (the copy_retry step), covering its copy and its hooks (2026-12-26).
+    targeted_correction: {
+      corrected_briefs: corrected.length,
+      fully_repaired_rate: rate(corrected.filter((item) => item.accepted && item.record.omissions?.length === 0).length, corrected.length),
+      accepted_without_some_text_rate: rate(corrected.filter((item) => item.accepted && item.record.omissions?.length > 0).length, corrected.length),
+      refused_after_correction_rate: rate(corrected.filter((item) => !item.accepted).length, corrected.length),
     },
     failure_categories: categories,
     structure_among_accepted: structure,

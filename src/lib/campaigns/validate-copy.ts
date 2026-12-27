@@ -119,25 +119,8 @@ export function checkedEvidenceTerms(copyText: string, factualEvidence?: Product
   return terms;
 }
 
-/**
- * Code-side enforcement of the rules the COPYWRITER_SYSTEM_PROMPT promises.
- *
- * Three passes:
- * 1. Banned string scan — catches exclamation marks, announcement clichés,
- *    unverified demand/scarcity claims, and universal fit assertions that the
- *    system prompt bans but previously had zero code enforcement behind them.
- * 2. Closure/material hallucination check — extracts verifiable product-fact
- *    terms (fabric types, closures, construction details) from the generated
- *    copy and confirms each one is present in the product evidence.
- * 3. Shared factual-claim validation — requires the exact material,
- *    certification, provenance, or commercial claim in product evidence.
- */
-export function validateCopy(
-  copy: CopyOutput,
-  productDescription: string,
-  forbiddenProductNames: string[] = [],
-  factualEvidence?: ProductFactualEvidence,
-): string[] {
+/** Nothing missing, and the wording rules over the copy as one text: how `validateCopy` below read it. */
+function copyWordingErrors(copy: CopyOutput, forbiddenProductNames: readonly string[] = []): string[] {
   const errors: string[] = [];
   for (const field of ["headline", "primaryText", "description", "cta"] as const) {
     if (typeof copy[field] !== "string" || !copy[field]?.trim()) errors.push(`Missing ${field}`);
@@ -145,7 +128,15 @@ export function validateCopy(
   const allText = [copy.headline, copy.primaryText, copy.description]
     .filter((value) => typeof value === "string")
     .join(" ");
+  return [...errors, ...wordingErrors(allText, forbiddenProductNames)];
+}
 
+/**
+ * The wording rules for a text customers read: no other product named, and none of the phrases the system prompt bans.
+ * What the text claims is checked apart, by modules/creative/claims.ts (Phase 6, task 6).
+ */
+export function wordingErrors(allText: string, forbiddenProductNames: readonly string[] = []): string[] {
+  const errors: string[] = [];
   for (const productName of forbiddenProductNames) {
     const normalized = productName.trim();
     if (normalized.length < 4) continue;
@@ -155,20 +146,19 @@ export function validateCopy(
     }
   }
 
-  // ── Pass 1: Banned string patterns ──────────────────────────────────────
   const bannedPatterns: Array<{ pattern: RegExp; message: string }> = [
     { pattern: /!/,                                          message: "Exclamation mark detected — banned for premium copy" },
     { pattern: /\bIntroducing\b/i,                           message: "Banned announcement phrase: 'Introducing'" },
     { pattern: /\bMeet the\b/i,                              message: "Banned announcement phrase: 'Meet the'" },
     { pattern: /\bThe .{1,40} (is here|arrives|has arrived)\b/i, message: "Banned passive announcement headline" },
-    { pattern: /\bflatters (all|every) body\b/i,             message: "Unverified universal fit claim" },
-    { pattern: /\bmade for every body\b/i,                   message: "Unverified universal fit claim" },
-    { pattern: /\bloved by thousands\b/i,                    message: "Unverified social proof claim" },
-    { pattern: /\b(selling|sold) out fast\b/i,               message: "Unverified scarcity claim" },
-    { pattern: /\bback by popular demand\b/i,                message: "Unverified demand claim" },
-    { pattern: /\b(our |the )?fastest.selling\b/i,           message: "Unverified demand claim: 'fastest-selling'" },
-    { pattern: /\bkeep(s)? selling out\b/i,                  message: "Unverified demand claim: 'keeps selling out'" },
-    { pattern: /\balways sold out\b/i,                       message: "Unverified demand claim: 'always sold out'" },
+    { pattern: /\bflatters (all|every) body\b/i,             message: "Universal fit claim" },
+    { pattern: /\bmade for every body\b/i,                   message: "Universal fit claim" },
+    { pattern: /\bloved by thousands\b/i,                    message: "Social proof claim" },
+    { pattern: /\b(selling|sold) out fast\b/i,               message: "Scarcity claim" },
+    { pattern: /\bback by popular demand\b/i,                message: "Demand claim" },
+    { pattern: /\b(our |the )?fastest.selling\b/i,           message: "Demand claim: 'fastest-selling'" },
+    { pattern: /\bkeep(s)? selling out\b/i,                  message: "Demand claim: 'keeps selling out'" },
+    { pattern: /\balways sold out\b/i,                       message: "Demand claim: 'always sold out'" },
     { pattern: /\bgame.?changer\b/i,                         message: "Banned cliché: 'game changer'" },
     { pattern: /\bElevate your\b/i,                          message: "Banned cliché: 'Elevate your'" },
     { pattern: /\bStep into\b/i,                             message: "Banned cliché: 'Step into'" },
@@ -183,7 +173,25 @@ export function validateCopy(
     }
   }
 
-  // ── Pass 2: Closure & material hallucination check ───────────────────────
+  return errors;
+}
+
+/**
+ * The copy checks as they were before the claim rules of task 6: the wording rules, then the material, closure, factual
+ * and offer phrases that had to appear in the product evidence. No new brief is checked with this function. They stay so that a
+ * brief saved under them can be checked again exactly as it was (briefs/evidence-package/revalidate.ts).
+ */
+export function validateCopy(
+  copy: CopyOutput,
+  productDescription: string,
+  forbiddenProductNames: string[] = [],
+  factualEvidence?: ProductFactualEvidence,
+): string[] {
+  const errors = copyWordingErrors(copy, forbiddenProductNames);
+  const allText = [copy.headline, copy.primaryText, copy.description]
+    .filter((value) => typeof value === "string")
+    .join(" ");
+
   const evidenceLower = [
     productDescription,
     factualEvidence?.title,

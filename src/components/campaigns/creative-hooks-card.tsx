@@ -28,8 +28,8 @@ export const ANGLE_DISPLAY_MAP: Record<string, { label: string; focus: string }>
     focus: "Speaks to the buyer's identity and personal aesthetic",
   },
   "Offer / Risk Reversal": {
-    label: "Risk-Free Confidence",
-    focus: "Removes purchase hesitation and doubt",
+    label: "Offer & Terms",
+    focus: "Leads on an offer or store policy that is live in your Shopify store",
   },
 };
 
@@ -117,7 +117,7 @@ export function CreativeHooksCard({
 
   const hasValidHooks =
     Array.isArray(hooks) &&
-    hooks.length === 3 &&
+    hooks.length > 0 &&
     !hooks.some((hook) =>
       !hook ||
       !hook.on_screen_text?.trim() ||
@@ -132,7 +132,7 @@ export function CreativeHooksCard({
       <Card className="border-amber-200 bg-amber-50/50 p-6">
         <h3 className="text-sm font-semibold text-foreground">Creative hooks need another try</h3>
         <p className="mt-2 text-sm text-muted-foreground">
-          We saved your ad copy, but could not verify three product-specific hooks. Retry just this step while your copy and campaign settings stay in place.
+          We saved your ad copy, but could not write hooks that pass our checks. Retry just this step while your copy and campaign settings stay in place.
         </p>
         {retryError && <p role="alert" className="mt-3 text-sm text-red-600">{retryError}</p>}
         {onRetry && (
@@ -160,12 +160,12 @@ export function CreativeHooksCard({
               Advantage+ Creative Hooks
             </h3>
             <p className="text-xs text-muted-foreground">
-              3 creative angles tailored to hook shoppers in their feed
+              {hooks.length === 1 ? "1 creative angle" : `${hooks.length} creative angles`} tailored to hook shoppers in their feed
             </p>
           </div>
         </div>
         <Badge variant="brand" size="sm">
-          3 Angles to Test
+          {hooks.length === 1 ? "1 Angle to Test" : `${hooks.length} Angles to Test`}
         </Badge>
       </div>
 

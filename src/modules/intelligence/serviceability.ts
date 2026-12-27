@@ -8,7 +8,7 @@
  *    profiles is unknown. Not serviced only when no zone with rates covers it.
  * Unknown evidence (scopes, never synced) never blocks. The result feeds the economics engine as
  * `targetMarketServiced`: not serviced blocks a GO or PILOT product; it never changes another verdict.
- * Pure and versioned; every check names its evidence, labelled verified (read from Shopify) or unknown.
+ * Pure and versioned; every check names its evidence, read from Shopify, or unknown.
  */
 export const SERVICEABILITY_RULES_VERSION = 1;
 

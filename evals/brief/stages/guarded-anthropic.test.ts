@@ -2,7 +2,7 @@
 // Phase 6 Task 2: every model attempt is counted, reserved and settled; anything uncertain stops before the call.
 import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it, vi } from "vitest";
-import { copyContract, HOOKS_CONTRACT, TARGETING_CONTRACT } from "@/modules/creative/output-schema";
+import { copyContract, CORRECTIONS_CONTRACT, HOOKS_CONTRACT, TARGETING_CONTRACT } from "@/modules/creative/output-schema";
 import { SpendGuardRefusal } from "../lib/spend-guard.mjs";
 import { guardedCreate, stepOf, type GuardRuntime } from "./guarded-anthropic";
 import type { CaseContext } from "./run-context";
@@ -86,5 +86,6 @@ describe("stepOf", () => {
     expect(stepOf(answering(copyContract(["Learn More"])))).toBe("copy");
     expect(stepOf(answering(TARGETING_CONTRACT))).toBe("targeting");
     expect(stepOf(answering(HOOKS_CONTRACT))).toBe("hooks_recovery");
+    expect(stepOf(answering(CORRECTIONS_CONTRACT))).toBe("copy_retry");
   });
 });

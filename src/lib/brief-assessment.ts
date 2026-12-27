@@ -12,6 +12,8 @@ import type { BudgetPlanText } from "./budget-plan";
 
 export const BRIEF_ASSESSMENT_VERSION = 1 as const;
 export type AssessmentUnavailableReason = "shop_not_connected" | "product_not_identified" | "economics_unavailable" | "assessment_error";
+/** What comes after the readiness: working out the guidance, and recording the assessment for audit. */
+export type AssessmentStep = "guidance" | "recording";
 export type ReadinessCheckStatus = "pass" | "attention" | "fail" | "unknown";
 
 export interface BriefReadinessCheck { key: string; label: string; status: ReadinessCheckStatus; blocking: boolean; evidence: string; fix: string | null }
@@ -27,7 +29,10 @@ export interface BriefAssessment {
   version: typeof BRIEF_ASSESSMENT_VERSION;
   status: "assessed" | "unavailable";
   unavailable_reason?: AssessmentUnavailableReason;
+  /** Absent when the assessment could not be recorded. */
   assessment_id?: string;
+  /** What failed after the verdict and the readiness were settled. Both stand: only these are missing. */
+  failed_steps?: AssessmentStep[];
   product_id?: number;
   assessed_at?: string;
   economics_run_id?: string;
@@ -136,8 +141,9 @@ export function parseBriefAssessment(value: unknown): BriefAssessment | null {
   const status = oneOf(r?.status, ["READY", "NEEDS_ATTENTION", "NOT_READY"] as const, "NOT_READY");
   const m = obj(v.market);
   const g = obj(v.guidance);
+  const failed = (["guidance", "recording"] as const).filter((step) => arr(v.failed_steps, 4).includes(step));
   return {
-    version: 1, status: "assessed", assessment_id: text(v.assessment_id, 64), product_id: num(v.product_id) ?? undefined,
+    version: 1, status: "assessed", assessment_id: text(v.assessment_id, 64) || undefined, ...(failed.length ? { failed_steps: failed } : {}), product_id: num(v.product_id) ?? undefined,
     assessed_at: iso(v.assessed_at) ?? undefined, economics_run_id: text(v.economics_run_id, 64), verdict: v.verdict as BriefVerdict,
     market: m ? { status: oneOf(m.status, ["serviced", "not_serviced", "unknown"] as const, "unknown"), target_country: country(m.target_country),
       explanation: text(m.explanation, 600) } : null,

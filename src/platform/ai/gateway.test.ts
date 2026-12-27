@@ -372,7 +372,7 @@ describe("failure bodies", () => {
 
   it("use the approved statuses", () => {
     expect(FAILURE_STATUS).toEqual({
-      product_not_found: 404, model_timeout: 503, model_unavailable: 503, model_refused: 422, output_truncated: 502, output_invalid: 502,
+      product_not_found: 404, product_not_eligible: 422, eligibility_unavailable: 503, model_timeout: 503, model_unavailable: 503, model_refused: 422, output_truncated: 502, output_invalid: 502,
       claims_unsupported: 422, style_rules_failed: 422, targeting_unusable: 502, hooks_unusable: 502, policy_gate_busy: 503,
     });
   });

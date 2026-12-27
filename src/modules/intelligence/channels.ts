@@ -20,7 +20,7 @@ function attributionSites(o: { referrer_host: string | null; utm_source: string 
  *  - An order without a recorded journey is unknown, never "direct" (the old snapshot counted it as direct).
  *  - Channel fit is unknown when too few orders carry a journey; otherwise each channel is supported, present or absent.
  *  - First-order share separates channels that win new buyers from those that bring buyers back.
- * Pure and versioned; all figures are counts read from Shopify (verified). No channel is inferred from product traits.
+ * Pure and versioned; all figures are counts read from Shopify. No channel is inferred from product traits.
  */
 export const CHANNEL_RULES = {
   version: 1,

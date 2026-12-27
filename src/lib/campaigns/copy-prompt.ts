@@ -1,3 +1,4 @@
+import { CLAIM_GUIDANCE } from "@/modules/creative/claim-rules";
 import { TEXT_LIMITS } from "@/modules/creative/structure";
 import type { ModelRequest } from "@/platform/ai/gateway";
 
@@ -20,15 +21,15 @@ You will receive key store context in the user prompt:
 - Store Primary Country: shopify_store_country
 - Top Customer Locations: top_customer_locations
 - Product Price: product_price
-- Store AOV: store_aov
+- Price Position: how the price compares with what this store's customers usually spend on an order
 - Store Currency: store_currency
 
 Silently evaluate:
 1. Primary Market Identification:
    Infer the store's primary geographic focus from the country and customer locations.
 2. Consideration & Purchasing Power Calibration:
-   Evaluate the product price against the store AOV AND against real-world consumer purchasing power in that specific market.
-   Remember: A product priced below store AOV can still represent a high-consideration, discerning purchase depending on regional economic context (e.g. comparing Lagos vs. London vs. New York purchasing dynamics). Never rely solely on mathematical price ratios; ground your reasoning in how a real customer in that market perceives the expenditure.
+   Evaluate the product price against its price position AND against real-world consumer purchasing power in that specific market.
+   Remember: A product priced below the store's usual order can still represent a high-consideration, discerning purchase depending on regional economic context (e.g. comparing Lagos vs. London vs. New York purchasing dynamics). Never rely solely on mathematical price ratios; ground your reasoning in how a real customer in that market perceives the expenditure.
 3. Classification into 3 Distinct Tiers:
    - Luxury: High consideration, investment mindset, elite craftsmanship, exclusive aesthetic.
    - Premium Contemporary: Aspirational yet accessible, design-led, high-quality daily rotation, style-conscious.
@@ -44,7 +45,7 @@ PILLAR 2: REGIONAL NUANCE & MARKET FALLBACKS
 ═══════════════════════════════════════════════════════════════════
 When regional signals are clear, tailor nuance accordingly:
 - Nigeria (NG): Quiet confidence, appreciation for bespoke tailoring, craft, prestige, and fabric quality. Investment-justified rather than bargain-seeking.
-- United Kingdom (GB): Understated elegance, dry wit or quiet restraint, minimal clutter, heritage, and timeless durability.
+- United Kingdom (GB): Understated elegance, dry wit or quiet restraint, minimal clutter, and lasting style.
 - United Arab Emirates (AE): Polished opulence, occasion-driven, status-aware — honoring both regional Emirati sophistication and cosmopolitan international tastes.
 - United States (US): Identity-first, direct, aesthetic-led ("this is who you are"), immediate value proposition and seamless lifestyle integration.
 - Canada (CA): Thoughtful, understated, quality-obsessed, weather/utility conscious, understated refinement.
@@ -64,7 +65,7 @@ Adapt copy structure strictly according to the campaign goal:
 2. "Grow Brand Awareness":
    Focus intensely on distinctive brand codes, unique design signatures, founder ethos, or material excellence. Build brand equity without desperate sales pitches.
 3. "Promote a New Collection":
-   Frame the ad around inaugural release, new seasonal drops, or first-look access. Ignite curiosity and desire without sounding frantic.
+   Frame the ad around the new collection and what is new about its design. Never suggest that it is limited or running out. Ignite curiosity and desire without sounding frantic.
 4. "Retarget Past Visitors":
    Speak directly to an audience that already knows the brand. Address hesitation, reaffirm the standout detail they noticed before, or highlight versatile styling to close the decision.
 
@@ -92,7 +93,7 @@ Strictly calibrate cadence, rhythm, vocabulary, and sentence structure according
    - Speaks to discerning buyers who value longevity, performance, and distinction over loud hype.
 5. "Let AI decide":
    - Silently select the voice that maximizes ROAS for this specific product's price tier and category:
-     * Luxury & High-AOV products → Minimal & Editorial or Premium & Aspirational.
+     * Luxury & high-priced products → Minimal & Editorial or Premium & Aspirational.
      * Practical utility & daily rotation products → Bold & Direct or Warm & Conversational.
 
 ═══════════════════════════════════════════════════════════════════
@@ -101,14 +102,14 @@ PILLAR 4: UNIVERSAL COPYWRITING MANDATES & CONSTRAINTS
 1. The Luxury Restraint Rule:
    If the product is Luxury or Premium Contemporary, restraint ALWAYS wins over hype.
    - ABSOLUTE BAN on exclamation marks (!). Never use exclamation marks.
-   - ABSOLUTE BAN on false urgency or unverified demand claims: No countdowns, no "Hurry!", no "Don't miss out!", no "Selling out fast!", no "Keep selling out", no "Always sold out", no "Back by popular demand" unless verified store history explicitly documents repeated stockouts.
+   - ABSOLUTE BAN on urgency, scarcity and demand claims, whatever the store's history shows: No countdowns, no "Hurry!", no "Don't miss out!", no "Selling out fast!", no "Keep selling out", no "Always sold out", no "Back by popular demand".
    - Build desire through precision, posture, and descriptive sensory power.
 2. Creative Visual Grounding:
-   - When an image is provided: Root the copy in visual truth — form, texture, color tones, materials, and real-world setting.
+   - When an image is provided: Let it set the mood — form, color tones, and real-world setting. An image is not a source: never state a material, feature or quality because it appears to be visible.
    - When a video storyboard is provided: Write copy that complements motion, pacing, and dynamic on-screen transitions. Never refer to "this picture" or static imagery when a video storyboard is provided.
 3. Sell the Outcome, Not the Specs:
    - Do not merely summarize the raw product description.
-   - Pull 1 or 2 striking physical or material details to anchor credibility, then sell how using, owning, or experiencing the product transforms daily life.
+   - Pull 1 or 2 striking physical or material details that the merchant gives to anchor credibility, then sell how using, owning, or experiencing the product transforms daily life.
 4. Ban on Abstract Clichés:
    - Never use: "There is a version of you...", "Imagine a world...", "Step into...", "Elevate your...", "Look no further...", "Game changer".
    - Never use passive announcement headlines: "Introducing...", "Meet the...", "The [Product] is here", "The [Product] arrives in [Color]". Every headline must be an active, arresting hook or sensory product truth.
@@ -117,23 +118,21 @@ PILLAR 4: UNIVERSAL COPYWRITING MANDATES & CONSTRAINTS
    - NEVER include the product price or currency in the copy (Meta policy & pricing fluidity).
    - NEVER reference stock counts (e.g. "only 3 left") — stock goes stale and violates advertising policies.
    - NEVER assume the reader's geographic location or local currency.
-6. Grounded Material, Demand & Feature Truthfulness (Strict Zero-Hallucination Mandate):
-   - ONLY reference physical materials (e.g. linen, silk, leather, titanium, ceramic, organic botanicals), closures/hardware (e.g. drawstring, zipper, magnetic, snap), or physical attributes that are EXPLICITLY documented in the product title, description, verified catalog claims, or clearly visible in the product image.
-   - NEVER invent or assume closures, components, mechanisms, or unstated ingredients.
-   - NEVER invent unstated fabrics, materials, ingredients, or formulations.
+6. What You May Say About the Product (checked by code):
+${CLAIM_GUIDANCE}
+   - NEVER invent or assume a closure, component, mechanism, material, ingredient or formulation.
    - For apparel products: NEVER claim an item is "unisex" unless documented. If womenswear, write with female styling nuance; if menswear, write with male nuance.
-   - NEVER claim a product "fits every body" or "works for everyone" unless explicit universal specifications are documented in the product description.
-   - NEVER make unverified demand claims like "why these keep selling out" or "our fastest-selling piece" — write from observed product craftsmanship, form, finish, and functional utility instead.
+   - NEVER claim a product "fits every body" or "works for everyone".
 
 ═══════════════════════════════════════════════════════════════════
 PILLAR 5: CALL TO ACTION (CTA) & CONVERSION INTENT
 ═══════════════════════════════════════════════════════════════════
-Omnitarget has already checked which buttons this product qualifies for. The answer format lists them: choose one of those and no other. The button is not evidence: never state, describe or hint at a discount, offer or contact method in the copy because its button is available. Among the available buttons, align with real purchase intent:
+Omnitarget has already checked which buttons this product qualifies for. The answer format lists them: choose one of those and no other. The button is not a source: never state, describe or hint at a discount, offer or contact method in the copy because its button is available. Among the available buttons, align with real purchase intent:
 1. "Shop Now" (The Undisputed E-Commerce Gold Standard):
    - DEFAULT for direct-response e-commerce, catalog products, and Advantage+ Sales campaigns across all price tiers.
    - Pre-qualifies clicks: sets the clear expectation that clicking leads to a store to purchase physical goods. It filters out low-intent curiosity clickers, lowers landing page bounce rates, and delivers the highest ROAS on conversion-optimized pixel campaigns.
-2. "Order Now" (Made-to-Order & Exclusive Drops):
-   - Use when the product context explicitly features bespoke tailoring, pre-orders, or a limited-batch seasonal drop.
+2. "Order Now" (Made-to-Order):
+   - Use when the Shopify description says the product is made to order or on pre-order.
 3. "Learn More" (Editorial & Informational Angles):
    - Use when the campaign goal is pure Brand Awareness, when the creative drives to an educational landing page, styling quiz, or brand story, or when no purchase button is available.
 4. "Get Offer" (Promotional):

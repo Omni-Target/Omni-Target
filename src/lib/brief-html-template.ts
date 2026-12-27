@@ -10,6 +10,8 @@ import {
 import { readBudgetPlan } from "./budget-plan";
 import { describeBriefBudget, describeBriefEconomics, formatAmount, parseBriefEconomics } from "./brief-economics";
 import { budgetHeld, describeBriefAssessment, holdBudgetText, parseBriefAssessment } from "./brief-assessment";
+import { offerValidityText } from "./offer-validity";
+import { OMISSIONS_HEADING } from "./brief-omissions";
 import fs from "fs";
 import path from "path";
 import { randomBytes } from "crypto";
@@ -110,8 +112,8 @@ export const ANGLE_DISPLAY_MAP: Record<string, { label: string; focus: string }>
     focus: "Speaks to the buyer's identity and personal aesthetic",
   },
   "Offer / Risk Reversal": {
-    label: "Risk-Free Confidence",
-    focus: "Removes purchase hesitation and doubt",
+    label: "Offer & Terms",
+    focus: "Leads on an offer or store policy that is live in your Shopify store",
   },
 };
 
@@ -434,7 +436,7 @@ export async function buildBriefHTML(
           <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; padding-bottom:6px; border-bottom:1px solid #dcfce7;">
             <div style="display:flex; align-items:center; gap:6px; font-weight:700; color:#15803d; font-size:12px;">
               <span>✓</span>
-              <span>Verified First-Order Magnet</span>
+              <span>First-Order Magnet, from your Shopify orders</span>
             </div>
             <span style="font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:0.04em; background:#dcfce7; color:#166534; padding:2px 7px; border-radius:999px;">
               ${esc(decision.role_confidence)} Signal
@@ -465,7 +467,7 @@ export async function buildBriefHTML(
                 ${esc(decision.test_readiness.replaceAll("_", " "))}
               </div>
               <div style="font-size:10.5px; color:#166534; margin-top:1px;">
-                ${esc(decision.readiness_reasons[0] || "Stock verified")}
+                ${esc(decision.readiness_reasons[0] || "In stock in Shopify")}
               </div>
             </div>
           </div>
@@ -565,7 +567,11 @@ export async function buildBriefHTML(
           .map((h) => ANGLE_DISPLAY_MAP[h.angle]?.label || h.angle)
           .filter(Boolean)
       : ["Craft & Quality", "The Problem Solver", "Everyday Fit & Wear"];
-  const angleSummaryStr = `${actualAngleLabels.length} Angles (${actualAngleLabels.join(", ")})`;
+  const angleSummaryStr = `${actualAngleLabels.length} ${actualAngleLabels.length === 1 ? "Angle" : "Angles"} (${actualAngleLabels.join(", ")})`;
+
+  // A brief can hold fewer than three hooks: name only the angles it has.
+  const otherAngles = hooks.length > 0 ? actualAngleLabels.slice(1).map((label, index) => `<strong>Angle ${index + 2} (${esc(label)})</strong>`) : [];
+  const otherAnglesHTML = otherAngles.length > 0 ? `${otherAngles.join(" or ")} from Page 3` : "a new opening visual";
 
   const summaryHTML = `
   <section class="flight-deck">
@@ -615,7 +621,7 @@ export async function buildBriefHTML(
           <span class="cheat-val">${esc(optimizationEvent === "AddToCart" ? "Add to Cart" : optimizationEvent === "InitiateCheckout" ? "Initiate Checkout" : optimizationEvent)} · Website</span>
         </div>
         <div class="cheat-cell">
-          <span class="cheat-label">Target Audience (Age &amp; Gender)</span>
+          <span class="cheat-label">AI-Suggested Audience (Age &amp; Gender)</span>
           <span class="cheat-val">${esc(audienceDisplay)}</span>
         </div>
         <div class="cheat-cell">
@@ -652,9 +658,12 @@ export async function buildBriefHTML(
   const cleanDescription = fixPunctuationSpacing(copy.description);
   const cleanCopywriterNote = fixPunctuationSpacing(copy.copywriterNote ?? "");
 
+  const offerValidity = offerValidityText(params.offerValidUntil);
   const adCopyHTML = card(
     "Copy-paste ready ad assets",
     `
+    ${offerValidity ? `<div class="callout callout-info"><p class="prose">${esc(offerValidity)}</p></div>` : ""}
+    ${params.leftOut?.length ? `<div class="callout callout-info"><div class="callout-label">${esc(OMISSIONS_HEADING)}</div>${params.leftOut.map((line) => `<p class="prose">${esc(line)}</p>`).join("")}</div>` : ""}
     <p class="section-intro" style="margin-bottom:12px;">Click or drag across any clipping card below to copy clean text directly into Meta Ads Manager.</p>
     
     <div class="clip-card">
@@ -672,12 +681,12 @@ export async function buildBriefHTML(
     </div>
 
     <div class="clip-row">
-      <div class="clip-card" style="flex: 2;">
+      ${cleanDescription ? `<div class="clip-card" style="flex: 2;">
         <div class="clip-head">
           <span class="clip-tag">✂ COPY FOR META: LINK DESCRIPTION</span>
         </div>
         <div class="clip-body clip-selectable muted-prose">${esc(cleanDescription)}</div>
-      </div>
+      </div>` : ""}
       <div class="clip-card" style="flex: 1;">
         <div class="clip-head">
           <span class="clip-tag">🎯 META BUTTON: CALL TO ACTION</span>
@@ -709,7 +718,7 @@ export async function buildBriefHTML(
         (h, i) => {
           const display = ANGLE_DISPLAY_MAP[h.angle] || {
             label: h.angle,
-            focus: "Proven Advantage+ creative angle",
+            focus: "Creative angle to test",
           };
           return `
       <div class="hook-box">
@@ -744,8 +753,8 @@ export async function buildBriefHTML(
       .join("");
 
     creativeHooksHTML = card(
-      "3 Creative angles to test",
-      `<p class="section-intro">3 distinct creative angles tailored to your product's appeal and customer motivations. Test each angle in your campaign to discover which resonates best with your audience.</p>
+      hooks.length === 1 ? "1 Creative angle to test" : `${Math.min(hooks.length, 3)} Creative angles to test`,
+      `<p class="section-intro">Creative angles tailored to your product's appeal and customer motivations. Test each angle in your campaign to discover which resonates best with your audience.</p>
       ${noteHTML ? `<div style="margin-bottom:12px;">${noteHTML}</div>` : ""}
       <div class="hooks-grid">${hooksCards}</div>`,
       ICONS.hooks,
@@ -908,7 +917,7 @@ export async function buildBriefHTML(
     : "";
 
   // Briefs saved before Phase 5 keep the locations and interests the AI suggested, labelled as such.
-  const legacyLocationsHTML = `<div class="callout callout-info"><p class="prose">Saved before Omnitarget verified locations and interests: these were suggested by the AI. Create a new brief for locations from your own orders and interests confirmed by Meta.</p></div>
+  const legacyLocationsHTML = `<div class="callout callout-info"><p class="prose">Saved before Omnitarget took locations and interests from recorded data: these were suggested by the AI. Create a new brief for locations from your own orders and interests confirmed by Meta.</p></div>
     ${field(
       isTier1 && isUS ? "Where to run ads (Advantage+ Audience)" : "Where to run ads (Local)",
       isTier1 && isUS
@@ -970,14 +979,14 @@ export async function buildBriefHTML(
 
     <div class="two-col">
       ${field(
-        "Suggested starting age",
+        "AI-suggested starting age",
         `<span class="stat-inline">${ageMin}–${ageMax}</span>`
       )}
-      ${field("Suggested gender", `<span class="stat-inline">${esc(genderLabel === "All" ? "Men & Women" : genderLabel)}</span>`)}
+      ${field("AI-suggested gender", `<span class="stat-inline">${esc(genderLabel === "All" ? "Men & Women" : genderLabel)}</span>`)}
     </div>
     <div style="font-size:10px; color:#475569; margin-top:4px; line-height:1.45; background:#f8fafc; border-left:3px solid #cbd5e1; padding:5px 8px; border-radius:4px;">
-      <span style="font-weight:600; color:#334155;">💡 Suggested starting age:</span>
-      Shopify does not track customer age. We recommend ${ageMin}–${ageMax} as an initial test range based on your product price point, giving Meta a clean starting window while its algorithm learns from live delivery.
+      <span style="font-weight:600; color:#334155;">💡 About this age and gender:</span>
+      They are the AI's suggestions, not measured from your customers: Shopify does not track customer age. Change them if you know your buyers better.
     </div>
 
     ${assessedTargetingHTML !== null ? "" : legacyInterestsHTML}`,
@@ -1093,7 +1102,7 @@ export async function buildBriefHTML(
     {
       level: "Ad level" as const,
       title: "Creative & Copy",
-      instructions: `Upload your product photos or vertical video. Copy and paste your Primary Text, Headline, and Description from Page 2. Set your Call to Action button to '${copy.cta || "Shop Now"}'. Publish after the website event check is complete.`,
+      instructions: `Upload your product photos or vertical video. Copy and paste your Primary Text${cleanDescription ? ", Headline, and Description" : " and Headline"} from Page 2. Set your Call to Action button to '${copy.cta || "Shop Now"}'. Publish after the website event check is complete.`,
     },
   ];
 
@@ -1135,7 +1144,7 @@ export async function buildBriefHTML(
 
   const decisionTreeHTML = card(
     `What to do after Day ${duration} (How to read your results)`,
-    `<p class="section-intro" style="margin-bottom:8px;">Once your ${duration}-day test finishes, compare its results with your store evidence and verified unit economics. Match what happened to one of these 3 situations:</p>
+    `<p class="section-intro" style="margin-bottom:8px;">Once your ${duration}-day test finishes, compare its results with your store evidence and recorded unit economics. Match what happened to one of these 3 situations:</p>
     
     <div style="font-size:10px; color:#1e293b; background:#f1f5f9; border:1px solid #cbd5e1; border-left:4px solid #4f46e5; padding:6px 10px; border-radius:6px; margin-bottom:8px; line-height:1.45;">
       <strong>⏱️ Founder Rule: Give Meta 48–72 hours before making changes.</strong> Ad performance naturally fluctuates day to day. Use spend checkpoints (25% check delivery, 50% compare hooks, 100% scale or pause) to judge true shopper trends rather than hourly noise.
@@ -1187,7 +1196,7 @@ export async function buildBriefHTML(
           <p class="decision-meaning">People are scrolling past without clicking. The opening 3-second visual or headline hook isn't stopping thumbs in the feed.</p>
           <div class="decision-action">
             <strong>What to do next:</strong>
-            <p style="margin-top:2px;">Don't start over or delete your campaign. Keep your audience settings, pause this ad visual, and test <strong>Angle 2 (${esc(actualAngleLabels[1] || "Craft & Quality")})</strong> or <strong>Angle 3 (${esc(actualAngleLabels[2] || "Everyday Fit")})</strong> from Page 3 to find the visual that catches attention.</p>
+            <p style="margin-top:2px;">Don't start over or delete your campaign. Keep your audience settings, pause this ad visual, and test ${otherAnglesHTML} to find the visual that catches attention.</p>
           </div>
         </div>
       </div>

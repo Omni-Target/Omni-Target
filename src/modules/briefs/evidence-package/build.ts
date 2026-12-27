@@ -345,7 +345,8 @@ function assessmentRun(a: BriefAssessment | null | undefined): RecordedRun {
   return {
     provenance: "omnitarget_calculated",
     status: a?.status ?? "unavailable",
-    reason: a ? a.unavailable_reason ?? null : "not_recorded",
+    // An assessment whose recording failed still happened; it has no run to name.
+    reason: a ? a.unavailable_reason ?? (a.failed_steps?.includes("recording") ? "not_recorded" : null) : "not_recorded",
     run_id: a?.assessment_id ?? null,
     based_on_run_id: a?.economics_run_id ?? null,
     computed_at: iso(a?.assessed_at),

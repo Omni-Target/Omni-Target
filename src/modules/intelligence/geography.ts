@@ -10,7 +10,7 @@ import { assessServiceability, type MarketServiceability, type ShopMarketContext
  *  - Cross-border: another country appears only with measured demand (paid orders shipped there), and is recommended
  *    only when Shopify can sell and deliver there (serviceability); otherwise it is shown as demand Shopify cannot
  *    yet serve.
- * Pure and versioned; all figures are counts read from Shopify (verified).
+ * Pure and versioned; all figures are counts read from Shopify.
  */
 export const GEOGRAPHY_RULES = {
   version: 1,

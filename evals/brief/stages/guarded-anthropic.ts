@@ -25,11 +25,12 @@ export function configureGuardRuntime(value: GuardRuntime) {
   runtime = value;
 }
 
-/** Which of the brief's four calls this is, from the request itself: its response schema, and whether it is a retry. */
+/** Which of the brief's four calls this is, from the request itself: its response schema. A correction is the brief's one retry. */
 export function stepOf(params: Params): string {
   const fields = Object.keys((params.output_config?.format?.schema as { properties?: object } | undefined)?.properties ?? {});
   if (fields.includes("demographics")) return "targeting";
   if (fields.includes("creative_hooks")) return "hooks_recovery";
+  if (fields.includes("corrections")) return "copy_retry";
   if (params.messages.some((message) => message.role === "assistant")) return "copy_retry";
   return "copy";
 }

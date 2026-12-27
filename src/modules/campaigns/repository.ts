@@ -92,13 +92,13 @@ export async function finalizeBriefVersion(ctx: TenantContext, campaignId: strin
   if (error) throw new Error(error.message);
 }
 
-/** Attaches later, verified hooks without rewriting the generation evidence. */
-export async function saveRecoveredCreativeHooks(ctx: TenantContext, campaignId: string, versionId: string, hooks: CreativeHook[]) {
+/** Attaches hooks recovered later, with the evidence their claims rest on, without rewriting the generation's own. */
+export async function saveRecoveredCreativeHooks(ctx: TenantContext, campaignId: string, versionId: string, hooks: CreativeHook[], evidence: Record<string, unknown>) {
   const { data: version, error: readError } = await supabaseAdmin.from("campaign_brief_versions").select("brief_data").eq("id", versionId).eq("campaign_id", campaignId).eq("workspace_id", ctx.workspaceId).eq("clerk_user_id", ctx.userId).single();
   if (readError || !version) throw new Error("Brief version not found.");
   const existing = version.brief_data && typeof version.brief_data === "object" && !Array.isArray(version.brief_data)
     ? (version.brief_data as Record<string, unknown>)
     : {};
-  const { data: updated, error: writeError } = await supabaseAdmin.from("campaign_brief_versions").update({ brief_data: { ...existing, recovered_creative_hooks: hooks } }).eq("id", versionId).eq("campaign_id", campaignId).eq("workspace_id", ctx.workspaceId).eq("clerk_user_id", ctx.userId).select("id").single();
+  const { data: updated, error: writeError } = await supabaseAdmin.from("campaign_brief_versions").update({ brief_data: { ...existing, recovered_creative_hooks: hooks, recovered_hooks_evidence: evidence } }).eq("id", versionId).eq("campaign_id", campaignId).eq("workspace_id", ctx.workspaceId).eq("clerk_user_id", ctx.userId).select("id").single();
   if (writeError || !updated) throw new Error("Recovered hooks could not be saved.");
 }

@@ -2,9 +2,9 @@ import { describe, it, expect } from "vitest";
 import {
   validateBrief,
   sanitizeLeakedTokens,
-  finalizeCreativeHooks,
-  buildVerifiedFallbackHooks,
+  buildRecordedFactHooks,
   getForbiddenSiblingProducts,
+  withoutSiblingTitles,
   type TargetProductContext,
   type CatalogItem,
   type GeneratedBriefResponse,
@@ -257,50 +257,21 @@ describe("validateBrief", () => {
     expect(JSON.stringify(sanitized)).not.toMatch(/Silk-Blazer/i);
   });
 
-  it("falls back instead of turning a sibling pairing into a self-pairing ad", () => {
-    const product = { ...targetProduct, description: "Cotton pants with a clean silhouette." };
-    const hooks = buildVerifiedFallbackHooks(product, catalog)!;
-    hooks[0].primary_text_hook = "Pair with the Silk Blazer.";
-    expect(finalizeCreativeHooks({ target_product_title: product.title, creative_hooks: hooks }, product, catalog)).toBeNull();
-  });
-
-  it("rejects a partial or unsupported final hook set", () => {
-    const product = { ...targetProduct, description: "Linen pants with cowrie details." };
-    const partial: GeneratedBriefResponse = {
-      target_product_title: product.title,
-      creative_hooks: [{
-        angle: "Material / Craftsmanship",
-        visual_cue: "Close-up of the pants",
-        on_screen_text: "Pure silk fabric.",
-        primary_text_hook: "Discover pure silk in Ego Pants.",
-      }],
-    };
-    expect(finalizeCreativeHooks(partial, product, catalog)).toBeNull();
-    const complete = buildVerifiedFallbackHooks(product, catalog)!;
-    complete[0].primary_text_hook = "Discover pure silk in Ego Pants.";
-    expect(finalizeCreativeHooks({ target_product_title: product.title, creative_hooks: complete }, product, catalog)).toBeNull();
-    expect(finalizeCreativeHooks(
-      { target_product_title: 7, creative_hooks: complete } as unknown as GeneratedBriefResponse,
-      product,
-      catalog,
-    )).toBeNull();
-  });
-
-  it("builds and validates three hooks from a verified product detail", () => {
+  it("builds and validates three hooks from a recorded product detail", () => {
     const product = {
       ...targetProduct,
       description: "Wide-legged linen pants with hand-beaded cowrie details.",
     };
-    const hooks = buildVerifiedFallbackHooks(product, catalog);
+    const hooks = buildRecordedFactHooks(product, catalog);
     expect(hooks).toHaveLength(3);
     expect(hooks?.[2].primary_text_hook).toContain("cowrie details");
     expect(validateBrief({ target_product_title: product.title, creative_hooks: hooks || [] }, product, catalog)).toEqual([]);
   });
 
   it("does not invent fallback product features when the description has none", () => {
-    expect(buildVerifiedFallbackHooks({ ...targetProduct, description: "A lovely piece." }, catalog)).toBeNull();
-    expect(buildVerifiedFallbackHooks({ ...targetProduct, description: "Made without leather." }, catalog)).toBeNull();
-    expect(buildVerifiedFallbackHooks(
+    expect(buildRecordedFactHooks({ ...targetProduct, description: "A lovely piece." }, catalog)).toBeNull();
+    expect(buildRecordedFactHooks({ ...targetProduct, description: "Made without leather." }, catalog)).toBeNull();
+    expect(buildRecordedFactHooks(
       { ...targetProduct, description: "Pants to pair with the Silk Blazer." },
       catalog,
     )).toBeNull();
@@ -308,105 +279,17 @@ describe("validateBrief", () => {
 
   it("does not treat a sibling's title as evidence for the target product", () => {
     const product = { ...targetProduct, description: "Cotton pants. Pair with the Silk Blazer." };
-    const hooks = buildVerifiedFallbackHooks(product, catalog)!;
+    const hooks = buildRecordedFactHooks(product, catalog)!;
     expect(hooks[2].primary_text_hook).toContain("cotton fabric");
-    const response: GeneratedBriefResponse = {
-      target_product_title: product.title,
-      creative_hooks: hooks.map((hook) => ({ ...hook })),
-    };
-    response.creative_hooks[0].primary_text_hook = "Discover pure silk in Ego Pants.";
-    expect(finalizeCreativeHooks(response, product, catalog)).toBeNull();
+    expect(withoutSiblingTitles(product.description, product.title, catalog.slice(1).map((item) => item.title))).not.toMatch(/silk/i);
   });
 
-  describe("factual claim validation", () => {
-    it("catches an unsupported material claim", () => {
-      const response: GeneratedBriefResponse = {
-        target_product_title: "Ego Pants (Noir)",
-        creative_hooks: [
-          {
-            angle: "Material / Craftsmanship",
-            visual_cue: "Macro shot",
-            on_screen_text: "Made with genuine leather.",
-            primary_text_hook: "Best genuine leather pants.",
-          },
-          {
-            angle: "Identity / Status",
-            visual_cue: "Visual 2",
-            on_screen_text: "Text 2",
-            primary_text_hook: "Hook 2",
-          },
-          {
-            angle: "Problem / Friction",
-            visual_cue: "Visual 3",
-            on_screen_text: "Text 3",
-            primary_text_hook: "Hook 3",
-          },
-        ],
-      };
-
-      const product = { ...targetProduct, description: "A great pair of pants made from synthetic materials." };
-      const errors = validateBrief(response, product, catalog);
-      expect(errors.some((e) => e.includes("Unsupported factual claim: \"genuine leather\""))).toBe(true);
-    });
-
-    it("allows a supported claim", () => {
-      const response: GeneratedBriefResponse = {
-        target_product_title: "Ego Pants (Noir)",
-        creative_hooks: [
-          {
-            angle: "Material / Craftsmanship",
-            visual_cue: "Macro shot",
-            on_screen_text: "Made with genuine leather.",
-            primary_text_hook: "Best genuine leather pants.",
-          },
-          {
-            angle: "Identity / Status",
-            visual_cue: "Visual 2",
-            on_screen_text: "Text 2",
-            primary_text_hook: "Hook 2",
-          },
-          {
-            angle: "Problem / Friction",
-            visual_cue: "Visual 3",
-            on_screen_text: "Text 3",
-            primary_text_hook: "Hook 3",
-          },
-        ],
-      };
-
-      const product = { ...targetProduct, description: "A great pair of pants made from genuine leather." };
-      const errors = validateBrief(response, product, catalog);
-      expect(errors.some((e) => e.includes("Unsupported factual claim"))).toBe(false);
-    });
-
-    it("catches an unsupported certification claim", () => {
-      const response: GeneratedBriefResponse = {
-        target_product_title: "Ego Pants (Noir)",
-        creative_hooks: [
-          {
-            angle: "Material / Craftsmanship",
-            visual_cue: "Macro shot",
-            on_screen_text: "FDA-approved design.",
-            primary_text_hook: "The only FDA-approved pants.",
-          },
-          {
-            angle: "Identity / Status",
-            visual_cue: "Visual 2",
-            on_screen_text: "Text 2",
-            primary_text_hook: "Hook 2",
-          },
-          {
-            angle: "Problem / Friction",
-            visual_cue: "Visual 3",
-            on_screen_text: "Text 3",
-            primary_text_hook: "Hook 3",
-          },
-        ],
-      };
-
-      const product = { ...targetProduct, description: "A great pair of pants." };
-      const errors = validateBrief(response, product, catalog);
-      expect(errors.some((e) => e.includes("Unsupported factual claim: \"FDA-approved\""))).toBe(true);
+  describe("customer wording", () => {
+    it("leaves what the hooks claim to the claim rules (task 6: modules/creative/claims.ts)", () => {
+      const product = { ...targetProduct, description: "Linen pants with cowrie details." };
+      const hooks = buildRecordedFactHooks(product, catalog)!;
+      hooks[0].primary_text_hook = "Discover pure silk in Ego Pants.";
+      expect(validateBrief({ target_product_title: product.title, creative_hooks: hooks }, product, catalog)).toEqual([]);
     });
 
     it("permits sibling references that are explicitly endorsed in the target product description", () => {
@@ -487,7 +370,7 @@ describe("validateBrief", () => {
 
     it("treats director notes as visual cues, not customer copy", () => {
       const product = { ...targetProduct, description: "Cotton pants for everyday styling." };
-      const hooks = buildVerifiedFallbackHooks(product, catalog)!;
+      const hooks = buildRecordedFactHooks(product, catalog)!;
       hooks[0].visual_cue = "Director: use a dramatic silk-like light flare!";
       expect(validateBrief({ target_product_title: product.title, creative_hooks: hooks }, product, catalog)).toEqual([]);
     });

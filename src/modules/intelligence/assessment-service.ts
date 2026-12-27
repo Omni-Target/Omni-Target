@@ -1,5 +1,5 @@
 import "server-only";
-import type { BriefAssessment } from "@/lib/brief-assessment";
+import type { AssessmentStep, BriefAssessment } from "@/lib/brief-assessment";
 import type { BriefEconomics } from "@/lib/brief-economics";
 import { getMetaAccessForShop } from "@/modules/credentials/meta";
 import { shopKeyFor } from "@/modules/ingestion/repository";
@@ -16,6 +16,9 @@ import { toBriefAssessment, unavailableAssessment } from "./snapshot";
  * A brief product's assessment, made and recorded now (Phase 5, task 8), after the economics engine has run and recorded
  * the product's recommendation. Never throws: when the product cannot be assessed the snapshot says why and carries no
  * guidance. Meta's interest search is read only and runs only for GO and PILOT products.
+ *
+ * The verdict and the readiness are settled first, from the recorded economics run and the store's own data. The guidance and
+ * the recording come after and change neither, so a failure in either is reported as that failure, with the readiness intact.
  */
 const log = createLogger({ module: "product-assessment" });
 
@@ -29,9 +32,22 @@ async function metaTracking(shopDomain: string): Promise<AssessmentInputs["readi
   }
 }
 
-/** Gathers the product's evidence, assesses it, and records the assessment with its inputs (0064). */
+/** The guidance or the recording failed after the readiness was settled: what stands, and what is missing. */
+export class AssessmentIncompleteError extends Error {
+  constructor(readonly failed: readonly AssessmentStep[], readonly assessment: ProductAssessment, /** Null when it was not recorded. */ readonly id: string | null, cause: unknown) {
+    super(`the assessment's ${failed.join(" and ")} failed after its readiness was settled`, { cause });
+  }
+}
+
+/**
+ * Gathers the product's evidence, assesses it, and records the assessment with its inputs (0064). `onReadiness` receives
+ * the assessment as soon as the verdict and the readiness are settled, before the guidance, which asks Meta and can be
+ * slow. When the guidance fails the readiness is recorded without it. Any failure still throws: before the readiness is
+ * settled, as it is; after it, as an AssessmentIncompleteError, so no caller takes an incomplete assessment for a whole one.
+ */
 export async function assessAndRecordProduct(params: {
   shopKey: number; shopDomain: string; productId: number; economicsRunId: string; requestedBy: string; now?: Date;
+  onReadiness?: (assessment: ProductAssessment) => void;
 }): Promise<{ id: string; inputs: AssessmentInputs; assessment: ProductAssessment }> {
   const { shopKey, productId } = params;
   const now = params.now ?? new Date();
@@ -45,34 +61,58 @@ export async function assessAndRecordProduct(params: {
   ]);
   if (!page) throw new Error("the product is not in the synced store data");
   const quality = (insights?.data.products.find((p) => String(p.id) === String(productId))?.quality ?? null) as ProductQuality | null;
-  const guide = guidanceAllowed(recommendation.verdict);
-  const [geography, channels, interests] = guide
-    ? await Promise.all([
-      repo.productGeographyEvidence(shopKey, [productId], now),
-      repo.productChannelEvidence(shopKey, [productId], now),
-      researchProductInterests(repo.interestResearchPorts(), shopKey, [productId], { requestedBy: params.requestedBy }).then((r) => r[0] ?? null),
-    ])
-    : [null, null, null];
-  const inputs: AssessmentInputs = {
+  const settled: AssessmentInputs = {
     version: ASSESSMENT_VERSION, product_id: productId, assessed_at: now.toISOString(), recommendation,
-    readiness: { product: page.product, quality, policies: shop.policies, tracking },
-    geography: geography ? { evidence: geography, context: shop.context, requires_shipping: page.requires_shipping } : null,
-    channels,
-    interests: interests ? { inputs: interests.inputs, research: interests.research, unavailable: interests.unavailable } : null,
+    readiness: { product: page.product, quality, policies: shop.policies, tracking }, geography: null, channels: null, interests: null,
   };
-  const assessment = assessProduct(inputs);
+  let assessment = assessProduct(settled);
+  params.onReadiness?.(assessment);
+  let inputs = settled;
+  let guidanceError: unknown = null;
+  if (guidanceAllowed(recommendation.verdict)) {
+    try {
+      const [geography, channels, interests] = await Promise.all([
+        repo.productGeographyEvidence(shopKey, [productId], now),
+        repo.productChannelEvidence(shopKey, [productId], now),
+        researchProductInterests(repo.interestResearchPorts(), shopKey, [productId], { requestedBy: params.requestedBy }).then((r) => r[0] ?? null),
+      ]);
+      const complete: AssessmentInputs = {
+        ...settled,
+        geography: { evidence: geography, context: shop.context, requires_shipping: page.requires_shipping },
+        channels,
+        interests: interests ? { inputs: interests.inputs, research: interests.research, unavailable: interests.unavailable } : null,
+      };
+      assessment = assessProduct(complete);
+      inputs = complete;
+    } catch (error) {
+      guidanceError = error ?? new Error("the guidance failed");
+      inputs = { ...settled, guidance_failed: true };
+      assessment = assessProduct(inputs);
+    }
+  }
+  const failed: AssessmentStep[] = guidanceError ? ["guidance"] : [];
   const id = await repo.recordProductAssessment(shopKey, {
     product_id: productId, economics_run_id: params.economicsRunId, interest_research_id: assessment.interest_research_id, version: ASSESSMENT_VERSION,
     rules: assessment.rules, assessed_at: assessment.assessed_at, verdict: assessment.verdict, readiness: assessment.readiness.status,
     holds_budget: assessment.readiness.holds_budget, guidance_given: assessment.guidance.given, inputs, output: assessment,
-  }, params.requestedBy);
+  }, params.requestedBy).catch((error: unknown) => {
+    if (guidanceError) log.error("Product guidance failed", { shopKey, productId }, guidanceError);
+    throw new AssessmentIncompleteError([...failed, "recording"], assessment, null, error);
+  });
   log.info("Product assessment recorded", { shopKey, productId, verdict: assessment.verdict, readiness: assessment.readiness.status,
     guidance: assessment.guidance.given, interests: assessment.guidance.interests?.interests.length ?? 0 });
+  if (guidanceError) throw new AssessmentIncompleteError(failed, assessment, id, guidanceError);
   return { id, inputs, assessment };
 }
 
-/** The brief's assessment snapshot for its product, from the economics run the brief just recorded. */
-export async function assessmentForBrief(params: { userId: string; productId: unknown; economics: BriefEconomics | null | undefined }): Promise<BriefAssessment> {
+/**
+ * The brief's assessment snapshot for its product, from the economics run the brief just recorded. `onReadiness` receives
+ * it early, with the readiness and no guidance; it is not called when the product cannot be assessed. A failure after the
+ * readiness was settled returns the assessment with that readiness, and names what failed (`failed_steps`).
+ */
+export async function assessmentForBrief(params: {
+  userId: string; productId: unknown; economics: BriefEconomics | null | undefined; onReadiness?: (assessment: BriefAssessment) => void;
+}): Promise<BriefAssessment> {
   const workspace = await currentWorkspaceFor(params.userId);
   if (!workspace || workspace.status !== "active" || !workspace.shop_domain) return unavailableAssessment("shop_not_connected");
   const productId = Number(params.productId);
@@ -85,9 +125,13 @@ export async function assessmentForBrief(params: { userId: string; productId: un
     const shopKey = await shopKeyFor(workspace.shop_domain);
     if (shopKey === null) return unavailableAssessment("shop_not_connected");
     const { id, assessment } = await assessAndRecordProduct({ shopKey, shopDomain: workspace.shop_domain, productId, economicsRunId: runId,
-      requestedBy: params.userId });
+      requestedBy: params.userId, onReadiness: (early) => params.onReadiness?.(toBriefAssessment(early, null)) });
     return toBriefAssessment(assessment, id);
   } catch (error) {
+    if (error instanceof AssessmentIncompleteError) {
+      log.error("Product assessment incomplete; its readiness stands", { productId, failed: error.failed, readiness: error.assessment.readiness.status, assessmentId: error.id }, error.cause);
+      return toBriefAssessment(error.assessment, error.id, error.failed);
+    }
     log.error("Product assessment failed", { productId }, error);
     return unavailableAssessment("assessment_error");
   }

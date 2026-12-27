@@ -2,16 +2,17 @@
  * The bounded snapshot of a recorded product assessment that a brief keeps (Phase 5, task 8). Every statement is the
  * rules' own, copied, not recomputed; the brief's surfaces word it through src/lib/brief-assessment.ts.
  */
-import { BRIEF_ASSESSMENT_VERSION, type AssessmentUnavailableReason, type BriefAssessment } from "@/lib/brief-assessment";
+import { BRIEF_ASSESSMENT_VERSION, type AssessmentStep, type AssessmentUnavailableReason, type BriefAssessment } from "@/lib/brief-assessment";
 import type { ProductAssessment } from "./assessment";
 
-export function toBriefAssessment(a: ProductAssessment, assessmentId: string): BriefAssessment {
+/** `assessmentId` is null when the assessment is not recorded; `failed` names what failed after its readiness was settled. */
+export function toBriefAssessment(a: ProductAssessment, assessmentId: string | null, failed: readonly AssessmentStep[] = []): BriefAssessment {
   const g = a.guidance;
   const geo = g.geography;
   const ch = g.channels;
   const it = g.interests;
   return {
-    version: BRIEF_ASSESSMENT_VERSION, status: "assessed", assessment_id: assessmentId, product_id: a.product_id, assessed_at: a.assessed_at,
+    version: BRIEF_ASSESSMENT_VERSION, status: "assessed", ...(assessmentId ? { assessment_id: assessmentId } : {}), ...(failed.length ? { failed_steps: [...failed] } : {}), product_id: a.product_id, assessed_at: a.assessed_at,
     economics_run_id: a.economics_run_id, verdict: a.verdict,
     market: a.market ? { status: a.market.status, target_country: a.market.target_country, explanation: a.market.explanation } : null,
     readiness: { status: a.readiness.status, holds_budget: a.readiness.holds_budget, explanation: a.readiness.explanation,

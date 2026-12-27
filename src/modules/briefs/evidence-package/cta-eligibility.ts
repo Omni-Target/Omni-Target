@@ -1,7 +1,8 @@
 import { confirmedCtas, type CtaLabel } from "@/modules/creative/cta";
 import type { EvidenceSource } from "./build";
-import { discountFacts, iso } from "./discounts";
-import type { DiscountFactData, EvidencePackage, Fact } from "./types";
+import { currentDiscounts, isOpenOffer, isSameProduct } from "./claim-evidence";
+import { iso } from "./discounts";
+import type { EvidencePackage, Fact } from "./types";
 
 /**
  * Which buttons suit one product now (Phase 6, task 5; I4), decided by code before the model is called. The model can
@@ -13,7 +14,8 @@ import type { DiscountFactData, EvidencePackage, Fact } from "./types";
  *  - Book Now: the package and the mirror both place it under Shopify's "Services" category;
  *  - Contact Us: the store's published contact information holds a usable email address or phone number;
  *  - Sign Up: never. The mirror records no subscription.
- * A button is an instruction to Meta, not copy: Get Offer lets no copy mention an offer (task 6).
+ * A button is an instruction to Meta, not copy: copy that states an offer must pass the claim rules on its own (task 6,
+ * claim-evidence.ts), which also need the offer's value and an end date.
  */
 export const OFFER_CONTEXT_MAX_AGE_MS = 24 * 3_600_000;
 
@@ -40,12 +42,6 @@ export function eligibleCtas(params: {
   return confirmedCtas(suitable);
 }
 
-function isSameProduct(source: EvidenceSource, pkg: EvidencePackage): boolean {
-  return source.workspace_id === pkg.workspace.id
-    && Number(source.shop.shop_key) === pkg.shop.shop_key
-    && Number(source.product.shopify_id) === pkg.product.shopify_id;
-}
-
 /** Active, published to the online store (Shopify gives such a product a store URL), sellable, and not a gift card. */
 function isPurchasable({ product, variants }: EvidenceSource, now: Date): boolean {
   const publishedAt = iso(product.published_at);
@@ -60,26 +56,12 @@ function hasCurrentOffer(pkg: EvidencePackage, source: EvidenceSource, now: Date
   const context = source.context;
   const age = now.getTime() - Date.parse(context?.synced_at ?? "");
   if (!context || !(age >= 0 && age <= OFFER_CONTEXT_MAX_AGE_MS)) return false;
-  const current = openOffers(discountFacts({
-    discounts: Array.isArray(context.discounts) ? context.discounts : [],
-    contextFieldsVersion: context.fields_version,
-    syncedAt: iso(context.synced_at),
-    productId: pkg.product.shopify_id,
-    variantIds: source.variants.map((variant) => Number(variant.shopify_id)),
-    capturedAt: now.toISOString(),
-  }));
+  const current = openOffers(currentDiscounts(source, now));
   return openOffers(pkg.facts).some((id) => current.includes(id));
 }
 
 /** The active discounts any buyer of the product gets without doing anything. */
-function openOffers(facts: readonly Fact[]): string[] {
-  return facts.filter((fact) => {
-    if (fact.kind !== "discount" || fact.status !== "active") return false;
-    const data = fact.data as unknown as DiscountFactData;
-    return data.method === "automatic" && data.buyers === "all" && data.minimum === "none"
-      && (data.applicability.applies === "all_products" || data.applicability.applies === "product");
-  }).map((fact) => fact.id);
-}
+const openOffers = (facts: readonly Fact[]): string[] => facts.filter(isOpenOffer).map((fact) => fact.id);
 
 /** Shopify's own taxonomy, never the merchant's product type: the package's category path, and the mirror's category ID. */
 function isService(pkg: EvidencePackage, source: EvidenceSource): boolean {

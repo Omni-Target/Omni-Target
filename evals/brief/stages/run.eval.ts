@@ -25,8 +25,11 @@ vi.mock("@/lib/api/require-user", () => ({ requireUser: async () => ({ ok: true,
 vi.mock("@/lib/api/rate-limit", () => ({ enforceRateLimit: async () => ({ ok: true }) }));
 vi.mock("@/modules/credits/ledger", () => ({ creditStatusFor: async () => ({ workspaceId: "eval-workspace", isUnlimited: true, balance: 1 }) }));
 vi.mock("@/modules/campaigns/repository", () => ({ getGenerationReceipt: async () => null, getCampaign: async () => null, getBriefVersions: async () => [] }));
-vi.mock("@/modules/economics/brief-run", () => ({ economicsForBrief: async () => null }));
-vi.mock("@/modules/intelligence/assessment-service", () => ({ assessmentForBrief: async () => null }));
+// Every case's product may be advertised (Phase 6, task 6: a brief is written for no other). No figure and no guidance is invented.
+vi.mock("@/modules/economics/brief-run", () => ({ economicsForBrief: async () => ({ version: 1, status: "computed", verdict: "PILOT", currency: null, reasons: [], notes: [] }) }));
+vi.mock("@/modules/intelligence/assessment-service", () => ({
+  assessmentForBrief: async () => ({ version: 1, status: "assessed", verdict: "PILOT", market: null, readiness: { status: "READY", holds_budget: false, explanation: "", checks: [] }, guidance: null }),
+}));
 vi.mock("@/modules/insights/read", async () => {
   const { currentCase: active } = await import("./run-context");
   return {
@@ -88,7 +91,7 @@ const required = (name: string) => {
 function failureCategory(status: number, error: string | null, context: CaseContext, code: string | null = null) {
   if (status === 200) return "accepted";
   if (status === 400 && error === "invalid_request") return "request_refused";
-  if (code === "product_not_found") return "product_not_found";
+  if (code === "product_not_found" || code === "product_not_eligible" || code === "eligibility_unavailable") return code;
   const attempts = context.attempts;
   if (attempts.some((attempt) => attempt.outcome === "refused")) return "spend_guard_refused";
   if (attempts.some((attempt) => attempt.stop_reason === "refusal")) return "model_refusal";
@@ -161,7 +164,7 @@ it("runs the brief-generation baseline over the common dataset", async () => {
     });
     if (context.attempts.some((attempt) => /run_not_open|task_allocation|run_limit|phase_limit|journal_/.test(attempt.error ?? ""))) stopped = true;
 
-    const commit = context.commit as { p_copy?: Record<string, string | null>; p_response?: Record<string, unknown>; p_evidence?: { sha256?: string } | null } | null;
+    const commit = context.commit as { p_copy?: Record<string, string | null>; p_response?: Record<string, unknown>; p_context?: { corrections?: { omitted?: Array<{ what: string }> } }; p_evidence?: { sha256?: string } | null } | null;
     const copy = commit?.p_copy ? {
       headline: commit.p_copy.headline, primaryText: commit.p_copy.primary_text, description: commit.p_copy.description,
       cta: commit.p_copy.cta, copywriterNote: commit.p_copy.copywriter_note, angleUsed: commit.p_response?.angleUsed ?? null,
@@ -174,6 +177,8 @@ it("runs the brief-generation baseline over the common dataset", async () => {
       failure_category: failureCategory(status, error, context, typeof reply.code === "string" ? reply.code : null), latency_ms: Date.now() - started,
       copy, hooks: commit?.p_response?.creative_hooks ?? null,
       steps, copy_first_pass: status === 200 && !steps.copy_retry, hooks_recovered: Boolean(steps.hooks_recovery),
+      // What the correction could not fix, and the brief went out without (merchant-led revision, 2026-12-26).
+      omissions: commit?.p_context?.corrections?.omitted?.map((one) => one.what) ?? null,
       cost_micros: context.attempts.reduce((sum, attempt) => sum + attempt.settled_micros, 0),
       reserved_micros: context.attempts.reduce((sum, attempt) => sum + attempt.reserved_micros, 0),
       stop_reasons: context.attempts.map((attempt) => attempt.stop_reason),

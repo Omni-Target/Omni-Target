@@ -208,7 +208,7 @@ export function TargetingSummary({
           {assessment ? <AssessedTargeting assessment={assessment} /> : (
             <>
           <Alert variant="neutral">
-            Saved before Omnitarget verified locations and interests: these were suggested by the AI. Create a new brief for locations from your
+            Saved before Omnitarget took locations and interests from recorded data: these were suggested by the AI. Create a new brief for locations from your
             own orders and interests confirmed by Meta.
           </Alert>
           <div className="space-y-2">
@@ -369,7 +369,7 @@ export function TargetingSummary({
 
           <div className="grid grid-cols-2 gap-4">
             <Field
-              label="Suggested starting age"
+              label="AI-suggested starting age (not customer data)"
               value={
                 loadingAiInsights
                   ? "Analyzing…"
@@ -378,7 +378,7 @@ export function TargetingSummary({
               hint={demographicJustification || `Shopify doesn't track customer age. We recommend ${ageMin}–${ageMax} as an informed starting range because shoppers in this bracket have the purchasing power for this price point.`}
             />
             <Field
-              label="Suggested gender"
+              label="AI-suggested gender (not customer data)"
               value={loadingAiInsights ? "Analyzing…" : gender}
               capitalize
             />
