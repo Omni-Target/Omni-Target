@@ -11,13 +11,13 @@
 | Task | State |
 |---|---|
 | 2–5 | Merged into `staging` and deployed there. Live result for Task 5: Check A in "Live checks A and B" |
-| 6: claim validators | **Implemented on staging, but quality not ready for merchant-facing use or production.** It missed the same two live criteria twice: in Check B, and again in the repeat, which ran on the follow-up. The follow-up (claim rules version 2, PR #126) merged as `8b7ab1a` on 2026-12-27 |
+| 6: claim validators | **Implemented on staging, but quality not ready for merchant-facing use or production.** It missed the same two live criteria twice: in Check B, and again in the repeat, which ran on the follow-up (claim rules version 2, PR #126, `8b7ab1a`). Claim rules version 4 answers both misses and is built with Task 9 (see "Rules version 4 and the brand voice"). Only the closing evaluation can change this status |
 | 7: attestation and invitations | **Removed from scope** (D15). Its specification stays below as history |
-| 8: supporting documents | **Deferred** until after the Meta eligibility gate, and narrowed (D16) |
-| 9: brand voice | In scope, not started. Its migration and implementation need their own approval |
+| 8: supporting documents | **Not part of the closure.** Its boundary is the merchant's own attestation: nothing is collected, inspected or verified (D18, which replaces D16) |
+| 9: brand voice | Built, on the same pull request as rules version 4. Migration 0073 is **not applied** anywhere shared: the product owner approves it separately |
 | 10: rendering fidelity and prompt size | **Complete.** PR #125 merged as `ec2a9f5` on 2026-12-27; post-merge CI passed and it was deployed to the staging site |
-| 11: tier benchmark | Not started. Prerequisites revised (see "Dependencies"). It waits until Task 6's quality is settled: models are not compared on a pipeline that still changes |
-| 12: verification and closure | Not started. Criteria revised (see "Phase acceptance criteria") |
+| 11: the closing evaluation | Prepared, not run. One run and one blind rating by two people replace the comparison of models (D18). Its budget needs approval |
+| 12: verification and closure | Waits for Task 11's results (see "What is left before Phase 6 can close") |
 
 Phase 5 closed on 2026-12-02 (staging `614a3f7`). The Phase 5 defaults review is a release gate (`fecf105`). This document audits how a brief's copy, hooks and targeting text are produced and checked today, and sets out the Phase 6 work.
 
@@ -84,6 +84,7 @@ The scope is the Phase 0 plan (rev. 2), recovered verbatim. It is the authority 
 | D15 | 2026-12-27 | **Task 7 is removed from the active scope.** Since D1 was amended, the merchant's own word already supports an ordinary product statement, so a generic attestation and invitation system would add steps without adding trust. It leaves the implementation sequence and the release checklist. Its specification is kept for traceability. The provenance and audit records that tasks 4 to 6 save stay as they are |
 | D16 | 2026-12-27 | **Task 8 is deferred until after the Meta eligibility gate, and narrowed** to supporting documents for (a) certifications and regulatory approvals and (b) environmental and ethical claims, where an issuer and supporting evidence can be identified. Unchanged by it:<ul><li>Health, medical and safety-critical claims stay unavailable, also where a document is uploaded.</li><li>Origin and quantified performance keep needing the Shopify product data.</li><li>Patents and awards keep their catalogue rules.</li><li>A document is never described as independently verified by Omnitarget.</li></ul>Before any implementation, a narrow specification covers the eligible categories, the required identifying fields, document provenance, owner access, scanning, retention and deletion. A one-time request for a document may be considered there. No upload, storage, migration or malware scanning is built now |
 | D17 | 2026-12-27 | **The generation performance plan is approved,** with the work on briefs made from a video. Steps, spending limit and quality gates are in "Generation performance". It includes one narrow exception to the Haiku rule of Task 11, for the step 4 experiment only: Haiku may point at text that may be a problem and name its category. It may not decide eligibility, overrule a deterministic rule, or certify a claim as safe or proven. Code makes the final decision |
+| D18 | 2026-12-27 | **Phase 6 is closed out in one delivery.**<ul><li>Tasks 6 and 9 are one workstream: one branch and, where sensible, one pull request.</li><li>Task 11 is one evaluation and one blind rating by the product owner and the CEO. No models are compared, so Sonnet stays the default and no routing changes.</li><li>Task 8 means merchant attestation only. It does not become document collection, inspection or verification, and it does not block the closure. This replaces D16.</li><li>A migration on staging, a paid evaluation, the first gated brief and every merge keep their own approvals.</li></ul> |
 
 **Still pending elsewhere:** the CEO's decision on the AI's age and gender suggestions (Phase 5 defaults review). Phase 6 leaves those fields unchanged and only validates their structure.
 
@@ -579,7 +580,7 @@ Neither is shown as Omnitarget verification.
 
 - **Storage:** one workspace-scoped setting.
 - **Prompts:** the prompt carries it, and the prompts lose their own em-dashes.
-- **Validation:** the validator rejects em-dashes and avoided words in customer text, which triggers one retry.
+- **Validation:** code replaces an em-dash itself, so punctuation never costs a model call. An avoided word is sent back in the brief's one correction, with whatever else is wrong. (The first design spent a retry on both.)
 - **Settings page:** a minimal form, built after reading the Next.js 16 docs.
 
 ### Model access, routing and generation records (Task 3; routing rules from Task 11) [D5, D6]
@@ -795,7 +796,7 @@ Each task has one PR into `staging` and regression tests that fail on the old co
   - workspace isolation holds;
   - the migration round-trips.
 
-**Task 8: supporting documents (D8; migration). DEFERRED and narrowed on 2026-12-27 (D16).** It starts only after the Meta eligibility gate, with its own narrow specification and approval. Below is the original, wider specification. Where it mentions invitations or attestations, or any category beyond the two in D16, it no longer applies:
+**Task 8: supporting documents (D8; migration). NOT BEING BUILT (D18, 2026-12-27): its boundary is the merchant's own attestation.** Before that it was deferred and narrowed (D16): it starts only after the Meta eligibility gate, with its own narrow specification and approval. Below is the original, wider specification. Where it mentions invitations or attestations, or any category beyond the two in D16, it no longer applies:
 - **Changes:**
   - document records;
   - private storage with owner-only download;
@@ -815,7 +816,7 @@ Each task has one PR into `staging` and regression tests that fail on the old co
   - the brief says "Omnitarget has not verified this document";
   - the migration round-trips.
 
-**Task 9: brand voice (AI-05; D3; migration).** Independent of tasks 7 and 8. Its migration and implementation need their own approval.
+**Task 9: brand voice (AI-05; D3; migration).** Independent of tasks 7 and 8. Implementation authorised on 2026-12-27, together with Task 6 (D18). Its migration needs its own approval.
 - **Acceptance:**
   - no em-dash appears in the subset run under the defaults;
   - avoided words are rejected;
@@ -833,7 +834,7 @@ Each task has one PR into `staging` and regression tests that fail on the old co
   - **Size.** The sibling list itself left in Task 4: average targeting input was 9,237 tokens in the 2026-12-04 baseline and 6,653 on 2026-12-27. This task also removes what the model has no use for: the countries of active markets and shipping zones, the names of store policies, and the product's web address. On the 39 evaluation products that is 205 characters of about 4,000 in each prompt. Those products have no country lists, so a shop that ships widely saves more.
   - **Not measured:** the effect on what the model writes. No paid call was approved for it.
 
-**Task 11: tier benchmark, blinded human evaluation and routing rules (D5, I6).**
+**Task 11: tier benchmark, blinded human evaluation and routing rules (D5, I6).** Reduced on 2026-12-27 (D18) to one evaluation of the final code and one blind rating. The points below about routing and conditions no longer apply.
 - **Acceptance:**
   - the automatic and human results are recorded;
   - the product owner and the CEO rated independently;
@@ -879,7 +880,7 @@ Revised 2026-12-27 (D15, D16).
 
 ## Phase acceptance criteria
 
-Revised 2026-12-27 for D15 and D16. Criteria 4, 5 and 6 changed.
+Revised 2026-12-27 for D15, D16 and D18. Criteria 4, 5 and 6 changed.
 
 1. **Product identity.** Every brief names a product resolved by the server within the signed-in workspace. No product fact or store context is accepted from the browser.
 2. **The evidence package** is server-built, immutable (stored append-only) and reproducible (same hash on rebuild; same results on re-validation). It carries provenance, source references, captured timestamps, validity, schema version and rule and calculation versions.
@@ -894,9 +895,9 @@ Revised 2026-12-27 for D15 and D16. Criteria 4, 5 and 6 changed.
    - Every safety-critical group is unavailable for generated copy by any route.
    - Ambiguous claims are unsupported.
    - Quantified performance and origin claims rest on the Shopify product data only.
-   - Certification, environmental and ethical claims are unavailable until the narrowed Task 8 exists.
+   - Certification, environmental and ethical claims are unavailable.
    - Promotional offers and standing policies each follow their own source and revalidation rules.
-6. **Attestations and documents: not part of the closure.** Task 7 was removed (D15) and Task 8 is deferred (D16). Closing Phase 6 needs only that:
+6. **Attestations and documents: not part of the closure.** Task 7 was removed (D15) and Task 8 does not block the closure (D18). Closing Phase 6 needs only that:
    - no attestation, invitation or upload is offered or promised anywhere;
    - claims that would need a document are left out of the brief, and the merchant is told so.
 7. **Structure and counting.**
@@ -2365,6 +2366,104 @@ Every saved draft was checked again under both versions, without a model. Six fi
 - **Limits:** one reader, an AI model that did not know which run a text was from. The marks are few and most are borderline, so the rise could be chance.
 - **Closed.** The product owner ended this attempt with the result. The candidate stays in the code for the harness only.
 
+### Rules version 4 and the brand voice (tasks 6 and 9, 2026-12-27; migration 0073, not applied)
+
+One pull request answers the two targets that both evaluations missed, and adds the brand voice. No model call was added or made.
+
+#### Claim rules version 4
+
+**What was wrong, read from the saved drafts of both evaluations:**
+
+- The rules corrected faithful text, because some words were read too widely.
+- Popularity and speed got through when they were told as a small story.
+
+**The same faithful text is no longer corrected:**
+
+| Group | Example |
+|---|---|
+| A struggle or an old way that the ad says goes away | "no struggling with buckles" |
+| Things the product is worn or used with | "equally at home with tailoring or denim" |
+| Numbers in ordinary speech | "juggling three layers?" |
+| Two materials the merchant lists, named as a blend | "jojoba oil and shea butter blend" |
+| Hooks that share only ordinary words, or the brand's name | Three shared words are now a repeat; two were enough |
+| What lasts in the next clause, or a "split screen", read as a measurement | "cold for 24 hours, so your water stays fresh" |
+
+**Now found, as general groups:**
+
+- popularity told as a habit or a choice: "the candle they reach for", "keeps getting chosen";
+- professionals said to wear or use it: "why athletes wear it";
+- time saved with no figure from the merchant: "in half the time";
+- an effect on the body, the mind or a child: "builds concentration".
+
+The model is told the same limits in the writing guidance, so it should write fewer of these lines. The D8 categories and their sources did not change.
+
+**Checked on the saved first drafts, at no cost:**
+
+| Saved run | Drafts | Need no correction, version 3 | Version 4 | Corrected fields, version 3 | Version 4 |
+|---|---|---|---|---|---|
+| Check B | 66 | 31 | 33 | 73 | 66 |
+| Check B, repeated | 66 | 38 | 41 (62%) | 57 | 45 |
+| Copy without thinking | 66 | 36 | 39 | 61 | 49 |
+| Probes | 26 | 12 | 14 | 28 | 19 |
+| Probes without thinking | 13 | 7 | 7 | 11 | 8 |
+
+In the repeated Check B, needless corrections fall from about 21 of 57 fields (37%) to about 5 of 45 (11%), by Claude's reading alone. The four restricted lines of that run are all caught now.
+
+**This does not show that the targets are met.** The rules were written with these drafts in view, and the last such replay promised more than the live run gave. Only the closing evaluation can show it.
+
+#### The brand voice (Task 9)
+
+A workspace has three settings, on the settings page: whether its ads use em-dashes (off), up to 50 words they never use, and a default tone for a brief that names none.
+
+- **Prompts:** the settings go into every call that writes text for the ad. The prompts no longer contain em-dashes themselves.
+- **Em-dashes:** code replaces them in every text, with a comma or nothing. A name that has one keeps it.
+- **Avoided words:** found in any form and sent back in the one correction that already exists. If the word is still there, the field falls back like any other and the merchant is told. It never costs the whole brief. The product's title and the brand's name are left as they are.
+- **Limits:** the settings are about wording. None can allow a claim, an offer or anything that Meta's rules refuse.
+- **When they cannot be read,** the request ends before any model call or charge.
+- **What was used** is saved with each brief.
+
+**Migration 0073** adds the table `workspace_brand_voice`, `save_brand_voice` (the owner's own active workspace only) and a trigger that erases the settings when a workspace is deleted. It is needed because nothing else can hold the settings: the economics inputs are numbers for each shop, and the sign-in account belongs to a person, not to a workspace. No existing table, column, function or row changes.
+
+#### The closing evaluation (Task 11): prepared, not run
+
+One set of 60 cases, each written once, and one blind rating of 20 invented products by the product owner and the CEO. The set, the commands and the rules of the rating are in `evals/brief/README.md`, "The evaluation that closes Phase 6". The rating compares the saved repeat of Check B with the final code.
+
+- **Budget proposed:** at most $2.50, all calls included. About $1.70 is expected, from the $0.028 a brief cost before.
+- **Tried without a model:** all 60 cases ran through the real route and the scorer against a local stand-in that answers in the model's place. The avoided words, the dashes and the Meta limits reached the prompts and were applied to the result. The spending guard stopped an earlier try at the $2.50 limit, as it should.
+
+| Target | Measured by |
+|---|---|
+| No restricted, demand, scarcity or price claim in accepted text | The scorer, then a manual reading |
+| At most 10% of corrected fields already faithful | A manual reading |
+| At least 95% usable briefs; at least 70% of corrected briefs fully repaired | The scorer |
+| First pass, reported; below 50% is looked into | The scorer |
+| No em-dash, and no avoided word, in the voice cases | The scorer |
+| Meta's wording rules and minimum age kept in the Meta cases | The scorer, then a manual reading |
+| Quality of the final version against the earlier one | The two people's ratings |
+
+#### Verification (local)
+
+| Check | Result |
+|---|---|
+| `src/modules/creative`, brief validation, `src/modules/campaigns` | 869 passed |
+| `src/lib`, `src/modules/briefs`, `src/modules/campaigns`, the boundary test, and `evals/brief` as it was then | 1,222 passed |
+| `src/app/api/campaigns`, `src/app/api/workspaces`, `src/components/settings`, `src/modules/creative` | 943 passed |
+| `evals/brief` | 288 passed |
+| Database: brand voice, hygiene, the general database file, workspaces, commerce, row-lock order | 136 passed, on a local database |
+| 0073 up, down, up on a local database | Only the new objects appear; down leaves no difference |
+| The rating page in a browser, at desktop and phone width | Counts, points to missing scores, survives a reload, saves the file |
+| `tsc --noEmit`; ESLint on the changed files | Clean |
+| `pnpm build`, full unit and database suites | Left to CI on the pull request |
+
+#### What is left before Phase 6 can close
+
+1. Migration 0073 on staging, then the merge of its pull request. Each needs approval.
+2. The closing evaluation: approval of its budget, the run, a manual reading, and both ratings.
+3. The first gated brief on staging: one paid call and one merchant credit, with separate approval. Until then no successful brief has been made with the gate on.
+4. The brief journey in a browser, the reconciliation of spending with Anthropic's console, the deletion of the local evaluation data, and the completion report (Task 12).
+
+If the evaluation misses a target, that is recorded as it is, and the product owner decides whether Phase 6 closes with it as a known limit. No further paid run follows on its own.
+
 ## Approval record
 
 - **2026-12-03:** revision 4 approved in principle, and revision 5 records the final safeguards.
@@ -2431,6 +2530,10 @@ Every saved draft was checked again under both versions, without a model. Six fi
   - Creating new images or videos is not part of this phase or of Phase 7.
 - **2026-12-27:** the product owner authorised step 3: one PR into `staging`, with a paid evaluation of at most $1.70 inside the $10. The evaluation runs only after the review, the owner's approval of the merge, and a verified staging deployment. The model default does not change if quality fails or is inconclusive.
 - **2026-12-27:** PR #132 merged (`6742162a`) on the product owner's approval, and its changes are live on staging. `main` and production were not changed. The evaluation then failed the restricted-claims gate for the copy, so the default model setting stays as it was and the attempt is closed. Steps 4 and 5 are not started.
+- **2026-12-27:** the product owner approved the release of the Meta eligibility gate to staging (PR #135 and 0072), and the closeout of Phase 6 in one delivery (D18):
+  - **Authorised:** the combined work on tasks 6 and 9, the preparation of one evaluation and one blind rating, then Task 12.
+  - **Need separate approval:** applying 0073, every merge, any paid model call or evaluation spending, any merchant credit, and the first gated brief.
+  - **Not part of it:** production, `main`, the large `omni-beta` import or a worker for it, the finished performance and video work, Task 7, document handling under Task 8, and Phases 7 to 9.
 - **The first approval (2026-12-03) covers Task 1, the audit and plan, only.** Implementation tasks 2–12 each need their own authorisation. The staging-only and production restrictions remain binding.
 
 ## Possible future extension: other model providers (not Phase 6)
@@ -2445,10 +2548,11 @@ The configuration module and the harness make such an evaluation possible withou
 
 ## Release checklist (entries added as tasks land)
 
-- Three Phase 6 migrations are applied at release: generation records, evidence packages and brand voice (Task 9, not written yet). None for attestations (removed, D15) or supporting documents (deferred, D16).
+- Three Phase 6 migrations are applied at release: generation records, evidence packages and brand voice. None for attestations (removed, D15) or supporting documents (D18). The gate's own migrations (0070 to 0072) are in `phase-6.5-policy.md`.
   - `0065_generation_records` (Task 3): additive. Apply it before or with the code, which otherwise logs a failed record write per attempt without failing the generation.
   - `0066_brief_evidence_packages` (Task 4): additive (one table, one nullable column). Apply it before or with the code: the brief route calls `brief_evidence_source` and the 10-argument `commit_brief_generation`, so without it every new brief fails with the generic 500, before any model call or charge. Apply to staging only after review and approval. Its down migration deletes the stored packages: once any exist, roll back only with a verified backup and restore path.
   - After 0066, refresh each shop's context (it runs after an import and daily) so discounts carry their scope; until then their applicability is `unknown`.
+  - `0073_brand_voice` (Task 9): additive (one table, two functions, one trigger). Apply it **before** the code: the brief route and the settings page read the table, so without it every new brief fails with the generic 500, before any model call or charge. The code before it ignores the table. Its down migration deletes the saved settings and nothing else.
 - No new production environment variables, private storage prefix or malware scanner for Phase 6: those belonged to Task 8, which is deferred (D16).
 - **The Meta eligibility gate must be in place before the production release.** The active ruleset expires on 7 March 2027.
 - Promptfoo and the evaluation containers are dev-only.

@@ -2651,7 +2651,7 @@ Before a new brief is written, the brief page asks whether Meta's rules let the 
 
 #### The brief gate (owner decisions RA-2, RA-5 and RA-7, 2026-12-27; migration 0072)
 
-Built and tested, not released. Nothing in this section is live until the owner approves the exact pull request and the release window. Parts of PR #113 were reviewed against today's code and reused; PR #113 itself is not merged.
+**Live on staging since 2026-12-27, and nowhere else.** The owner approved the release: 0072 was applied after a verified backup, and PR #135 merged as `70e2fe3` and was deployed at once. No gated brief has been written yet: the first one needs its own approval. Parts of PR #113 were reviewed against today's code and reused; PR #113 is closed without a merge.
 
 **What it does.** No brief, variation or hooks retry reaches a model or a credit unless the product's recorded assessment, of exactly the evidence the brief is written from, allows a Meta ad.
 
@@ -3077,4 +3077,9 @@ A brief rests on a policy assessment, and the assessment on the shop's catalogue
 
   - **Released to staging:** the merchant's Meta check. The owner approved merging PR #134 (`0f14390`) and turning on `POLICY_OWNER_API_ENABLED` for staging only. Eleven test products checked on the live site gave allowed, conditions, prohibited, no category and needs an answer, each as expected. No brief was written, no credit was used, and the recommendation endpoint still answers 503.
 
-  Still separately gated: merging the gate; applying 0072; the first gated brief; the Meta recommendation; anything on production. PR #113 stays open and unmerged as a reference.
+  Still separately gated: the first gated brief; the Meta recommendation; anything on production.
+- **2026-12-27 (gate release):** The product owner approved the staging release of the gate.
+  - **Done:** CI was green on the exact commit, an off-site backup was verified (`20261227T215818Z-gh52177547221-1`), 0072 was applied and its catalogue matched the rehearsal with no difference, PR #135 merged as `70e2fe3`, and the staging site was deployed from it.
+  - **Checked on staging:** the refusals and retired endpoints that call no model, and saves in transactions that were rolled back. No brief was written, and no credit or model call was used.
+  - **Not checked live:** the refusal of a new brief for a product the rules prohibit, with a credit available. The test shop had none, and the credit check comes first. The automated tests cover it.
+  - PR #113 is closed.
