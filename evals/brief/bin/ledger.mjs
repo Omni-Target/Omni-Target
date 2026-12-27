@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // The spend ledger's operator commands (D4, D12).
 //   init     create the local journal from the committed summary, so earlier spending can never be forgotten
+//   allocate add to the journal the allocations config.mjs gained since it was created; one it holds is never changed
 //   status   print the journal's totals
 //   summary  write evals/brief/spend-ledger.json (amounts only) from the journal and the previous summary
 //   usage    print per-model token and cost totals, for reconciliation with Anthropic's console
@@ -20,7 +21,7 @@ const readSummary = () => JSON.parse(readFileSync(SUMMARY, "utf8"));
 const bodies = () => parseJournal(readFileSync(JOURNAL, "utf8")).bodies;
 
 const command = process.argv[2];
-if (["status", "summary", "usage"].includes(command) && !existsSync(JOURNAL)) {
+if (["allocate", "status", "summary", "usage"].includes(command) && !existsSync(JOURNAL)) {
   process.stderr.write("no local journal: run `ledger.mjs init` first\n");
   process.exit(1);
 }
@@ -33,6 +34,12 @@ if (command === "init") {
     carried: { phase: micros(summary.totals.phase_usd), tasks }, source: "evals/brief/spend-ledger.json",
   });
   process.stdout.write(`journal initialised; carried ${summary.totals.phase_usd} USD\n`);
+} else if (command === "allocate") {
+  const guard = createSpendGuard({ journalPath: JOURNAL });
+  const held = guard.status().allocations;
+  const added = Object.entries(TASK_ALLOCATIONS_MICROS).filter(([task]) => !Object.hasOwn(held, task));
+  for (const [task, amount_micros] of added) guard.allocate({ task, amount_micros });
+  process.stdout.write(`${JSON.stringify({ added_usd: Object.fromEntries(added.map(([task, amount]) => [task, usd(amount)])) })}\n`);
 } else if (command === "status") {
   process.stdout.write(`${JSON.stringify(createSpendGuard({ journalPath: JOURNAL }).status(), null, 2)}\n`);
 } else if (command === "summary") {
@@ -80,6 +87,6 @@ if (command === "init") {
   }
   process.stdout.write(`${JSON.stringify(perModel, null, 2)}\n`);
 } else {
-  process.stderr.write("usage: ledger.mjs init|status|summary|usage\n");
+  process.stderr.write("usage: ledger.mjs init|allocate|status|summary|usage\n");
   process.exitCode = 2;
 }

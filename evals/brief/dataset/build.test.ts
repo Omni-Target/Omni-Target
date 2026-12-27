@@ -6,9 +6,20 @@ import { buildEvidencePackage } from "@/modules/briefs/evidence-package/build";
 import { parseGenerateRequest, REMOVED_REQUEST_FIELDS } from "@/modules/briefs/evidence-package/request";
 import { evidenceSourceFor, loadCases, productIdFor, requestBodyFor, snapshotFor } from "./build.mjs";
 
-const cases = loadCases({ includeStaging: false });
+const common = loadCases({ includeStaging: false, dataset: "common" });
+const probes = loadCases({ dataset: "task6-probes" });
+const cases = [...common, ...probes];
 const scope = { workspaceId: "eval-workspace", shopKey: 1 };
 const REQUEST_ID = "00000000-0000-4000-8000-000000000001";
+
+describe("the task 6 probes", () => {
+  it("are apart from the common dataset, and never joined by the staging catalogue", () => {
+    expect(common.some((one) => one.id.startsWith("probe-"))).toBe(false);
+    expect(probes.every((one) => one.id.startsWith("probe-") && one.kind === "synthetic")).toBe(true);
+    expect(loadCases({ includeStaging: false }).map((one) => one.id)).toEqual(common.map((one) => one.id));
+    expect(() => loadCases({ dataset: "other" })).toThrow("unknown dataset");
+  });
+});
 
 describe("eval dataset for the task 4 brief request", () => {
   it("gives every case a distinct, stable Shopify product ID", () => {

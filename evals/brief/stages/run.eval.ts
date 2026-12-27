@@ -108,7 +108,7 @@ it("runs the brief-generation baseline over the common dataset", async () => {
   const outDir = required("EVAL_OUT_DIR");
   const guard = createSpendGuard({ journalPath: required("EVAL_JOURNAL") });
   const meta = {
-    run_id: runId, task: env.EVAL_TASK ?? "task2", model: "claude-sonnet-5", dataset_version: DATASET_VERSION,
+    run_id: runId, task: env.EVAL_TASK ?? "task2", model: "claude-sonnet-5", dataset: env.EVAL_DATASET || "common", dataset_version: DATASET_VERSION,
     config_version: EVAL_CONFIG_VERSION, price_version: PRICE_TABLE.version, source_commit: env.EVAL_SOURCE_COMMIT ?? "unknown",
     call_timeout_ms: CALL_TIMEOUT_MS, sdk_retries: 0, started_at: new Date().toISOString(),
   };

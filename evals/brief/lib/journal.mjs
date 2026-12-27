@@ -63,6 +63,9 @@ export function computeState(bodies) {
         state.allocations = body.allocations;
         state.carried = body.carried;
         break;
+      case "allocate":
+        state.allocations = { ...state.allocations, [body.task]: body.amount_micros };
+        break;
       case "run_start":
         state.runs[body.run_id] = { task: body.task, status: "open", attempts: {}, consecutiveFailures: 0 };
         break;
@@ -120,6 +123,13 @@ export function decide(state, op, payload, at) {
   if (!state.initialised) return refuse("journal_not_initialised");
   const sums = totals(state);
   if (op === "status") return { ok: true, bodies: [], result: { limits: state.limits, allocations: state.allocations, totals: sums } };
+
+  if (op === "allocate") {
+    // A journal keeps the allocations it began with. This adds one that was approved later; it never changes one.
+    if (typeof payload.task !== "string" || !isMicros(payload.amount_micros)) return refuse("invalid_allocation");
+    if (Object.hasOwn(state.allocations, payload.task)) return refuse("allocation_exists", payload.task);
+    return { ok: true, bodies: [{ type: "allocate", at, task: payload.task, amount_micros: payload.amount_micros }], result: {} };
+  }
 
   const run = state.runs[payload.run_id];
   if (op === "run_start") {

@@ -227,7 +227,7 @@ ${input.channelGuidance ? `${input.channelGuidance}\n` : ""}${input.geographicGu
   const gateway = input.gateway.value === "Gateway"
     ? `CRITICAL: Omnitarget's calculation from this store's paid orders classifies this product as a GATEWAY PRODUCT: it often starts a new customer's first order.
   Your hook and primary text MUST lower first-time buyer hesitation:
-  - Address quality confidence, tactile material finish, fit/utility, and ease of first-time purchase.
+  - Address what the merchant says about quality, material finish, fit and use, and how easy a first purchase is. Promise no quality they do not state.
   - Give a hesitant customer who has never ordered from this brand a clear reason to make their first purchase.
   ${input.gateway.velocityAboveMedian ? "Internal context, never a claim: it sells faster than the store's median product." : ""}
   ${input.gateway.repeatRateAboveTenPercent ? "Internal context, never a claim: more than one in ten of its buyers ordered again." : ""}`

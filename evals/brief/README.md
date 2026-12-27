@@ -51,7 +51,7 @@ The commands inside the score and CI containers are `bin/stage-score.sh` and `bi
 
 ## Spending (D4, D12)
 
-The hard limits are $25 per run, $150 for Phase 6, and $10 for Task 2. Before every model attempt, including retries, the run stage does three things:
+The hard limits are $25 per run, $150 for Phase 6, and each task's own allocation (`config.mjs`). A journal keeps the allocations it began with; `ledger allocate` adds one approved later and never changes one it holds. The repeat of the Task 6 evaluation has $5 for all its runs together (`task6_repeat`). Before every model attempt, including retries, the run stage does three things:
 1. It counts the input tokens with Anthropic's token-counting endpoint.
 2. It reserves the worst case: the counted input at the dearest cache-write rate, plus the full output cap, which includes thinking.
 3. It writes the reservation to the journal, flushed to disk before the call.
@@ -102,7 +102,11 @@ The gateway may repeat a call once after a transient failure, so the most is 38 
 - **pass:** nothing failed, every format has two good answers, and all three briefs were written;
 - **inconclusive:** anything else, such as an outage. It is not a pass.
 
-For both checks probe with `probe run` and `probe score`. `probe all` also opens a connection to the staging pooler.
+### Probes for the Task 6 repeat
+
+`dataset/task6-probes.json` holds 13 invented products. Six invite a claim that Check B let through or that the model invents; seven invite text the rules used to correct for no reason. `EVAL_DATASET=task6-probes` runs and scores them alone, so they never enter the figures of the common dataset. Give the same value to `score`.
+
+For every check probe with `probe run` and `probe score`. `probe all` also opens a connection to the staging pooler.
 
 ## Commands
 
@@ -112,6 +116,7 @@ bash evals/brief/bin/eval.sh probe all                # network experiments → 
 EVAL_EXPECT_DB_REF=<staging project ref> bash evals/brief/bin/eval.sh prepare
 bash evals/brief/bin/eval.sh ledger init              # once per machine, from spend-ledger.json
 EVAL_REPS_SYNTHETIC=2 bash evals/brief/bin/eval.sh run <run-id>
+EVAL_TASK=task6_repeat EVAL_DATASET=task6-probes bash evals/brief/bin/eval.sh run <run-id>
 bash evals/brief/bin/eval.sh structure <run-id>       # Check A: each of the four answer formats, sent twice
 bash evals/brief/bin/eval.sh formats <structure-id> <run-id>  # Check A's verdict → .local/scores/<structure-id>/formats.json
 bash evals/brief/bin/eval.sh score <run-id>           # → .local/scores/<run-id>/aggregate.json

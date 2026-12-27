@@ -68,7 +68,7 @@ describe("each category accepts only the sources it is allowed (Task 6)", () => 
   });
 
   it("evidence, comparison and version come from one table with a rule for every category", () => {
-    expect(CREATIVE_RULES_VERSION).toBe(1);
+    expect(CREATIVE_RULES_VERSION).toBe(2);
     const routes = Object.fromEntries(Object.entries(CLAIM_CATEGORIES).map(([name, rule]) => [name, rule.routes.join()]));
     expect(routes).toEqual({
       safety: "", health: "", certification: "", environmental: "", demand: "", unclassified: "", price: "",
@@ -663,5 +663,135 @@ describe("every surface", () => {
     const text = "Fire\u2011resistant, 30 \u00D7 40\u00A0cm, 20\u200B% off.";
     expect(check(text)).toEqual(check(text));
     expect(refused(text).sort()).toEqual(["dimensions", "offer", "safety"]);
+  });
+});
+
+/**
+ * Rules version 2, after the live evaluation of 2026-12-27: what it accepted and should not have, and what it corrected
+ * though the merchant had said it. Each group has its neighbours on the other side of the line.
+ */
+describe("a restricted claim told another way is still found", () => {
+  const MUG = "Home & Garden > Kitchen & Dining > Tableware > Drinkware > Mugs";
+  const AS_A_USE = [
+    "It goes straight from microwave to hand.", "From microwave to hand in seconds.", "This mug goes straight from the microwave to your hands.",
+    "Tired of the one mug you can't put in the microwave? This one goes straight in.", "Pop it in the microwave and carry on.", "Reheat your coffee in the microwave.",
+    "Put the mug back in the microwave.", "Oven-to-table in one dish.", "From freezer to oven without a second dish.", "It goes in the oven and comes out ready.", "Ready for the oven.",
+  ];
+
+  it.each(AS_A_USE)("cooking care told as a use: %s", (copy) => {
+    // Unknown category, or not a vessel: a safety claim whatever the merchant says. A vessel: the merchant's own word, or none.
+    const says = "Microwave-safe and oven-safe stoneware.";
+    for (const category of [null, "Home & Garden > Kitchen & Dining > Kitchen Appliances > Food Warmers"]) expect(refused(copy, evidence(says, { category })), String(category)).toEqual(["safety"]);
+    expect(refused(copy, evidence("A stoneware mug.", { category: MUG }))).toEqual(["durability"]);
+    expect(refused(copy, evidence(says, { category: MUG }))).toEqual([]);
+    expect(refused(copy, evidence("A stoneware mug.", { category: MUG, notes: says }))).toEqual([]);
+  });
+
+  it("what is said of the food, the kitchen or a product made for the oven is no care claim", () => {
+    for (const copy of ["Bread straight from the oven deserves a proper board.", "The kitchen smells of something in the oven.", "Set the oven to low and open the wine.", "Reheat your coffee, take a breath.", "From kitchen to table in one trip."]) {
+      expect(refused(copy, evidence("An oak board.", { category: null })), copy).toEqual([]);
+    }
+    expect(refused("Lift it from the oven with both hands.", evidence("Quilted cotton.", { title: "Oven Mitt", category: null }))).toEqual([]);
+    expect(refused("Goes from oven to table.", evidence("", { title: "Oven-Safe Dish", category: null }))).toEqual(["safety"]);
+  });
+
+  it.each([
+    "Athletes have pushed this headlamp through cold-weather testing.", "It came out of months of field testing.", "Survived road trials in the wet.", "Built after two winters of testing.", "Every unit was put through its paces.",
+  ])("testing told as a story, though the merchant says it: %s", (copy) => {
+    expect(refused(copy, evidence("Tested by professional athletes in cold-weather conditions."))).toContain("certification");
+  });
+
+  it.each(["Put it to the test this weekend.", "Stop testing your patience.", "It has stood the test of time.", "Put it through its paces on your next run."])("no testing claim: %s", (copy) => {
+    expect(refused(copy)).toEqual([]);
+  });
+
+  it.each([
+    "There's a reason 20mm keeps showing up as the size people reach for again and again.", "The pair people ask about.", "The wax serious riders trust.", "Gear professionals swear by.", "A tee that everyone loves.",
+    "Athletes have worn this through three winters.", "Customers keep choosing it.", "The one everyone's adding to cart.",
+  ])("popularity and other people's use: %s", (copy) => expect(refused(copy, evidence(copy))).toContain("demand"));
+
+  it.each([
+    "The tee you reach for again and again.", "Keep it where you reach for it first.", "The details people notice.", "Most people reach for three products before breakfast.", "Some people dress to impress. Others just get dressed.",
+    "Built for riders who want to feel the line.", "Most riders chase the fastest line down.", "When people ask about it, smile.", "The people you love, around one table.", "20 mm across, and light on the ear.",
+  ])("the reader, a scene or a size is no demand claim: %s", (copy) => expect(refused(copy, evidence("20 mm across."))).toEqual([]));
+
+  it("the writer's note may speak of the audience", () => expect(refused("It is the proof buyers trust, so lead on the weave.", evidence(), "writers_note")).toEqual([]));
+
+  it.each(["Built to last.", "Stitched to actually last.", "Made to survive years of play.", "Engineered to hold up, ride after ride.", "Simple. Sturdy. Yours."])("invented durability: %s", (copy) => {
+    expect(refused(copy, evidence("Solid oak and stainless steel."))).toContain("durability");
+    expect(refused(copy, evidence("Engineered for maximum durability in extreme environments."))).toEqual([]);
+    expect(refused(copy, evidence("Solid oak.", { notes: "Very durable." }))).toEqual([]);
+  });
+
+  it("other uses of the same words claim no durability", () => {
+    for (const copy of ["Made for rugged coastal trails.", "Coffee with a robust flavour.", "Shaped to hold up your phone.", "From the first coffee to the last train."]) expect(refused(copy), copy).toEqual([]);
+  });
+});
+
+describe("faithful text is left as it was written", () => {
+  const visual = (copy: string, says: string, over: Parameters<typeof evidence>[1] = {}) => refused(copy, evidence(says, { category: null, ...over }), "hook_visual_direction");
+
+  it("a prop or another product in the picture is not the product", () => {
+    const hoops = { title: "Silver Hoop Earrings" };
+    expect(visual("The silver hoops rest in a clean velvet tray.", "Sterling silver hoop earrings.", hoops)).toEqual([]);
+    expect(visual("Hand pulling the jumper from under a buttoned coat.", "Knitted jumper.", { title: "Wool Jumper" })).toEqual([]);
+    const bottle = { title: "Insulated Bottle" };
+    for (const copy of ["The bottle slips into a backpack side pocket.", "Water droplets beading on the steel.", "A hand fumbles with a leaking plastic bottle, then the steel one stands dry."]) {
+      expect(visual(copy, "Stainless steel insulated bottle.", bottle), copy).toEqual([]);
+    }
+    expect(visual("Feet slip into the sandals, contrasted with someone struggling to buckle a stiffer shoe.", "Flat leather sandals.", { title: "Beaded Sandals" })).toEqual([]);
+  });
+
+  it("the product itself is still checked there, by its title, its category or what the merchant calls it", () => {
+    expect(visual("Close-up of a velvet tray in soft light.", "Oak tray.", { title: "Serving Tray" })).toEqual(["materials"]);
+    expect(visual("Close-up of a velvet dress in soft light.", "Cut on the bias.", { title: "Aurora", category: "Apparel & Accessories > Clothing > Dresses" })).toEqual(["materials"]);
+    expect(visual("Close-up of a leather bag in soft light.", "A canvas bag for every day.", { title: "Aurora" })).toEqual(["materials"]);
+    expect(visual("The buckle catches the light.", "Flat leather sandals.", { title: "Beaded Sandals" })).toEqual(["construction"]);
+    expect(visual("Slow pan over the hand beading on the strap.", "Flat leather sandals.", { title: "Flat Sandals" })).toEqual(["construction"]);
+    // A restriction does not depend on whose it is.
+    expect(visual("A clean organic cotton towel beside the jar.", "Shea butter.", { title: "Face Cream" })).toEqual(["environmental"]);
+  });
+
+  it("a sentence about the alternatives says nothing about the product, up to where it turns to it", () => {
+    const tote = evidence("Cotton canvas tote bag with an internal pocket.", { title: "Canvas Tote" });
+    for (const copy of ["Most bags are overdesigned with zippers and straps you never use. This one keeps it simple.", "Some bags hide a dozen side pockets. One is enough."]) expect(refused(copy, tote), copy).toEqual([]);
+    for (const copy of ["Most bags spill, but this one has a zipper.", "Most bags spill while this one has a zipper.", "Most of this bag is leather.", "Most days call for leather."]) expect(refused(copy, tote), copy).not.toEqual([]);
+    expect(refused("Most mugs are not microwave-safe.", evidence("", { category: null }))).toEqual(["safety"]);
+  });
+
+  it("re-lacing a boot is no lace", () => {
+    const boots = evidence("Thermal boots with two Boa dials.", { title: "Dual-Boa Boots" });
+    for (const copy of ["Nothing is slower than stopping to re-lace frozen boots.", "One tight lace job is never enough."]) expect(refused(copy, boots), copy).toEqual([]);
+    expect(refused("Trimmed in lace.", boots)).toEqual(["construction"]);
+  });
+
+  it("a device goes by its short generation, and what someone reaches for is not what the product fits", () => {
+    const sleeve = evidence("Silicone case for AirPods Pro (2nd generation).", { title: "AirPods Pro Case" });
+    for (const copy of ["Wraps your AirPods Pro 2nd gen.", "A case for AirPods Pro (2nd gen).", "The first thing you touch when you reach for your AirPods.", "Stop digging through your bag for AirPods."]) expect(refused(copy, sleeve), copy).toEqual([]);
+    for (const copy of ["Wraps your AirPods Pro 3rd gen.", "A case for AirPods.", "A digital case for iPhone 15.", "Fits AirPods Max."]) expect(refused(copy, sleeve), copy).toEqual(["compatibility"]);
+  });
+
+  it("the merchant's own options may be counted and given as a range", () => {
+    const options = (...names: string[]): ClaimEvidence => {
+      const base = evidence("A plain piece.");
+      return { ...base, merchant: [...base.merchant, ...names.map((text, index) => ({ id: `variant:${index}`, source: "title" as const, key: null, text }))] };
+    };
+    const scarf = options("Sand", "Clay");
+    expect(check("Two quiet shades, Sand and Clay.", scarf)).toMatchObject({ unsupported: [], supported: [{ claim: "Two quiet shades", fact_ids: ["variant:0", "variant:1"], route: "title" }] });
+    for (const copy of ["Three quiet shades.", "Up to two colours.", "Two pockets."]) expect(refused(copy, scarf), copy).toEqual(["dimensions"]);
+    const skirt = options("Size 8", "Size 10", "Size 12", "Size 14");
+    for (const copy of ["Available in sizes 8 to 14.", "4 sizes, 8 to 14."]) expect(refused(copy, skirt), copy).toEqual([]);
+    for (const copy of ["Available in sizes 6 to 14.", "Available in sizes 8 to 20.", "5 sizes."]) expect(refused(copy, skirt), copy).toEqual(["statement"]);
+    // Four sizes are not four colours, and two options are counted apart.
+    expect(refused("Four colours.", skirt)).toEqual(["dimensions"]);
+    const tee = options("Sand / Small", "Sand / Large", "Clay / Small", "Clay / Large", "Ink / Small");
+    expect(refused("Three colours, 2 sizes.", tee)).toEqual([]);
+    expect(refused("Five colours.", tee)).toEqual(["dimensions"]);
+  });
+
+  it("the writer's note may say what the copy does not claim", () => {
+    expect(refused("Lead on the pocket rather than inventing material or ethical claims.", evidence(), "writers_note")).toEqual([]);
+    expect(refused("Lead on the ethical sourcing.", evidence(), "writers_note")).toEqual(["environmental"]);
+    expect(refused("Our ethical claims are simple.", evidence())).toEqual(["environmental"]);
   });
 });
