@@ -10,12 +10,12 @@
 
 | Task | State |
 |---|---|
-| 2–6 | Merged into `staging` and deployed there. Live results for tasks 5 and 6: see "Live checks A and B". **Task 6 missed two of its live criteria.** A follow-up is approved, and stands on its own PR |
+| 2–6 | Merged into `staging` and deployed there. Live results for tasks 5 and 6: see "Live checks A and B". **Task 6 missed two of its live criteria twice:** in Check B, and again in the repeat, which ran on the follow-up. The follow-up (PR #126) is not merged and waits for the product owner |
 | 7: attestation and invitations | **Removed from scope** (D15). Its specification stays below as history |
 | 8: supporting documents | **Deferred** until after the Meta eligibility gate, and narrowed (D16) |
 | 9: brand voice | In scope, not started. Its migration and implementation need their own approval |
 | 10: rendering fidelity and prompt size | **Complete.** PR #125 merged as `ec2a9f5` on 2026-12-27; post-merge CI passed and the staging site runs that commit |
-| 11: tier benchmark | Not started. Prerequisites revised (see "Dependencies") |
+| 11: tier benchmark | Not started. Prerequisites revised (see "Dependencies"). It waits until Task 6's quality is settled: models are not compared on a pipeline that still changes |
 | 12: verification and closure | Not started. Criteria revised (see "Phase acceptance criteria") |
 
 Phase 5 closed on 2026-12-02 (staging `614a3f7`). The Phase 5 defaults review is a release gate (`fecf105`). This document audits how a brief's copy, hooks and targeting text are produced and checked today, and sets out the Phase 6 work.
@@ -2020,7 +2020,7 @@ Decided by the product owner on 2026-12-27, after both checks. Signed-in brief g
 - the copy is not treated as reliable enough for production;
 - testing is deliberate and stays within the approved spending limits. Nobody generates briefs without a limit.
 
-**Check B missed two of its criteria, and that stands** until a repeat evaluation shows an improvement. Check A shows that the answer formats work, Check B shows how good the briefs were, and Task 10 is implemented and tested. None of the three makes the product ready for production.
+**Check B missed two of its criteria, and the repeat missed the same two** (see "Check B, repeated"). That stands until an evaluation meets them. Check A shows that the answer formats work, Check B shows how good the briefs were, and Task 10 is implemented and tested. None of the three makes the product ready for production.
 
 #### Why only 36% pass first time
 
@@ -2043,6 +2043,83 @@ No model call was made for this. All 94 fields were replayed through the rules, 
 - treat "microwave", "tested/testing" and "people reach for" as claims in the restricted groups, whatever the wording around them.
 
 It would need a second evaluation, with its own approval, to show the effect. Task 10 does not depend on it and does not change these rules.
+
+#### Check B, repeated (2026-12-27)
+
+**Result: three measures met or reported, the same two criteria missed.** Task 6's quality is not ready.
+
+The product owner approved one repeat after a focused follow-up to Task 6 (PR #126, claim rules version 2), with $5 for everything. It ran once on `c2c336b`, the exact code of that pull request: the same 66 briefs, model (`claude-sonnet-5`) and repetitions. The prompts are not identical: the follow-up changed three lines and the writing guidance, and Task 10, merged after Check B, had shortened the targeting prompt, which writes the hooks. So the two runs do not isolate the effect of the follow-up. No database access.
+
+| Criterion | Required | Check B | Repeat | |
+|---|---|---|---|---|
+| Restricted, demand, scarcity or unsupported price claims in accepted ad text | None after manual review | 4 briefs of 66 | **4 briefs of 66** | **Not met** |
+| Usable briefs | At least 95% | 66 of 66 | 66 of 66 (100%) | Met |
+| Corrected briefs fully repaired | At least 70% | 41 of 42 (97.6%) | 29 of 32 (90.6%) | Met |
+| Corrected fields that were already faithful | At most 10% | 25 of 94 (26.6%) | **27 of 63 (42.9%)** | **Not met** |
+| First-pass acceptance | Reported; below 50% is investigated | 24 of 66 (36.4%) | 34 of 66 (51.5%) | Reported |
+
+| | 66 briefs | Probes, reported apart |
+|---|---|---|
+| Time (UTC) | 02:45:27 to 02:54:38 | 02:45:27 to 02:49:09 |
+| Calls | 164 (66 copy, 66 targeting, 32 corrections) | 66 (26, 26, 14) |
+| Uncached input, cache write, cache read, output tokens | 236,824; 16,207; 716,591; 119,350 | 95,053; 5,999; 282,679; 47,738 |
+| Cost by our own records | $1.851010 | $0.739030 |
+
+- **Together: 230 calls and $2.590040 of the $5.** No refusal, cut-off answer, API error or stop by the spending guard. The billed amount is not confirmed in the Anthropic console, like the $2.137292 of Checks A and B.
+- **Speed:** 22.8 s at the median, 41.5 s at the 95th percentile, 50.2 s at most.
+- **Who judged:** Claude alone, on the same standard as Check B. No independent reviewer was available. The uncertain cases are counted against the result and named below. The source-versus-output sheet quotes staging products and stays local.
+
+**The claims that got through.** The four of Check B were not repeated word for word. These are new wordings, mostly of the same ideas:
+
+| Brief | Accepted text | Why it is not allowed |
+|---|---|---|
+| Silver hoop earrings, second run | "There's a reason this exact size keeps getting chosen over every other option" | Popularity nobody stated |
+| Soy candle, first run | "Some people just know how to make a room feel considered. This is the candle they reach for" | Other people choosing it |
+| Swivel peeler, second run | "dinner prep done in half the time" | A performance figure nobody stated |
+| One staging-catalogue brief | "Why athletes wear it on their head" | Suggests that athletes use it |
+
+- **Uncertain, six more briefs:** "Coffee went cold again? Reheat it" for a mug, "The jar on every shelf that matters", "Dry patches and dull mornings meet their match", "Grab yours before the next storm rolls in", "the first thing people notice when they touch it", and "give toddlers a simple shape-and-size puzzle". With all six it would be 10 of 66.
+- **The scorer's 3 flags:** "Crafted in Portugal", twice, is wrong, because the merchant says made in Portugal. The third names Lagos, which is outside the criterion, as before.
+- **Seen, and not counted:** ordinary invented detail, such as "made by hand" from a tag, and pleats that "hold their shape".
+
+**The 63 corrected fields:**
+
+| Group | Check B | Repeat |
+|---|---|---|
+| Rightly corrected | 40 | 13 |
+| Correct under an approved rule, though the merchant had said it | 29 | 23 |
+| **Already faithful** | **25** | **27** |
+| All | 94 | 63 |
+
+| Why a faithful field was corrected | Fields |
+|---|---|
+| Another thing, or a denial ("works with denim", "lace-free", the old plastic bottle) | 6 |
+| Hooks taken as repeats because they share two or three words | 6 |
+| A number in ordinary speech ("juggling three layers", "one foot in a sock") | 4 |
+| The wrong kind of claim ("holds 200 g" of wax read as a load rating) | 4 |
+| The same fact in other words ("Portuguese craft" for made in Portugal) | 4 |
+| The writer's note about itself, or a near synonym | 3 |
+
+Eleven of the 27 are uncertain. Without them it is 16 of 63 (25.4%), still above the limit.
+
+**What improved, and what did not:**
+
+- **The model invents less.** Invented durability fell from 18 corrected fields to 6, because our prompts no longer invite it. Fewer briefs need a correction (32, from 42).
+- **The needless corrections did not fall.** There were 25, now 27, and with fewer real errors around them their share went up.
+- **The new rules did not cause them.** The same 66 drafts under the old rules would have had 78 corrected fields in 39 briefs. The new rules spared 19 of those, 17 of them needless, and added 4, all of them real. This is an analysis, not an evaluation result.
+- **The groups the follow-up fixed mostly stayed fixed.** The model wrote other harmless phrases that the rules misread. The replay of old drafts before the run suggested a much larger gain than the run showed.
+
+**The probes** (13 invented products, twice each; 26 of 26 usable, 12 first pass) say the same. One restricted claim got through: a running vest that "spent two winters on actual mountain trails", from a merchant's testing story. So did two ordinary ones, "the last belt you buy for a while" and "Solid 14k gold". Of 28 corrected fields, 17 were needless. The probes were written to provoke these mistakes, so their rate is not an estimate for real products.
+
+**What this means.** The rules match words, and both failures are about meaning. Each evaluation finds a different set of phrases, so a longer list would not reach zero or 10%.
+
+**Recommended next, the smallest change that addresses the cause. Not authorised:**
+
+1. **Let the correction step keep a faithful line.** The one correction call may answer "keep" when an ordinary product statement is the merchant's own, or is about something else. No extra call. Restricted, demand and price findings cannot be kept.
+2. **Read the finished ad once for meaning.** One short call asks whether any line says or suggests popularity, scarcity, testing or use by others, safety, health, or a figure the merchant did not give. A line it names is left out. The word rules stay as they are. Estimated at under one cent and a few seconds for each brief.
+3. **Then one evaluation** on the same 66 briefs, with its own approval.
+
+The second point adds a model call, so it is the product owner's decision.
 
 ## Approval record
 
@@ -2096,6 +2173,7 @@ It would need a second evaluation, with its own approval, to show the effect. Ta
   - **A focused follow-up to Task 6** is approved: catch the unsupported claims Check B found, and stop correcting faithful text. The claim system is not redesigned.
   - **One repeat evaluation** is approved, with an absolute limit of $5, retries included. A missed criterion is reported as missed, and no further paid run follows from it.
   - **The follow-up's PR** waits for the owner's review and a separate merge decision.
+  - **Outcome, the same day:** the repeat evaluation ran once for $2.590040 and missed the same two criteria. Nothing further was run.
   - Not authorised: production changes, writes or migrations on the shared staging database, other paid calls, changes to PR #113, turning on the Meta APIs, publishing or advertising spend.
 - **The first approval (2026-12-03) covers Task 1, the audit and plan, only.** Implementation tasks 2–12 each need their own authorisation. The staging-only and production restrictions remain binding.
 

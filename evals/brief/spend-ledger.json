@@ -10,6 +10,7 @@
     "task2": 10,
     "task5": 5,
     "task6": 10,
+    "task6_repeat": 5,
     "task9": 5,
     "task10": 5,
     "task11": 50,
@@ -65,14 +66,35 @@
       "cost_usd": 1.892798,
       "open_reservations_usd": 0,
       "status": "ended"
+    },
+    {
+      "run_id": "task6-probes-20261227",
+      "task": "task6_repeat",
+      "model": "claude-sonnet-5",
+      "started_at": "2026-12-27T02:45:27.287Z",
+      "attempts": 66,
+      "cost_usd": 0.73903,
+      "open_reservations_usd": 0,
+      "status": "ended"
+    },
+    {
+      "run_id": "task6-repeat-20261227",
+      "task": "task6_repeat",
+      "model": "claude-sonnet-5",
+      "started_at": "2026-12-27T02:45:27.399Z",
+      "attempts": 164,
+      "cost_usd": 1.85101,
+      "open_reservations_usd": 0,
+      "status": "ended"
     }
   ],
   "totals": {
-    "phase_usd": 4.16765,
+    "phase_usd": 6.75769,
     "by_task_usd": {
       "task2": 2.030358,
       "task5": 0.244494,
-      "task6": 1.892798
+      "task6": 1.892798,
+      "task6_repeat": 2.59004
     }
   }
 }
