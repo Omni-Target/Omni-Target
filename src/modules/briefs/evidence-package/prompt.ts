@@ -177,6 +177,10 @@ export function copyPromptInputFromLegacyBrief(params: {
   };
 }
 
+/** Beside a photo or a video: what the ad shows is creative context, never proof of a claim. */
+const MERCHANT_WORDS_ONLY =
+  "State a material, closure or feature only when the merchant's own words give it: the title, the Shopify description, the catalogue claims, the variants or the notes.";
+
 export function renderCopyPrompt(input: CopyPromptInput): string {
   const locations = input.topLocations.length
     ? input.topLocations.map((l) => `${l.city || l.province || ""}${l.country ? ` (${l.country})` : ""}`).filter(Boolean).join(", ")
@@ -207,7 +211,8 @@ ${input.channelGuidance ? `${input.channelGuidance}\n` : ""}${input.geographicGu
     ? `CRITICAL: The ad creative is a VIDEO.
   A 10-frame sequential storyboard of the video has been provided.
   Ensure the copy works perfectly alongside motion-heavy content.
-  Do not refer to "this picture" or static imagery.`
+  Do not refer to "this picture" or static imagery.
+  You may write about the action and the setting it shows. ${MERCHANT_WORDS_ONLY} A video is not a source, and neither are words that can be read in it, such as on a label or packaging.`
     : input.media === "image"
       ? `A product image has been provided.
 
@@ -221,7 +226,7 @@ ${input.channelGuidance ? `${input.channelGuidance}\n` : ""}${input.geographicGu
   - If the image shows a lifestyle, dynamic, or editorial context → copy anchors to product truth — what it is made of, what specific physical detail makes this product worth buying, what distinguishes it from anything else.
   - If the image is a flat lay, product-only, or white-background shot → copy sells the transformation — what changes for the person who owns this, what problem it solves, what feeling, utility, or elevation it creates in real-world use.
 
-  In every case: never describe what the eye already sees. State a material, closure or feature only when the merchant's own words give it: the title, the Shopify description, the catalogue claims, the variants or the notes. An image alone is not a source.`
+  In every case: never describe what the eye already sees. ${MERCHANT_WORDS_ONLY} An image alone is not a source.`
       : "";
 
   const gateway = input.gateway.value === "Gateway"

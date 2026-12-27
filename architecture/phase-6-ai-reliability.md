@@ -2251,6 +2251,7 @@ Goal: the same or better briefs, much faster, at an average of at most $0.03 for
 
 - When a merchant chooses a video, the browser takes ten frames across its length and stores them in R2 beside the video. No new service or dependency is involved.
 - The copy call gets all ten frames, in order. Frames are read only from the signed-in user's own upload folder.
+- Neither a photo nor a video is a source of product facts, and nor is a label or packaging that can be read in one. The copy may describe the action and the setting a video shows. The prompt said this of photos only until the first video brief stated a claim printed on the packaging in the footage. It is an instruction to the model: the claim rules know kinds of claims, not where a statement came from.
 - A photo or video that cannot be read stops the request before any model call, with a clear message and no charge (`media_unreadable`, 422). Before, the brief was written as if it had been seen.
 - A video the browser cannot open is refused at upload, with advice to save it as MP4 (H.264).
 - Videos uploaded before this change have no frames and must be uploaded again.

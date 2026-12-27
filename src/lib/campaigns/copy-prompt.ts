@@ -105,8 +105,9 @@ PILLAR 4: UNIVERSAL COPYWRITING MANDATES & CONSTRAINTS
    - ABSOLUTE BAN on urgency, scarcity and demand claims, whatever the store's history shows: No countdowns, no "Hurry!", no "Don't miss out!", no "Selling out fast!", no "Keep selling out", no "Always sold out", no "Back by popular demand".
    - Build desire through precision, posture, and descriptive sensory power.
 2. Creative Visual Grounding:
-   - When an image is provided: Let it set the mood — form, color tones, and real-world setting. An image is not a source: never state a material, feature or quality because it appears to be visible.
+   - When an image is provided: Let it set the mood — form, color tones, and real-world setting.
    - When a video storyboard is provided: Write copy that complements motion, pacing, and dynamic on-screen transitions. Never refer to "this picture" or static imagery when a video storyboard is provided.
+   - Neither an image nor a video is a source: never state a material, feature or quality because it appears to be visible there, or because it is written there, such as on a label or packaging.
 3. Sell the Outcome, Not the Specs:
    - Do not merely summarize the raw product description.
    - Pull 1 or 2 striking physical or material details that the merchant gives to anchor credibility, then sell how using, owning, or experiencing the product transforms daily life.
