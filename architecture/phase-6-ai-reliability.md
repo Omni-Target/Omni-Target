@@ -10,11 +10,11 @@
 
 | Task | State |
 |---|---|
-| 2–6 | Merged into `staging` and deployed there. Live results for tasks 5 and 6: see "Live checks A and B" |
+| 2–6 | Merged into `staging` and deployed there. Live results for tasks 5 and 6: see "Live checks A and B". **Task 6 missed two of its live criteria.** A follow-up is approved, and stands on its own PR |
 | 7: attestation and invitations | **Removed from scope** (D15). Its specification stays below as history |
 | 8: supporting documents | **Deferred** until after the Meta eligibility gate, and narrowed (D16) |
 | 9: brand voice | In scope, not started. Its migration and implementation need their own approval |
-| 10: rendering fidelity and prompt size | The next implementation task. No migration |
+| 10: rendering fidelity and prompt size | **Complete.** PR #125 merged as `ec2a9f5` on 2026-12-27; post-merge CI passed and the staging site runs that commit |
 | 11: tier benchmark | Not started. Prerequisites revised (see "Dependencies") |
 | 12: verification and closure | Not started. Criteria revised (see "Phase acceptance criteria") |
 
@@ -867,7 +867,7 @@ Revised 2026-12-27 (D15, D16).
 
 - **Task 2 comes first:** it sets the baseline, the containment and the spend guard.
 - **Task 5 needs tasks 3 and 4.**
-- **Task 10 needs Task 6 only.** It is next.
+- **Task 10 needed Task 6 only.** It is complete.
 - **Task 9 needs Task 6 only.** It can run before or after Task 10.
 - **Task 11 needs tasks 3 to 6, 9 and 10,** so the models are compared on the final rules, brand voice and prompt. It does not wait for Task 7 (removed) or Task 8 (deferred). If Task 9 is not approved in time, the product owner may run the benchmark without it. The brand-voice measure is then left out and reported as not measured.
 - **Task 12 needs tasks 9 to 11.**
@@ -1571,7 +1571,7 @@ An independent audit of PR #96 found four issues. This records what was changed 
 **Status:**
 - Merged into `staging` as `6a43de2` (PR #121), which deployed it to the staging site.
 - No migration. The evidence package keeps schema 1, and the pinned Meta API version stays v25.0.
-- The task itself made no live model call, spent nothing with Anthropic and used no database. **The API accepts these schemas:** the live structure check passed on 2026-12-27 (Check A in "Live checks A and B"), so signed-in briefs may be generated on staging.
+- The task itself made no live model call, spent nothing with Anthropic and used no database. **The API accepts these schemas:** the live structure check passed on 2026-12-27 (Check A in "Live checks A and B"), so signed-in briefs may be generated on staging, for testing only and within the limits in "What staging briefs may be used for".
 - No Task 6 work: no claim, offer or wording rule changed.
 
 **Where things are:**
@@ -2010,6 +2010,18 @@ Every format was called directly at least twice and answered in the right shape 
 
 Some of these are judgements. Leaving out the least certain ones (repeats and the passive phrase) gives 17 of 94 (18%), still above the limit. One of the 25 cost the merchant text: a correct description was left out.
 
+#### What staging briefs may be used for
+
+Decided by the product owner on 2026-12-27, after both checks. Signed-in brief generation on staging is allowed for controlled internal testing, and for nothing else:
+
+- internal test accounts and approved test products only;
+- no staging brief is delivered to a merchant or used in a real campaign;
+- no campaign is published, no ad is created and no advertising budget is spent;
+- the copy is not treated as reliable enough for production;
+- testing is deliberate and stays within the approved spending limits. Nobody generates briefs without a limit.
+
+**Check B missed two of its criteria, and that stands** until a repeat evaluation shows an improvement. Check A shows that the answer formats work, Check B shows how good the briefs were, and Task 10 is implemented and tested. None of the three makes the product ready for production.
+
 #### Why only 36% pass first time
 
 No model call was made for this. All 94 fields were replayed through the rules, with the same findings for all 66 briefs. Of the 42 corrected briefs:
@@ -2079,6 +2091,12 @@ It would need a second evaluation, with its own approval, to show the effect. Ta
   - **The Meta eligibility gate** is a priority before the production release, and mandatory for it. A preflight comes before any implementation.
   - Not authorised: production changes, writes or migrations on the shared staging database, any other paid call, changes to PR #113, and turning on the Meta APIs or publishing.
 - **2026-12-27:** Checks A and B ran under that approval. A passed. B met two criteria and missed two. Nothing was approved as a result: what to do about B is the product owner's decision.
+- **2026-12-27:** the product owner approved the merge of PRs #123, #124 and #125, and decided what follows:
+  - **Staging briefs** may be generated for controlled internal testing only (see "What staging briefs may be used for").
+  - **A focused follow-up to Task 6** is approved: catch the unsupported claims Check B found, and stop correcting faithful text. The claim system is not redesigned.
+  - **One repeat evaluation** is approved, with an absolute limit of $5, retries included. A missed criterion is reported as missed, and no further paid run follows from it.
+  - **The follow-up's PR** waits for the owner's review and a separate merge decision.
+  - Not authorised: production changes, writes or migrations on the shared staging database, other paid calls, changes to PR #113, turning on the Meta APIs, publishing or advertising spend.
 - **The first approval (2026-12-03) covers Task 1, the audit and plan, only.** Implementation tasks 2–12 each need their own authorisation. The staging-only and production restrictions remain binding.
 
 ## Possible future extension: other model providers (not Phase 6)
