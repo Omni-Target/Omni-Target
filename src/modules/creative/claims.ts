@@ -422,9 +422,13 @@ function stated(all: readonly Prepared[], pattern: RegExp, also: (statement: str
 }
 
 const LOADED = "(?:(?:cheap|stiff|sweaty|synthetic|scratchy|heavy|plastic|fussy|fiddly|bulky|tight|thin|any|a|an|the|more)\\s+){0,2}";
-const DENIAL = new RegExp(`\\b(?:not|no|never|without|ditch(?:ing)?|skip(?:s|ping)?|forget(?:ting)?|goodbye to|free of|zero|neither|nor)\\s+${LOADED}$`, "i");
+/** What the reader is spared: "no struggling with buckles", "without fussing over buttons". */
+const STRUGGLE = "(?:(?:more\\s+)?(?:struggl|fight|fumbl|fuss|wrestl|mess|fiddl|battl|bother|deal)ing\\s+(?:with|over)\\s+)?";
+const DENIAL = new RegExp(`\\b(?:not|no|never|without|ditch(?:ing)?|skip(?:s|ping)?|forget(?:ting)?|goodbye to|free of|zero|neither|nor)\\s+${STRUGGLE}${LOADED}$`, "i");
+/** "Lace-free", "zip-free": the product has none. */
+const FREE_OF_IT = /^-free\b/i;
 /** Words about the alternatives, not the product: "unlike plastic", "a flimsy plastic bottle", "ordinary cotton". */
-const ALTERNATIVE = new RegExp(`\\b(?:unlike|instead of|rather than|(?:flimsy|ordinary|generic|typical|conventional|regular|cheap|disposable|mass-produced|average|other|another|leak(?:ing|y)|sweating|dripping|soggy|broken|torn|tarnished|worn[\\s-]out|sagging|saggy)[,]?)\\s+(?:\\w+[,]?\\s+)?${LOADED}$`, "i");
+const ALTERNATIVE = new RegExp(`\\b(?:unlike|instead of|rather than|(?:flimsy|ordinary|generic|typical|conventional|regular|cheap|disposable|mass-produced|average|other|another|leak(?:ing|y)|sweating|dripping|soggy|broken|torn|tarnished|worn[\\s-]out|sagging|saggy)[,]?)\\s+(?:[\\w-]+[,]?\\s+)?${LOADED}$`, "i");
 
 /**
  * A described quality. A denial ("no polyester") or a contrast with the alternatives claims nothing about the product, so
@@ -433,7 +437,7 @@ const ALTERNATIVE = new RegExp(`\\b(?:unlike|instead of|rather than|(?:flimsy|or
 function described(text: string, match: RegExpMatchArray, all: readonly Prepared[], pattern: RegExp, against?: RegExp): Verdict | null {
   const verdict = stated(all, pattern, undefined, against);
   const before = text.slice(0, match.index);
-  if (DENIAL.test(before)) return "fact_ids" in verdict ? { reason: "contradicted" } : null;
+  if (DENIAL.test(before) || FREE_OF_IT.test(text.slice(match.index! + match[0].length))) return "fact_ids" in verdict ? { reason: "contradicted" } : null;
   return "fact_ids" in verdict || !ALTERNATIVE.test(before) ? verdict : null;
 }
 
@@ -448,7 +452,12 @@ function material(text: string, match: RegExpMatchArray, all: readonly Prepared[
   const kinds = KINDS.find(([general]) => general.test(name))?.[1];
   const word = kinds ? `(?<![\\p{L}\\p{N}])(?:${kinds})(?![\\p{L}\\p{N}])` : sameWords(name.replace(/s$/i, "")).source;
   const partly = new RegExp(`^[\\s-]*(${PARTLY})`, "i").exec(text.slice(match.index! + match[0].length))?.[1];
-  if (partly) return described(text, match, all, new RegExp(`${word}[\\s-]*${partly.slice(0, 4)}`, "giu"));
+  if (partly) {
+    const blend = described(text, match, all, new RegExp(`${word}[\\s-]*${partly.slice(0, 4)}`, "giu"));
+    // "A jojoba oil and shea butter blend" lists what is in it, so the merchant's own list of ingredients supports it too.
+    const listed = /^(?:blend|mix)/i.test(partly) && /(?:\band|&|\/)\s*$/i.test(text.slice(0, match.index));
+    return blend !== NOT_FOUND || !listed ? blend : described(text, match, all, new RegExp(word, "giu"));
+  }
   const listed = "(?:\\band|&|/|\\p{L}-)\\s*";
   const whole = `(?:${word}(?![\\s-]*${PARTLY}(?![\\p{L}]))|(?<=${listed})${word}(?=[\\s-]*(?:blend|mix)))`;
   const inPart = new RegExp(`(?<!${listed})${word}[\\s-]*${PARTLY}(?![\\p{L}])`, "giu");
@@ -646,13 +655,15 @@ function policyPeriod(term: string, claimed: Quantity, evidence: ClaimEvidence):
 // ── Figures ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const FILMING = /\b(?:lens|shot|frame|clip|cut|fps|zoom|pan|camera|angle|video|scene|seconds?|slow[\s-]*motion|loop|aspect|vertical|overlay|text|hold)\b/i;
+/** A saving told as a half: "in half the time", "half the effort". "Half the time" alone means often. */
+const HALVES = /(?<![\p{L}\p{N}])(?:in half the (?:\p{L}+ )?(?:time|minutes|steps|space|effort|work)|half the (?:effort|work|weight|bulk|size|energy)|cut(?:s|ting)? (?:your |the )?(?:[\p{L}-]+ ){0,2}(?:time|effort|work|costs?) in half|halv(?:es|ing) (?:your |the )?(?:[\p{L}-]+ ){0,2}(?:time|effort|work|costs?))(?![\p{L}\p{N}])/giu;
 const FACTORS = /(?<![\p{L}\p{N}.])(?:\d+(?:\.\d+)? ?x|twice|double|triple|(?:two|three|four|five|ten) times) (?:(?:as|the|more|less) [\p{L}-]+|[\p{L}-]+er)(?![\p{L}\p{N}])/giu;
 
 function measurements(
   text: string, internal: boolean, evidence: ClaimEvidence, from: (category: ClaimCategory) => readonly Prepared[],
   taken: (start: number, length: number) => boolean, add: Add,
 ): void {
-  for (const match of matches(text, FACTORS)) {
+  for (const match of [...matches(text, FACTORS), ...matches(text, HALVES)]) {
     if (!taken(match.index!, match[0].length)) add("performance", match.index!, match[0].length, stated(from("performance"), sameWords(match[0])));
   }
   for (const part of statements(text)) {
@@ -670,6 +681,8 @@ function measurements(
       if (taken(start, length)) continue;
       // "One day", "two minutes" and "one piece" are everyday words; a figure, or a word with what it measures, is a claim.
       if (quantity.worded && (measure ? isFigureDenied(part.text, quantity.start, length) : timed || quantity.values[0] === 1 || isFigureDenied(part.text, quantity.start, length))) continue;
+      // "Why carry five bottles?", "Tired of juggling three layers?": a number in words that a question asks about states nothing.
+      if (quantity.worded && !measure && /^[^.!?]*\?/.test(text.slice(start + length))) continue;
       if (internal && !measure && (timed || quantity.worded || FILMING.test(part.text))) continue;
       // "Two people at the table" is a scene; "seats two" and "2-person" describe the product.
       if ((internal || quantity.worded) && /(?:people|guests|adults)$/i.test(part.text.slice(0, quantity.end))) continue;

@@ -68,7 +68,7 @@ describe("each category accepts only the sources it is allowed (Task 6)", () => 
   });
 
   it("evidence, comparison and version come from one table with a rule for every category", () => {
-    expect(CREATIVE_RULES_VERSION).toBe(3);
+    expect(CREATIVE_RULES_VERSION).toBe(4);
     const routes = Object.fromEntries(Object.entries(CLAIM_CATEGORIES).map(([name, rule]) => [name, rule.routes.join()]));
     expect(routes).toEqual({
       safety: "", health: "", certification: "", environmental: "", demand: "", unclassified: "", price: "",
@@ -856,7 +856,7 @@ describe("a line the correcting model may keep (rules version 3)", () => {
 
   it.each<[string, string, ClaimEvidence, string]>([
     ["the merchant's count, in their words", "The two flask pockets sit close to the body.", VEST, "two soft-flask pockets"],
-    ["one of the materials they list", "A jojoba oil and shea butter blend.", CREAM, "shea butter and jojoba oil"],
+    ["one of the materials they list", "A shea butter mix.", CREAM, "shea butter and jojoba oil"],
   ])("the merchant says it: %s", (_label, text, proof, quote) => {
     expect(keeps(text, proof, "merchant_says_it", quote)).toBe(true);
   });
@@ -877,9 +877,9 @@ describe("a line the correcting model may keep (rules version 3)", () => {
   });
 
   it.each<[string, string, ClaimEvidence, string, ClaimSurface]>([
-    ["what it is worn with", "Works as easily with tailored trousers as it does with denim.", evidence("Linen shirt.", { title: "Linen Shirt" }), "denim", "description"],
-    ["what the customer is spared", "One smooth step in, no struggling with buckles.", evidence("Flat leather sandals.", { title: "Beach Sandals" }), "buckles", "hook_visual_direction"],
-    ["what the customer no longer needs", "Tired of juggling three layers?", evidence("Crew-neck jumper.", { title: "Fine Knit Jumper" }), "three layers", "hook_primary_text"],
+    ["what it is worn with", "Looks right beside faded denim.", evidence("Linen shirt.", { title: "Linen Shirt" }), "denim", "description"],
+    ["what the customer is spared", "One smooth step in, and buckles are history.", evidence("Flat leather sandals.", { title: "Beach Sandals" }), "buckles", "hook_visual_direction"],
+    ["what the customer no longer needs", "You used to juggle three layers.", evidence("Crew-neck jumper.", { title: "Fine Knit Jumper" }), "three layers", "hook_primary_text"],
   ])("about another thing: %s", (_label, text, proof, quote, surface) => {
     expect(keeps(text, proof, "about_another_thing", quote, surface)).toBe(true);
   });
@@ -927,5 +927,70 @@ describe("a line the correcting model may keep (rules version 3)", () => {
     expect(claim.reason).toBe("contradicted");
     expect(isKeepable(claim)).toBe(false);
     expect(mayKeep(claim, "Reinforced seams.", { reason: "merchant_says_it", quote: "Reinforced handles" }, proof)).toBe(false);
+  });
+});
+
+describe("brief quality (rules version 4, 2026-12-27)", () => {
+  const PEELER = evidence("Kitchen peeler with a swivel blade.", { title: "Swivel Peeler" });
+
+  it.each<[string, ClaimCategory, string, ClaimSurface?]>([
+    ["others choose it, as \"they\"", "demand", "Some people always set a good table. This is the bowl they reach for."],
+    ["others choose it, as \"they\", with a that", "demand", "The lamp that they keep coming back to."],
+    ["it is picked over the alternatives", "demand", "There is a reason this size is chosen over any other."],
+    ["it keeps being picked", "demand", "The colour that keeps getting picked."],
+    ["professionals use it", "demand", "Why chefs use it every night", "hook_on_screen_text"],
+    ["professionals wear it", "demand", "Runners wear it on the longest days."],
+    ["a saving told as a half", "performance", "Dinner prep, done in half the time."],
+    ["effort told as a half", "performance", "The same result for half the effort."],
+    ["time cut in half", "performance", "It cuts your prep time in half."],
+    ["what it builds in a person", "health", "Quiet play that builds concentration."],
+  ])("is found: %s", (_why, category, copy, surface) => {
+    expect(refused(copy, PEELER, surface)).toContain(category);
+  });
+
+  it.each([
+    ["the reader reaches for it", "The bowl you reach for without thinking."],
+    ["how people wear it", "Some people wear it loose, others belted."],
+    ["when a cook uses it", "When cooks use it, the blade turns with the curve."],
+    ["how a thing was picked", "Every blank is chosen for its grain."],
+    ["often", "Half the time you will forget it is there."],
+    ["food cut in half", "Cut an apple in half and go."],
+  ])("is no claim: %s", (_why, copy) => {
+    expect(check(copy, PEELER).unsupported).toEqual([]);
+  });
+
+  it("a saving the store's own data states may be repeated", () => {
+    expect(check("Peels in half the time.", evidence("A peeler that works in half the time.")).unsupported).toEqual([]);
+  });
+
+  const SANDALS = evidence("Flat leather sandals.", { title: "Beach Sandals", category: null });
+  it.each<[string, string, ClaimEvidence, ClaimSurface?]>([
+    ["a number a question asks about", "Why carry five bottles?", evidence("Steel bottle.", { title: "Steel Bottle" }), "hook_on_screen_text"],
+    ["a number a question asks about, in a sentence", "Tired of juggling three layers just to leave the house?", evidence("Crew-neck jumper.", { title: "Fine Jumper" })],
+    ["what the reader no longer struggles with", "Slip in and go, no fumbling with buckles.", SANDALS],
+    ["the same, in a visual direction", "A foot slides in, no struggling with buckles or straps.", SANDALS, "hook_visual_direction"],
+    ["what the product is free of", "Quick, lace-free adjustments.", evidence("Boots with two dials.", { title: "Dial Boots" })],
+    ["what it is worn with", "Works as easily with tailoring as it does with denim.", evidence("Linen shirt.", { title: "Linen Shirt" })],
+    ["where it is at home", "Equally at home with tailoring or denim.", SANDALS],
+    ["the alternative, described at length", "A leaking, condensation-soaked plastic bottle, then the steel one.", evidence("Steel bottle.", { title: "Steel Bottle" }), "hook_visual_direction"],
+    ["the ingredients the merchant lists, as a blend", "A jojoba oil and shea butter blend.", evidence("Face cream with shea butter and jojoba oil.")],
+    ["thrown by hand is made by hand", "A handmade mug.", evidence("Hand-thrown stoneware mug.")],
+    ["a split screen is no measurement", "Split screen: one foot in a stiff shoe, one in the sandal.", SANDALS, "hook_visual_direction"],
+    ["what lasts in the next clause", "Keeps drinks cold for 24 hours, so your water stays fresh.", evidence("Steel bottle. Keeps drinks cold for 24 hours.")],
+  ])("needs no correction: %s", (_why, copy, proof, surface) => {
+    expect(check(copy, proof, surface).unsupported).toEqual([]);
+  });
+
+  it.each<[string, ClaimCategory, string, ClaimEvidence]>([
+    ["a figure in digits, in a question", "dimensions", "Need a 900 ml bottle?", evidence("Steel bottle.")],
+    ["a number stated beside a question", "dimensions", "Ready to go? Five pockets keep it tidy.", evidence("Canvas tote.")],
+    ["a capacity in a question", "performance", "Want twenty-four hours of battery life?", evidence("Desk lamp.")],
+    ["a part the product does have, denied", "construction", "Quick, lace-free adjustments.", evidence("Boots with a lace closure.")],
+    ["one stitched part is not all of it", "construction", "A handmade bag.", evidence("Bag with hand-stitched edges.")],
+    ["an ingredient nobody lists, in a blend", "materials", "A jojoba oil and argan oil blend.", evidence("Face cream with shea butter and jojoba oil.")],
+    ["pure, where the merchant says a blend", "materials", "Loose, lived-in cotton.", evidence("Cotton-blend scarf.")],
+    ["another period", "performance", "Cold for 48 hours, so your water stays fresh.", evidence("Keeps drinks cold for 24 hours.")],
+  ])("is still found: %s", (_why, category, copy, proof) => {
+    expect(refused(copy, proof)).toContain(category);
   });
 });

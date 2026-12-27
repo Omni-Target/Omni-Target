@@ -2,20 +2,21 @@ import { auth } from "@clerk/nextjs/server";
 import { SignOutButton } from "@clerk/nextjs";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { ShoppingBag, Database, LogOut, ShieldAlert, Calculator } from "lucide-react";
+import { ShoppingBag, Database, LogOut, ShieldAlert, Calculator, MessageSquareText } from "lucide-react";
 import { getUserIntegration } from "@/lib/db";
 import { currentWorkspaceFor, hasConnectedShop } from "@/modules/workspaces/current";
 import { exportsForOwner } from "@/modules/compliance/exports-repository";
 import { PageContainer } from "@/components/layout/page-container";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
-import { CustomerDataRequests, EconomicsSettings, IntegrationCard } from "@/components/settings";
+import { BrandVoiceSettings, CustomerDataRequests, EconomicsSettings, IntegrationCard } from "@/components/settings";
 import { SyncButton } from "@/components/SyncButton";
 import { DeleteAccountButton } from "@/components/DeleteAccountButton";
 import { normalizeStoreLogoUrl } from "@/lib/store-logo-url";
 import { storedShopLogo } from "@/modules/insights/repository";
 import { economicsInputs } from "@/modules/economics/repository";
 import { shopKeyFor } from "@/modules/ingestion/repository";
+import { brandVoiceFor } from "@/modules/workspaces/brand-voice";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -60,6 +61,8 @@ export default async function SettingsPage() {
   const economicsShopKey = workspace?.status === "active" && workspace.shop_domain ? await shopKeyFor(workspace.shop_domain).catch(() => null) : null;
   const economics = economicsShopKey === null ? null : await economicsInputs(economicsShopKey, []).catch(() => null);
   const economicsInitial = economics ? { currency: economics.currency, inputs: economics.inputs.filter((i) => i.product_id === 0) } : null;
+  // Phase 6, task 9: how this workspace's ads sound. A failed read hides the card, so saved settings are never replaced by defaults.
+  const brandVoice = workspace?.status === "active" ? await brandVoiceFor(workspace.workspace_id).catch(() => null) : null;
 
   return (
     <PageContainer width="default" className="space-y-7 pb-16">
@@ -136,6 +139,20 @@ export default async function SettingsPage() {
             description="Omnitarget works out whether each product can pay for its advertising from these figures and your Shopify data. Unknown costs are never treated as zero."
           >
             <EconomicsSettings initial={economicsInitial} />
+          </IntegrationCard>
+        )}
+
+        {/* Phase 6, task 9: em-dashes, words to avoid and the default tone, held to in every new brief. */}
+        {brandVoice && (
+          <IntegrationCard
+            icon={<MessageSquareText />}
+            name="Brand voice"
+            accent="neutral"
+            connected
+            statusLabel="Used for every brief"
+            description="How your ads should sound. New briefs follow these settings."
+          >
+            <BrandVoiceSettings initial={brandVoice} />
           </IntegrationCard>
         )}
 

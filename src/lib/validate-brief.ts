@@ -164,7 +164,8 @@ function extractSalientTokens(text: string, productTokens?: Set<string>): Set<st
   const isTheProduct = (token: string) => named.some((word) => word === singular(token) || word.endsWith(singular(token)));
 
   const salient = new Set<string>();
-  for (const token of tokenize(text)) {
+  // "Doesn't" would leave "doesn", and "Thread's" is "thread".
+  for (const token of tokenize(text.replace(/\p{L}+n['\u2019]t\b|['\u2019]\p{L}+/giu, " "))) {
     if (token.length > 4 && !stoplist.has(token) && !isTheProduct(token)) {
       salient.add(token);
     }
@@ -190,20 +191,24 @@ export function areTitlesEquivalent(a?: string | null, b?: string | null): boole
   return stemA.length > 0 && stemA === stemB;
 }
 
+/** Two hooks for one product share an ordinary word or two ("morning", "people") without making the same point. */
+const SHARED_WORDS_OF_A_REPEAT = 3;
+
 /**
  * The pairs of hooks that make the same point in the text customers read. Director notes describe camera treatment, so
- * they do not count, and neither do the product's own words (its title, tags and description).
+ * they do not count, and neither do the product's own words (its title, tags and description) or the brand's name.
  */
 export function repeatedHooks(
   hooks: ReadonlyArray<Pick<CreativeHookResponse, "on_screen_text" | "primary_text_hook">>,
   targetProduct: TargetProductContext,
   catalog: CatalogItem[],
+  brand?: string | null,
 ): Array<{ earlier: number; later: number; shared: string[] }> {
-  const productTokens = tokenize(`${targetProduct.title} ${targetProduct.tags?.join(" ") || ""} ${productEvidenceDescription(targetProduct, catalog)}`);
+  const productTokens = tokenize(`${targetProduct.title} ${brand ?? ""} ${targetProduct.tags?.join(" ") || ""} ${productEvidenceDescription(targetProduct, catalog)}`);
   const salient = hooks.map((hook) => extractSalientTokens(`${hook.on_screen_text || ""} ${hook.primary_text_hook || ""}`, productTokens));
   return salient.flatMap((tokens, later) => salient.slice(0, later).flatMap((before, earlier) => {
     const shared = [...before].filter((token) => tokens.has(token));
-    return shared.length >= 2 ? [{ earlier, later, shared }] : [];
+    return shared.length >= SHARED_WORDS_OF_A_REPEAT ? [{ earlier, later, shared }] : [];
   }));
 }
 

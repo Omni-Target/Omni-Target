@@ -174,7 +174,7 @@ describe("what the brief records", () => {
 
   it("maps catalogue claims to the package's facts, with no current source", () => {
     expect(record({ discounts: [{}] }, "Seats four.")).toMatchObject({
-      claimRulesVersion: 3, currentSources: null, offerValidUntil: null, mapping: [{ route: "catalogue", fact_ids: ["product.description"] }],
+      claimRulesVersion: 4, currentSources: null, offerValidUntil: null, mapping: [{ route: "catalogue", fact_ids: ["product.description"] }],
     });
     expect(record({}, "Hand-carved.")).toMatchObject({ currentSources: null, mapping: [{ route: "notes", fact_ids: ["merchant_notes"], source_label: "From your notes for this brief" }] });
   });

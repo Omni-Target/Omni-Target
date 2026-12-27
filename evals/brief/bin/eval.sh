@@ -13,6 +13,7 @@
 #   formats <structure-id> <run-id>  judge Check A from those probes and a run's full briefs (no network, no key)
 #   score <run-id>                 score a run with Promptfoo, then aggregate
 #   paired <sheets|verdict> <baseline-run> <candidate-run>  blind sheets for two runs, then the three gates (no network, no key)
+#   rating <pages|result> <earlier-run> <final-run>  the blind rating by two people (no network, no key)
 #   ci                             CI check: no-network probe, then the scorer on the committed fixtures
 set -euo pipefail
 
@@ -150,6 +151,7 @@ case "$command" in
   formats) node "$EVAL/bin/format-check.mjs" "$@" ;;
   score) score "$@" ;;
   paired) node "$EVAL/bin/paired.mjs" "$@" ;;
+  rating) node "$EVAL/bin/rating.mjs" "$@" ;;
   ci) ci ;;
   *) sed -n '2,18p' "$0"; exit 2 ;;
 esac

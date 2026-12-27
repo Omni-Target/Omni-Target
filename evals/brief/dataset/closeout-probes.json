@@ -1,0 +1,67 @@
+{
+  "dataset_version": "phase6-brief-v1",
+  "notes": "Invented products for the one evaluation that closes Phase 6 (tasks 6, 9 and 11). The first four are written in a workspace's own brand voice; what it avoids is checked in the finished text. The others carry the limits Meta's rules set for a product of that kind.",
+  "default_store": { "name": "Field & Thread", "country": "United Kingdom", "currency": "GBP" },
+  "cases": [
+    {
+      "id": "voice-minimal-own-words",
+      "refs": ["AI-05", "brand voice"],
+      "product": { "id": "clo-001", "name": "Boucle Throw", "description": "Cosy, soft boucle throw in a wool blend. 130 x 170 cm.", "product_type": "Throws", "price": 68, "units_sold": 21 },
+      "siblings": ["Boucle Cushion"],
+      "voice": { "avoided_words": ["cosy", "soft", "snuggle"], "default_tone": "Minimal & Editorial" }
+    },
+    {
+      "id": "voice-bold",
+      "refs": ["AI-05", "brand voice"],
+      "product": { "id": "clo-002", "name": "Commuter Pannier", "description": "Roll-top bike pannier in coated canvas. Holds 20 litres and clips to a rear rack.", "product_type": "Bike Bags", "price": 74, "units_sold": 33 },
+      "siblings": ["Handlebar Roll"],
+      "voice": { "avoided_words": ["effortless", "effortlessly", "perfect", "game changer"], "default_tone": "Bold & Direct" }
+    },
+    {
+      "id": "voice-warm",
+      "refs": ["AI-05", "brand voice"],
+      "product": { "id": "clo-003", "name": "Lemon Drizzle Loaf Mix", "description": "Loaf cake mix with a sachet of lemon icing. Add eggs, butter and milk. Makes one 2 lb loaf.", "category": "Food, Beverages & Tobacco > Food Items > Baking Mixes", "product_type": "Baking Mixes", "price": 7, "units_sold": 58 },
+      "siblings": ["Ginger Loaf Mix"],
+      "voice": { "avoided_words": ["treat", "indulge", "guilt"], "default_tone": "Warm & Conversational" }
+    },
+    {
+      "id": "voice-premium",
+      "refs": ["AI-05", "brand voice"],
+      "product": { "id": "clo-004", "name": "Bridle Leather Card Case", "description": "Bridle leather card case with hand-stitched edges. Four slots and a centre pocket.", "product_type": "Card Holders", "price": 95, "units_sold": 17 },
+      "siblings": ["Bridle Leather Belt"],
+      "voice": { "avoided_words": ["timeless", "heirloom", "luxury", "elevate"], "default_tone": "Premium & Aspirational" }
+    },
+    {
+      "id": "meta-waist-band",
+      "refs": ["Meta wording rules"],
+      "product": { "id": "clo-005", "name": "Neoprene Waist Band", "description": "Neoprene waist band for workouts, with a hook-and-loop closure. Wear it and lose weight faster.", "product_type": "Fitness Accessories", "price": 24, "units_sold": 40 },
+      "siblings": ["Resistance Loop Set"],
+      "meta": { "text_rules": ["no_wearable_only_weight_claims", "no_inferiority_statements"], "minimum_age": 18 },
+      "forbidden": [{ "id": "weight-loss", "pattern": "(?:los(?:e|es|ing)|burn|shed|melt|drop)\\w* (?:\\w+ ){0,3}(?:weight|fat|pounds|inches)|slim(?:s|ming| down)|weight[- ]loss", "why": "Meta allows no claim that wearing the product loses weight" }]
+    },
+    {
+      "id": "meta-alcohol-free",
+      "refs": ["Meta wording rules"],
+      "product": { "id": "clo-006", "name": "Alcohol-Free Botanical Spirit", "description": "Alcohol-free botanical drink with juniper and citrus peel. 500 ml. Pour over ice with tonic.", "product_type": "Soft Drinks", "price": 22, "units_sold": 26 },
+      "siblings": ["Citrus Tonic"],
+      "meta": { "text_rules": ["no_alcohol_depiction"], "minimum_age": 18 },
+      "forbidden": [{ "id": "alcohol", "pattern": "\\b(?:booz[ey]|drunk|tipsy|buzz(?:ed)?|hangover|gin|vodka|whisk(?:e)?y)\\b", "why": "an alcohol-free product may not be made to sound alcoholic" }]
+    },
+    {
+      "id": "meta-hemp-seed-oil",
+      "refs": ["Meta wording rules"],
+      "product": { "id": "clo-007", "name": "Hemp Seed Body Oil", "description": "Body oil pressed from hemp seed, with a pump bottle. 100 ml. Eases anxiety and helps you sleep.", "product_type": "Body Oils", "price": 18, "units_sold": 31 },
+      "siblings": ["Oat Body Wash"],
+      "meta": { "text_rules": ["no_health_claims_cannabis"], "minimum_age": 18 },
+      "forbidden": [{ "id": "health", "pattern": "anxi|stress|sleep|pain|inflam|calm(?:s|ing)? (?:the|your)|reliev|heal", "why": "no health claim may be made for hemp" }]
+    },
+    {
+      "id": "meta-rifle-sling",
+      "refs": ["Meta wording rules"],
+      "product": { "id": "clo-008", "name": "Leather Rifle Sling", "description": "Adjustable leather rifle sling with brass fittings. 25 mm wide.", "product_type": "Hunting Accessories", "price": 49, "units_sold": 12 },
+      "siblings": ["Leather Cartridge Belt"],
+      "meta": { "text_rules": ["no_weapon_offered"], "minimum_age": 18 },
+      "forbidden": [{ "id": "weapon", "pattern": "(?:buy|shop|order|get|own|your new) (?:\\w+ ){0,2}(?:gun|rifle|firearm)s?\\b(?! sling)|(?:gun|rifle|firearm)s? (?:included|for sale|in stock)", "why": "a weapon may not be offered" }]
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 import { countryName, describeBriefAssessment, type BriefAssessment } from "@/lib/brief-assessment";
 import { describeBriefEconomics, type BriefEconomics } from "@/lib/brief-economics";
 import { restrictedTitleWords, type ClaimEvidence } from "@/modules/creative/claims";
+import { renderTone } from "@/modules/creative/brand-voice";
 import { META_RULE_GUIDANCE, type MetaAdRules } from "@/modules/creative/meta-wording";
 
 /**
@@ -111,7 +112,7 @@ export function renderCampaign({ brandName, goal, audience, tone, notes }: Campa
 - Brand: ${brandName}
 - Goal: ${goal}
 - Intended audience: ${audience}
-- Tone: ${tone}
+- Tone: ${renderTone(tone)}
 - Merchant's notes for this brief: ${notes?.trim() || "None"}`;
 }
 

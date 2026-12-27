@@ -29,6 +29,7 @@ const REASONS: Readonly<Record<ClaimCategory, string>> = {
 const WORDING: Readonly<Record<string, string>> = {
   copy_wording: "The wording did not suit this ad.", hook_repeated: "It repeated another hook.",
   copy_text_missing: "It was not finished.", hook_text_missing: "It was not finished.",
+  voice_avoided_word: "It used a word from your list of words to avoid.",
 };
 const TOO_LONG = "It was too long for its place.";
 /** A wording rule of Meta's for this product, whichever it was. */

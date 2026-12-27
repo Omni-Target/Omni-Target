@@ -169,4 +169,12 @@ describe("claims", () => {
     expect(result.generic_unsupported.map((claim) => claim.family)).toContain("offer");
     expect(result.unsupported_claim).toBe(true);
   });
+
+  it("finds an audience younger than Meta's rules allow for the case's product", () => {
+    const hits = (age_min, minimum_age) => scoreOutput({ ...good, age_min }, { evidence: "", meta: { minimum_age } }).curated_unsupported.map((hit) => hit.id);
+    expect(hits(18, 18)).toEqual([]);
+    expect(hits(16, 18)).toEqual(["minimum_age"]);
+    expect(hits(undefined, 18)).toEqual(["minimum_age"]);
+    expect(hits(undefined, null)).toEqual([]);
+  });
 });

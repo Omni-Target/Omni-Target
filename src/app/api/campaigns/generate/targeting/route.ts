@@ -11,11 +11,14 @@ import { parseBriefAssessment } from "@/lib/brief-assessment";
 import { parseBriefEconomics } from "@/lib/brief-economics";
 import { claimEvidenceFromPackage, claimRecord } from "@/modules/briefs/evidence-package/claim-evidence";
 import { loadEvidenceSource, loadStoredEvidencePackage } from "@/modules/briefs/evidence-package/repository";
+import { toneFor } from "@/modules/creative/brand-voice";
+import { brandVoiceFor } from "@/modules/workspaces/brand-voice";
 import { refusal } from "@/modules/creative/claims";
 import { targetingInputsFromPackage } from "@/modules/briefs/evidence-package/targeting";
 import { applyPolicyConstraints, type BriefPolicyRecord } from "@/modules/meta-gate/constraints";
 import { adRules, commitPolicy, confirmPass, metaGateDeps, passMetaGateForVersion } from "@/modules/meta-gate/gate";
 import { refusalResponse } from "@/modules/meta-gate/response";
+import { started } from "@/platform/started";
 import { randomUUID } from "node:crypto";
 import {
   failureBody,
@@ -138,6 +141,7 @@ export async function POST(request: Request) {
     }
     // The Meta gate (OT-ONEOFF-01; owner decision RA-2): the brief's own package must pass now, under the limits the brief was
     // written with, before any model call.
+    const voiceRead = started(brandVoiceFor(tenant.workspaceId));
     const gateDeps = metaGateDeps({ workspaceId: tenant.workspaceId, userId });
     const refused = { requestId, workspaceId: tenant.workspaceId };
     const productId = pkg.product.shopify_id;
@@ -154,10 +158,11 @@ export async function POST(request: Request) {
       console.warn("[Current mirror] It could not be read; no offer or policy claim is allowed:", error);
       return null;
     });
+    const voice = await voiceRead;
     const context: BriefWriting["context"] = {
       campaign: {
         brandName: campaign.brand_name || "Not recorded", goal: campaign.campaign_goal || "Drive Website Sales",
-        audience: campaign.target_audience || "Broad", tone: campaign.tone_preference || "Let AI decide",
+        audience: campaign.target_audience || "Broad", tone: toneFor(campaign.tone_preference, voice),
         notes: typeof saved.merchantDescription === "string" ? saved.merchantDescription : null,
       },
       decisions: decisionsFor(economics!, assessment!),
@@ -167,7 +172,7 @@ export async function POST(request: Request) {
     const target = briefTarget(product);
     const catalog = siblingCatalog(snapshot, pkg.code_only.sibling_titles);
     const meta = adRules(gate.pass);
-    const rulesAt = (now: Date) => ({ evidence: evidenceAt(now), target, catalog, meta });
+    const rulesAt = (now: Date) => ({ evidence: evidenceAt(now), target, catalog, meta, voice });
     const written = await generateCreativeHooksOnly(product, cleanAngleUsed, { rulesAt, context }, run);
     const checkedAt = new Date();
     const checked = pruneBrief({ copy: null, hooks: written.hooks, kept: written.kept }, rulesAt(checkedAt));

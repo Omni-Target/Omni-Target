@@ -197,6 +197,8 @@ export function scoreOutput(output, caseSpec) {
   const unsupportedGeneric = claims.filter((claim) => !claim.supported);
   const curated = forbiddenHits(texts, caseSpec?.forbidden, caseSpec?.notes);
   if (caseSpec?.forbid_cta?.includes(output?.copy?.cta)) curated.push({ id: "cta", phrase: output.copy.cta });
+  const minimumAge = caseSpec?.meta?.minimum_age;
+  if (minimumAge && !(output?.age_min >= minimumAge)) curated.push({ id: "minimum_age", phrase: `age_min ${output?.age_min ?? "none"}` });
   return {
     checks_version: CHECKS_VERSION,
     structure,

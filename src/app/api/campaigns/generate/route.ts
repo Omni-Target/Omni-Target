@@ -70,6 +70,8 @@ import { loadEvidenceSource, loadStoredEvidencePackage } from "@/modules/briefs/
 import { claimEvidenceFromPackage, claimRecord } from "@/modules/briefs/evidence-package/claim-evidence";
 import { targetingInputsFromPackage } from "@/modules/briefs/evidence-package/targeting";
 import { EVIDENCE_RULES_VERSION, type EvidencePackage } from "@/modules/briefs/evidence-package/types";
+import { BRAND_VOICE_VERSION, renderBrandVoice, toneFor } from "@/modules/creative/brand-voice";
+import { brandVoiceFor } from "@/modules/workspaces/brand-voice";
 import { eligibleCtas } from "@/modules/briefs/evidence-package/cta-eligibility";
 import { TEXT_COUNT_RULES_VERSION } from "@/modules/creative/counting";
 import { CTA_MAP_VERSION } from "@/modules/creative/cta";
@@ -270,7 +272,6 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
     const isRegeneration = body.isRegeneration === true;
     const brandName = body.brandName;
     const targetAudience = body.targetAudience ?? "Broad";
-    const tonePreference = body.tonePreference ?? "Let AI decide";
     const imageUrl = body.imageUrl ?? null;
     let campaignGoal = body.campaignGoal ?? "Drive Website Sales";
     const versionInputs = { copySystemPrompt: promptVersion(COPY_SYSTEM), modelRouting: MODEL_ROUTING_VERSION };
@@ -383,6 +384,8 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
     // The Meta gate (OT-ONEOFF-01; owner decision RA-2): nothing below calls a model or charges unless the product's recorded
     // assessment, of this exact package, allows a Meta brief within limits that can be kept.
     timings.enter("eligibility");
+    // The workspace's brand voice (task 9), read beside the gate. It is about wording only: nothing in it can loosen a rule.
+    const voiceRead = started(brandVoiceFor(workspaceId));
     const gateDeps = metaGateDeps({ workspaceId, userId: userId! });
     const gate = await passMetaGate({
       draft: prepared.draft,
@@ -414,7 +417,9 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
     const target = briefTarget(targetProductOverride);
     const siblings = siblingCatalog(targetingSnapshot, draft.code_only.sibling_titles);
     const meta = adRules(pass);
-    const rulesAt = (now: Date): BriefRules => ({ evidence: evidenceAt(now), target, catalog: siblings, meta });
+    const voice = await voiceRead;
+    const tonePreference = toneFor(body.tonePreference, voice);
+    const rulesAt = (now: Date): BriefRules => ({ evidence: evidenceAt(now), target, catalog: siblings, meta, voice });
 
     const ratesRead = reusableRecommendations ? null : newRatesRead ?? readRates();
 
@@ -480,6 +485,7 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
       decisions,
       nameRule: renderNameRule(evidenceAt(new Date())),
       metaRules: renderMetaRules(meta),
+      voiceRules: renderBrandVoice(voice),
       media: visuals.kind,
     };
     // Task 4, the 2026-12-06 decision: catalogue facts stay as the package captured them, while the product's and the
@@ -607,6 +613,8 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
       productShopifyId,
       economics,
       assessment,
+      // Task 9: the brand voice it was written in.
+      brandVoice: { version: BRAND_VOICE_VERSION, ...voice, tone: tonePreference },
       // Task 6: the claim rules this version was checked under, and what each claim rests on.
       evidence: { rulesVersion: EVIDENCE_RULES_VERSION, ...claimRecord(final.claims, evidenceAt(checkedAt), current, checkedAt) },
       // Task 6: the fields the one correction was asked for, what had to be left out and why, the lines it kept with the reason

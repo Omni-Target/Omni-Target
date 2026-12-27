@@ -210,7 +210,7 @@ const MEASURES: ReadonlyArray<readonly [measure: string, pattern: string]> = [
   ["load", "weight (?:capacity|limit)|max(?:imum)? (?:weight|load)|load(?: capacity)?|holds?|holding|supports?|supporting|carr(?:y|ies)|bears?|withstands?"],
   ["weight", "weighs?|weighing|weight"],
   ["height", "tall|high|height"], ["width", "wide|width"], ["depth", "deep|depth"], ["length", "long|length"], ["thickness", "thick|thickness"], ["diameter", "diameter|across"],
-  ["heel", "heels?"], ["inseam", "inseam"], ["strap drop", "strap|drop"], ["screen", "screen|display"], ["waist", "waist"], ["chest", "chest|bust"],
+  ["heel", "heels?"], ["inseam", "inseam"], ["strap drop", "strap|drop"], ["screen", "(?<!split[\\s-])screen|display"], ["waist", "waist"], ["chest", "chest|bust"],
   ["protein", "protein"], ["sugar", "sugars?"], ["fat", "fat"], ["fibre", "fib(?:er|re)"], ["carbohydrate", "carb(?:s|ohydrates?)"], ["caffeine", "caffeine"], ["collagen", "collagen"],
   ["lasting", "lasts?|lasting|stays?"],
 ];
@@ -243,7 +243,9 @@ export function measureOf(text: string, all: readonly Quantity[], index: number)
   if (after[0] && /^[\s-]*$/.test(text.slice(quantity.end, after[0].start))) return after[0];
   const previous = before.at(-1);
   if (previous && gap(previous.end, quantity.start) <= 4) return previous;
-  return after[0] && gap(quantity.end, after[0].start) <= 4 ? after[0] : null;
+  // "Cold for 24 hours, so your water stays fresh": what lasts in the next clause is not what the figure measures.
+  const next = after.find(({ name, start }) => name !== "lasting" || !/[,;]/.test(text.slice(quantity.end, start)));
+  return next && gap(quantity.end, next.start) <= 4 ? next : null;
 }
 
 export function named(text: string, offset = 0): Measure[] {

@@ -25,6 +25,9 @@ export interface CaseContext {
   snapshot: unknown;
   /** What brief_evidence_source returns for the case's product (Phase 6, task 4). */
   evidenceSource?: unknown;
+  /** The case's brand voice, or none; and the limits Meta's rules set for its product. */
+  voice?: { avoided_words: string[]; default_tone: string | null } | null;
+  meta?: { text_rules: string[]; minimum_age: number | null } | null;
   attemptCounter: number;
   attempts: AttemptRecord[];
   rawOutputs: Array<{ attempt_id: string; content: unknown }>;

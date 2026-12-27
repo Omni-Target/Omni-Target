@@ -1,3 +1,4 @@
+import { avoidedWordsIn, DEFAULT_BRAND_VOICE, withoutDashes, type BrandVoice } from "@/modules/creative/brand-voice";
 import { checkClaims, claimMessage, claimRuleIds, isKeepable, mayKeep, neutralTitle, withNeutralTitle, type ClaimEvidence, type ClaimReview, type ClaimSurface, type ClaimText, type KeepRequest, type UnsupportedClaim } from "@/modules/creative/claims";
 import { sentences } from "@/modules/creative/counting";
 import { metaWordingProblems, META_RULE_GUIDANCE, type MetaAdRules } from "@/modules/creative/meta-wording";
@@ -17,8 +18,8 @@ import { normalizeCopyPunctuation, wordingErrors } from "./validate-copy";
  *     plain description, and code decides whether its reason holds. Everything else is corrected as before.
  *  4. `pruneBrief` leaves out what still breaks a rule: a restricted word of the product's own title, the sentence, else
  *     the field or the hook. A headline that cannot stay becomes the title or, where the title holds a restricted word,
- *     another permitted text. No usable brief is left only when no primary text or no hook can stay. Length alone never
- *     does that: text that is only too long stays, rather than cost the merchant the brief.
+ *     another permitted text. No usable brief is left only when no primary text or no hook can stay. Length and the
+ *     brand's own avoided words never do that: such text stays, rather than cost the merchant the brief.
  *
  * Pure: no model, clock or database.
  */
@@ -47,6 +48,8 @@ export interface BriefRules {
   catalog: CatalogItem[];
   /** What Meta's rules ask of this product's ad (the Meta gate's answer); absent when no gate decides, as in the evaluation. */
   meta?: MetaAdRules;
+  /** How the workspace wants its ads to sound; the defaults when absent. */
+  voice?: BrandVoice;
 }
 
 type FieldKind = "headline" | "primaryText" | "description" | "copywriterNote" | "on_screen_text" | "primary_text_hook" | "visual_cue";
@@ -59,8 +62,8 @@ export interface FieldProblem {
   claim?: UnsupportedClaim;
   /** The hook repeats an earlier one: it is rewritten for this angle, or left out whole. */
   rewriteFor?: HookOutput["angle"];
-  /** Only a length: "short" is worth a correction, but no reason to leave anything out; "long" is, where a brief remains. */
-  length?: "short" | "long";
+  /** No rule of advertising: "short" is worth a correction, but no reason to leave anything out; "long", and a word the brand avoids ("voice"), are, where a brief remains. */
+  mild?: "short" | "long" | "voice";
 }
 
 export interface BriefReview { claims: ClaimReview; problems: FieldProblem[] }
@@ -112,6 +115,11 @@ const metaProblems = (field: string, text: string, rules: BriefRules): FieldProb
   : metaWordingProblems([claimText(field, text)], rules.meta?.textRules ?? [], rules.evidence.title)
     .map(({ rule, text: found }) => ({ field, ruleId: `${META_PROBLEM}${rule}`, message: `It says "${found}". ${META_RULE_GUIDANCE[rule]}` })));
 
+/** Words the brand avoids, in the texts a customer reads. */
+const voiceProblems = (field: string, text: string, { voice = DEFAULT_BRAND_VOICE, evidence }: BriefRules): FieldProblem[] =>
+  avoidedWordsIn(text, voice, [evidence.title, evidence.brand ?? ""])
+    .map((word) => ({ field, ruleId: "voice_avoided_word", message: `It uses "${word}", which this brand never uses. Say it another way.`, mild: "voice" as const }));
+
 /** What one field breaks: what it may not say, then its limits. An omitted description or note breaks nothing. */
 function fieldProblems(field: string, text: string, rules: BriefRules, siblings: readonly string[], kept: readonly KeptLine[] = []): FieldProblem[] {
   const kind = kindOf(field);
@@ -123,10 +131,10 @@ function fieldProblems(field: string, text: string, rules: BriefRules, siblings:
   return [
     ...checkClaims([claimText(field, text)], rules.evidence).unsupported.filter((claim) => !stays(claim)).map((claim) => ({ field, ruleId: `claim_${claim.category}`, message: claimMessage(claim), claim })),
     ...metaProblems(field, text, rules),
-    ...(isInternal(kind) ? [] : wordingErrors(text, siblings).map((message) => ({ field, ruleId: "copy_wording", message }))),
+    ...(isInternal(kind) ? [] : [...wordingErrors(text, siblings).map((message) => ({ field, ruleId: "copy_wording", message })), ...voiceProblems(field, text, rules)]),
     ...(kind === "copywriterNote" || kind === "primary_text_hook" ? [] : fieldLimitErrors(kind, text)).map((rule) => ({
       field, ruleId: rule.id, message: rule.message,
-      length: kind === "primaryText" && sentences(text).length < TEXT_LIMITS.primaryTextSentences.min ? "short" as const : "long" as const,
+      mild: kind === "primaryText" && sentences(text).length < TEXT_LIMITS.primaryTextSentences.min ? "short" as const : "long" as const,
     })),
   ];
 }
@@ -138,22 +146,25 @@ function unusedAngles(hooks: readonly HookOutput[]): HookOutput["angle"][] {
 }
 
 /**
- * A model's answer (or saved hooks) as a draft the rules can read: punctuation made calm, another product's name taken out
- * of a visual direction, and three hooks. An answer with more keeps the soundest; a missing one is an empty hook to write.
+ * A model's answer (or saved hooks) as a draft the rules can read: punctuation made calm, dashes replaced where the brand uses
+ * none, another product's name taken out of a visual direction, and three hooks. An answer with more keeps the soundest; a missing one is an empty hook to write.
  */
 export function openDraft(copy: CopyOutput | null, hooks: readonly HookOutput[], rules: BriefRules): BriefDraft {
-  const calm = (text: string) => normalizeCopyPunctuation({ headline: text }).headline;
+  const names = [rules.evidence.title, rules.evidence.brand ?? ""];
+  const dashes = (text: string) => (rules.voice?.emDashesAllowed ? text : withoutDashes(text, names));
+  const calm = (text: string) => dashes(normalizeCopyPunctuation({ headline: text }).headline);
   const directions = sanitizeLeakedTokens({ target_product_title: rules.target.title, creative_hooks: [...hooks] }, rules.target, rules.catalog).creative_hooks;
   // Only a direction to the team: swapping a name in text customers read could make nonsense of it, so that is a problem to correct.
   const cleaned = hooks.map((hook, index) => ({
-    ...hook, visual_cue: directions[index].visual_cue, on_screen_text: calm(hook.on_screen_text), primary_text_hook: calm(hook.primary_text_hook),
+    ...hook, visual_cue: dashes(directions[index].visual_cue), on_screen_text: calm(hook.on_screen_text), primary_text_hook: calm(hook.primary_text_hook),
   }));
   const siblings = siblingNames(rules);
   const sound = (hook: HookOutput) => HOOK_FIELDS.every((name) => fieldProblems(hookField(0, name), hook[name], rules, siblings).length === 0);
   const kept = cleaned.length <= TEXT_LIMITS.hooks ? cleaned
     : [...cleaned.filter(sound), ...cleaned.filter((hook) => !sound(hook))].slice(0, TEXT_LIMITS.hooks);
   const missing = unusedAngles(kept).slice(0, TEXT_LIMITS.hooks - kept.length).map((angle): HookOutput => ({ angle, visual_cue: "", on_screen_text: "", primary_text_hook: "" }));
-  return { copy: copy && normalizeCopyPunctuation(copy), hooks: [...kept, ...missing] };
+  const written = copy && normalizeCopyPunctuation(copy);
+  return { copy: written && { ...written, ...Object.fromEntries(COPY_FIELDS.flatMap((field) => (written[field] ? [[field, dashes(written[field])]] : []))) }, hooks: [...kept, ...missing] };
 }
 
 export function reviewBrief(draft: BriefDraft, rules: BriefRules): BriefReview {
@@ -165,7 +176,7 @@ export function reviewBrief(draft: BriefDraft, rules: BriefRules): BriefReview {
   draft.hooks.forEach((hook, index) => {
     if (draft.hooks.slice(0, index).some((earlier) => earlier.angle === hook.angle)) repeats.set(index, `It uses the angle "${hook.angle}" again.`);
   });
-  for (const { later, shared } of repeatedHooks(draft.hooks, rules.target, rules.catalog)) {
+  for (const { later, shared } of repeatedHooks(draft.hooks, rules.target, rules.catalog, rules.evidence.brand)) {
     if (!repeats.has(later)) repeats.set(later, `It makes the same point as an earlier hook (${shared.slice(0, 4).join(", ")}).`);
   }
   const spare = unusedAngles(draft.hooks);
@@ -266,11 +277,11 @@ export type PrunedBrief =
 /** Leaves out what still breaks a rule, and nothing else. Without a problem the draft comes back as it is. */
 export function pruneBrief(draft: BriefDraft, rules: BriefRules): PrunedBrief {
   const strict = prune(draft, rules, ["short"]);
-  return strict.usable ? strict : prune(draft, rules, ["short", "long"]);
+  return strict.usable ? strict : prune(draft, rules, ["short", "long", "voice"]);
 }
 
-function prune(draft: BriefDraft, rules: BriefRules, tolerated: ReadonlyArray<FieldProblem["length"]>): PrunedBrief {
-  const matters = (problem: FieldProblem) => !problem.length || !tolerated.includes(problem.length);
+function prune(draft: BriefDraft, rules: BriefRules, tolerated: ReadonlyArray<FieldProblem["mild"]>): PrunedBrief {
+  const matters = (problem: FieldProblem) => !problem.mild || !tolerated.includes(problem.mild);
   const problems = reviewBrief(draft, rules).problems.filter(matters);
   const siblings = siblingNames(rules);
   const omitted: Omission[] = [];
@@ -282,7 +293,7 @@ function prune(draft: BriefDraft, rules: BriefRules, tolerated: ReadonlyArray<Fi
   const passes = (field: string, text: string) => !fieldProblems(field, text, rules, siblings).some(matters);
   /** The text with only what may stay, and whether more than a word of the product's title went. */
   const permitted = (field: string, text: string): { text: string; what: "title_words" | "sentences" } => {
-    const sound = (sentence: string) => fieldProblems(field, sentence, rules, siblings).every((problem) => !problem.claim && problem.ruleId !== "copy_wording" && !isMetaProblem(problem));
+    const sound = (sentence: string) => fieldProblems(field, sentence, rules, siblings).every((problem) => !problem.claim && problem.ruleId !== "copy_wording" && !isMetaProblem(problem) && !(problem.mild === "voice" && matters(problem)));
     const all = sentences(text);
     const kept = all.map((sentence) => (sound(sentence) ? sentence : withNeutralTitle(sentence, rules.evidence))).filter(sound);
     // Over a limit, or wrong only as a whole: the last sentences go first.
@@ -311,7 +322,7 @@ function prune(draft: BriefDraft, rules: BriefRules, tolerated: ReadonlyArray<Fi
       const neutral = neutralTitle(rules.evidence);
       // Best first. Only a title that may not be stated, whatever its length, gives way to another text: its name without
       // the restricted word, or a line of this brief that passed. A name of one word says little, so it comes last.
-      const titleStands = fieldProblems("headline", title, rules, siblings).every((problem) => problem.length);
+      const titleStands = fieldProblems("headline", title, rules, siblings).every((problem) => problem.mild);
       const instead = ([
         ["title_words", withNeutralTitle(copy.headline, rules.evidence)],
         ["replaced_by_title", title],

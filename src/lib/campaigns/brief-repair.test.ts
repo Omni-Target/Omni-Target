@@ -69,8 +69,15 @@ describe("hooks that share words (rules version 2)", () => {
   });
 
   it("two hooks that make the same point still are one", () => {
-    expect(repeats(["Collars that sag", "The neckline gives up first."], ["Clear the morning mess", "Every paper finds its place."], ["The neckline most tees get wrong", "Ever wonder why collars curl?"]))
+    expect(repeats(["Collars that sag", "The neckline gives up after one summer."], ["Clear the morning mess", "Every paper finds its place."], ["The neckline most tees get wrong", "Ever wonder why collars curl by the end of summer?"]))
       .toEqual(["hook_3.on_screen_text", "hook_3.primary_text_hook", "hook_3.visual_cue"]);
+  });
+
+  it("two words in common, a shortened \"does not\" and the brand's name are no repeat (2026-12-27)", () => {
+    const branded = { ...snowboard, evidence: { ...snowboard.evidence, brand: "Northern Thread" } };
+    const hooks = ([["Dry by midday?", "It doesn't have to be part of your morning routine. Northern Thread sees to that."], ["Clear the morning mess", "Every paper finds its place."], ["One step. Done.", "Your morning routine doesn't need more. Northern Thread's answer is one swipe."]] as const)
+      .map(([on_screen_text, primary_text_hook], index) => ({ ...HOOKS[index], on_screen_text, primary_text_hook }));
+    expect(reviewBrief(openDraft(COPY, hooks, branded), branded).problems.filter(({ ruleId }) => ruleId === "hook_repeated")).toEqual([]);
   });
 });
 

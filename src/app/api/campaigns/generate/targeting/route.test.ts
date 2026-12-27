@@ -44,6 +44,8 @@ vi.mock("@/modules/campaigns/repository", () => ({
 }));
 const versions = vi.hoisted(() => ({ list: [] as Record<string, unknown>[] }));
 const campaign = vi.hoisted(() => ({ row: {} as Record<string, unknown> }));
+const brand = vi.hoisted(() => ({ voice: vi.fn<(workspace: string) => Promise<unknown>>() }));
+vi.mock("@/modules/workspaces/brand-voice", () => ({ brandVoiceFor: brand.voice }));
 vi.mock("@/modules/insights/read", () => ({
   // The pre-task-4 read, kept so the same tests can be run against the earlier route.
   loadStoreSnapshot: async () => snapshot,
@@ -170,6 +172,7 @@ beforeEach(() => {
   campaign.row = { id: "c-1", product_name: PRODUCT, product_description: "Wide-leg linen pants with hand-beaded cowrie details.", product_price: "10000" };
   stored.load.mockReset().mockImplementation(async (sha: string) => (sha === sealed.sha256 ? parseStoredPackage(sealed.canonical) : null));
   mirror.source.mockReset().mockResolvedValue(null);
+  brand.voice.mockReset().mockResolvedValue({ emDashesAllowed: false, avoidedWords: [], defaultTone: null });
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -251,6 +254,21 @@ describe("hooks recovery", () => {
     for (const part of ["Goal: Grow Brand Awareness", "Intended audience: Women 30 to 50", "Tone: Bold & Direct", "Commercial verdict (calculated by Omnitarget): PILOT: a small, limited test", "There is room for a small test only."]) expect(prompt).toContain(part);
     // In words: none of the brief's recorded figures (owner decision 2026-12-27).
     expect(prompt).not.toMatch(/4,?004|3,?007|42,?098|3,?019/);
+  });
+
+  it("follows the workspace's brand voice (task 9)", async () => {
+    brand.voice.mockResolvedValueOnce({ emDashesAllowed: false, avoidedWords: ["everyday"], defaultTone: "Bold & Direct" });
+    const result = await recover([
+      hooks([{ ...HOOKS[0], on_screen_text: "Everyday room \u2014 every step.", visual_cue: "Open wide \u2014 the cut in motion." }, ...HOOKS.slice(1)]),
+      corrected({ "hook_1.on_screen_text": "Room in every step." }),
+    ]);
+    expect(result.status).toBe(200);
+    expect(brand.voice).toHaveBeenLastCalledWith(WORKSPACE);
+    for (const call of model.calls) {
+      expect(JSON.stringify(call.body.messages)).toContain("use no em-dash");
+      expect(JSON.stringify(call.body.messages)).toContain("Tone: Bold & Direct (short, punchy sentences");
+    }
+    expect(JSON.stringify(result.body.creative_hooks)).not.toMatch(/\u2014|everyday/i);
   });
 
   it("writes hooks for a brief whose guidance or recording failed: its readiness stands, and the model is told what is missing", async () => {
@@ -342,7 +360,7 @@ describe("hooks recovery reads the product from the server (Phase 6, task 4)", (
     });
     expect((await recover([hooks(offer)])).status).toBe(200);
     expect(mirror.source).toHaveBeenLastCalledWith(WORKSPACE, "user_test", 1001);
-    expect(save).toHaveBeenCalledWith(expect.anything(), "c-1", "v-1", offer, expect.objectContaining({ claimRulesVersion: 3, offerValidUntil: "2099-01-31T00:00:00.000Z" }), expect.objectContaining({ constraints: CONSTRAINTS }));
+    expect(save).toHaveBeenCalledWith(expect.anything(), "c-1", "v-1", offer, expect.objectContaining({ claimRulesVersion: 4, offerValidUntil: "2099-01-31T00:00:00.000Z" }), expect.objectContaining({ constraints: CONSTRAINTS }));
   });
 
   it("a package that was erased, or is another workspace's, is product_not_found (404) before any model call", async () => {

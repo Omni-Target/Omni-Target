@@ -7,7 +7,8 @@ export const DATASET_VERSION = "phase6-brief-v1";
 // task6: the merchant-led prompts, one correction for the copy and the hooks together, and claims checked by the app.
 // task6-v2: the same request and dataset, with claim rules 2 and the prompt wording that goes with them.
 // performance-step3: the same again, with claim rules 3 and a correction that may keep a plain line; thinking on or off.
-export const EVAL_CONFIG_VERSION = "phase6-performance-step3";
+// closeout: claim rules 4 and the brand voice; each case may name a voice and the limits of Meta's rules.
+export const EVAL_CONFIG_VERSION = "phase6-closeout";
 
 // D4 and D12: hard limits, in micro-US-dollars (1 USD = 1,000,000).
 export const MICROS_PER_USD = 1_000_000;
@@ -21,6 +22,9 @@ export const TASK_ALLOCATIONS_MICROS = Object.freeze({
   task6_repeat: 5 * MICROS_PER_USD,
   // Copy without thinking: $1.70 for every run together, failed calls and retries included (product owner, 2026-12-27).
   step3_thinking: 1.7 * MICROS_PER_USD,
+  // The one evaluation that closes Phase 6: $2.50 for the whole run, failed calls and retries included. Proposed: nothing is
+  // spent from it before the product owner approves it (`ledger allocate`).
+  closeout: 2.5 * MICROS_PER_USD,
   task9: 5 * MICROS_PER_USD,
   task10: 5 * MICROS_PER_USD,
   task11: 50 * MICROS_PER_USD,
