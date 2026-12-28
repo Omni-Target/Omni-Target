@@ -8,12 +8,12 @@ import { randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
+import { STEP_CONFIG } from "@/platform/ai/models";
 import { CALL_TIMEOUT_MS, DATASET_VERSION, EVAL_CONFIG_VERSION, RUN_CONCURRENCY } from "../config.mjs";
 import { evidenceSourceFor, loadCases, requestBodyFor, snapshotFor } from "../dataset/build.mjs";
 import { PRICE_TABLE } from "../lib/prices.mjs";
 import { createSpendGuard } from "../lib/spend-guard.mjs";
 import { configureGuardRuntime } from "./guarded-anthropic";
-import { copyThinking, paidFrom } from "./routing";
 import { attemptRecords, caseStorage, currentCase, type CaseContext } from "./run-context";
 
 vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
@@ -21,11 +21,6 @@ vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
   const { makeGuardedClass } = await import("./guarded-anthropic");
   const Guarded = makeGuardedClass(actual.default);
   return { ...actual, default: Guarded, Anthropic: Guarded };
-});
-// The app's own model settings, or its candidate without thinking for the copy (EVAL_THINKING=off; performance step 3).
-vi.mock("@/platform/ai/models", async (importOriginal) => {
-  const { copyThinking: chosen, routed } = await import("./routing");
-  return routed(await importOriginal<typeof import("@/platform/ai/models")>(), chosen(process.env.EVAL_THINKING));
 });
 vi.mock("@/lib/api/require-user", () => ({ requireUser: async () => ({ ok: true, userId: "eval-user" }) }));
 vi.mock("@/lib/api/rate-limit", () => ({ enforceRateLimit: async () => ({ ok: true }) }));
@@ -145,12 +140,10 @@ async function pool<T>(items: T[], size: number, worker: (item: T) => Promise<vo
 it("runs the brief-generation baseline over the common dataset", async () => {
   const runId = required("EVAL_RUN_ID");
   const outDir = required("EVAL_OUT_DIR");
-  const thinking = copyThinking(env.EVAL_THINKING);
-  paidFrom(thinking, env.EVAL_TASK);
   const guard = createSpendGuard({ journalPath: required("EVAL_JOURNAL") });
   const meta = {
-    run_id: runId, task: env.EVAL_TASK ?? "task2", model: "claude-sonnet-5", dataset: env.EVAL_DATASET || "common", dataset_version: DATASET_VERSION,
-    config_version: EVAL_CONFIG_VERSION, price_version: PRICE_TABLE.version, copy_thinking: thinking, source_commit: env.EVAL_SOURCE_COMMIT ?? "unknown",
+    run_id: runId, task: env.EVAL_TASK ?? "task2", model: STEP_CONFIG.copy.model, dataset: env.EVAL_DATASET || "common", dataset_version: DATASET_VERSION,
+    config_version: EVAL_CONFIG_VERSION, price_version: PRICE_TABLE.version, source_commit: env.EVAL_SOURCE_COMMIT ?? "unknown",
     call_timeout_ms: CALL_TIMEOUT_MS, sdk_retries: 0, started_at: new Date().toISOString(),
   };
   guard.startRun({ run_id: runId, task: meta.task, meta });

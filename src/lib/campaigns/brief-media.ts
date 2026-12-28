@@ -31,8 +31,8 @@ export class UnreadableMediaError extends Error {
 
 type ImageType = "image/jpeg" | "image/png" | "image/gif" | "image/webp";
 const SUPPORTED: readonly string[] = ["image/jpeg", "image/png", "image/gif", "image/webp"];
-/** The width every photo is sent at, unless it is smaller. */
-const MAX_WIDTH = 1200;
+/** The width a photo, and each of a video's ten frames, is sent at unless it is smaller. They only set the mood, and a larger one costs more. */
+const SENT_WIDTH = Object.freeze({ image: 800, video: 400 });
 /** Leaves headroom under the API's 5 MB for one image. */
 const MAX_BASE64_BYTES = 4_500_000;
 const base64Size = (bytes: Uint8Array) => Math.ceil(bytes.byteLength / 3) * 4;
@@ -42,8 +42,8 @@ export async function loadBriefVisuals(url: string | null, userId: string): Prom
   const kind = isVideoUrl(url) ? "video" : "image";
   try {
     const images = kind === "video"
-      ? await Promise.all(frameUrls(url, userId).map((frame) => timed("media", "frame", () => fetchImage(frame).catch(() => fetchImage(frame)))))
-      : [await timed("media", "photo", () => fetchImage(url))];
+      ? await Promise.all(frameUrls(url, userId).map((frame) => timed("media", "frame", () => fetchImage(frame, SENT_WIDTH.video).catch(() => fetchImage(frame, SENT_WIDTH.video)))))
+      : [await timed("media", "photo", () => fetchImage(url, SENT_WIDTH.image))];
     const last = images.length - 1;
     return {
       kind,
@@ -68,41 +68,41 @@ function frameUrls(video: string, userId: string): string[] {
 }
 
 /** The same image, at the width it is sent at, where its host can make it. */
-function atSendingWidth(url: string): string {
+function atSendingWidth(url: string, width: number): string {
   if (url.includes("cdn.shopify.com")) {
     const sized = new URL(url);
-    sized.searchParams.set("width", String(MAX_WIDTH));
+    sized.searchParams.set("width", String(width));
     sized.searchParams.set("format", "jpg");
     return sized.toString();
   }
   // Placed before any other transformation in the address, which it does not change.
-  if (url.includes("res.cloudinary.com")) return url.replace("/upload/", `/upload/w_${MAX_WIDTH},c_limit,q_auto:good,f_jpg/`);
+  if (url.includes("res.cloudinary.com")) return url.replace("/upload/", `/upload/w_${width},c_limit,q_auto:good,f_jpg/`);
   return url;
 }
 
-async function fetchImage(url: string): Promise<{ type: ImageType; data: string }> {
-  const sized = atSendingWidth(url);
+async function fetchImage(url: string, width: number): Promise<{ type: ImageType; data: string }> {
+  const sized = atSendingWidth(url, width);
   // A host that cannot make the smaller one may still have the original.
   const response = await fetchSafeImage(sized).catch((error: unknown) => {
     if (sized === url) throw error;
     return fetchSafeImage(url);
   });
   const declared = (response.headers.get("content-type") ?? "image/jpeg").split(";")[0].trim().toLowerCase();
-  return prepare(new Uint8Array(await response.arrayBuffer()), declared === "image/jpg" ? "image/jpeg" : declared);
+  return prepare(new Uint8Array(await response.arrayBuffer()), declared === "image/jpg" ? "image/jpeg" : declared, width);
 }
 
 /** An image the API takes, no wider than it needs to be. One that already is goes as it came. */
-async function prepare(bytes: Uint8Array, type: string): Promise<{ type: ImageType; data: string }> {
+async function prepare(bytes: Uint8Array, type: string, most: number): Promise<{ type: ImageType; data: string }> {
   const supported = SUPPORTED.includes(type);
   const { width = 0 } = await sharp(bytes).metadata();
   // A phone's photo says which way up it is beside the image, and that is lost when it is made again.
   const resized = (to: number) => sharp(bytes).rotate().resize({ width: to, withoutEnlargement: true });
   let sent = { type: supported ? type : "image/jpeg", bytes };
-  if (!supported) sent.bytes = await resized(MAX_WIDTH).jpeg({ quality: 80, mozjpeg: true }).toBuffer();
-  else if (width > MAX_WIDTH) sent.bytes = await resized(MAX_WIDTH).toBuffer();
-  for (const { to, quality } of [{ to: 1200, quality: 80 }, { to: 1200, quality: 60 }, { to: 1000, quality: 50 }, { to: 800, quality: 40 }]) {
+  if (!supported) sent.bytes = await resized(most).jpeg({ quality: 80, mozjpeg: true }).toBuffer();
+  else if (width > most) sent.bytes = await resized(most).toBuffer();
+  for (const quality of [80, 60, 40]) {
     if (base64Size(sent.bytes) <= MAX_BASE64_BYTES) break;
-    sent = { type: "image/jpeg", bytes: await resized(to).jpeg({ quality, mozjpeg: true }).toBuffer() };
+    sent = { type: "image/jpeg", bytes: await resized(most).jpeg({ quality, mozjpeg: true }).toBuffer() };
   }
   return { type: sent.type as ImageType, data: Buffer.from(sent.bytes).toString("base64") };
 }

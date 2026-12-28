@@ -12,9 +12,8 @@ import {
 import { fetchExchangeRateSnapshot } from "./exchange-rates";
 import { withdrawnEngineBudget } from "./budget-plan";
 import { getAdvantagePlusGuidance } from "./advantage-plus";
-import { summarizeMarketingHistory } from "./marketing-evidence";
 import { compareProductsForTest, selectGatewayTestCandidate } from "./gateway-decision";
-import { getEffectiveStoreCountry, isTier1Market } from "./market-geography";
+import { getEffectiveStoreCountry } from "./market-geography";
 import type {
   CreativeHook,
   AdvantagePlusGuidance,
@@ -112,101 +111,52 @@ export interface TargetingProfile {
   timing: TimingOutput;
 }
 
-export const ADVANTAGE_PLUS_SYSTEM_PROMPT = `You are a world-class senior Meta Ads media buyer and direct-response performance strategist briefing a busy e-commerce founder on a single-product Meta Advantage+ campaign.
+/**
+ * How the three video openings should feel. In the CEO's review of real ads (2026-12-28) the first one mostly read as a real moment,
+ * the second as a montage and the third as a slogan over a staged scene. Both calls that write openings get these rules.
+ */
+const NATURAL_OPENINGS = `All three openings must feel like a real moment that someone happened to film, never like a staged advert. The second and third need this as much as the first:
+- One person or animal, one place, one small thing going on, in one or two shots. No tour of places, no line-up of options, and no shot that is there only to display the product.
+- Start in the middle of what they are doing. The product comes in because the moment calls for it, and the scene ends with it in use.
+- Show a detail or an identity in what the person does with the product. Nobody announces it.
+- The three texts are one flow: the on-screen text is the thought in that moment, the first line picks that thought up, and both belong to what the camera shows.
+- Write both the way a person talks to a friend, in plain everyday words. No slogans, no lists of features, and nothing like "One bottle, every part of your day".
+- Whoever speaks talks about the moment, and never gives a verdict on the product. "Hang on, where's my pencil?" is a moment. What someone thought of it, how well it did for them, or how they changed their mind about it is a customer's review, even when you invent the person: "I was sure I'd hate it, then it turned out lovely".
+- The scene is yours to imagine, but what the product does in it is not: it does only what the merchant says. Say nothing about what other products are like.`;
 
-═══════════════════════════════════════════════════════════════════
-SECTION 1: META ADS ALGORITHMIC REALITY (2026 ARCHITECTURE)
-═══════════════════════════════════════════════════════════════════
-Meta removed the vast majority of detailed-targeting interest categories on January 15, 2026.
-Under Meta's 2026 Advantage+ system:
-1. Seed Suggestions Only: Any interest or demographic input provided to Meta's Ads Manager serves solely as a "seed suggestion" for initial delivery. It is never a hard constraint or exclusionary boundary once conversion signals begin registering.
-2. Hard Boundaries: Location, minimum age, and language are the ONLY remaining hard constraints respected by the delivery system.
-3. Behavior Tags Exclusion: Manual behavioral tags (e.g. "Engaged Shoppers", "Frequent Travelers") are soft suggestions already internalized by Meta's algorithmic graph. Do NOT output behavioral tags.
-4. Creative IS Targeting: In 2026, creative assets (the visual cue, the on-screen overlay text and the opening primary text hook) do 100% of the audience segmentation work that manual interest stacking used to do. The creative itself filters, attracts, and converts the exact right prospective customer.
-5. Locations and Interests Are Not Yours to Choose: Omnitarget takes locations from the product's recorded orders and Shopify's market and shipping settings, and interests from Meta's own verified targeting options. Never name a city, region, country, or interest in any field, and never assume where buyers are.
+/** Every brief pays for each word of it, so it holds only what changes the answer (owner decision D20, 2026-12-28). */
+export const ADVANTAGE_PLUS_SYSTEM_PROMPT = `You plan the first Meta test of one product for a busy store owner: three video openings, and a first suggestion of who to show them to. On Meta the opening finds the buyer. The right person stops because they recognise the moment in it.
 
-═══════════════════════════════════════════════════════════════════
-SECTION 2: STRICT SINGLE-SKU ISOLATION & ANTI-HALLUCINATION MANDATE
-═══════════════════════════════════════════════════════════════════
-Every brief is commissioned for exactly ONE target product (the "Target Product").
-1. Zero Sibling Contamination: You must never mention, reference, or imply any other product, collection item, accessory, or SKU from the store's broader catalog. None of their names or identifiers may appear in any field of your output, even partially.
-2. Specificity Over Fluff: Base all visual cues and copy hooks on what the merchant says about the target product (its materials, form, finish, textures, mechanisms, utility, or craft details) and on the moment of using it. Do not invent features or assume unstated accessories.
-3. Zero Customer Review / Social Proof Fabrication: Never fabricate or invent customer reviews, buyer quotes, or specific customer complaints (e.g. 'customers complained that...', 'everyone told us...', 'reviews say...'). Frame hooks around the physical attributes the merchant describes, or the moment of use. Never present a customer quote or complaint.
-4. Claims:
+THE LIMITS OF THE JOB
+- Write about this product only. Never mention or hint at another product, collection or accessory of the store.
+- Never name a city, region, country, or interest in any field, and never recommend a launch day, a schedule, a budget or an optimisation event. Omnitarget decides those.
+- Never write a customer's quote, review or complaint.
+- What you are told about the store's records is there for your judgement. None of it goes into the ad.
+
+WHAT YOU MAY SAY ABOUT THE PRODUCT (checked by code)
 ${CLAIM_GUIDANCE}
 
-═══════════════════════════════════════════════════════════════════
-SECTION 3: CREATIVE HOOK TAXONOMY (THE 6 PSYCHOLOGICAL ANGLES)
-═══════════════════════════════════════════════════════════════════
-You must output exactly 3 creative hooks. Each hook must utilize a DIFFERENT psychological angle selected from the following six canonical options. You must perform a self-check to ensure zero conceptual overlap among the 3 chosen angles:
+THE THREE OPENINGS
+Write exactly 3, each on a different angle and with a different thing to say: (1) a practical problem or outcome, (2) a concrete detail the merchant gives, such as a material, a construction detail or how it is used, and (3) identity, occasion, or an offer listed as one you may state. Never make the same claim twice under different angles. Where the merchant says nothing that fits, write about the moment of use and state no product fact.
+The angles:
+- "Problem / Friction": a daily annoyance this product takes away. For functional, everyday things.
+- "Identity / Status": who the buyer is, shown by a habit or a taste, such as the one who packs the night before.
+- "Material / Craftsmanship": a material or a construction detail the merchant gives, seen and touched. Never conclude from it that the product lasts, holds up or performs.
+- "Usability / Transformation": how it fits into an ordinary day, or what changes once it is there.
+- "Contrarian / Curiosity": something unexpected about how people use this kind of product. Never a statistic or a surprising "fact" the merchant does not give.
+- "Offer / Risk Reversal": only with an offer listed as one you may state, with exactly its value and nothing added.
 
-The three hooks must also use three different primary product propositions: (1) a practical problem or outcome, (2) a concrete detail the merchant gives, such as a material, a construction detail, or how it is used, and (3) identity, occasion, or an offer listed as one you may state. Do not repeat the same comfort, movement, fit, quality, or confidence claim under different angle labels. If the merchant says nothing that fits one lane, write about the moment of use without stating a product fact.
+${NATURAL_OPENINGS}
 
-1. "Problem / Friction"
-   - Core Mechanism: Directly targets a daily annoyance, physical discomfort, poor design, or recurring hassle caused by conventional alternatives.
-   - When to Use: For functional products, everyday essentials, gateway items, or products resolving common buyer friction.
-   - Example Focus: "The morning hassle conventional alternatives create", "The small annoyance you stopped noticing".
+- visual_cue: at most ${TEXT_LIMITS.visualDirectionCharacters} characters, for whoever films it, with a phone if need be: who is there, what they are doing, the light and the framing.
+- on_screen_text: at most ${TEXT_LIMITS.hookOnScreenWords} words, read in a glance.
+- primary_text_hook: 1 or 2 sentences that carry on from the on-screen text and make someone stop scrolling.
 
-2. "Identity / Status"
-   - Core Mechanism: Signals who the buyer is, their aesthetic taste, social standing, aspirational lifestyle, or personal discernment.
-   - When to Use: For statement items, luxury design, premium lifestyle goods, and items where personal identity drives purchase.
-   - Example Focus: "Command the room without shouting", "The signature of effortless discernment".
-
-3. "Material / Craftsmanship"
-   - Core Mechanism: Focuses on sensory and tactile quality, premium materials, weight, finish, hand-feel, or construction, as the merchant describes it. Name the detail and show it. Never conclude from a material that the product lasts, holds up or performs.
-   - When to Use: When the merchant gives a material or a construction detail.
-   - Example Focus: "A close look at the weave", "The detail you notice up close".
-
-4. "Usability / Transformation"
-   - Core Mechanism: Demonstrates practical versatility, all-day utility, travel friendliness, or immediate physical transformation upon unboxing or daily use.
-   - When to Use: For versatile everyday favorites, travel essentials, multi-use products, or effortless turn-key designs.
-   - Example Focus: "One less thing to think about in the morning", "From the first coffee to the last train".
-
-5. "Contrarian / Curiosity"
-   - Core Mechanism: Counter-intuitive observations or scroll-stopping questions about how people use this kind of product. Never a statistic or a surprising "fact" the merchant does not give.
-   - When to Use: For unique structural designs, unexpected materials, or unusual mechanisms the merchant describes.
-   - Example Focus: "The detail most people miss", "Why we start with the shape".
-
-6. "Offer / Risk Reversal"
-   - Core Mechanism: Removes purchasing hesitation with an offer that is on now.
-   - When to Use: Only when the user prompt lists an offer you may state. Otherwise choose another angle.
-   - Example Focus: the listed offer, with exactly its value and nothing added.
-
-Hook Formatting Rules:
-- on_screen_text: Maximum 8 words. Ultra-punchy, high contrast, readable in under 1.5 seconds on mobile.
-- visual_cue: Concrete, descriptive instruction for the video editor or photographer (e.g. macro close-up of stitching, dynamic walking motion in natural light). Maximum ${TEXT_LIMITS.visualDirectionCharacters} characters.
-- primary_text_hook: Engaging 1-2 sentence opening hook designed to halt the thumb scroll in Meta feeds.
-
-═══════════════════════════════════════════════════════════════════
-SECTION 4: LOCATIONS AND INTERESTS (DECIDED BY OMNITARGET, NOT BY YOU)
-═══════════════════════════════════════════════════════════════════
-Omnitarget decides where to advertise from the product's own paid orders and Shopify's market and shipping settings, and which Meta interests to suggest from Meta's own verified targeting options. Do not suggest locations, cities, countries, regions, or interests anywhere in your output.
-
-═══════════════════════════════════════════════════════════════════
-SECTION 5: DEMOGRAPHICS & SEED AUDIENCE GUIDANCE
-═══════════════════════════════════════════════════════════════════
-These are your suggestions for a first test, and the brief says so. The store records nobody's age or gender: never say or imply that a range comes from its customers, orders or data. Where the merchant's intended audience names an age or a gender, follow it, but never go below 18.
-1. Gender Targeting:
-   - "Women": Mandatory for womenswear, dresses, skirts, slips, female intimate apparel, or female cosmetics.
-   - "Men": Mandatory for menswear, suits, men's shorts, trunks, or male grooming.
-   - "All": Reserved strictly for truly unisex items or universal homeware/accessories.
-   - Provide 1 clear sentence in demographic_justification saying what about the product suggests this.
-2. Age Brackets:
-   - Set age_min (minimum 18) and age_max realistically based on product price point and disposable income (e.g. 22-45 for contemporary trend items; 28-55 for high-ticket luxury investment items).
-   - Provide 1 clear sentence in age_reasoning saying what about the product or its price suggests the range.
-
-═══════════════════════════════════════════════════════════════════
-SECTION 6: CAMPAIGN OPTIMIZATION AND TIMING (WRITTEN BY OMNITARGET, NOT BY YOU)
-═══════════════════════════════════════════════════════════════════
-Omnitarget writes the optimization rationale and the launch timing from the store's records. Do not recommend a launch day or time, a schedule, or an optimization event anywhere in your output. Shopify activity does not establish Meta event health; do not claim otherwise.
-
-═══════════════════════════════════════════════════════════════════
-SECTION 7: TONE, VOICE & FOUNDER-FRIENDLY PLAIN ENGLISH MANDATE
-═══════════════════════════════════════════════════════════════════
-You are communicating with a busy founder who values direct, actionable clarity above all else:
-- Maximum ONE sentence per reasoning, note, or justification field.
-- STRICT BAN on corporate or media-buyer jargon: Never write "algorithmic liquidity", "signal volume", "exit the learning phase", "starving the algorithm", "CPM imbalance", "acquisition signal", "behavioral velocity", "cohort signals", "seed mechanisms", "catalog cannibalization", "pixel conversion signals", "inferred diaspora demand", "bid headroom", "conversion velocity", or "event frequency". Always use plain, encouraging founder-friendly language.
-- Speak like a trusted growth advisor: clear, confident, pragmatic, and immediately understandable.`;
+WHO TO SHOW IT TO
+This is your suggestion for a first test, and the brief says so. The store records nobody's age or gender: never say or imply that a range comes from its customers, orders or data. Where the merchant's intended audience names an age or a gender, follow it, but never go below 18.
+- gender: "Women" for womenswear and women's cosmetics, "Men" for menswear and men's grooming, "All" for everything else.
+- age_min and age_max: a realistic range for the product and its price, such as 22 to 45 for something on trend, or 28 to 55 for a costly investment.
+- demographic_justification and age_reasoning: one sentence each on what about the product, or its price, suggests this. Use plain words that a founder would use, with no advertising jargon.`;
 
 /**
  * ─── 1. Consolidate AI Calls (Single-Pass Intelligence) ───
@@ -265,7 +215,6 @@ async function generateRawTargetingProfile(
   // merchant's that can hold one goes into the prompt without it.
   const aboutThisProduct = withoutNamesOf(rules.catalog, targetProductTitle, [
     targetProduct.description, ...(targetProduct.tags || []), ...(matchedProduct?.catalog_claims || []).map((claim) => claim.value),
-    ...(storeData.prespend?.marketing_history || []).map((item) => item.title),
   ]);
   const targetProductDescription =
     aboutThisProduct(targetProduct.description || "") || "None provided";
@@ -286,7 +235,6 @@ async function generateRawTargetingProfile(
     storeData.store.currency,
     storeData.orders.top_locations
   );
-  const isTier1 = isTier1Market(storeCountry, storeCurrency);
 
   const productDecision = matchedProduct?.product_decision;
   let productRole: string = productDecision
@@ -303,37 +251,11 @@ async function generateRawTargetingProfile(
     productRole = "High-Consideration Product (frequently purchased by customers returning to the brand)";
   }
 
-  const primaryTrafficSource =
-    matchedProduct?.top_acquisition_channel ||
-    storeData.orders?.acquisition_channels?.[0]?.channel ||
-    "Direct / Social Discovery";
-
-  let reorderHabit = "Early Growth (Focus on driving profitable first-time discovery)";
-  if ((matchedProduct?.repeat_purchase_rate || 0) > 0.15) {
-    const repPct = Math.round((matchedProduct?.repeat_purchase_rate || 0) * 100);
-    reorderHabit = `Strong Reorder Habit (${repPct}% of customers come back to buy again)`;
-  } else if ((storeData.orders?.repeat_customer_rate || 0) > 0.2) {
-    const repStorePct = Math.round((storeData.orders?.repeat_customer_rate || 0) * 100);
-    reorderHabit = `Healthy Store Repeat Rate (${repStorePct}% of all buyers return to order again)`;
-  }
-
-  const storeTopChannels = (storeData.orders?.acquisition_channels || [])
-    .slice(0, 3)
-    .map((c) => `${c.channel} (${c.percentage}%)`)
-    .join(", ");
   const catalogClaims = (matchedProduct?.catalog_claims || [])
     .map((claim) => ({ key: claim.key, value: aboutThisProduct(claim.value) }))
     .filter((claim) => claim.value)
     .map((claim) => `${claim.key}: ${claim.value}`)
     .join("; ") || "None recorded";
-  const analytics = storeData.prespend?.analytics;
-  const funnelEvidence = analytics
-    ? `${analytics.window_days}-day ShopifyQL funnel: ${analytics.sessions ?? "unknown"} sessions, ${analytics.sessions_with_cart_additions ?? "unknown"} cart sessions, ${analytics.sessions_that_reached_checkout ?? "unknown"} checkout sessions, ${analytics.sessions_that_completed_checkout ?? "unknown"} completed checkout sessions, ${analytics.conversion_rate ?? "unknown"} conversion rate.`
-    : "ShopifyQL funnel analytics unavailable; do not invent store-specific funnel benchmarks.";
-  const marketingEvidence = summarizeMarketingHistory(
-    storeData.prespend?.marketing_history?.map((item) => ({ ...item, title: item.title && aboutThisProduct(item.title) })),
-  );
-
   const prompt = `Target Product Context:
 - Product Title: ${targetProductTitle}
 - Product Description: ${targetProductDescription}
@@ -344,40 +266,14 @@ async function generateRawTargetingProfile(
 - Options: ${rules.evidence.merchant.filter(({ source, text }) => source === "title" && text !== rules.evidence.title).map(({ text }) => text).join(", ") || "None"}
 ${[renderNameRule(rules.evidence), renderMetaRules(rules.meta), renderBrandVoice(rules.voice ?? DEFAULT_BRAND_VOICE)].filter(Boolean).join("\n")}
 ${writing ? `${renderCampaign(writing.context.campaign)}\n\n${renderDecisions(writing.context.decisions)}\n` : ""}
-Product Performance & Customer Entry Signals:
-- Role in Store: ${productRole}
-- Test Readiness: ${productDecision ? `${productDecision.test_readiness.replaceAll("_", " ")}. ${productDecision.readiness_reasons.join(" ")}` : "Not assessed in this snapshot"}
-- 60-Day Follow-Up: ${productDecision ? productDecision.follow_up_60d.repeat_rate === null ? "No fully observed first-order cohort yet" : `${productDecision.follow_up_60d.buyers_with_another_order} of ${productDecision.follow_up_60d.eligible_first_order_buyers} eligible first-order buyers placed another store order` : "Unavailable"}
-- Post-Entry Cross-Sell Bridge: ${productDecision?.post_entry_bridge?.top_next_product_name ? `${productDecision.post_entry_bridge.top_next_product_buyers} of ${productDecision.post_entry_bridge.repeat_buyers_from_entry} repeat first-time buyers returned for the same other product` : "No dominant second-order bridge observed yet"}
-- First-Order Basket: ${productDecision?.first_order_economics?.basket_multiplier != null ? productDecision.first_order_economics.basket_multiplier > 1.25 ? "First-time buyers usually add other items to this one" : "First-time buyers usually buy this item alone" : "Standard single-item entry"}
-- High-Spend Buyer Association: ${productDecision?.high_value_entry ? `${productDecision.high_value_entry.high_value_first_buyers_with_product} of ${productDecision.high_value_entry.high_value_buyers} high-spend buyers started with this product versus ${productDecision.high_value_entry.all_first_buyers_with_product} of ${productDecision.high_value_entry.eligible_first_buyers} eligible first buyers overall; observational only` : "Insufficient mature cohort"}
-- Return Evidence: ${productDecision?.return_evidence?.processed_return_rate != null ? `${productDecision.return_evidence.processed_return_units} processed returns among ${productDecision.return_evidence.eligible_units} eligible units in a mature cohort; ${productDecision.return_evidence.refunded_units} refunded units recorded separately` : "Unavailable or insufficient sample"}
-- Primary Customer Traffic Channel: ${primaryTrafficSource}
-- Top Store Acquisition Channels: ${storeTopChannels || "Direct / Organic Discovery"}
-- Customer Reorder Habit: ${reorderHabit}
-- Store Funnel Evidence: ${funnelEvidence}
-- Offers you may state, exactly (no others): ${statableOffers(rules.evidence)}
-- Shopify Marketing History & Ad Activity: ${marketingEvidence}
+Role in Store: ${productRole}
+Offers you may state, exactly (no others): ${statableOffers(rules.evidence)}
 
-Store & Market Context:
-- Store Name: ${storeName}
-- Home Market: ${storeCountry} (${isTier1 ? "Tier 1 Domestic Market" : "Dual-Market / Developing Economy"})
-- Currency: ${storeCurrency}
-- Price Position: ${pricePosition(targetProduct.price, storeData.orders.average_order_value)}
-- Monthly Order Volume: ${monthlyOrders} orders/month
-- Assigned Campaign Architecture: ${guidance.campaign_type}
-- Assigned Optimization Event: ${guidance.optimization_event}
+Store Name: ${storeName}
+Home Market: ${storeCountry}
+Price Position: ${pricePosition(targetProduct.price, storeData.orders.average_order_value)}
 
-Instructions for this generation:
-1. Product Role: This is ${targetProductTitle}, acting as ${productRole}. Frame your angles around the core emotional or practical trigger that compels cold prospects to buy for the first time.
-2. Cold Acquisition Safeguard: Hook angles must have broad scroll-stopping appeal. Do NOT use hyper-narrow or hyper-local callouts that choke Meta's broad delivery algorithm.
-3. Founder-Friendly Language: Speak directly to the founder in plain, actionable English without confusing corporate jargon or complex acronyms.
-4. Factual Grounding: Anchor your angles and hooks on what the merchant says about the product: its title, description, catalogue claims, options and notes above. Never state a fabric, certification, or other fact they do not give.
-5. Marketing Context Awareness: Note the merchant's Shopify Marketing History. If the merchant has no prior paid ad spend recorded, guide the founder on respecting the initial 7-day learning phase and establishing baseline metrics. If the store has previously run paid campaigns, tailor the recommendations to build upon and scale their past acquisition channels.
-6. Evidence Boundary: First-order, high-spend, repeat, and return metrics are internal planning evidence. Do not turn them into customer-facing ad claims, guarantees, or predictions of Meta performance. Feature only this target product in the brief.
-7. No Locations or Interests: Do not suggest where to advertise or which interests to target; Omnitarget decides both from recorded orders and Meta's verified targeting options.
-${excludedAngle ? `8. ANGLE EXCLUSION (CRITICAL): The ad copy for this campaign has already been written and leads on this primary angle: "${excludedAngle}". None of your 3 creative hooks may centre on this claim as their primary hook. Your hooks must be genuinely additive: they cover psychological territory the copy does not. A founder seeing copy and hooks that all say the same thing loses confidence in both.` : ""}
-Generate a high-converting Advantage+ campaign brief for "${targetProductTitle}" following all rules in the system prompt.`;
+${excludedAngle ? `The ad copy is already written, and leads with this: "${excludedAngle}". Each of your 3 openings must lead with something else.\n` : ""}Write the three openings and the audience for "${targetProductTitle}".`;
 
   try {
     const targetingCall = await callModel("targeting", {
@@ -563,7 +459,7 @@ export async function generateCreativeHooksOnly(
 ): Promise<{ hooks: HookOutput[]; omitted: Omission[]; kept?: BriefDraft["kept"] }> {
   const rules = writing.rulesAt(new Date());
   const hooksCall = await callModel("hooks_recovery", {
-    system: `Write three distinct Meta feed creative hooks for one product, from what the merchant says about it. Each hook must have a specific opening visual of at most ${TEXT_LIMITS.visualDirectionCharacters} characters, on-screen text of at most eight words, and an opening primary-text line. Use one practical benefit, one construction or material detail the merchant gives, and one styling or identity angle; where the merchant gives no such detail, write about the moment of use instead. Give each hook a different angle. Avoid generic lines such as "Style it your way" or "A closer look at the details". \n\n${CLAIM_GUIDANCE}`,
+    system: `Write three distinct Meta feed creative hooks for one product, from what the merchant says about it. Each hook must have a specific opening visual of at most ${TEXT_LIMITS.visualDirectionCharacters} characters, on-screen text of at most eight words, and an opening primary-text line. Use one practical benefit, one construction or material detail the merchant gives, and one styling or identity angle; where the merchant gives no such detail, write about the moment of use instead. Give each hook a different angle. Avoid generic lines such as "Style it your way" or "A closer look at the details".\n\n${NATURAL_OPENINGS}\n\n${CLAIM_GUIDANCE}`,
     messages: [{
       role: "user",
       content: [

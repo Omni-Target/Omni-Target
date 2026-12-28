@@ -3,18 +3,18 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { costUsd, generationSummary, promptVersion, startGenerationRun, tokenFields } from "./attempts";
-import { COPY_WITHOUT_THINKING, MAX_TRANSIENT_RETRIES, MIN_ATTEMPT_MS, MODEL_BUDGET_MS, MODEL_PRICES, MODEL_ROUTING_VERSION, MODEL_STEPS, STEP_CONFIG } from "./models";
+import { MAX_TRANSIENT_RETRIES, MIN_ATTEMPT_MS, MODEL_BUDGET_MS, MODEL_PRICES, MODEL_ROUTING_VERSION, MODEL_STEPS, STEP_CONFIG } from "./models";
 
-// Pure parts of model access and the configuration's invariants (Phase 6, task 3; D5, D14).
+// Pure parts of model access and the configuration's invariants (Phase 6, task 3; D5, D14, D21).
 
 const SONNET = STEP_CONFIG.copy.model;
 
 describe("cost", () => {
   it("prices every token category, rounding up to the micro-dollar", () => {
-    // $2 input, $10 output, $0.2 cache read, $2.5 5-minute write, $4 1-hour write, per million tokens.
+    // $2 input, $10 output, $0.1 cache read, $2.5 5-minute write, $4 1-hour write, per million tokens.
     expect(costUsd(SONNET, { input_tokens: 1_000_000, output_tokens: 0 })).toBe(2);
     expect(costUsd(SONNET, { input_tokens: 0, output_tokens: 1_000_000 })).toBe(10);
-    expect(costUsd(SONNET, { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 1_000_000 })).toBe(0.2);
+    expect(costUsd(SONNET, { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 1_000_000 })).toBe(0.1);
     expect(costUsd(SONNET, { input_tokens: 1, output_tokens: 0 })).toBe(0.000002);
     expect(costUsd(SONNET, { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 1 })).toBe(0.000001);
   });
@@ -81,11 +81,10 @@ describe("the generation run", () => {
   });
 });
 
-describe("the configuration (D5, D14)", () => {
-  it("uses Sonnet for every step: no other tier without a code-defined condition (Task 11)", () => {
+describe("the configuration (D5, D14, D21)", () => {
+  it("uses Sonnet 5.6 for every step (D21)", () => {
     for (const step of MODEL_STEPS) {
-      expect(STEP_CONFIG[step].tier, step).toBe("sonnet");
-      expect(STEP_CONFIG[step].model, step).toBe(SONNET);
+      expect(STEP_CONFIG[step], step).toMatchObject({ tier: "sonnet", model: "claude-sonnet-5-6" });
     }
   });
 
@@ -93,20 +92,12 @@ describe("the configuration (D5, D14)", () => {
     for (const step of MODEL_STEPS) expect(MODEL_PRICES[STEP_CONFIG[step].model], step).toBeDefined();
   });
 
-  it("keeps the request settings the calls used before this task, so no output changes", () => {
-    expect(STEP_CONFIG.copy).toMatchObject({ maxTokens: 4096, thinking: null, effort: null });
-    expect(STEP_CONFIG.copy_retry).toMatchObject({ maxTokens: 4096, thinking: null, effort: null });
-    expect(STEP_CONFIG.targeting).toMatchObject({ maxTokens: 4096, thinking: { type: "disabled" }, effort: null });
-    expect(STEP_CONFIG.hooks_recovery).toMatchObject({ maxTokens: 1200, thinking: { type: "disabled" }, effort: null });
-  });
-
-  it("holds copy without thinking only as a candidate, which changes nothing else (performance step 3)", () => {
-    const off = { thinking: { type: "disabled" } };
-    expect(COPY_WITHOUT_THINKING.STEP_CONFIG).toEqual({
-      ...STEP_CONFIG, copy: { ...STEP_CONFIG.copy, ...off }, copy_retry: { ...STEP_CONFIG.copy_retry, ...off },
-    });
-    expect(MODEL_ROUTING_VERSION).toBe("routing-2026-12-05.sonnet");
-    expect(COPY_WITHOUT_THINKING.MODEL_ROUTING_VERSION).not.toBe(MODEL_ROUTING_VERSION);
+  it("keeps the settings measured on real products, under a routing version of their own", () => {
+    expect(STEP_CONFIG.copy).toMatchObject({ maxTokens: 4096, effort: "medium" });
+    expect(STEP_CONFIG.copy_retry).toMatchObject({ maxTokens: 4096, effort: "medium" });
+    expect(STEP_CONFIG.targeting).toMatchObject({ maxTokens: 4096, effort: "low" });
+    expect(STEP_CONFIG.hooks_recovery).toMatchObject({ maxTokens: 4096, effort: "low" });
+    expect(MODEL_ROUTING_VERSION).toBe("routing-2026-12-28.sonnet");
   });
 
   it("fits every model budget inside its route's function limit, with room for the commit and the response", () => {

@@ -1372,7 +1372,6 @@ describe("what Omnitarget decided before the brief is written (task 6)", () => {
     // The one amount, and why it is there: how big a purchase the product is, beside the store's usual order.
     expect(promptOf(model.calls[0])).toMatch(/Product Price: 10000(?:\.00)? NGN\\nPrice Position: About the same as the store's usual order/);
     expect(promptOf(model.calls[1])).toContain("Price Position: About the same as the store's usual order");
-    expect(promptOf(model.calls[1])).toContain("First-time buyers usually add other items to this one");
   });
 
   it("the model cannot put an amount in the brief", async () => {

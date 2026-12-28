@@ -3,11 +3,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CTA_LABELS } from "@/modules/creative/cta";
 import { copyContract, CORRECTIONS_CONTRACT, HOOKS_CONTRACT, TARGETING_CONTRACT } from "@/modules/creative/output-schema";
-import { MODEL_STEPS, STEP_CONFIG } from "@/platform/ai/models";
+import { MODEL_PRICES, MODEL_STEPS, PRICE_VERSION, STEP_CONFIG } from "@/platform/ai/models";
+import { PRICE_TABLE } from "../lib/prices.mjs";
 import { stepOf } from "./guarded-anthropic";
 import { probes } from "./structure-probes";
 
-const sent = vi.hoisted(() => [] as Array<{ model: string; max_tokens: number; output_config: { format: { type: string; schema: unknown } } }>);
+const sent = vi.hoisted(() => [] as Array<{ model: string; max_tokens: number; output_config: { format: { type: string; schema: unknown }; effort: string } }>);
 const hooks = vi.hoisted(() => ({ text: "Pick it up and go." }));
 vi.mock("@/platform/ai/records", () => ({ insertAttempt: async () => null, settleAttempt: async () => {} }));
 vi.mock("@/platform/ai/client", async (importOriginal) => {
@@ -47,12 +48,13 @@ describe("the direct probes", () => {
     expect(new Set(steps())).toEqual(new Set(MODEL_STEPS));
   });
 
-  it("send the app's own formats, model and answer cap", async () => {
+  it("send the app's own formats, model, effort and answer cap", async () => {
     for (const probe of probes()) await probe.send();
     const formats = { copy: copyContract(CTA_LABELS), targeting: TARGETING_CONTRACT, copy_retry: CORRECTIONS_CONTRACT, hooks_recovery: HOOKS_CONTRACT };
     for (const body of sent) {
       const step = stepOf(body as never) as keyof typeof formats;
       expect(body.output_config.format).toEqual({ type: "json_schema", schema: formats[step].schema });
+      expect(body.output_config.effort).toBe(STEP_CONFIG[step].effort);
       expect(body).toMatchObject({ model: STEP_CONFIG[step].model, max_tokens: STEP_CONFIG[step].maxTokens });
     }
   });
@@ -62,4 +64,13 @@ describe("the direct probes", () => {
     for (const probe of probes().filter(({ step }) => step === "hooks_recovery")) await probe.send();
     expect(steps()).toEqual(["hooks_recovery", "copy_retry", "hooks_recovery", "copy_retry"]);
   });
+});
+
+it("the harness prices every model the app uses as the app does", () => {
+  expect(PRICE_TABLE.version).toBe(PRICE_VERSION);
+  for (const [model, price] of Object.entries(MODEL_PRICES)) {
+    expect((PRICE_TABLE.models as Record<string, unknown>)[model], model).toEqual({
+      input: price.input, output: price.output, cache_write_5m: price.cacheWrite5m, cache_write_1h: price.cacheWrite1h, cache_read: price.cacheRead,
+    });
+  }
 });
