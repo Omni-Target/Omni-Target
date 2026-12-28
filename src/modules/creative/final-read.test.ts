@@ -68,6 +68,13 @@ describe("what the reader is asked", () => {
     expect(request).not.toContain("description:");
   });
 
+  it("does not send the merchant's notes again when they repeat the product's description", () => {
+    const description = "Handmade. Solid oak construction. Two drawers slide on wooden runners.";
+    const request = finalReadRequest(`What the merchant says: ${description}`, { ...evidence, merchant: [...evidence.merchant, { source: "notes", text: `${description}\n`, id: "n", key: null }] }, LINES);
+    expect(request.split("Two drawers").length - 1).toBe(2); // The facts, and the ad's own line.
+    expect(request).toContain("notes for this brief: None beyond the above");
+  });
+
   it("is given the writer's rules, and may answer only with findings on the lines of a brief", () => {
     expect(FINAL_READ_SYSTEM).toContain("THE RULES THE WRITER WAS GIVEN");
     const accepts = (findings: unknown[]) => FINAL_READ_CONTRACT.check({ findings }).ok;

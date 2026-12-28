@@ -80,13 +80,17 @@ ${CLAIM_GUIDANCE}`;
 
 export interface AdLine { field: string; text: string }
 
-/** The finished ad as the reader sees it, after what the merchant says. */
+const plain = (text: string) => clean(text).toLowerCase().replace(/[^\p{L}\p{N}%]+/gu, " ").trim();
+const holds = (text: string, words: string) => words !== "" && ` ${text} `.includes(` ${words} `);
+
+/** The finished ad as the reader sees it, after what the merchant says. Notes that only repeat it, as an unchanged description does, are not sent twice. */
 export function finalReadRequest(facts: string, evidence: ClaimEvidence, lines: readonly AdLine[]): string {
-  const notes = evidence.merchant.filter(({ source, text }) => source === "notes" && text.trim()).map(({ text }) => text.trim());
+  const shop = evidence.merchant.filter(({ source }) => source !== "notes").map(({ text }) => plain(text));
+  const notes = evidence.merchant.filter(({ source, text }) => source === "notes" && plain(text) && !shop.some((said) => holds(said, plain(text)))).map(({ text }) => text.trim());
   return [
     facts,
     `Brand: ${evidence.brand?.trim() || "Not recorded"}`,
-    `The merchant's notes for this brief: ${notes.join("\n") || "None"}`,
+    `The merchant's notes for this brief: ${notes.join("\n") || "None beyond the above"}`,
     `The finished ad, line by line:\n${lines.filter(({ text }) => text.trim()).map(({ field, text }) => `${field}: ${JSON.stringify(text)}`).join("\n")}`,
   ].join("\n\n");
 }
@@ -105,9 +109,6 @@ export interface FlaggedText {
 
 /** What the brief records of its final read: what it took out, and what it only doubted, which is still in the ad. */
 export interface FinalRead { version: typeof FINAL_READ_VERSION; removed: Array<Pick<FlaggedText, "field" | "quote" | "kind" | "why">>; doubts: Finding[] }
-
-const plain = (text: string) => clean(text).toLowerCase().replace(/[^\p{L}\p{N}%]+/gu, " ").trim();
-const holds = (text: string, words: string) => words !== "" && ` ${text} `.includes(` ${words} `);
 
 /** Whether this text of the same field has something that was flagged. */
 export const isFlagged = (flagged: FlaggedText, text: string): boolean =>
