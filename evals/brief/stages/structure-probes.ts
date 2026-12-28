@@ -3,7 +3,7 @@
 // because the brief route never makes it, and the correction because the route makes it only when a draft breaks a rule.
 import { renderNameRule } from "@/lib/campaigns/brief-context";
 import { COPY_SYSTEM } from "@/lib/campaigns/copy-prompt";
-import { briefTarget, finishBrief, generateCreativeHooksOnly, generateTargetingProfile, siblingCatalog, type BriefWriting } from "@/lib/insights-engine";
+import { briefTarget, finalRead, finishBrief, generateCreativeHooksOnly, generateTargetingProfile, siblingCatalog, type BriefWriting } from "@/lib/insights-engine";
 import type { StoreData } from "@/lib/store-data";
 import { buildEvidencePackage, type EvidenceSource } from "@/modules/briefs/evidence-package/build";
 import { claimEvidenceFromPackage } from "@/modules/briefs/evidence-package/claim-evidence";
@@ -56,13 +56,15 @@ const SEND: Readonly<Record<ModelStep, (inputs: Inputs, run: GenerationRun) => P
   copy: ({ copyPrompt }, run) => callModel("copy", { system: COPY_SYSTEM, messages: [{ role: "user", content: [{ type: "text", text: copyPrompt }] }], output: copyContract(CTA_LABELS) }, run),
   targeting: ({ snapshot, product, writing }, run) => generateTargetingProfile(snapshot, 1, 0, "eval-user", product, ANGLE, run, writing),
   copy_retry: ({ writing }, run) => finishBrief({ copy: COPY_TO_CORRECT, hooks: HOOKS }, writing, run),
-  // May be followed by one correction, as in the app, when the hooks it writes break a rule.
+  // May be followed by one correction, as in the app, when the hooks it writes break a rule. This and the one before it end
+  // with the final read, as every brief does.
   hooks_recovery: ({ product, writing }, run) => generateCreativeHooksOnly(product, ANGLE, writing, run),
+  final_read: ({ writing }, run) => finalRead({ copy: { ...COPY_TO_CORRECT, headline: "Ready for the day" }, hooks: HOOKS }, writing.rulesAt(new Date()), run),
 };
 
 export interface Probe { key: string; step: ModelStep; caseId: string; send: () => Promise<unknown> }
 
-/** The eight probes, in the order they are sent. */
+/** The probes, two for each format, in the order they are sent. */
 export function probes(): Probe[] {
   const cases = loadCases({ includeStaging: false });
   const inputs = PROBE_CASE_IDS.map((id) => ({ id, inputs: inputsFor(cases.find((one) => one.id === id)!) }));

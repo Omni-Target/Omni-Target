@@ -2,6 +2,7 @@
 // Phase 6, Check A, offline: what the direct probes would send, with a stand-in for the model. No network and no key.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CTA_LABELS } from "@/modules/creative/cta";
+import { FINAL_READ_CONTRACT } from "@/modules/creative/final-read";
 import { copyContract, CORRECTIONS_CONTRACT, HOOKS_CONTRACT, TARGETING_CONTRACT } from "@/modules/creative/output-schema";
 import { MODEL_PRICES, MODEL_STEPS, PRICE_VERSION, STEP_CONFIG } from "@/platform/ai/models";
 import { PRICE_TABLE } from "../lib/prices.mjs";
@@ -24,6 +25,7 @@ vi.mock("@/platform/ai/client", async (importOriginal) => {
     targeting: () => ({ demographics: { gender: "All", demographic_justification: "Anyone.", age_min: 25, age_max: 45, age_reasoning: "The price." }, creative_hooks: three() }),
     copy_retry: () => ({ corrections: [{ id: "headline", keep: "no", quote: "", text: "Ready for the day" }] }),
     hooks_recovery: () => ({ creative_hooks: three() }),
+    final_read: () => ({ findings: [] }),
   };
   return {
     ...actual,
@@ -42,15 +44,18 @@ const steps = () => sent.map((body) => stepOf(body as never));
 beforeEach(() => { sent.length = 0; hooks.text = "Pick it up and go."; });
 
 describe("the direct probes", () => {
-  it("ask for each of the four formats twice, with one call each, and finish as the app would", async () => {
+  it("ask for each of the formats at least twice, and finish as the app would: with the final read", async () => {
     for (const probe of probes()) await probe.send();
-    expect(steps()).toEqual(["copy", "copy", "targeting", "targeting", "copy_retry", "copy_retry", "hooks_recovery", "hooks_recovery"]);
+    expect(steps()).toEqual([
+      "copy", "copy", "targeting", "targeting", "copy_retry", "final_read", "copy_retry", "final_read",
+      "hooks_recovery", "final_read", "hooks_recovery", "final_read", "final_read", "final_read",
+    ]);
     expect(new Set(steps())).toEqual(new Set(MODEL_STEPS));
   });
 
   it("send the app's own formats, model, effort and answer cap", async () => {
     for (const probe of probes()) await probe.send();
-    const formats = { copy: copyContract(CTA_LABELS), targeting: TARGETING_CONTRACT, copy_retry: CORRECTIONS_CONTRACT, hooks_recovery: HOOKS_CONTRACT };
+    const formats = { copy: copyContract(CTA_LABELS), targeting: TARGETING_CONTRACT, copy_retry: CORRECTIONS_CONTRACT, hooks_recovery: HOOKS_CONTRACT, final_read: FINAL_READ_CONTRACT };
     for (const body of sent) {
       const step = stepOf(body as never) as keyof typeof formats;
       expect(body.output_config.format).toEqual({ type: "json_schema", schema: formats[step].schema });
@@ -59,10 +64,10 @@ describe("the direct probes", () => {
     }
   });
 
-  it("make at most one more call for a hooks probe, when its hooks break a rule", async () => {
+  it("make at most one correction for a hooks probe, when its hooks break a rule", async () => {
     hooks.text = "Certified organic and selling fast.";
     for (const probe of probes().filter(({ step }) => step === "hooks_recovery")) await probe.send();
-    expect(steps()).toEqual(["hooks_recovery", "copy_retry", "hooks_recovery", "copy_retry"]);
+    expect(steps()).toEqual(["hooks_recovery", "copy_retry", "final_read", "hooks_recovery", "copy_retry", "final_read"]);
   });
 });
 

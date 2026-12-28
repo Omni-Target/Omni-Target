@@ -203,7 +203,7 @@ describe("model access goes through one configuration and one gateway (Phase 6, 
     expect(callers).toEqual(["app/api/campaigns/generate/route.ts", "lib/insights-engine.ts"]);
     for (const path of callers) {
       const text = files.find((file) => file.path === path)!.text;
-      for (const match of text.matchAll(/\bcallModel\(\s*["']([\w-]+)["']/g)) expect(["copy", "copy_retry", "targeting", "hooks_recovery"], path).toContain(match[1]);
+      for (const match of text.matchAll(/\bcallModel\(\s*["']([\w-]+)["']/g)) expect(["copy", "copy_retry", "targeting", "hooks_recovery", "final_read"], path).toContain(match[1]);
       expect(text, path).not.toMatch(/\bmax_tokens\s*:|\bmodel\s*:\s*["']/);
     }
   });
@@ -246,7 +246,7 @@ describe("model access goes through one configuration and one gateway (Phase 6, 
 
   it("the creative rules are pure: no model, database, network, clock, randomness or environment (tasks 5 and 6)", () => {
     const creative = files.filter((file) => file.path.startsWith("modules/creative/"));
-    expect(creative.map((file) => file.path).sort()).toEqual(["brand-voice", "claim-rules", "claim-text", "claims", "counting", "cta", "meta-wording", "output-schema", "structure"].map((name) => `modules/creative/${name}.ts`));
+    expect(creative.map((file) => file.path).sort()).toEqual(["brand-voice", "claim-rules", "claim-text", "claims", "counting", "cta", "final-read", "meta-wording", "output-schema", "structure"].map((name) => `modules/creative/${name}.ts`));
     for (const file of creative) {
       expect(imports(file.text).filter((specifier) => !["zod", "@/platform/ai/structured-output"].includes(specifier) && !specifier.startsWith("./")), file.path).toEqual([]);
       expect(withoutComments(file.text), file.path).not.toMatch(/\bDate\b|\bMath\.random\(|\brandomUUID\(|\bprocess\.env\b|\bfetch\(|\bIntl\b/);
@@ -469,7 +469,7 @@ describe("no brief or hook is written without the Meta gate (OT-ONEOFF-01; owner
     "app/api/campaigns/generate/targeting/route.ts": /\bpassMetaGateForVersion\(/,
   };
   const ENGINE = "lib/insights-engine.ts";
-  const MODEL_CALL = /\b(?:callModel|generateRecommendations|generateCreativeHooksOnly|finishBrief)\(/g;
+  const MODEL_CALL = /\b(?:callModel|generateRecommendations|generateCreativeHooksOnly|finishBrief|finalRead)\(/g;
 
   it("every file that reaches the model or an insights-engine generation function is a gated route, and calls the gate first", () => {
     const reaching = files.filter((file) => !file.path.startsWith("platform/ai/") && file.path !== ENGINE && [...withoutComments(file.text).matchAll(MODEL_CALL)].length > 0);
@@ -481,7 +481,7 @@ describe("no brief or hook is written without the Meta gate (OT-ONEOFF-01; owner
       expect(code.search(MODEL_CALL), file.path).toBeGreaterThan(gate);
       expect(code.slice(gate), file.path).toMatch(/if \(!gate\.ok\) return refusalResponse\(/);
     }
-    const importers = files.filter((file) => /import \{[^}]*\b(?:generateRecommendations|generateCreativeHooksOnly|finishBrief|callModel)\b[^}]*\} from/.test(file.text)).map((file) => file.path).sort();
+    const importers = files.filter((file) => /import \{[^}]*\b(?:generateRecommendations|generateCreativeHooksOnly|finishBrief|finalRead|callModel)\b[^}]*\} from/.test(file.text)).map((file) => file.path).sort();
     expect(importers).toEqual([...Object.keys(GATED), ENGINE].sort());
   });
 

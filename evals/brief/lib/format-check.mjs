@@ -1,10 +1,10 @@
-// Check A's verdict (Phase 6, task 5): does Anthropic accept the app's four answer formats, and does each answer come back
+// Check A's verdict (Phase 6, task 5): does Anthropic accept the app's answer formats, and does each answer come back
 // complete, readable and in time? Pure: it reads what the structure stage and a normal run recorded.
 //
 //   fail          a format was rejected, or an answer was cut off, unreadable, refused or too late
 //   pass          nothing failed, every format has at least two good answers, and every full brief was written
 //   inconclusive  anything else: an outage, a refused reservation, a probe that never ran. It is not a pass.
-export const FORMATS = Object.freeze(["copy", "targeting", "copy_retry", "hooks_recovery"]);
+export const FORMATS = Object.freeze(["copy", "targeting", "copy_retry", "hooks_recovery", "final_read"]);
 export const ANSWERS_NEEDED = 2;
 export const FULL_BRIEFS = 3;
 

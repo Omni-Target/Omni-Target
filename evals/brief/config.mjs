@@ -9,7 +9,8 @@ export const DATASET_VERSION = "phase6-brief-v1";
 // performance-step3: the same again, with claim rules 3 and a correction that may keep a plain line; thinking on or off.
 // closeout: claim rules 4 and the brand voice; each case may name a voice and the limits of Meta's rules.
 // short-instructions: about half the fixed instructions, and no store records the answer does not use (D20); every step on Sonnet 5.6 (D21).
-export const EVAL_CONFIG_VERSION = "phase6-short-instructions";
+// final-read: the same again, and Opus 5.6 reads every finished ad once (D21).
+export const EVAL_CONFIG_VERSION = "phase6-final-read";
 
 // D4 and D12: hard limits, in micro-US-dollars (1 USD = 1,000,000).
 export const MICROS_PER_USD = 1_000_000;

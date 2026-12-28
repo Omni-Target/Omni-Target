@@ -8,14 +8,19 @@ import { APIConnectionTimeoutError } from "@anthropic-ai/sdk";
  * every failure is still coded with `charged: false` and the request ID. The Meta gate runs as it is too (OT-ONEOFF-01), over
  * a scripted policy service.
  */
-const model = vi.hoisted(() => ({ script: [] as unknown[], calls: [] as { body: Record<string, unknown>; options: Record<string, unknown> }[] }));
+type Sent = { body: Record<string, unknown>; options: Record<string, unknown> };
+// The final read is answered apart from the script, with nothing found unless a test sets `read`, and is kept apart in `reads`
+// and by `trail`: most tests here are about what is written. "The final read", below, is about the read.
+const model = vi.hoisted(() => ({ script: [] as unknown[], calls: [] as Sent[], reads: [] as Sent[], read: null as unknown }));
 vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@anthropic-ai/sdk")>();
   class Scripted {
     messages = {
       create: async (body: Record<string, unknown>, options: Record<string, unknown>) => {
-        model.calls.push({ body, options });
-        const next = model.script.shift();
+        const reading = "findings" in (body as { output_config: { format: { schema: { properties: object } } } }).output_config.format.schema.properties;
+        (reading ? model.reads : model.calls).push({ body, options });
+        const nothingFound = { type: "message", role: "assistant", content: [{ type: "text", text: '{"findings":[]}' }], stop_reason: "end_turn", usage: { input_tokens: 0, output_tokens: 0 } };
+        const next = reading ? model.read ?? nothingFound : model.script.shift();
         if (!next) throw new Error("no scripted answer");
         if (next instanceof Error) throw next;
         return next;
@@ -151,7 +156,7 @@ async function recover(script: unknown[], extra: Record<string, unknown> = {}) {
   }));
   return { status: response.status, body: await response.json() as Record<string, unknown> };
 }
-const trail = () => records.rows.map((row) => [row.step, row.attempt, row.outcome]);
+const trail = () => records.rows.filter((row) => row.step !== "final_read").map((row) => [row.step, row.attempt, row.outcome]);
 
 function expectCoded(result: { status: number; body: Record<string, unknown> }, code: string, status: number) {
   expect(result.status).toBe(status);
@@ -162,6 +167,7 @@ function expectCoded(result: { status: number; body: Record<string, unknown> }, 
 }
 
 beforeEach(() => {
+  Object.assign(model, { reads: [], read: null });
   vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
   model.calls = [];
   records.rows = [];
@@ -193,6 +199,16 @@ describe("hooks recovery", () => {
     expect(model.calls[0].options).toEqual({ timeout: STEP_CONFIG.hooks_recovery.timeoutMs, maxRetries: 0 });
     expect(model.calls[0].body).toMatchObject({ output_config: { format: { type: "json_schema" } } });
     expect(model.calls[0].body).not.toHaveProperty("tools");
+  });
+
+  it("the final read sees the hooks once: what it is certain of is left out and recorded, and without it nothing is saved", async () => {
+    model.read = text(JSON.stringify({ findings: [{ line: "hook_1.on_screen_text", quote: HOOKS[0].on_screen_text, kind: "customer_opinion", certain: "yes", why: "Nobody said this." }] }));
+    expect((await recover([hooks(HOOKS)])).body.creative_hooks).toEqual(HOOKS.slice(1));
+    expect(model.reads).toHaveLength(1);
+    expect(save.mock.calls[0][4]).toMatchObject({ read: { removed: [{ field: "hook_1.on_screen_text" }], doubts: [] }, omitted: [{ field: "hook_1", what: "hook" }] });
+    save.mockClear();
+    model.read = new APIConnectionTimeoutError();
+    expectCoded(await recover([hooks(HOOKS)]), "model_timeout", 503);
   });
 
   it("a timeout is model_timeout (503), recorded, nothing saved", async () => {

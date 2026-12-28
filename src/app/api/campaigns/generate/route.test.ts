@@ -10,14 +10,19 @@ import { APIConnectionTimeoutError, APIError } from "@anthropic-ai/sdk";
  * model attempt. The Meta gate runs as it is too (OT-ONEOFF-01), over a scripted policy service.
  */
 type Scripted = Record<string, unknown> | Error;
-const model = vi.hoisted(() => ({ script: [] as unknown[], calls: [] as { body: Record<string, unknown>; options: Record<string, unknown> }[] }));
+type Sent = { body: Record<string, unknown>; options: Record<string, unknown> };
+// The final read is answered apart from the script, with nothing found unless a test sets `read`, and is kept apart in `reads`
+// and by `trail`: most tests here are about what is written. "The final read", below, is about the read.
+const model = vi.hoisted(() => ({ script: [] as unknown[], calls: [] as Sent[], reads: [] as Sent[], read: null as unknown }));
 vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@anthropic-ai/sdk")>();
   class Scripted {
     messages = {
       create: async (body: Record<string, unknown>, options: Record<string, unknown>) => {
-        model.calls.push({ body, options });
-        const next = model.script.shift();
+        const reading = "findings" in (body as { output_config: { format: { schema: { properties: object } } } }).output_config.format.schema.properties;
+        (reading ? model.reads : model.calls).push({ body, options });
+        const nothingFound = { type: "message", role: "assistant", content: [{ type: "text", text: '{"findings":[]}' }], stop_reason: "end_turn", usage: { input_tokens: 0, output_tokens: 0 } };
+        const next = reading ? model.read ?? nothingFound : model.script.shift();
         if (!next) throw new Error("no scripted answer");
         if (next instanceof Error) throw next;
         return next;
@@ -250,7 +255,7 @@ async function generate(script: Scripted[], body: Record<string, unknown> = { re
   }));
   return { status: response.status, retryAfter: response.headers.get("retry-after"), body: await response.json() as Record<string, unknown> };
 }
-const trail = () => records.rows.map((row) => [row.step, row.attempt, row.outcome]);
+const trail = () => records.rows.filter((row) => row.step !== "final_read").map((row) => [row.step, row.attempt, row.outcome]);
 /** The text of a model call's user message (the copy prompt), or of its first message. */
 const promptOf = (call: { body: Record<string, unknown> }) => JSON.stringify(call.body.messages);
 /** The buttons a copy call could answer with: the enum of the schema it was sent. */
@@ -258,6 +263,7 @@ const ctasOffered = (call: { body: Record<string, unknown> }) =>
   (call.body as { output_config: { format: { schema: { properties: { cta: { enum: string[] } } } } } }).output_config.format.schema.properties.cta.enum;
 
 beforeEach(() => {
+  Object.assign(model, { reads: [], read: null });
   vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
   preflight.user.mockReset().mockResolvedValue({ ok: true, userId: "user_test" });
   preflight.limit.mockReset().mockResolvedValue({ ok: true });
@@ -325,7 +331,7 @@ describe("a brief that succeeds", () => {
     expect(records.rows.every((row) => row.request_id === REQUEST_ID && row.workspace_id === "8fe41d08-0000-4000-8000-000000000001")).toBe(true);
     const context = commit.mock.calls[0][0].p_context;
     expect(context.model).toBe(STEP_CONFIG.copy.model);
-    expect(Object.keys(context.generation.steps)).toEqual(["copy", "targeting"]);
+    expect(Object.keys(context.generation.steps)).toEqual(["copy", "targeting", "final_read"]);
     expect(JSON.stringify(context.generation)).not.toContain(DESCRIPTION);
     expect(JSON.stringify(records.rows)).not.toContain(DESCRIPTION);
     expect(model.calls.map((call) => [call.body.model, call.options.maxRetries])).toEqual([[STEP_CONFIG.copy.model, 0], [STEP_CONFIG.targeting.model, 0]]);
@@ -334,6 +340,56 @@ describe("a brief that succeeds", () => {
       expect(call.body).not.toHaveProperty("tools");
       expect(call.body).not.toHaveProperty("tool_choice");
     }
+  });
+});
+
+describe("the final read (D21)", () => {
+  const found = (...findings: Array<Record<string, string>>) => json({ findings: findings.map((one) => ({ kind: "customer_opinion", certain: "yes", why: "Nobody said this.", ...one })) });
+  const VERDICT = "These won me over by lunch.";
+  const saved = () => commit.mock.calls[0][0].p_context.corrections;
+
+  it("reads every finished ad once, after its correction, on the stronger model and beside what the merchant says", async () => {
+    expect((await generate([copyWith({ headline: "Clinically proven comfort" }), TARGETING, corrected({ headline: COPY.headline })])).status).toBe(200);
+    expect(records.rows.map((row) => row.step)).toEqual(["copy", "targeting", "copy_retry", "final_read"]);
+    expect(records.rows[3]).toMatchObject({ outcome: "ok", tier: "opus", model_requested: STEP_CONFIG.final_read.model, feature: "final_read" });
+    expect(model.reads).toHaveLength(1);
+    expect(model.reads[0].body.model).not.toBe(STEP_CONFIG.copy.model);
+    expect(promptOf(model.reads[0])).toContain(DESCRIPTION);
+    for (const line of [COPY.headline, ...HOOKS.map((hook) => hook.primary_text_hook)]) expect(promptOf(model.reads[0])).toContain(line);
+    expect(promptOf(model.reads[0])).not.toContain("Clinically proven comfort");
+    expect(saved().read).toEqual({ version: 1, removed: [], doubts: [] });
+  });
+
+  it("what it is certain of is left out of the saved ad and recorded; what it doubts stays, and is recorded too", async () => {
+    model.read = found({ line: "primaryText", quote: VERDICT }, { line: "hook_2.primary_text_hook", quote: "closer view", certain: "no" });
+    const result = await generate([copyWith({ primaryText: `${COPY.primaryText} ${VERDICT}` }), TARGETING]);
+    expect(result.status).toBe(200);
+    expect(JSON.stringify([result.body, commit.mock.calls[0][0].p_copy ?? null])).not.toContain(`${COPY.primaryText} ${VERDICT}`);
+    expect(saved()).toMatchObject({
+      omitted: [{ field: "primaryText", what: "sentences", ruleIds: ["read_customer_opinion"], claims: [{ claim: VERDICT, category: "demand" }] }],
+      read: { removed: [{ field: "primaryText", quote: VERDICT, kind: "customer_opinion", why: "Nobody said this." }], doubts: [{ line: "hook_2.primary_text_hook", certain: "no" }] },
+    });
+    expect(model.calls).toHaveLength(2);
+    expect(model.reads).toHaveLength(1);
+  });
+
+  it.each<[string, () => Scripted, string, number]>([
+    ["times out", () => new APIConnectionTimeoutError(), "model_timeout", 503],
+    ["is refused", () => text("", "refusal"), "model_refused", 422],
+    ["is cut off", () => text("{\"findings\": [", "max_tokens"), "output_truncated", 502],
+    ["cannot be read", () => json({ findings: [{ line: "headline" }] }), "output_invalid", 502],
+    ["names a line no brief has", () => found({ line: "hook_4.visual_cue", quote: "x" }), "output_invalid", 502],
+  ])("when it %s, no ad goes out unread: nothing is saved or charged", async (_label, answer_, code, http) => {
+    model.read = answer_();
+    expectCoded(await generate([GOOD_COPY, TARGETING]), code, http);
+    expect(records.rows.at(-1)).toMatchObject({ step: "final_read", outcome: code });
+  });
+
+  it("ends uncharged, naming what could not be said, when nothing usable is left", async () => {
+    model.read = found({ line: "primaryText", quote: COPY.primaryText });
+    const result = await generate([GOOD_COPY, TARGETING]);
+    expectCoded(result, "claims_unsupported", 422);
+    expect(model.calls).toHaveLength(2);
   });
 });
 
@@ -588,7 +644,7 @@ describe("a line the correction keeps (performance step 3)", () => {
 
 describe("the approved text limits (Task 5; I3)", () => {
   const LONG_HEADLINE = copyWith({ headline: "Wide-leg linen pants that are made to move with you" });
-  const failedRules = () => records.rows.map((row) => row.failed_rule_ids);
+  const failedRules = () => records.rows.filter((row) => row.step !== "final_read").map((row) => row.failed_rule_ids);
 
   it.each<[string, Record<string, unknown>, string, keyof typeof COPY_FIXES]>([
     ["a headline of 9 words", { headline: "Wide-leg linen pants made to move all day long" }, "headline_words", "headline"],
@@ -723,7 +779,7 @@ describe("what code decides (Task 5; D5, I4)", () => {
     await generate([GOOD_COPY, TARGETING]);
     mirror.source.mockImplementation(() => ({ ...SOURCE, product: { ...SOURCE.product, online_store_url: null } }));
     await generate([copyWith({ cta: "Learn More" }), TARGETING]);
-    const [shop, , learn] = records.rows.map((row) => row.prompt_version);
+    const [shop, learn] = records.rows.filter((row) => row.step === "copy").map((row) => row.prompt_version);
     expect(shop).not.toBe(learn);
     expect(commit.mock.calls.map(([args]) => JSON.parse(args.p_evidence.canonical).versions.prompt.copy_system)).toEqual([shop, learn]);
   });
@@ -1591,7 +1647,7 @@ describe("how long a brief takes (generation performance)", () => {
     runs.assessment = async (onReadiness, onInterestResearch) => { onReadiness(READINESS_ONLY); onInterestResearch({ ms: 1_234, reason: "fresh" }); return ASSESSMENT; };
     expect((await generate([GOOD_COPY, TARGETING])).status).toBe(200);
     const { timings } = commit.mock.calls[0][0].p_context;
-    expect(timings).toEqual({ version: 2, beforeSaveMs: expect.any(Number), stages: expect.any(Object), busy: { model: { count: 2, ms: expect.any(Number) } }, outsideModelMs: expect.any(Number), ownWorkMs: expect.any(Number), interestResearch: { ms: 1_234, reason: "fresh" }, visuals: { kind: "none", sent: 0 } });
+    expect(timings).toEqual({ version: 2, beforeSaveMs: expect.any(Number), stages: expect.any(Object), busy: { model: { count: 3, ms: expect.any(Number) } }, outsideModelMs: expect.any(Number), ownWorkMs: expect.any(Number), interestResearch: { ms: 1_234, reason: "fresh" }, visuals: { kind: "none", sent: 0 } });
     expect(Object.keys(timings.stages)).toEqual(BEFORE_SAVE);
     const lines = logged();
     expect(lines).toHaveLength(1);
@@ -1629,7 +1685,7 @@ describe("how long a brief takes (generation performance)", () => {
   it("lists what the brief did by name, without anything it was about", async () => {
     await generate([GOOD_COPY, TARGETING]);
     const [{ operations, busy, outsideModelMs, elapsedMs }] = logged();
-    expect(operations.map(({ kind, name }: { kind: string; name: string }) => `${kind} ${name}`)).toEqual(["model copy", "model targeting"]);
+    expect(operations.map(({ kind, name }: { kind: string; name: string }) => `${kind} ${name}`)).toEqual(["model copy", "model targeting", "model final_read"]);
     expect(outsideModelMs).toBe(elapsedMs - busy.model.ms);
     expect(commit.mock.calls[0][0].p_context.timings).not.toHaveProperty("operations");
   });
@@ -1886,7 +1942,7 @@ describe("the record of each model call (generation performance)", () => {
     expect(commit).not.toHaveBeenCalled();
     release();
     expect((await done).status).toBe(200);
-    expect(order).toEqual(["save after 2 records"]);
+    expect(order).toEqual(["save after 3 records"]);
   });
 
   it("is written before a request that failed is answered", async () => {
@@ -2024,7 +2080,7 @@ describe("Meta's rules decide before a brief is written (OT-ONEOFF-01; owner dec
     expect(isDefinitiveGenerationResponse(result.status, result.body)).toBe(true);
     expect(commit).toHaveBeenCalledTimes(commits);
     expect(trail()).toEqual([["copy", 1, "ok"], ["targeting", 1, "ok"]]);
-    expect(logged()).toEqual([expect.objectContaining({ msg: "brief refused after generation", code, requestId: REQUEST_ID, wasted: expect.objectContaining({ steps: { copy: expect.anything(), targeting: expect.anything() } }) })]);
+    expect(logged()).toEqual([expect.objectContaining({ msg: "brief refused after generation", code, requestId: REQUEST_ID, wasted: expect.objectContaining({ steps: { copy: expect.anything(), targeting: expect.anything(), final_read: expect.anything() } }) })]);
   }
 
   it("saves nothing when the assessment changed while the models wrote", async () => {

@@ -2,6 +2,7 @@
 // Phase 6 Task 2: every model attempt is counted, reserved and settled; anything uncertain stops before the call.
 import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it, vi } from "vitest";
+import { FINAL_READ_CONTRACT } from "@/modules/creative/final-read";
 import { copyContract, CORRECTIONS_CONTRACT, HOOKS_CONTRACT, TARGETING_CONTRACT } from "@/modules/creative/output-schema";
 import { SpendGuardRefusal } from "../lib/spend-guard.mjs";
 import { guardedCreate, stepOf, type GuardRuntime } from "./guarded-anthropic";
@@ -79,7 +80,7 @@ describe("guardedCreate", () => {
 });
 
 describe("stepOf", () => {
-  it("names the brief's four calls", () => {
+  it("names the brief's calls", () => {
     expect(stepOf(params())).toBe("copy");
     expect(stepOf(params({ messages: [{ role: "user", content: "a" }, { role: "assistant", content: "b" }, { role: "user", content: "c" }] }))).toBe("copy_retry");
     const answering = (contract: { schema: Record<string, unknown> }) => params({ output_config: { format: { type: "json_schema", schema: contract.schema } } });
@@ -87,5 +88,6 @@ describe("stepOf", () => {
     expect(stepOf(answering(TARGETING_CONTRACT))).toBe("targeting");
     expect(stepOf(answering(HOOKS_CONTRACT))).toBe("hooks_recovery");
     expect(stepOf(answering(CORRECTIONS_CONTRACT))).toBe("copy_retry");
+    expect(stepOf(answering(FINAL_READ_CONTRACT))).toBe("final_read");
   });
 });
