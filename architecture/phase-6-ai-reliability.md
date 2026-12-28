@@ -16,7 +16,7 @@
 | 8: supporting documents | **Not part of the closure.** Its boundary is the merchant's own attestation: nothing is collected, inspected or verified (D18, which replaces D16) |
 | 9: brand voice | On staging since 2026-12-27: PR #137 merged as `770917e`, with migration 0073 applied just before. Its four live cases passed |
 | 10: rendering fidelity and prompt size | **Complete.** PR #125 merged as `ec2a9f5` on 2026-12-27; post-merge CI passed and it was deployed to the staging site |
-| 11: the closing evaluation | **Run once, on 2026-12-27; three targets missed** (see "The closing evaluation (Task 11)"). An AI-assisted rating shows no meaningful improvement. **The two human ratings are outstanding.** Since D19 they are the blind choices of the product owner and the CEO in a model comparison |
+| 11: the closing evaluation | **Run once, on 2026-12-27; three targets missed** (see "The closing evaluation (Task 11)"). An AI-assisted rating shows no meaningful improvement. **Both human ratings are in** (D19: blind choices in a model comparison). No clear preference by the fixed rule, and a lean towards today's model |
 | 12: verification and closure | Outstanding (see "What is left before Phase 6 can close"). **Phase 6 is open** |
 
 Phase 5 closed on 2026-12-02 (staging `614a3f7`). The Phase 5 defaults review is a release gate (`fecf105`). This document audits how a brief's copy, hooks and targeting text are produced and checked today, and sets out the Phase 6 work.
@@ -2468,13 +2468,24 @@ By product, the final version scored higher on 9, the earlier version on 6, and 
 - The new rules did not show a meaningful improvement. A difference of +0.03 is too small to claim one.
 - Faithfulness is still the main weakness: both versions score about 3 of 5.
 - The quality target has not been shown to be met.
-- **The rating does not count towards the two human ratings.** They stay outstanding, in the form set by D19.
+- **The rating does not count towards the two human ratings.** Those took the form set by D19, below.
 
-**The two human ratings: a model comparison, waiting for both sets of choices (D19).** Today's model (`claude-sonnet-5`) and a stronger one (`claude-opus-5-6`) each wrote one ad for 11 real products, with the same prompts, rules and checks. All 22 ads were accepted. It cost $1.2972, inside its $1.50 limit, and stopped at 11 of 15 planned products because the rest could not cover another product's worst case.
+**The two human ratings: a model comparison (D19). Both sets of choices came in on 2026-12-28.** Today's model (`claude-sonnet-5`) and a stronger one (`claude-opus-5-6`) each wrote one ad for 11 real products, with the same prompts, rules and checks. All 22 ads were accepted. It cost $1.2972, inside its $1.50 limit, and stopped at 11 of 15 planned products because the rest could not cover another product's worst case.
 
 - **How the two sets are combined, fixed before either came in:** a product counts for a model when one person picks it and the other picks the same or "no difference". Opposite picks count for neither. A clear preference needs at least 10 of the 11.
+- **Result: no clear preference, with a lean towards today's model.**
+
+| | Today's model | Stronger model | No difference, or opposite picks |
+|---|---|---|---|
+| Product owner | 9 | 2 | 0 |
+| CEO | 9 | 1 | 1 |
+| **Combined by the rule** | **8** | **0** | **3** |
+
+- **Cost and time for each ad:** about $0.044 and a median of 32 seconds for today's model; about $0.074 and 23 seconds for the stronger one.
+- **Facts, checked by Claude before the key was opened, and by nobody else:** 8 of the 11 ads from today's model have at least one line that the shop's text does not support. In 3 of them a line contradicts it, for example a free gift without its minimum order. No such line was found in the stronger model's 11 ads.
+- **Both people picked all three ads that contradict the shop.** The page showed the shop's text, but the ad's appeal was judged, not its facts. So a quick read by a person is a weak safeguard against a wrong fact.
 - **What it cannot show:** whether the final version is better than the earlier one. That question has only the AI-assisted answer above, so Task 6 stays QUALITY NOT READY.
-- **What it cannot change on its own:** the default model (D13 needs 30 paired cases). A clear preference would be a reason to ask the product owner about more cases.
+- **What it cannot change on its own:** the default model (D13 needs 30 paired cases). Sonnet stays.
 - **Where it is:** the ads, the shops' text and the key are on one computer only. The harness changes for it are on a local branch, not in this pull request.
 
 #### Verification (local)
@@ -2493,11 +2504,10 @@ By product, the final version scored higher on 9, the earlier version on 6, and 
 
 #### What is left before Phase 6 can close
 
-Done: migration 0073 and PR #137 on staging, and the closing evaluation with its manual reading. Outstanding:
+Done: migration 0073 and PR #137 on staging, the closing evaluation with its manual reading, and both human ratings (D19). Outstanding:
 
-1. **The two human ratings (D19):** the blind choices of the product owner and the CEO. The ads are made; neither set of choices is in. The AI-assisted rating does not count as either.
-2. **The first gated brief on staging:** one paid call and one merchant credit, with separate approval. `omni-dev` has no credits. Once the brief is saved, migration 0072 cannot be taken back. Until then no successful brief has been made with the gate on.
-3. **Task 12:** the brief journey in a browser, the reconciliation of spending with the provider's console, the deletion of the local evaluation data, and the completion report.
+1. **The first gated brief on staging:** one paid call and one merchant credit, with separate approval. `omni-dev` has no credits. Once the brief is saved, migration 0072 cannot be taken back. Until then no successful brief has been made with the gate on.
+2. **Task 12:** the brief journey in a browser, the reconciliation of spending with the provider's console, the deletion of the local evaluation data, and the completion report.
 
 The missed targets are recorded as they are, and the product owner decides whether Phase 6 closes with them as a known limit. D19 changed what the two human ratings are; nothing above is waived. No further tuning, evaluation or spending follows from these results without the product owner's approval.
 
@@ -2573,7 +2583,7 @@ The missed targets are recorded as they are, and the product owner decides wheth
   - **Not part of it:** production, `main`, the large `omni-beta` import or a worker for it, the finished performance and video work, Task 7, document handling under Task 8, and Phases 7 to 9.
 - **2026-12-27:** the product owner approved migration 0073 on staging, the merge of PR #137, and one closing evaluation of at most $2.50. All three were carried out that day.
 - **2026-12-28:** the product owner recorded the outcome of the evaluation: no meaningful improvement shown, and Task 6 QUALITY NOT READY. The AI-assisted rating neither replaces nor waives the two independent human ratings. Phase 6 stays open.
-- **2026-12-28, later:** the product owner asked for a model comparison on real products, after a quote of roughly $1.50 that was kept as its limit, and decided that the blind choices made in it by the product owner and the CEO count as the two human ratings (D19).
+- **2026-12-28, later:** the product owner asked for a model comparison on real products, after a quote of roughly $1.50 that was kept as its limit, and decided that the blind choices made in it by the product owner and the CEO count as the two human ratings (D19). Both sets came in the same day.
 - **The first approval (2026-12-03) covers Task 1, the audit and plan, only.** Implementation tasks 2–12 each need their own authorisation. The staging-only and production restrictions remain binding.
 
 ## Possible future extension: other model providers (not Phase 6)
