@@ -9,7 +9,7 @@
 #   prepare                        extract staging catalogue fixtures (needs EVAL_EXPECT_DB_REF)
 #   ledger <init|allocate|status|summary|usage>
 #   run <run-id>                   run the baseline (spend guarded)
-#   structure <run-id>             send each of the app's four answer formats twice (spend guarded)
+#   structure <run-id>             send each of the app's answer formats twice (spend guarded)
 #   formats <structure-id> <run-id>  judge Check A from those probes and a run's full briefs (no network, no key)
 #   score <run-id>                 score a run with Promptfoo, then aggregate
 #   paired <sheets|verdict> <baseline-run> <candidate-run>  blind sheets for two runs, then the three gates (no network, no key)

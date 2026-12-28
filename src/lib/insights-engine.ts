@@ -23,7 +23,8 @@ import { CORRECTIONS_CONTRACT, HOOKS_CONTRACT, TARGETING_CONTRACT, type HookOutp
 import { TEXT_LIMITS } from "@/modules/creative/structure";
 import { CLAIM_GUIDANCE } from "@/modules/creative/claim-rules";
 import type { ClaimEvidence } from "@/modules/creative/claims";
-import { applyCorrections, correctionRequest, openDraft, pruneBrief, reviewBrief, reviewOutcome, type BriefDraft, type BriefRules, type Omission } from "./campaigns/brief-repair";
+import { FINAL_READ_CONTRACT, FINAL_READ_SYSTEM, FINAL_READ_VERSION, finalReadRequest, flaggedBy, type FinalRead } from "@/modules/creative/final-read";
+import { applyCorrections, correctionRequest, openDraft, pruneBrief, reviewBrief, reviewOutcome, textsOf, type BriefDraft, type BriefRules, type Omission, type PrunedBrief } from "./campaigns/brief-repair";
 import { DEFAULT_BRAND_VOICE, renderBrandVoice } from "@/modules/creative/brand-voice";
 import { pricePosition, renderCampaign, renderDecisions, renderMetaRules, renderNameRule, renderProductFacts, statableOffers, type BriefContext } from "./campaigns/brief-context";
 
@@ -398,12 +399,33 @@ export interface FinishedBrief {
   /** The fields the correction was asked for, with the rules each broke. */
   corrected: Array<{ field: string; ruleIds: string[] }>;
   omitted: Omission[];
+  read: FinalRead;
+}
+
+/**
+ * The final read of a brief that already keeps every rule (owner decision D21): one call, always. What it is certain of is left
+ * out, never rewritten. When it cannot be had the brief ends here, unsaved and uncharged: no ad goes out unread.
+ */
+export async function finalRead(draft: BriefDraft, rules: BriefRules, run: GenerationRun): Promise<{ result: PrunedBrief; read: FinalRead }> {
+  const lines = textsOf(draft);
+  const call = await callModel("final_read", {
+    system: FINAL_READ_SYSTEM,
+    messages: [{ role: "user", content: finalReadRequest(renderProductFacts(rules.evidence), rules.evidence, lines) }],
+    output: FINAL_READ_CONTRACT,
+  }, run);
+  const { flagged, doubts } = flaggedBy(call.output.findings, lines, rules.evidence);
+  if (flagged.length) console.warn("[Final read] Lines left out:", flagged.map(({ field, kind }) => `${field}: ${kind}`));
+  return {
+    result: pruneBrief(draft, { ...rules, flagged }),
+    read: { version: FINAL_READ_VERSION, removed: flagged.map(({ field, quote, kind, why }) => ({ field, quote, kind, why })), doubts },
+  };
 }
 
 /**
  * Turns the model's answers into a brief that keeps the rules (Phase 6, task 6; owner decision 2026-12-26). When something
  * breaks one, a single call corrects exactly those fields, copy and hooks together. What is still wrong after it is left
- * out, and the rest of the brief stands. It throws only when no usable brief remains: no headline, primary text or hook.
+ * out, and the rest of the brief stands. The finished ad is then read once for meaning (`finalRead`). It throws when that
+ * read fails, or when no usable brief remains: no headline, primary text or hook.
  */
 export async function finishBrief(answer: BriefDraft, writing: BriefWriting, run: GenerationRun): Promise<FinishedBrief> {
   const rules = writing.rulesAt(new Date());
@@ -434,9 +456,11 @@ export async function finishBrief(answer: BriefDraft, writing: BriefWriting, run
   const results = drafts.map((draft) => pruneBrief(draft, latest));
   const usable = results.find((result) => result.usable);
   if (usable?.usable) {
+    const { result: left, read } = await finalRead(usable.draft, latest, run);
+    if (!left.usable) throw BriefContentError.from(left.problems);
     const fields = [...new Set(problems.map((problem) => problem.field))];
     return {
-      draft: usable.draft, omitted: usable.omitted,
+      draft: left.draft, omitted: [...usable.omitted, ...left.omitted], read,
       corrected: callFailure ? [] : fields.map((field) => ({ field, ruleIds: [...new Set(problems.filter((problem) => problem.field === field).map((problem) => problem.ruleId))].sort() })),
     };
   }
@@ -456,7 +480,7 @@ export async function generateCreativeHooksOnly(
   excludedAngle: string | null,
   writing: BriefWriting,
   run: GenerationRun,
-): Promise<{ hooks: HookOutput[]; omitted: Omission[]; kept?: BriefDraft["kept"] }> {
+): Promise<{ hooks: HookOutput[]; omitted: Omission[]; kept?: BriefDraft["kept"]; read: FinalRead }> {
   const rules = writing.rulesAt(new Date());
   const hooksCall = await callModel("hooks_recovery", {
     system: `Write three distinct Meta feed creative hooks for one product, from what the merchant says about it. Each hook must have a specific opening visual of at most ${TEXT_LIMITS.visualDirectionCharacters} characters, on-screen text of at most eight words, and an opening primary-text line. Use one practical benefit, one construction or material detail the merchant gives, and one styling or identity angle; where the merchant gives no such detail, write about the moment of use instead. Give each hook a different angle. Avoid generic lines such as "Style it your way" or "A closer look at the details".\n\n${NATURAL_OPENINGS}\n\n${CLAIM_GUIDANCE}`,
@@ -477,8 +501,8 @@ export async function generateCreativeHooksOnly(
   }, run);
   const hooks = hooksCall.output.creative_hooks;
   await recordReview(run, hooksCall, openDraft(null, hooks, rules), rules);
-  const { draft, omitted } = await finishBrief({ copy: null, hooks }, writing, run);
-  return { hooks: draft.hooks, omitted, kept: draft.kept };
+  const { draft, omitted, read } = await finishBrief({ copy: null, hooks }, writing, run);
+  return { hooks: draft.hooks, omitted, kept: draft.kept, read };
 }
 
 // ─── Health Scoring Functions ───

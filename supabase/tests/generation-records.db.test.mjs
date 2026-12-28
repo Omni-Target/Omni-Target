@@ -1,5 +1,5 @@
 /**
- * Real Postgres tests for generation records (Phase 6, task 3; migration 0065): api_usage_log takes one row per model
+ * Real Postgres tests for generation records (Phase 6, task 3; migrations 0065 and 0074): api_usage_log takes one row per model
  * attempt as src/platform/ai/gateway.ts writes it, success or failure; rows written before this task stay valid; the
  * table rejects unknown steps, outcomes and tiers, a third attempt, prompt text in place of a hash, negative measures and
  * an incomplete record; the verdict on an attempt narrows only an `ok` row; account deletion still clears the user;
@@ -9,6 +9,7 @@
  */
 import { afterAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import pg from "pg";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -113,6 +114,26 @@ describe("generation records (0065)", () => {
     const id = await insert({ user_id: `user_${tag()}`, feature: "brief_generation", input_tokens: 1, output_tokens: 2, total_tokens: 3, model: "legacy-model" });
     const row = await one("select step, request_id, outcome from public.api_usage_log where id = $1", [id]);
     expect(row).toEqual({ step: null, request_id: null, outcome: null });
+  });
+
+  it("records the final read, and its reversal keeps those rows and lets them change (0074)", async () => {
+    const file = (name) => readFileSync(new URL(`../migrations/${name}`, import.meta.url), "utf8");
+    const id = await insert(attemptRow({ feature: "final_read", step: "final_read", tier: "opus" }));
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      await client.query(file("0074_final_read_step.down.sql"));
+      const { rows } = await client.query("update public.api_usage_log set user_id = null where id = $1 returning step, feature, total_tokens", [id]);
+      expect(rows).toEqual([{ step: null, feature: "final_read", total_tokens: 2000 }]);
+      await client.query("savepoint refused");
+      await expect(client.query("update public.api_usage_log set step = 'final_read' where id = $1", [id])).rejects.toMatchObject({ constraint: "api_usage_log_step_known" });
+      await client.query("rollback to savepoint refused");
+      await client.query(file("0074_final_read_step.sql"));
+      await client.query("update public.api_usage_log set step = 'final_read' where id = $1", [id]);
+    } finally {
+      await client.query("rollback");
+      client.release();
+    }
   });
 
   it.each([

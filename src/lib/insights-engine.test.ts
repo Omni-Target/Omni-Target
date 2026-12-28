@@ -222,13 +222,14 @@ it("generateCreativeHooksOnly standalone recovery succeeds and asks for structur
     generated_at: "2026-09-26T00:00:00.000Z",
   } as StoreData;
 
-  createMessage.mockReset().mockResolvedValue(answer({ creative_hooks: HOOKS }, { input_tokens: 45, output_tokens: 110 }));
+  createMessage.mockReset().mockResolvedValueOnce(answer({ creative_hooks: HOOKS }, { input_tokens: 45, output_tokens: 110 })).mockResolvedValue(answer({ findings: [] }));
 
   const run = startGenerationRun({ requestId: "r-1", workspaceId: null, userId: null, budgetMs: 45_000 });
   const { hooks: recoveredHooks, omitted } = await generateCreativeHooksOnly(product, null, writingFor(store, product), run);
   expect(omitted).toEqual([]);
   expect(recoveredHooks).toHaveLength(3);
-  expect(createMessage).toHaveBeenCalledTimes(1);
+  // The hooks, then the final read.
+  expect(createMessage).toHaveBeenCalledTimes(2);
   expect(createMessage.mock.calls[0][0]).toMatchObject({
     max_tokens: 4096,
     output_config: { format: { type: "json_schema", schema: { required: ["creative_hooks"], additionalProperties: false } } },

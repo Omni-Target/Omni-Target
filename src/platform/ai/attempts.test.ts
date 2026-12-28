@@ -82,10 +82,11 @@ describe("the generation run", () => {
 });
 
 describe("the configuration (D5, D14, D21)", () => {
-  it("uses Sonnet 5.6 for every step (D21)", () => {
-    for (const step of MODEL_STEPS) {
+  it("uses Sonnet 5.6 for every step that writes, and Opus 5.6 for the final read (D21)", () => {
+    for (const step of MODEL_STEPS.filter((one) => one !== "final_read")) {
       expect(STEP_CONFIG[step], step).toMatchObject({ tier: "sonnet", model: "claude-sonnet-5-6" });
     }
+    expect(STEP_CONFIG.final_read).toMatchObject({ tier: "opus", model: "claude-opus-5-6", maxTokens: 4096, effort: "medium" });
   });
 
   it("prices every configured model", () => {
@@ -97,7 +98,7 @@ describe("the configuration (D5, D14, D21)", () => {
     expect(STEP_CONFIG.copy_retry).toMatchObject({ maxTokens: 4096, effort: "medium" });
     expect(STEP_CONFIG.targeting).toMatchObject({ maxTokens: 4096, effort: "low" });
     expect(STEP_CONFIG.hooks_recovery).toMatchObject({ maxTokens: 4096, effort: "low" });
-    expect(MODEL_ROUTING_VERSION).toBe("routing-2026-12-28.sonnet");
+    expect(MODEL_ROUTING_VERSION).toBe("routing-2026-12-28.sonnet-opus-read");
   });
 
   it("fits every model budget inside its route's function limit, with room for the commit and the response", () => {
@@ -109,10 +110,10 @@ describe("the configuration (D5, D14, D21)", () => {
     expect(STEP_CONFIG.hooks_recovery.timeoutMs).toBeLessThanOrEqual(MODEL_BUDGET_MS.hooks);
   });
 
-  it("allows one bounded retry, as the database's attempt check does (migration 0065)", () => {
+  it("allows one bounded retry, and only the steps, the database's checks accept (migrations 0065 and 0074)", () => {
     expect(MAX_TRANSIENT_RETRIES).toBe(1);
-    const migration = readFileSync(join(process.cwd(), "supabase/migrations/0065_generation_records.sql"), "utf8");
-    expect(migration).toContain(`attempt between 1 and ${1 + MAX_TRANSIENT_RETRIES}`);
-    for (const step of MODEL_STEPS) expect(migration).toContain(`'${step}'`);
+    const migration = (name: string) => readFileSync(join(process.cwd(), `supabase/migrations/${name}.sql`), "utf8");
+    expect(migration("0065_generation_records")).toContain(`attempt between 1 and ${1 + MAX_TRANSIENT_RETRIES}`);
+    expect(migration("0074_final_read_step")).toContain(`step in (${MODEL_STEPS.map((step) => `'${step}'`).join(", ")})`);
   });
 });

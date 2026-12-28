@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Phase 6, Check A, the direct half: sends each of the app's four answer formats twice (structure-probes.ts) and records
+// Phase 6, Check A, the direct half: sends each of the app's answer formats twice (structure-probes.ts) and records
 // what came back. It judges nothing: bin/format-check.mjs does, together with the three full briefs of a normal run. Runs
 // only inside the contained run container (bin/eval.sh structure), under the same spend guard as every other run.
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
@@ -60,5 +60,5 @@ it("sends each answer format twice", async () => {
   // The app's own time limit for each step: the guard allows more, so that a slow answer is measured and not lost.
   const limits = Object.fromEntries(MODEL_STEPS.map((step) => [step, STEP_CONFIG[step].timeoutMs]));
   writeFileSync(join(outDir, "run.json"), JSON.stringify({ ...meta, finished_at: new Date().toISOString(), probes: planned.length, step_limits_ms: limits, totals: end.totals ?? null }, null, 2));
-  expect(planned).toHaveLength(8);
+  expect(planned).toHaveLength(2 * MODEL_STEPS.length);
 });

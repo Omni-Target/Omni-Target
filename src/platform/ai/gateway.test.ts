@@ -101,7 +101,7 @@ describe("a successful attempt", () => {
   });
 
   it("never sends a thinking setting: the model always reasons, and rejects a request that turns it off", async () => {
-    const h = harness([message(), message(), message(), message()]);
+    const h = harness(MODEL_STEPS.map(() => message()));
     for (const step of MODEL_STEPS) await callModel(step, request, h.run, h.deps);
     expect(h.calls).toHaveLength(MODEL_STEPS.length);
     for (const call of h.calls) expect(call.body).not.toHaveProperty("thinking");

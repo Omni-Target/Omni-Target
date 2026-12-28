@@ -30,7 +30,7 @@ export type GenerationStage =
   | "copy"
   /** The audience and the hooks. */
   | "targeting"
-  /** Checking the draft against the rules, and the one correction when it needs one. */
+  /** Checking the draft against the rules, the one correction when it needs one, and the final read. */
   | "correction"
   /** Only the time the finished text still had to wait for the assessment and the usage records. */
   | "record_wait"

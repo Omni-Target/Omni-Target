@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { FORMATS, formatVerdict, problemOf } from "./format-check.mjs";
 
-const limits = { copy: 60_000, targeting: 60_000, copy_retry: 60_000, hooks_recovery: 30_000 };
+const limits = { copy: 60_000, targeting: 60_000, copy_retry: 60_000, hooks_recovery: 30_000, final_read: 45_000 };
 const answer = (step, more = {}) => ({
   attempt_id: `${step}:a1`, step, outcome: "ok", stop_reason: "end_turn", app_outcome: "ok", latency_ms: 5_000, model_served: "claude-sonnet-5", max_tokens: 4096,
   settled_micros: 1_000, error: null, usage: { input_tokens: 10, output_tokens: 20 }, ...more,
@@ -13,7 +13,7 @@ const check = (probeAttempts, briefs = three, briefAttempts = [answer("copy"), a
 
 describe("Check A's verdict", () => {
   it("passes when every format has two good answers and every full brief was written", () => {
-    expect(check(twice)).toMatchObject({ verdict: "pass", problems: [], missing: [], calls: { total: 10, probes: 8, briefs: 2 }, cost_usd: 0.01 });
+    expect(check(twice)).toMatchObject({ verdict: "pass", problems: [], missing: [], calls: { total: 12, probes: 10, briefs: 2 }, cost_usd: 0.012 });
     expect(check(twice).by_format.copy).toMatchObject({ calls: 3, good: 3, slowest_ms: 5_000, output_tokens: 60 });
   });
 

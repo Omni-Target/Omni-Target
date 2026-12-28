@@ -183,7 +183,7 @@ export async function POST(request: Request) {
     const confirmed = await confirmPass(gate.pass, { productId, targetCountry: gate.pass.targetCountry }, gateDeps);
     if (!confirmed.ok) return refusalResponse(confirmed.refusal, { ...refused, run });
     await saveRecoveredCreativeHooks(tenant, body.campaignId, body.versionId, creativeHooks,
-      { ...claimRecord(checked.claims, evidenceAt(checkedAt), current, checkedAt), omitted, kept: checked.draft.kept ?? [] }, commitPolicy(confirmed.pass));
+      { ...claimRecord(checked.claims, evidenceAt(checkedAt), current, checkedAt), omitted, kept: checked.draft.kept ?? [], read: written.read }, commitPolicy(confirmed.pass));
 
     return NextResponse.json({
       success: true,

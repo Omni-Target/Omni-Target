@@ -1,6 +1,7 @@
 import { avoidedWordsIn, DEFAULT_BRAND_VOICE, withoutDashes, type BrandVoice } from "@/modules/creative/brand-voice";
 import { checkClaims, claimMessage, claimRuleIds, isKeepable, mayKeep, neutralTitle, withNeutralTitle, type ClaimEvidence, type ClaimReview, type ClaimSurface, type ClaimText, type KeepRequest, type UnsupportedClaim } from "@/modules/creative/claims";
 import { sentences } from "@/modules/creative/counting";
+import { isFlagged, type AdLine, type FlaggedText } from "@/modules/creative/final-read";
 import { metaWordingProblems, META_RULE_GUIDANCE, type MetaAdRules } from "@/modules/creative/meta-wording";
 import type { CopyOutput, Correction, HookOutput } from "@/modules/creative/output-schema";
 import { fieldLimitErrors, TEXT_LIMITS } from "@/modules/creative/structure";
@@ -20,6 +21,8 @@ import { normalizeCopyPunctuation, wordingErrors } from "./validate-copy";
  *     the field or the hook. A headline that cannot stay becomes the title or, where the title holds a restricted word,
  *     another permitted text. No usable brief is left only when no primary text or no hook can stay. Length and the
  *     brand's own avoided words never do that: such text stays, rather than cost the merchant the brief.
+ *  5. The final read (modules/creative/final-read.ts) then points at lines whose meaning is wrong, and `pruneBrief` leaves
+ *     those out in the same way (`BriefRules.flagged`).
  *
  * Pure: no model, clock or database.
  */
@@ -50,6 +53,8 @@ export interface BriefRules {
   meta?: MetaAdRules;
   /** How the workspace wants its ads to sound; the defaults when absent. */
   voice?: BrandVoice;
+  /** What the final read found in this very draft. */
+  flagged?: readonly FlaggedText[];
 }
 
 type FieldKind = "headline" | "primaryText" | "description" | "copywriterNote" | "on_screen_text" | "primary_text_hook" | "visual_cue";
@@ -89,7 +94,8 @@ const kindOf = (field: string) => field.split(".").at(-1) as FieldKind;
 const isInternal = (kind: FieldKind) => kind === "visual_cue" || kind === "copywriterNote";
 const hookField = (index: number, name: (typeof HOOK_FIELDS)[number]) => `hook_${index + 1}.${name}`;
 
-function textsOf(draft: BriefDraft): Array<{ field: string; text: string }> {
+/** Every line of a brief, by its ID. */
+export function textsOf(draft: BriefDraft): AdLine[] {
   return [
     ...(draft.copy ? COPY_FIELDS.map((field) => ({ field, text: draft.copy![field] ?? "" })) : []),
     ...draft.hooks.flatMap((hook, index) => HOOK_FIELDS.map((name) => ({ field: hookField(index, name), text: hook[name] }))),
@@ -130,6 +136,10 @@ function fieldProblems(field: string, text: string, rules: BriefRules, siblings:
   }
   return [
     ...checkClaims([claimText(field, text)], rules.evidence).unsupported.filter((claim) => !stays(claim)).map((claim) => ({ field, ruleId: `claim_${claim.category}`, message: claimMessage(claim), claim })),
+    ...(rules.flagged ?? []).filter((one) => one.field === field && isFlagged(one, text)).map(({ quote, kind: found, category }) => ({
+      field, ruleId: `read_${found}`, message: "The final read found that it may not say this.",
+      claim: { surface: SURFACES[kind], field, claim: quote ?? text, category, reason: "not_in_evidence" as const },
+    })),
     ...metaProblems(field, text, rules),
     ...(isInternal(kind) ? [] : [...wordingErrors(text, siblings).map((message) => ({ field, ruleId: "copy_wording", message })), ...voiceProblems(field, text, rules)]),
     ...(kind === "copywriterNote" || kind === "primary_text_hook" ? [] : fieldLimitErrors(kind, text)).map((rule) => ({

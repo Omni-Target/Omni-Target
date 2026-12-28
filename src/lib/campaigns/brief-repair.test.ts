@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { CopyOutput, HookOutput } from "@/modules/creative/output-schema";
 import { claimEvidenceFromSnapshot } from "@/modules/briefs/evidence-package/claim-evidence";
-import { applyCorrections, correctionRequest, openDraft, pruneBrief, reviewBrief, reviewOutcome, type BriefDraft, type BriefRules } from "./brief-repair";
+import { flaggedBy, type Finding } from "@/modules/creative/final-read";
+import { applyCorrections, correctionRequest, openDraft, pruneBrief, reviewBrief, reviewOutcome, textsOf, type BriefDraft, type BriefRules } from "./brief-repair";
 import { BriefContentError } from "./generation-errors";
 
 /** Targeted correction (Phase 6, task 6; owner decision 2026-12-26): one bad line never costs the merchant the rest of the brief. */
@@ -299,6 +300,33 @@ describe("Meta's wording rules (OT-ONEOFF-01; owner decision RA-5)", () => {
     // What the merchant did not state comes first: they can add it to the product.
     expect(BriefContentError.from(problems.filter((problem) => !problem.claim)).code).toBe("policy_constraint_violation");
     expect(BriefContentError.from(reviewBrief(draft({ headline: "A certified oak desk" }), META).problems).code).toBe("claims_unsupported");
+  });
+});
+
+describe("what the final read found (D21)", () => {
+  const read = (one: BriefDraft, ...findings: Array<[line: string, quote: string]>) => pruneBrief(one, {
+    ...RULES, flagged: flaggedBy(findings.map(([line, quote]): Finding => ({ line, quote, kind: "customer_opinion", certain: "yes", why: "" })), textsOf(one), RULES.evidence).flagged,
+  });
+
+  it("costs the brief only that sentence, field or hook, and is recorded with its words and its reason", () => {
+    const one = draft({ primaryText: `${COPY.primaryText} It won me over by lunch.`, copywriterNote: "It won me over." }, withHook(1, { primary_text_hook: "It won me over." }));
+    expect(reviewBrief(one, RULES).problems).toEqual([]);
+    const result = read(one, ["primaryText", "won me over"], ["copywriterNote", "won me over"], ["hook_2.primary_text_hook", "It won me over."]);
+    expect(result).toMatchObject({ usable: true, draft: { copy: { ...COPY, copywriterNote: null }, hooks: [HOOKS[0], HOOKS[2]] } });
+    const { omitted } = result as Extract<typeof result, { usable: true }>;
+    expect(omitted.map(({ field, what }) => [field, what])).toEqual([["hook_2", "hook"], ["primaryText", "sentences"], ["copywriterNote", "field"]]);
+    expect(omitted[1]).toMatchObject({ ruleIds: ["read_customer_opinion"], claims: [{ claim: "won me over", category: "demand" }] });
+  });
+
+  it("gives a headline the product's name instead, also when the headline contained it", () => {
+    for (const quote of ["won me over", "not in the line"]) {
+      expect(read(draft({ headline: `${TITLE} won me over` }), ["headline", quote])).toMatchObject({ usable: true, draft: { copy: { headline: TITLE } } });
+    }
+  });
+
+  it("leaves no usable brief when no primary text or no hook can stay", () => {
+    expect(read(draft(), ["primaryText", "not in the line"])).toMatchObject({ usable: false });
+    expect(read(draft(), ...HOOKS.map((hook, index): [string, string] => [`hook_${index + 1}.on_screen_text`, hook.on_screen_text]))).toMatchObject({ usable: false });
   });
 });
 

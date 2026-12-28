@@ -163,7 +163,7 @@ EVAL_EXPECT_DB_REF=<staging project ref> bash evals/brief/bin/eval.sh prepare
 bash evals/brief/bin/eval.sh ledger init              # once per machine, from spend-ledger.json
 EVAL_REPS_SYNTHETIC=2 bash evals/brief/bin/eval.sh run <run-id>
 EVAL_TASK=task6_repeat EVAL_DATASET=task6-probes bash evals/brief/bin/eval.sh run <run-id>
-bash evals/brief/bin/eval.sh structure <run-id>       # Check A: each of the four answer formats, sent twice
+bash evals/brief/bin/eval.sh structure <run-id>       # Check A: each of the answer formats, sent twice
 bash evals/brief/bin/eval.sh formats <structure-id> <run-id>  # Check A's verdict → .local/scores/<structure-id>/formats.json
 bash evals/brief/bin/eval.sh score <run-id>           # → .local/scores/<run-id>/aggregate.json
 bash evals/brief/bin/eval.sh paired sheets <baseline-run> <candidate-run>  # see "Copy without thinking"
