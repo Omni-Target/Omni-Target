@@ -43,9 +43,9 @@ export async function economicsForBrief(params: {
     }
     const { runId, policyVersion, result, asOf } = await runAndRecordEconomics({ shopKey, productIds: [productId], trigger: "brief",
       requestedBy: params.userId, testDays: params.testDays, reads: params.testLimit === undefined && !params.confirmZeroCost ? params.started?.economics : undefined });
-    const recommendation = result.recommendations.find((r) => r.product_id === productId)?.output;
-    if (!recommendation) return unavailableEconomics("product_not_in_store_data");
-    return toBriefEconomics(recommendation, { runId, policyVersion, computedAt: asOf.toISOString() });
+    const recorded = result.recommendations.find((r) => r.product_id === productId);
+    if (!recorded) return unavailableEconomics("product_not_in_store_data");
+    return toBriefEconomics(recorded.output, { runId, policyVersion, computedAt: asOf.toISOString() }, recorded.guidance?.output);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (/none of the products exist/.test(message)) return unavailableEconomics("product_not_in_store_data");

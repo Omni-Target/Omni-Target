@@ -1,7 +1,8 @@
+import { advertisingAllowed } from "@/lib/advertising-allowed";
 import { CHANNEL_RULES, channelFit, type ChannelEvidence, type ChannelFit } from "./channels";
 import { GEOGRAPHY_RULES, productGeography, type GeographyEvidence, type ProductGeography } from "./geography";
 import { canonicalJson, INTEREST_RULES, presentInterests, type InterestInputs, type InterestOutput, type InterestPresentation } from "./interests";
-import { assessReadiness, READINESS_RULES_VERSION, type ProductReadiness, type ReadinessInput, type ReadinessRecommendation } from "./readiness";
+import { assessReadiness, type ProductReadiness, type ReadinessInput, type ReadinessRecommendation } from "./readiness";
 import type { MarketServiceability, ShopMarketContext } from "./serviceability";
 
 /**
@@ -9,11 +10,14 @@ import type { MarketServiceability, ShopMarketContext } from "./serviceability";
  * reproducibility"). It brings together, for a brief's product:
  *  1. the economics verdict and market serviceability, quoted from the recorded economics run (never restated);
  *  2. readiness (task 6), which can only hold an amount back, never release one;
- *  3. guidance for GO and PILOT products only: where buyers are (task 4), which channels sell the product (task 5) and
+ *  3. guidance for the products that may be advertised only (guidanceAllowed): where buyers are (task 4), which channels sell the product (task 5) and
  *     the Meta interests Meta confirmed (task 7).
  * Pure: everything it decides from is in its inputs, recorded with it, and it recomputes exactly from them.
+ *
+ * Version 2 (owner decisions 2026-12-28): costs that are not known yet, and an expected loss, do not make a product not ready
+ * (readiness rules 3), and such a product gets guidance. An assessment recorded under version 1 is recomputed under version 1.
  */
-export const ASSESSMENT_VERSION = 1;
+export const ASSESSMENT_VERSION = 2;
 
 /**
  * The recorded economics recommendation the assessment quotes: the run's product_recommendations output. Declared here
@@ -31,7 +35,7 @@ export interface AssessmentInputs {
   assessed_at: string;
   recommendation: RecordedRecommendation;
   readiness: Pick<ReadinessInput, "product" | "quality" | "policies" | "tracking">;
-  /** Guidance evidence, read only for GO and PILOT products. */
+  /** Guidance evidence, read only for products that may be advertised. */
   geography: { evidence: GeographyEvidence; context: ShopMarketContext | null; requires_shipping: boolean | null } | null;
   channels: ChannelEvidence | null;
   interests: {
@@ -65,23 +69,25 @@ export interface ProductAssessment {
 
 export const GUIDANCE_FAILED = "Locations, channels and interests could not be worked out just now, so none are suggested. The product's readiness is not affected.";
 
-/** Order of authority (4): channel fit, geography and interests are guidance for products the economics allows to test. */
-export const guidanceAllowed = (verdict: ReadinessRecommendation["verdict"]) => verdict === "GO" || verdict === "PILOT";
+/** Order of authority (4): channel fit, geography and interests are guidance for products that may be advertised. */
+export const guidanceAllowed = ({ verdict, reasons }: Pick<ReadinessRecommendation, "verdict" | "reasons">, version: number = ASSESSMENT_VERSION) =>
+  (version === 1 ? verdict === "GO" || verdict === "PILOT" : advertisingAllowed(verdict, reasons));
 
 export function assessProduct(inputs: AssessmentInputs): ProductAssessment {
   const rec = inputs.recommendation;
   const id = inputs.product_id;
-  const readiness = assessReadiness({ ...inputs.readiness, market: rec.market, recommendation: rec });
-  const allowed = guidanceAllowed(rec.verdict);
+  const version = inputs.version === 1 ? 1 : ASSESSMENT_VERSION;
+  const readiness = assessReadiness({ ...inputs.readiness, market: rec.market, recommendation: rec }, version === 1 ? 2 : undefined);
+  const allowed = guidanceAllowed(rec, version);
   const given = allowed && !inputs.guidance_failed;
   const target = rec.market?.target_country ?? inputs.geography?.context?.shop_country ?? null;
   return {
-    version: ASSESSMENT_VERSION,
+    version,
     product_id: id,
     assessed_at: inputs.assessed_at,
     economics_run_id: rec.run_id,
     interest_research_id: given ? inputs.interests?.research?.id ?? null : null,
-    rules: { assessment: ASSESSMENT_VERSION, serviceability: rec.market?.rules_version ?? null, readiness: READINESS_RULES_VERSION,
+    rules: { assessment: version, serviceability: rec.market?.rules_version ?? null, readiness: readiness.rules_version,
       geography: GEOGRAPHY_RULES.version, channels: CHANNEL_RULES.version, interests: INTEREST_RULES.version },
     verdict: rec.verdict,
     market: rec.market,

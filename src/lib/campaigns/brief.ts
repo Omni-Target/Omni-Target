@@ -44,15 +44,19 @@ export function budgetPlanFor(input: {
 export function budgetPlanTextLines(plan: BudgetPlan, economics?: BriefEconomics | null, assessment?: BriefAssessment | null): string[] {
   if (economics) {
     const e = holdBudgetText(describeBriefEconomics(economics), assessment);
+    const r = e.recommendation;
     return [
+      ...(e.warning ? [`${e.warning.title.toUpperCase()}. ${e.warning.text}`] : []),
+      ...(r ? [r.label, `Why you see this: ${r.why}`] : []),
       `Verdict: ${e.verdict_label}`,
       ...e.figures.map(([label, value]) => `${label}: ${value}`),
       e.heading,
       `Daily budget: ${e.daily}`,
       `Test budget: ${e.total}`,
       `Test length: ${e.duration}`,
-      ...e.reasons.map((r) => `Why: ${r}`),
+      ...e.reasons.map((reason) => `Why: ${reason}`),
       e.explanation,
+      ...(r ? [...r.based_on.map((line) => `Based on: ${line}`), ...r.not_established.map((line) => `Does not tell you: ${line}`), ...r.improves.map((line) => `Would improve it: ${line}`)] : []),
     ];
   }
   const text = holdBudgetText(describeBudgetPlan(plan), assessment);

@@ -130,16 +130,18 @@ export default async function SettingsPage() {
 
         {/* Phase 4: the merchant's costs and advertising limits, used by the economics engine. */}
         {shopifyConnected && (
+          <div id="costs" className="scroll-mt-20">
           <IntegrationCard
             icon={<Calculator />}
             name="Costs and advertising limits"
             accent="neutral"
             connected
             statusLabel="Used for every budget"
-            description="Omnitarget works out whether each product can pay for its advertising from these figures and your Shopify data. Unknown costs are never treated as zero."
+            description="Optional: you can write briefs and get a starter budget without these. With them, Omnitarget works out whether each product can pay for its advertising. Unknown costs are never treated as zero."
           >
             <EconomicsSettings initial={economicsInitial} />
           </IntegrationCard>
+          </div>
         )}
 
         {/* Phase 6, task 9: em-dashes, words to avoid and the default tone, held to in every new brief. */}

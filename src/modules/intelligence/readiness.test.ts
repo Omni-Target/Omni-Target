@@ -54,17 +54,33 @@ describe("product readiness", () => {
     expect(elsewhere.checks.find((c) => c.key === "market")!.fix).toMatch(/GH/);
   });
 
-  it("quotes the economics verdict and never makes a product more advertisable than it allows", () => {
+  it("version 3: an expected loss needs attention, is said plainly and holds nothing: the merchant decides; version 2 reads as it did", () => {
     const losing = assessReadiness(input({ recommendation: rec({ ...HEALTHY_80, variants: [{ price: 80, cost: 70, units: 100, available: 500 }] }) }));
-    expect(losing).toMatchObject({ status: "NOT_READY", holds_budget: true });
-    expect(losing.checks[0]).toMatchObject({ key: "economics", status: "fail", evidence: expect.stringMatching(/DO NOT LAUNCH: NEGATIVE_CONTRIBUTION_MARGIN/) });
-    const missing = assessReadiness(input({ recommendation: rec({ ...HEALTHY_80, variants: [{ price: 80, cost: null, units: 100, available: 500 }] }) }));
-    expect(missing.status).toBe("NOT_READY");
-    // Property: whatever else passes, a verdict other than GO or PILOT is never READY or NEEDS_ATTENTION.
-    for (const cost of [70, 75, 79, null]) {
+    expect(losing).toMatchObject({ status: "NEEDS_ATTENTION", holds_budget: false });
+    expect(losing.explanation).toMatch(/^Nothing stops you advertising this product, but it is likely to lose money\. 1 thing/);
+    expect(losing.checks[0]).toMatchObject({ key: "economics", status: "attention", blocking: false, evidence: expect.stringMatching(/likely to lose money.*the decision is yours/) });
+    // Property: whatever else passes, an expected loss is never simply READY. A page or a market that is missing still blocks it.
+    for (const cost of [70, 75, 79]) {
       const r = rec({ ...HEALTHY_80, variants: [{ price: 80, cost, units: 100, available: 500 }] });
-      if (r.verdict !== "GO" && r.verdict !== "PILOT") expect(assessReadiness(input({ recommendation: r })).status).toBe("NOT_READY");
+      expect(r.verdict).toBe("DO_NOT_LAUNCH");
+      expect(assessReadiness(input({ recommendation: r })).status).toBe("NEEDS_ATTENTION");
+      const old = assessReadiness(input({ recommendation: r }), 2);
+      expect(old).toMatchObject({ status: "NOT_READY", holds_budget: true });
+      expect(old.checks[0]).toMatchObject({ status: "fail", evidence: expect.stringMatching(/DO NOT LAUNCH: NEGATIVE_CONTRIBUTION_MARGIN/) });
+      expect(assessReadiness(input({ recommendation: r, market: { ...SERVICED, status: "not_serviced" } })).status).toBe("NOT_READY");
     }
+  });
+
+  it("version 3: costs that are not known need attention and hold nothing; no price still does, and version 2 reads as it did", () => {
+    const missing = input({ recommendation: rec({ ...HEALTHY_80, variants: [{ price: 80, cost: null, units: 100, available: 500 }] }) });
+    const r = assessReadiness(missing);
+    expect(r).toMatchObject({ rules_version: 3, status: "NEEDS_ATTENTION", holds_budget: false, explanation: "Ready to advertise, with 1 thing(s) to improve: economics." });
+    expect(r.checks[0]).toMatchObject({ key: "economics", status: "attention", blocking: false, evidence: expect.stringMatching(/not known yet.*does not stop you advertising/) });
+    expect(assessReadiness(missing, 2)).toMatchObject({ rules_version: 2, status: "NOT_READY", holds_budget: true });
+    const priceless = { ...missing.recommendation, reasons: ["PRICE_UNKNOWN", "UNIT_COST_MISSING"] };
+    expect(assessReadiness(input({ recommendation: priceless }))).toMatchObject({ status: "NOT_READY", holds_budget: true });
+    // Every other blocking check still blocks such a product.
+    expect(assessReadiness({ ...missing, market: { ...SERVICED, status: "not_serviced" } })).toMatchObject({ status: "NOT_READY", holds_budget: true });
   });
 
   it("NEEDS_ATTENTION for what can be improved without stopping advertising", () => {

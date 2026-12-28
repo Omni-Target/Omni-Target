@@ -88,7 +88,7 @@ describe("frozen budget engines stay out of the app (Phase 4, task 1)", () => {
 });
 
 describe("financial figures come only from the economics engine (Phase 4, task 8)", () => {
-  const COMPUTING = /from\s+["']@\/modules\/economics\/(contribution|recommend|portfolio|run|feedback|stats)["']|from\s+["']\.\.?\/(contribution|recommend|portfolio|run|feedback)["']/;
+  const COMPUTING = /from\s+["']@\/modules\/economics\/(contribution|recommend|portfolio|run|feedback|guidance|stats)["']|from\s+["']\.\.?\/(contribution|recommend|portfolio|run|feedback|guidance)["']/;
   // Since Phase 6 (task 3) model calls go through the gateway; the SDK itself is imported only by platform/ai/client.ts.
   const usesAnthropic = (text: string) => /@anthropic-ai\/sdk|@\/platform\/ai\/gateway/.test(text);
 

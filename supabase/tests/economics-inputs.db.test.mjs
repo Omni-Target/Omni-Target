@@ -150,6 +150,8 @@ describe("merchant economics inputs (0052)", () => {
       [{ key: "shipping_cost_per_order", value: -1, state: "merchant_entered" }, /out of range/],
       [{ key: "shipping_cost_per_order", value: "5", state: "merchant_entered" }, /needs a number/],
       [{ key: "shipping_cost_per_order", value: 5 }, /cannot be null/],
+      [{ key: "price_tax_rate", value: 0.2, state: "merchant_estimate" }, /cannot be merchant_estimate/],   // 0075
+      [{ key: "price_tax_rate", value: 20, state: "merchant_entered" }, /out of range/],
     ];
     for (const [input, error] of bad) await expect(save(s.key, [input])).rejects.toThrow(error);
     await expect(save(s.key, [{ key: "payment_rate", value: 0.02, state: "merchant_entered" }, bad[5][0]])).rejects.toThrow(/out of range/);

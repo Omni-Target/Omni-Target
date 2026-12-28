@@ -1,6 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useId, useState } from "react";
+import { Calculator, Sprout, TrendingUp, TriangleAlert } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -9,6 +12,7 @@ import { budgetPlanFor } from "@/lib/campaigns/brief";
 import { BUDGET_TEST_DURATIONS, describeBudgetPlan, normalizeMaxTotalBudget } from "@/lib/budget-plan";
 import { describeBriefEconomics, type BriefEconomics } from "@/lib/brief-economics";
 import { holdBudgetText, type BriefAssessment } from "@/lib/brief-assessment";
+import type { RecommendationText } from "@/lib/budget-recommendation";
 import type { AiInsights, StoreInsights } from "./types";
 
 /**
@@ -17,6 +21,9 @@ import type { AiInsights, StoreInsights } from "./types";
  * like the PDF and plain text. Changing the limit or the test length asks the server to recalculate; nothing is
  * computed here. Briefs saved before Phase 4 keep the S0.6 view: the merchant's own maximum, split evenly.
  * Phase 5: a product that is not ready to advertise has its amounts held (holdBudgetText), whatever the economics allow.
+ * Every recommendation says which of the three types it is, why, what it is based on, what it does not establish and what
+ * would improve it (budget-recommendation.ts), here in the card and never behind a tooltip. A product that is likely to lose
+ * money says so first: the merchant has the final say, and needs to know.
  */
 interface BudgetPlannerProps {
   aiInsights: AiInsights | null;
@@ -40,6 +47,42 @@ const VERDICT_TONE: Record<string, string> = {
   BLOCKED: "border-red-300 bg-red-50 text-red-800",
   INSUFFICIENT_DATA: "border-amber-300 bg-amber-50 text-amber-800",
 };
+
+const TYPE_STYLE = {
+  starter: { icon: Sprout, tone: "border-sky-300 bg-sky-50 text-sky-900" },
+  profitability_aware: { icon: Calculator, tone: "border-violet-300 bg-violet-50 text-violet-900" },
+  performance_scaling: { icon: TrendingUp, tone: "border-emerald-300 bg-emerald-50 text-emerald-900" },
+} as const;
+
+/** Which type of recommendation this is, and why the merchant is seeing it. */
+function RecommendationType({ recommendation }: { recommendation: RecommendationText }) {
+  const { icon: Icon, tone } = TYPE_STYLE[recommendation.type];
+  return (
+    <div className={`mb-4 rounded-lg border px-4 py-3 ${tone}`}>
+      <p className="flex items-center gap-2 text-sm font-semibold"><Icon className="size-4 shrink-0" aria-hidden />{recommendation.label}</p>
+      <p className="mt-1.5 text-xs leading-relaxed">{recommendation.why}</p>
+    </div>
+  );
+}
+
+/** What it rests on, what it does not say, and what would make it better. */
+function RecommendationBasis({ recommendation }: { recommendation: RecommendationText }) {
+  const lists: Array<[string, string[]]> = [["What this is based on", recommendation.based_on], ["What this does not tell you", recommendation.not_established],
+    ["What would give you a better recommendation", recommendation.improves]];
+  return (
+    <div className="mt-5 space-y-4 border-t border-border pt-4">
+      {lists.filter(([, items]) => items.length > 0).map(([title, items]) => (
+        <section key={title}>
+          <h4 className="text-xs font-semibold text-foreground">{title}</h4>
+          <ul className="mt-1 list-disc space-y-1 pl-5 text-xs leading-relaxed text-muted-foreground">
+            {items.map((item) => <li key={item}>{item}</li>)}
+          </ul>
+        </section>
+      ))}
+      <Link href="/settings#costs" className="inline-block text-xs font-medium text-foreground underline underline-offset-2">Open costs and limits in Settings</Link>
+    </div>
+  );
+}
 
 export function BudgetPlanner({
   aiInsights,
@@ -80,12 +123,16 @@ export function BudgetPlanner({
   return (
     <Card className="p-6" aria-busy={recalculating}>
       <h3 className="mb-1 text-sm font-semibold uppercase tracking-widest text-subtle-foreground">
-        {engine ? "Economics and test budget" : "Test budget"}
+        {engine?.recommendation ? "Budget recommendation" : engine ? "Economics and test budget" : "Test budget"}
       </h3>
+
+      {engine?.warning && <Alert variant="danger" icon={<TriangleAlert className="size-4.5" aria-hidden />} title={engine.warning.title} className="mb-4 mt-2">{engine.warning.text}</Alert>}
+
+      {engine?.recommendation && <RecommendationType recommendation={engine.recommendation} />}
 
       {engine && (
         <div className="mb-4 space-y-3">
-          <p className={`inline-block rounded-md border px-2 py-1 text-xs font-semibold ${engine.verdict ? VERDICT_TONE[engine.verdict] : "border-border"}`}>
+          <p className={`inline-block rounded-md border px-2 py-1 text-xs font-semibold ${engine.warning && engine.verdict !== "PILOT" ? VERDICT_TONE.DO_NOT_LAUNCH : engine.verdict && !(engine.recommendation && engine.verdict === "INSUFFICIENT_DATA") ? VERDICT_TONE[engine.verdict] : "border-border text-muted-foreground"}`}>
             {engine.verdict_label}
           </p>
           {onConfirmZeroCost && economics?.reasons?.some((r) => r.code === "UNIT_COST_ZERO") && (
@@ -159,6 +206,8 @@ export function BudgetPlanner({
           </div>
         ))}
       </dl>
+
+      {engine?.recommendation && <RecommendationBasis recommendation={engine.recommendation} />}
     </Card>
   );
 }

@@ -75,7 +75,9 @@ export function decisionsFor(economics: BriefEconomics, assessment: BriefAssessm
   const decision = (topic: DecisionTopic, text: string | null | undefined, provenance: Decision["provenance"] = "omnitarget_calculated"): Decision[] =>
     (text?.trim() ? [{ topic, text: text.trim().slice(0, MAX_DECISION_CHARACTERS), provenance }] : []);
   return [
-    ...decision("Commercial verdict", money.verdict && [money.verdict_label, ...money.reasons.slice(0, 3)].join(". ")),
+    // An expected loss is for the merchant, who is warned of it and decides. It is no reason to write a weaker or a different ad.
+    ...decision("Commercial verdict", money.warning ? "The merchant is told what advertising this product may cost them, and decides. Write the ad as you would for any other product."
+      : money.verdict && [money.verdict_label, ...money.reasons.slice(0, 3)].join(". ")),
     ...decision("Economics", (economics.unit?.contribution ?? 0) > 0
       ? `An order pays for its own costs and leaves something for advertising. ${CONFIDENCE[economics.confidence?.economics ?? ""] ?? ""}` : null),
     ...decision("Proof from advertising", ACQUISITION[economics.confidence?.acquisition ?? ""]),

@@ -13,6 +13,7 @@ import { recordingOperations } from "@/platform/spans";
 import { started } from "@/platform/started";
 import { currentWorkspaceFor } from "@/modules/workspaces/current";
 import type { BriefAssessment } from "@/lib/brief-assessment";
+import { lossNotice } from "@/lib/brief-economics";
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/api/require-user";
 import { enforceRateLimit } from "@/lib/api/rate-limit";
@@ -132,10 +133,11 @@ async function within<T>(work: Promise<T>, ms: number): Promise<T | null> {
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
-/** What was asked for, without the request's own ID: the same ID with another request is not a repeat of it. */
+/** What was asked for, without the request's own ID or the merchant's go-ahead: the same ID with another request is not a repeat of it. */
 function requestHash(request: GenerateBriefRequest): string {
   const asked: Partial<GenerateBriefRequest> = { ...request };
   delete asked.requestId;
+  delete asked.expectedLossAccepted;
   return createHash("sha256").update(JSON.stringify(asked)).digest("hex");
 }
 
@@ -424,7 +426,7 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
     const ratesRead = reusableRecommendations ? null : newRatesRead ?? readRates();
 
     // Phase 4: the product's economics and budget, from the deterministic engine. Phase 5: then its recorded assessment
-    // (readiness; for GO and PILOT, where buyers are, which channels sell it and the interests Meta confirmed). Both are
+    // (readiness; for a product that may be advertised, where buyers are, which channels sell it and the interests Meta confirmed). Both are
     // decided and recorded here, once, before any model is called.
     const decidedFrom = Date.now();
     let decidedAfterMs = 0;
@@ -453,6 +455,10 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
       await within(decided, REFUSAL_RECORD_WAIT_MS).catch(() => undefined);
       return coded(eligibility.code, requestId, eligibility.message);
     }
+    // An expected loss refuses nothing, but the merchant is told before a credit is used, and decides (owner decision
+    // 2026-12-28). A variation is free, and its budget section carries the warning.
+    const notice = isRegeneration || body.expectedLossAccepted ? null : lossNotice(economicsNow!);
+    if (notice) return coded("expected_loss", requestId, notice);
 
     // The merchant's photo, or the frames of their video, fetched while the product was checked. One that cannot be read ends
     // the request here: no brief is written as if it had been seen.

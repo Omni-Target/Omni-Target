@@ -30,6 +30,7 @@ import { MediaStep } from "@/components/campaigns/steps/media-step";
 import { InputStep } from "@/components/campaigns/steps/input-step";
 import { ReviewStep, type BriefVariation } from "@/components/campaigns/steps/review-step";
 import { BriefStep } from "@/components/campaigns/steps/brief-step";
+import { LossNotice } from "@/components/campaigns/loss-notice";
 import { MetaCheckPanel } from "@/components/campaigns/meta-check-panel";
 import { useMetaCheck } from "@/components/campaigns/use-meta-check";
 import { needsReading } from "@/lib/meta-eligibility";
@@ -64,6 +65,7 @@ type CampaignState =
   | "media"
   | "input"
   | "meta"
+  | "loss"
   | "generating"
   | "review"
   | "brief";
@@ -85,6 +87,7 @@ const STEP_INDEX: Record<CampaignState, number> = {
   media: 0,
   input: 1,
   meta: 1,
+  loss: 1,
   generating: 1,
   review: 2,
   brief: 3,
@@ -106,9 +109,11 @@ function CampaignsContent() {
   const [viewState, setViewState] = useState<CampaignState>("selection");
   const [loadingDraft, setLoadingDraft] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
-  // What Meta's rules say about the product, asked before a new brief is written; and the brief that is waiting for it.
+  // What Meta's rules say about the product, asked before a new brief is written; what the server says when the product is
+  // likely to lose money; and the brief that is waiting for the merchant to read either.
   const metaCheck = useMetaCheck();
   const metaConfirmation = useMetaConfirmation();
+  const [lossNotice, setLossNotice] = useState("");
   const [waitingBrief, setWaitingBrief] = useState<{ productName: string; overrides?: GenerationOverrides } | null>(null);
   const [showBuyCredits, setShowBuyCredits] = useState(false);
   const [pendingRecovery, setPendingRecovery] = useState<PendingGeneration | null>(null);
@@ -438,7 +443,7 @@ function CampaignsContent() {
   const handleGenerate = async (
     isRegeneration = false,
     overrides?: GenerationOverrides,
-    metaChecked = false,
+    seen: { metaCheck?: boolean; lossNotice?: boolean } = {},
   ) => {
     // Guard against double-submission, including same-tick double-clicks that a
     // state-based check would miss (state updates are async). A ref flips
@@ -494,7 +499,7 @@ function CampaignsContent() {
       // Meta's rules first (OA-5): a product that is held, or allowed only with conditions, is explained before anything is
       // written or charged. Where the check is not offered, there is nothing to ask.
       const checkedProductId = Number(activeProductId);
-      if (!isRegeneration && !metaChecked && Number.isSafeInteger(checkedProductId) && checkedProductId > 0) {
+      if (!isRegeneration && !seen.metaCheck && Number.isSafeInteger(checkedProductId) && checkedProductId > 0) {
         const found = await metaCheck.run(checkedProductId);
         if (found && needsReading(found)) {
           setWaitingBrief({ productName: activeProductName, overrides });
@@ -548,6 +553,7 @@ function CampaignsContent() {
           imageUrl: activeImageUrl,
           campaignId,
           isRegeneration,
+          expectedLossAccepted: seen.lossNotice,
           requestId: generationRequestRef.current.id,
         }),
       });
@@ -566,6 +572,16 @@ function CampaignsContent() {
         } else {
           setViewState("input");
         }
+        return;
+      }
+
+      // The product is likely to lose money: nothing is written or charged until the merchant has read that and goes on.
+      if (data.code === "expected_loss") {
+        responseConfirmed = true;
+        clearPendingGeneration();
+        setLossNotice(data.message);
+        setWaitingBrief({ productName: activeProductName, overrides });
+        setViewState("loss");
         return;
       }
 
@@ -1040,7 +1056,15 @@ function CampaignsContent() {
               onRecheck={metaCheck.recheck}
               onAnswer={metaCheck.answer}
               onWithdraw={metaCheck.withdraw}
-              onWriteBrief={() => handleGenerate(false, waitingBrief?.overrides, true)}
+              onWriteBrief={() => handleGenerate(false, waitingBrief?.overrides, { metaCheck: true })}
+            />
+          )}
+          {viewState === "loss" && (
+            <LossNotice
+              productName={waitingBrief?.productName ?? productName}
+              message={lossNotice}
+              onBack={() => setViewState("input")}
+              onWriteBrief={() => handleGenerate(false, waitingBrief?.overrides, { metaCheck: true, lossNotice: true })}
             />
           )}
           {(viewState === "input" || (viewState === "meta" && !metaCheck.check)) && (

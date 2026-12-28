@@ -40,7 +40,7 @@ describe("live product assessment", () => {
         requestedBy: "phase5-task8-live" });
       expect(assessment.verdict).toBe(recorded.verdict);
       expect(assessment.economics_run_id).toBe(runId);
-      expect(assessment.guidance.given).toBe(guidanceAllowed(recorded.verdict));
+      expect(assessment.guidance.given).toBe(guidanceAllowed(recorded));
       if (!assessment.guidance.given) expect(assessment.readiness.status).toBe("NOT_READY");
       expect(assessment.readiness.holds_budget).toBe(assessment.readiness.status === "NOT_READY");
       expect(assessment.readiness.checks.length).toBe(9);

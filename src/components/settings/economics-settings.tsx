@@ -6,9 +6,9 @@ import { Input } from "@/components/ui/input";
 
 /**
  * The merchant's costs, expected rates and advertising limits (Phase 4, task 8). These feed the deterministic
- * economics engine; nothing here is a default. A blank field is unknown (and blocks a recommendation where the
- * cost is essential), "Doesn't apply" is the merchant's explicit confirmation that a cost is zero, and expected
- * rates are used only when the store has no history of its own. Saved through PUT /api/economics/inputs, which
+ * economics engine; nothing here is a default, and nothing here is needed to write a brief or get a starter budget. A
+ * blank field is unknown (and stops the profit calculation where the cost is essential), "Doesn't apply" is the merchant's
+ * explicit confirmation that a cost is zero, and expected rates are used only when the store has no history of its own. Saved through PUT /api/economics/inputs, which
  * the database validates again.
  */
 type Kind = "money" | "percent" | "choice";
@@ -19,7 +19,7 @@ interface FieldDef { key: string; label: string; hint: string; kind: Kind; canBe
 const GROUPS: Array<{ title: string; description: string; fields: FieldDef[] }> = [
   {
     title: "Costs per order",
-    description: "What each order costs you beyond the product. Leave a field blank if you do not know it: no recommendation is made without it.",
+    description: "Optional. With these, your budget recommendations can take profit into account. Leave a field blank if you do not know it: we treat it as unknown, never as zero. If a cost does not apply to you, tick \"Doesn't apply\".",
     fields: [
       { key: "payment_rate", label: "Payment processing rate", hint: "% of the amount charged", kind: "percent", canBeNone: true, state: "merchant_entered" },
       { key: "payment_fixed_fee", label: "Fixed payment fee per order", hint: "Per order", kind: "money", canBeNone: true, state: "merchant_entered" },
@@ -34,16 +34,18 @@ const GROUPS: Array<{ title: string; description: string; fields: FieldDef[] }> 
   },
   {
     title: "Expected rates",
-    description: "Used only when there is no order history to measure them from, and always labelled as your estimate.",
+    description: "Used only when there is no order history to measure them from, and always labelled as yours. Enter 0 if you expect none.",
     fields: [
       { key: "expected_discount_rate", label: "Expected discount", hint: "% of price", kind: "percent", canBeNone: false, state: "merchant_estimate" },
       { key: "expected_refund_rate", label: "Expected refunds", hint: "% of revenue", kind: "percent", canBeNone: false, state: "merchant_estimate" },
       { key: "expected_return_rate", label: "Expected returns", hint: "Returns per 100 orders", kind: "percent", canBeNone: false, state: "merchant_estimate" },
+      { key: "price_tax_rate", label: "Tax included in your prices", hint: "The VAT or GST rate, e.g. 20", kind: "percent", canBeNone: true, state: "merchant_entered",
+        noneLabel: "No tax" },
     ],
   },
   {
     title: "Advertising limits",
-    description: "Omnitarget never recommends spending above these. Without a limit, no budget amount is recommended.",
+    description: "Omnitarget never recommends spending above these. For a starter budget, one amount is enough: the most for one product test.",
     fields: [
       { key: "ad_monthly_limit", label: "Total advertising per month", hint: "Across all products", kind: "money", canBeNone: false, state: "merchant_entered" },
       { key: "ad_test_limit", label: "Most for one product test", hint: "Per test", kind: "money", canBeNone: false, state: "merchant_entered" },

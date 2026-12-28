@@ -4,12 +4,18 @@
  * (brief view, budget planner, PDF, plain text). Every figure here was computed by the deterministic engine
  * (src/modules/economics) and recorded with its run; nothing is computed or estimated when rendering.
  *
+ * Since 2026-12-28 the snapshot also says which type of budget recommendation it is (budget-recommendation.ts). A product
+ * whose costs are not all known then shows a starter plan or what its ads did, and never a figure about profit. A product
+ * the evidence says will lose money still gets its brief, with a warning no surface may leave out (owner decision 2026-12-28).
+ *
  * Client-safe: no server imports. Briefs saved before Phase 4 have no snapshot and keep their S0.6 plan.
  */
 import { getCurrencySymbol } from "./currency";
 import { minorUnitExponent } from "@/modules/economics/money";
 import type { BudgetPlan, BudgetPlanText } from "./budget-plan";
 import { describeBudgetPlan } from "./budget-plan";
+import { describeRecommendation, parseBriefRecommendation, type BriefRecommendation, type RecommendationText } from "./budget-recommendation";
+import { countryName } from "./country-name";
 
 export const BRIEF_ECONOMICS_VERSION = 1 as const;
 export type BriefVerdict = "GO" | "PILOT" | "DO_NOT_LAUNCH" | "INSUFFICIENT_DATA" | "BLOCKED";
@@ -45,6 +51,8 @@ export interface BriefEconomics {
     test_days: number | null; max_experimental_loss: number | null; binding: string | null;
     ceilings: Record<"merchant" | "inventory" | "portfolio" | "policy", number | null>; sales_at_target_cpa: number | null;
   };
+  /** Which type of budget recommendation this is. Absent from briefs saved before the types, and where none can be made. */
+  recommendation?: BriefRecommendation;
 }
 
 const VERDICTS: BriefVerdict[] = ["GO", "PILOT", "DO_NOT_LAUNCH", "INSUFFICIENT_DATA", "BLOCKED"];
@@ -70,6 +78,7 @@ export function parseBriefEconomics(value: unknown): BriefEconomics | null {
   const ceilings = (b.ceilings ?? {}) as Record<string, unknown>;
   const c = (v.confidence ?? {}) as Record<string, unknown>;
   if (!STATUSES.includes(b.status as BriefBudgetStatus)) return null;
+  const recommendation = parseBriefRecommendation(v.recommendation);
   return {
     version: 1, status: "computed", run_id: text(v.run_id, 64), product_id: num(v.product_id) ?? undefined, calc_version: text(v.calc_version, 32),
     policy_version: num(v.policy_version) ?? undefined, computed_at: text(v.computed_at, 40), currency: v.currency, verdict: v.verdict as BriefVerdict,
@@ -98,6 +107,7 @@ export function parseBriefEconomics(value: unknown): BriefEconomics | null {
       ceilings: { merchant: num(ceilings.merchant), inventory: num(ceilings.inventory), portfolio: num(ceilings.portfolio), policy: num(ceilings.policy) },
       sales_at_target_cpa: num(b.sales_at_target_cpa),
     },
+    ...(recommendation ? { recommendation } : {}),
   };
 }
 
@@ -107,7 +117,7 @@ export function formatAmount(amount: number, currency: string): string {
   const scale = 10 ** digits;
   const floored = Math.floor(amount * scale + 1e-6) / scale;
   const whole = Number.isInteger(floored);
-  return `${getCurrencySymbol(currency)}${floored.toLocaleString("en-US", { minimumFractionDigits: whole ? 0 : digits, maximumFractionDigits: digits })}`;
+  return `${floored < 0 ? "-" : ""}${getCurrencySymbol(currency)}${Math.abs(floored).toLocaleString("en-US", { minimumFractionDigits: whole ? 0 : digits, maximumFractionDigits: digits })}`;
 }
 
 const VERDICT_LABELS: Record<BriefVerdict, string> = {
@@ -132,14 +142,63 @@ export interface BriefEconomicsText extends BudgetPlanText {
   figures: Array<[string, string]>;
   reasons: string[];
   notes: string[];
+  /** The evidence points to a loss. Shown first in the budget section, whatever else it holds, so the merchant can decide. */
+  warning: { title: string; text: string } | null;
+  /** The type of recommendation: why it is shown, what it is based on, what it does not establish, what would improve it. */
+  recommendation: RecommendationText | null;
 }
+
+/** Reasons that mean a loss: on the order itself, or because an ad costs more for each sale than the sale leaves. */
+const LOSS_REASONS: readonly string[] = ["NEGATIVE_CONTRIBUTION_MARGIN", "CPA_ABOVE_BREAK_EVEN", "CPA_ABOVE_ORDER_VALUE"];
+
+/** What the evidence says when it points to a loss, or null. */
+function expectedLoss(e: BriefEconomics): string | null {
+  const why = new Set([...(e.reasons ?? []), ...(e.recommendation?.performance?.reasons ?? [])].filter((r) => LOSS_REASONS.includes(r.code)).map((r) => r.text));
+  if (e.verdict !== "DO_NOT_LAUNCH" && why.size === 0) return null;
+  return ["Based on all the evidence we have so far, advertising this product is likely to lose you money and not make a profit.", ...why].join(" ");
+}
+
+function lossWarning(e: BriefEconomics): BriefEconomicsText["warning"] {
+  const evidence = expectedLoss(e);
+  return evidence === null ? null : { title: "Warning: this product is likely to lose money", text: `${evidence} The brief is still yours to use: whether to advertise is your decision.` };
+}
+
+/** The same warning before the brief is written, so the merchant can decide before a credit is used (owner decision 2026-12-28). */
+export function lossNotice(e: BriefEconomics): string | null {
+  const evidence = expectedLoss(e);
+  return evidence === null ? null : `${evidence} You can still have the brief: the decision is yours. No credit was charged.`;
+}
+
+const LIKELY_LOSS = "Not recommended: likely to lose money";
+const NO_BUDGET_FOR_A_LOSS = { heading: "No budget recommended", daily: "None recommended", total: "None recommended", duration: "Not set",
+  explanation: "We do not recommend an ad budget for this product as it is. If you still choose to advertise it, set your own limit and spend only what you can afford to lose." };
 
 /** The only wording for a brief's economics and budget. */
 export function describeBriefEconomics(e: BriefEconomics): BriefEconomicsText {
+  const warning = lossWarning(e);
+  const text = { ...describeEngine(e), warning };
+  const { recommendation: r, currency, verdict, unit } = e;
+  if (!r || !currency || !verdict || !unit) return text;
+  const recommendation = describeRecommendation(r, {
+    verdict, currency, money: (n, other) => formatAmount(n, other ?? currency), countryName, lines: e.lines ?? [],
+    target_cpa: unit.target_cpa, break_even_cpa: unit.break_even_cpa, engine_budget: e.budget?.status === "recommended", likely_loss: warning !== null,
+  });
+  return {
+    ...text, ...(verdict === "DO_NOT_LAUNCH" ? NO_BUDGET_FOR_A_LOSS : {}), ...recommendation.budget, recommendation,
+    // Costs that are missing are asked for in what would improve it. Until they are known, no figure about profit is shown.
+    ...(verdict === "INSUFFICIENT_DATA" ? { verdict_label: warning ? LIKELY_LOSS : NOT_ASSESSED, reasons: [], figures: recommendation.figures }
+      : { figures: [...recommendation.figures, ...text.figures], ...(verdict === "DO_NOT_LAUNCH" ? { verdict_label: LIKELY_LOSS, reasons: [] } : {}) }),   // the warning gives the reasons
+  };
+}
+
+const NOT_ASSESSED = "Profitability not assessed yet";
+
+/** The engine's own verdict and budget, in words. */
+function describeEngine(e: BriefEconomics): Omit<BriefEconomicsText, "warning"> {
   if (e.status === "unavailable" || !e.currency || !e.verdict || !e.budget || !e.unit) {
     const why = UNAVAILABLE_TEXT[e.unavailable_reason ?? "engine_error"];
     return { heading: "No budget recommendation", daily: "Not available", total: "Not available", duration: "Not set", explanation: why,
-      verdict: null, verdict_label: "Not calculated", figures: [], reasons: [why], notes: [] };
+      verdict: null, verdict_label: "Not calculated", figures: [], reasons: [why], notes: [], recommendation: null };
   }
   const money = (n: number | null) => (n === null ? "Unknown" : formatAmount(n, e.currency as string));
   const b = e.budget;
@@ -160,7 +219,7 @@ export function describeBriefEconomics(e: BriefEconomics): BriefEconomicsText {
   ] : u.contribution_upper_bound !== null ? [["Most contribution could be, from known figures", money(u.contribution_upper_bound)]] : [];
   const reasons = (e.reasons ?? []).map((r) => r.text);
   const notes = (e.notes ?? []).map((r) => r.text);
-  const base = { verdict: e.verdict, verdict_label: VERDICT_LABELS[e.verdict], figures, reasons, notes };
+  const base = { verdict: e.verdict, verdict_label: VERDICT_LABELS[e.verdict], figures, reasons, notes, recommendation: null };
   const limits = "These are limits, not a forecast: a daily budget is not a guaranteed platform spend, and the target is not a predicted cost per sale.";
 
   switch (b.status) {

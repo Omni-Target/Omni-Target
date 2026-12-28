@@ -1544,9 +1544,9 @@ describe("a restricted word in the product's own title (owner decision 2026-12-2
   });
 });
 
-describe("only a product Phases 4 and 5 allow is written for (owner decision 2026-12-27)", () => {
-  const verdict = (name: string, reason = "Each order loses money before any advertising: variable costs exceed net revenue.") => {
-    runs.economics = async () => ({ ...ECONOMICS, verdict: name, reasons: [{ code: "X_Y", text: reason }], budget: { ...ECONOMICS.budget, status: "zero", kind: null } });
+describe("only a product Phases 4 and 5 allow is written for (owner decisions 2026-12-27 and 2026-12-28)", () => {
+  const verdict = (name: string, reason = "No stock is available at any location that fulfils online orders.", code = "X_Y") => {
+    runs.economics = async () => ({ ...ECONOMICS, verdict: name, reasons: [{ code, text: reason }], budget: { ...ECONOMICS.budget, status: "zero", kind: null } });
     // Phase 5 always finds such a product NOT_READY (readiness.test.ts).
     runs.assessment = async () => ({ ...ASSESSMENT, verdict: name, readiness: { ...ASSESSMENT.readiness, status: "NOT_READY", holds_budget: true }, guidance: { given: false, reason: "", geography: null, channels: null, interests: null } });
   };
@@ -1559,16 +1559,81 @@ describe("only a product Phases 4 and 5 allow is written for (owner decision 202
     expect(String(result.body.message)).not.toMatch(/\d/);
   }
 
-  it.each(["DO_NOT_LAUNCH", "BLOCKED", "INSUFFICIENT_DATA"])("%s stops before any model call, with the recorded reason", async (name) => {
-    verdict(name);
+  it.each([["BLOCKED", "X_Y"], ["INSUFFICIENT_DATA", "PRICE_UNKNOWN"]])("%s stops before any model call, with the recorded reason", async (name, code) => {
+    verdict(name, undefined, code);
     const result = await generate([GOOD_COPY, TARGETING]);
     expectRefused(result, "product_not_eligible", 422);
-    expect(result.body.message).toContain("Each order loses money before any advertising");
+    expect(result.body.message).toContain("No stock is available at any location");
     expect(runs).toMatchObject({ economicsAt: 0, assessmentAt: 0 });
   });
 
+  it("a new merchant's product, with no costs, orders or ad results, is written, read, saved and charged once like any other", async () => {
+    // What the engine and the assessment record for one (guidance.test.ts, assessment.test.ts).
+    const missing = ["UNIT_COST_MISSING", "PAYMENT_FEES_MISSING", "SHIPPING_COST_MISSING", "DISCOUNT_RATE_UNKNOWN", "RETURN_RATE_UNVERIFIED"];
+    const recommendation = { type: "starter", costs_complete: false, missing_costs: missing, price: 10000, target_country: "NG", performance: null, progress: null,
+      plan: { status: "needs_test_limit", reason: "TEST_LIMIT_MISSING", total: null, daily: null, days: 14, limited_by: null, below_one_order: false } };
+    const unknown = Object.fromEntries(Object.keys(ECONOMICS.unit).map((key) => [key, null]));
+    runs.economics = async () => ({ ...ECONOMICS, verdict: "INSUFFICIENT_DATA", reasons: missing.map((code) => ({ code, text: `${code} is not known.` })), unit: { ...unknown, contribution_upper_bound: 9100 },
+      confidence: { economics: null, acquisition: "unproven", overall: null, why: [] }, recommendation,
+      budget: { ...ECONOMICS.budget, status: "withheld", kind: null, test_budget: null, daily_budget: null, test_days: null, max_experimental_loss: null, binding: null, sales_at_target_cpa: null } });
+    runs.assessment = async () => ({ ...ASSESSMENT, verdict: "INSUFFICIENT_DATA", readiness: { ...ASSESSMENT.readiness, checks: [{ key: "economics", label: "Economics", status: "attention", blocking: false, evidence: "Some costs are not known yet.", fix: null }] },
+      guidance: { ...ASSESSMENT.guidance, geography: null, channels: null } });
+    const result = await generate([GOOD_COPY, TARGETING]);
+    expect(result.status).toBe(200);
+    expect(commit).toHaveBeenCalledTimes(1);   // the save is the only debit
+    expect(commit.mock.calls[0][0].p_context.economics.recommendation).toEqual(recommendation);
+    expect(records.rows.map((row) => row.step)).toContain("final_read");
+    // The models are told that profit is not known, in words: no missing cost is dressed up, and no figure leaves.
+    const prompt = promptOf(model.calls[0]);
+    expect(prompt).toContain("Commercial verdict (calculated by Omnitarget): Profitability not assessed yet");
+    expect(prompt).not.toMatch(/9,?100|INSUFFICIENT|leaves something for advertising/);
+  });
+
+  describe("a product that is expected to lose money", () => {
+    const reasons = [{ code: "NEGATIVE_CONTRIBUTION_MARGIN", text: "Each order loses money before any advertising: variable costs exceed net revenue." }];
+    const recommendation = { type: "profitability_aware", costs_complete: true, missing_costs: [], price: 10000, target_country: "NG", plan: null, performance: null, progress: null };
+    const asked = { requestId: REQUEST_ID, brandName: "KASA", productId: PRODUCT_ID };
+    beforeEach(() => {
+      runs.economics = async () => ({ ...ECONOMICS, verdict: "DO_NOT_LAUNCH", reasons, recommendation, unit: { ...ECONOMICS.unit, contribution: -900, break_even_cpa: 0, target_cpa: 0 },
+        budget: { ...ECONOMICS.budget, status: "zero", kind: null, test_budget: 0, daily_budget: 0 } });
+      runs.assessment = async () => ({ ...ASSESSMENT, verdict: "DO_NOT_LAUNCH", readiness: { ...ASSESSMENT.readiness, status: "NEEDS_ATTENTION", checks: [{ key: "economics", label: "Economics", status: "attention", blocking: false, evidence: "Likely to lose money.", fix: null }] } });
+    });
+
+    it("the merchant is told so first: no model is called and nothing is saved or charged until they go on", async () => {
+      for (const body of [asked, { ...asked, expectedLossAccepted: false }]) {
+        const result = await generate([GOOD_COPY, TARGETING], body);
+        expectRefused(result, "expected_loss", 409);
+        for (const words of ["likely to lose you money and not make a profit", reasons[0].text, "the decision is yours"]) expect(result.body.message).toContain(words);
+      }
+    });
+
+    it("once they go on, it is written, read, saved and charged once like any other: the brief keeps the verdict that warns them, and the writer is not steered by it", async () => {
+      const result = await generate([GOOD_COPY, TARGETING], { ...asked, expectedLossAccepted: true });
+      expect(result.status).toBe(200);
+      expect(commit).toHaveBeenCalledTimes(1);
+      expect(commit.mock.calls[0][0].p_context.economics).toMatchObject({ verdict: "DO_NOT_LAUNCH", reasons, recommendation });
+      expect(records.rows.map((row) => row.step)).toContain("final_read");
+      const prompt = promptOf(model.calls[0]);
+      expect(prompt).toContain("Write the ad as you would for any other product.");
+      expect(prompt).not.toMatch(/loses money|Not recommended|leaves something for advertising/);
+    });
+
+    it("a free variation is not asked about again", async () => {
+      const captured = storedPackage();
+      mirror.stored.mockImplementation(async () => parseStoredPackage(captured.canonical));
+      campaigns.campaign = { id: CAMPAIGN_ID, product_name: PRODUCT, product_description: DESCRIPTION, product_price: "10000.00", campaign_goal: "Drive Website Sales" };
+      campaigns.versions = [{ attempt_number: 1, evidence_package_sha256: captured.sha256, brief_data: { productName: PRODUCT, merchantDescription: null, evidencePackage: { sha256: captured.sha256 } } }];
+      expect((await generate([GOOD_COPY, TARGETING], variation())).status).toBe(200);
+    });
+  });
+
+  it("going on changes nothing for a product that is refused", async () => {
+    verdict("BLOCKED");
+    expectRefused(await generate([GOOD_COPY, TARGETING], { requestId: REQUEST_ID, brandName: "KASA", productId: PRODUCT_ID, expectedLossAccepted: true }), "product_not_eligible", 422);
+  });
+
   it("the verdict stops it whatever the readiness says, or while the readiness is missing", async () => {
-    verdict("DO_NOT_LAUNCH");
+    verdict("BLOCKED");
     for (const assessment of [ASSESSMENT, { version: 1, status: "unavailable", unavailable_reason: "assessment_error" }, null]) {
       runs.assessment = async () => assessment;
       expectRefused(await generate([GOOD_COPY, TARGETING]), "product_not_eligible", 422);
@@ -1596,7 +1661,7 @@ describe("only a product Phases 4 and 5 allow is written for (owner decision 202
     mirror.stored.mockImplementation(async () => parseStoredPackage(captured.canonical));
     campaigns.campaign = { id: CAMPAIGN_ID, product_name: PRODUCT, product_description: DESCRIPTION, product_price: "10000.00", campaign_goal: "Drive Website Sales" };
     campaigns.versions = [{ attempt_number: 1, evidence_package_sha256: captured.sha256, brief_data: { productName: PRODUCT, merchantDescription: null, economics: ECONOMICS, assessment: ASSESSMENT, evidencePackage: { sha256: captured.sha256 } } }];
-    verdict("DO_NOT_LAUNCH");
+    verdict("BLOCKED");
     expectRefused(await generate([GOOD_COPY, TARGETING], variation()), "product_not_eligible", 422);
     // The product is no longer in the store: nothing can be established for it.
     runs.economics = async () => ({ version: 1, status: "unavailable", unavailable_reason: "product_not_identified" });
@@ -1604,7 +1669,7 @@ describe("only a product Phases 4 and 5 allow is written for (owner decision 202
   });
 
   it("every goal is a paid ad, and meets the same check", async () => {
-    verdict("DO_NOT_LAUNCH");
+    verdict("BLOCKED");
     for (const campaignGoal of ["Drive Website Sales", "Grow Brand Awareness", "Promote a New Collection", "Retarget Past Visitors"]) {
       expectRefused(await generate([GOOD_COPY, TARGETING], { requestId: REQUEST_ID, brandName: "KASA", productId: PRODUCT_ID, campaignGoal }), "product_not_eligible", 422);
     }
@@ -1670,7 +1735,7 @@ describe("how long a brief takes (generation performance)", () => {
   });
 
   it.each([
-    ["the product may not be advertised", "eligibility", 422, "not_eligible", () => { runs.economics = async () => ({ ...ECONOMICS, verdict: "DO_NOT_LAUNCH" }); return []; }],
+    ["the product may not be advertised", "eligibility", 422, "not_eligible", () => { runs.economics = async () => ({ ...ECONOMICS, verdict: "BLOCKED" }); return []; }],
     ["the economics cannot be read", "eligibility", 503, "failed", () => { runs.economics = async () => { throw new Error("the database is away"); }; return []; }],
     ["the copy call times out", "copy", 503, "failed", () => [new APIConnectionTimeoutError()]],
     ["the hooks call is refused", "targeting", 422, "failed", () => [GOOD_COPY, answer([], "refusal")]],
@@ -1813,7 +1878,7 @@ describe("the merchant's photo or video (generation performance)", () => {
   });
 
   it("a product that may not be advertised is refused for that, whatever its media", async () => {
-    runs.economics = async () => ({ ...ECONOMICS, verdict: "DO_NOT_LAUNCH" });
+    runs.economics = async () => ({ ...ECONOMICS, verdict: "BLOCKED" });
     expectCoded(await generate([], withMedia(`${HOST}/uploads/user_test/gone.jpg`)), "product_not_eligible", 422);
   });
 });
@@ -1854,7 +1919,7 @@ describe("what a brief reads is started together, once, and only for its own wor
     expect(early.given.assessment).toBe(early.given.economics);
   });
 
-  it("asks whether the request was answered before without waiting for the store, and a repeat is still the same request without its ID", async () => {
+  it("asks whether the request was answered before without waiting for the store, and a repeat is still the same request without its ID or the merchant's go-ahead", async () => {
     const release = held(preflight.insights);
     const done = generate([]);
     await settle();
@@ -1865,10 +1930,12 @@ describe("what a brief reads is started together, once, and only for its own wor
     const other = "2f6a1c3e-6b8f-4c1d-9a7e-0d1f2a3b4c5e";
     await generate([], { requestId: other, brandName: "KASA", productId: PRODUCT_ID });
     await generate([], { requestId: other, brandName: "KASA", productId: PRODUCT_ID, tonePreference: "Playful" });
+    await generate([], { requestId: other, brandName: "KASA", productId: PRODUCT_ID, expectedLossAccepted: true });
     const asked = preflight.receipt.mock.calls;
-    expect(asked.map(([tenant, id]) => [tenant, id])).toEqual([REQUEST_ID, other, other].map((id) => [{ userId: "user_test", workspaceId: WORKSPACE }, id]));
+    expect(asked.map(([tenant, id]) => [tenant, id])).toEqual([REQUEST_ID, other, other, other].map((id) => [{ userId: "user_test", workspaceId: WORKSPACE }, id]));
     expect(asked[1][2]).toBe(asked[0][2]);
     expect(asked[2][2]).not.toBe(asked[0][2]);
+    expect(asked[3][2]).toBe(asked[0][2]);
   });
 
   it("begins nothing for a request over its limit, and nothing about a product for a request without a shop", async () => {

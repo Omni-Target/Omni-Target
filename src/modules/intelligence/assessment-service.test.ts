@@ -204,16 +204,16 @@ describe("reads a brief has already started (generation performance)", () => {
   });
 
   it("never asks Meta for a product whose verdict rules out an ad, although its reads were started", async () => {
-    repo.recordedRecommendation.mockResolvedValue({ ...RECOMMENDATION, verdict: "DO_NOT_LAUNCH" });
-    const final = await brief(start(), { ...ECONOMICS, verdict: "DO_NOT_LAUNCH" });
+    repo.recordedRecommendation.mockResolvedValue({ ...RECOMMENDATION, verdict: "BLOCKED" });
+    const final = await brief(start(), { ...ECONOMICS, verdict: "BLOCKED" });
     expect(final.guidance).toMatchObject({ given: false });
     expect(research).not.toHaveBeenCalled();
     expect(repo.interestSearchTokens).not.toHaveBeenCalled();
   });
 
   it("does not start the guidance's reads for such a product when nobody started them", async () => {
-    repo.recordedRecommendation.mockResolvedValue({ ...RECOMMENDATION, verdict: "DO_NOT_LAUNCH" });
-    await brief(undefined, { ...ECONOMICS, verdict: "DO_NOT_LAUNCH" });
+    repo.recordedRecommendation.mockResolvedValue({ ...RECOMMENDATION, verdict: "BLOCKED" });
+    await brief(undefined, { ...ECONOMICS, verdict: "BLOCKED" });
     for (const read of [repo.productGeographyEvidence, repo.productChannelEvidence, repo.productInterestEvidence, repo.latestInterestResearch]) expect(read).not.toHaveBeenCalled();
   });
 

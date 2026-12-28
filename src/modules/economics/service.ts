@@ -1,13 +1,15 @@
 import "server-only";
 import { ECONOMICS_CALC_VERSION } from "./contribution";
-import { acquisitionFromCampaigns, commitmentsFromCampaigns, evaluateCampaign, normaliseCampaigns, type CampaignFeedback } from "./feedback";
+import { acquisitionFromCampaigns, commitmentsFromCampaigns, evaluateCampaign, normaliseCampaigns, type CampaignFeedback, type TrackedCampaign } from "./feedback";
+import { budgetGuidance, performanceEvidence, runningCampaign, type GuidanceInputs } from "./guidance";
 import { resolveMerchantInputs, resolveVariantInputs, type StoredMerchantInputs } from "./inputs";
 import type { EconomicsPolicy } from "./policy";
 import type { ProductRecommendation } from "./recommend";
+import type { ReconciliationEvidence } from "./reconciliation";
 import { adCampaignsWithResults, campaignReconciliationEvidence, economicsInputs, economicsPolicy, economicsRun, productEconomicsEvidence, recordAdCampaignEvaluations,
   recordEconomicsRun, refundMaturityDays,
   storeRefundLag } from "./repository";
-import { recordedRows, runEconomics, runSummary, type EconomicsRunResult } from "./run";
+import { recordedRows, runEconomics, runSummary, type EconomicsRunResult, type RecordedRecommendation } from "./run";
 import { assessServiceability, type ShopMarketContext } from "@/modules/intelligence/serviceability";
 import { shopMarketContext } from "@/modules/intelligence/repository";
 import type { EconomicsEvidence, ProductEvidence } from "./evidence";
@@ -86,11 +88,30 @@ export async function runAndRecordEconomics(params: {
     monthlyLimit: resolve(0).ad_monthly_limit.value,
     testDays: params.testDays,
   });
+  // A brief shows one product's budget: its type is decided here, and recorded with the run.
+  if (params.trigger === "brief") {
+    for (const recorded of result.recommendations) {
+      const inputs = await guidanceInputs(params.shopKey, campaigns, recorded, result.portfolio, asOf);
+      recorded.guidance = { inputs, output: budgetGuidance({ args: recorded.args, recommendation: recorded.output, ...inputs }) };
+    }
+  }
   const runId = await recordEconomicsRun(params.shopKey, {
     as_of: asOf.toISOString(), calc_version: ECONOMICS_CALC_VERSION, policy_version: policy.version, trigger: params.trigger,
     requested_by: params.requestedBy, portfolio: result.portfolio, summary: runSummary(result),
   }, recordedRows(result));
   return { runId, policyVersion: policy.version, result, asOf };
+}
+
+/** What a product's type of recommendation is decided from, besides its costs: its own ad results and the monthly limit left. */
+async function guidanceInputs(shopKey: number, campaigns: TrackedCampaign[], { args, output }: RecordedRecommendation, portfolio: EconomicsRunResult["portfolio"], asOf: Date): Promise<GuidanceInputs> {
+  const running = runningCampaign(campaigns, output.product_id);
+  const reconciliation: ReconciliationEvidence | null | undefined = running && args.policy.scale_confidence !== undefined
+    ? await campaignReconciliationEvidence(shopKey, running.id, asOf).catch(() => null) : undefined;
+  return {
+    performance: performanceEvidence({ campaigns, recommendation: output, policy: args.policy, asOf: args.asOf, dailyLimit: args.inputs.ad_daily_limit.value,
+      ...(reconciliation !== undefined ? { reconciliation } : {}) }),
+    monthly_available: portfolio?.available ?? null, commitments_unknown: portfolio?.unknown_commitments ?? false,
+  };
 }
 
 /** Judges each active campaign against fresh economics and the recommendations that authorised it. */

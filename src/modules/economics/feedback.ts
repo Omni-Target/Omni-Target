@@ -57,7 +57,7 @@ export function attributionLagDays(setting: string | undefined, fallback: number
 }
 
 const DAY = 86_400_000;
-const dayNumber = (iso: string) => Math.floor(Date.parse(iso.length === 10 ? `${iso}T00:00:00Z` : iso) / DAY);
+export const dayNumber = (iso: string) => Math.floor(Date.parse(iso.length === 10 ? `${iso}T00:00:00Z` : iso) / DAY);
 
 /** Database rows to typed campaigns (numerics may arrive as strings). */
 export function normaliseCampaigns(raw: unknown[]): TrackedCampaign[] {

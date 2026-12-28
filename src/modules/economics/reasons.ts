@@ -33,6 +33,7 @@ export const REASONS = {
   NEGATIVE_CONTRIBUTION_MARGIN: { category: "economics", text: "Each order loses money before any advertising: variable costs exceed net revenue." },
   CPA_ABOVE_BREAK_EVEN: { category: "economics", text: "Measured campaign results show a cost per sale above what each sale can pay for." },
   CPA_ABOVE_TARGET: { category: "economics", text: "Measured cost per sale is above the target, though below break-even." },
+  CPA_ABOVE_ORDER_VALUE: { category: "economics", text: "Each sale costs more in ads than an order can leave, even if every cost that is not known yet were nothing." },
   LOSS_LIMIT_REACHED: { category: "economics", text: "The campaign's loss has reached the limit the merchant authorised." },
   ECONOMICS_CHANGED: { category: "economics", text: "Price, cost or break-even changed materially since the campaign was authorised, or an input is now missing." },
   // Evidence notes.

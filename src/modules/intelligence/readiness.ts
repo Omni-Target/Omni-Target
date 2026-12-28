@@ -1,3 +1,4 @@
+import { advertisingAllowed } from "@/lib/advertising-allowed";
 import type { ProductQuality } from "@/modules/quality/rules";
 import type { MarketServiceability } from "./serviceability";
 
@@ -7,17 +8,21 @@ import type { MarketServiceability } from "./serviceability";
  * flags, market serviceability (task 3), the economics engine's verdict and stock facts (Phase 4), the shop's policies
  * and purchase tracking. Nothing is re-derived and nothing is guessed.
  *
- * Order of authority: the economics verdict is quoted, never restated. DO NOT LAUNCH, BLOCKED and INSUFFICIENT DATA
- * make a product NOT_READY; readiness never makes a product more advertisable than the economics allows. Only certain,
- * blocking failures (no product page, the target market not served, the economics verdict) make it NOT_READY; anything
+ * Order of authority: the economics verdict is quoted, never restated. BLOCKED makes a product NOT_READY, and so does
+ * INSUFFICIENT DATA when the price or the currency is what is missing (src/lib/advertising-allowed.ts). Costs that are missing,
+ * and an expected loss (DO NOT LAUNCH), need attention: the merchant is told, and decides. Only certain, blocking failures (no product page, the target market not served, the economics verdict) make it NOT_READY; anything
  * else needs attention. Omnitarget cannot see a merchant's own Meta pixel, so tracking is never blocking.
  */
 /**
  * Version 2 (task 8's live check): a product page Shopify was never asked about is unknown, not failed (products imported
  * before Phase 3's fields), and a product published to the online store without a page address (as Shopify reports while
  * the storefront is password-protected) needs attention rather than blocking.
+ *
+ * Version 3 (owner decisions 2026-12-28): costs that are not known yet, and an expected loss, no longer make a product not
+ * ready. The first stop the profit calculation, not the advert; the second is a warning the merchant weighs. Assessments recorded under version 2 are recomputed under version 2.
  */
-export const READINESS_RULES_VERSION = 2;
+export const READINESS_RULES_VERSION = 3;
+export type ReadinessRules = 2 | 3;
 
 export type CheckStatus = "pass" | "attention" | "fail" | "unknown";
 export interface ReadinessCheck { key: string; label: string; status: CheckStatus; blocking: boolean; evidence: string; fix: string | null }
@@ -64,7 +69,7 @@ export interface ReadinessInput {
 const check = (key: string, label: string, status: CheckStatus, evidence: string, fix: string | null = null, blocking = false): ReadinessCheck =>
   ({ key, label, status, blocking: blocking && status === "fail", evidence, fix: status === "pass" ? null : fix });
 
-export function assessReadiness(input: ReadinessInput): ProductReadiness {
+export function assessReadiness(input: ReadinessInput, rules: ReadinessRules = READINESS_RULES_VERSION): ProductReadiness {
   const { product, quality, market, recommendation: rec } = input;
   const checks: ReadinessCheck[] = [];
   const flag = (field: keyof ProductQuality["flags"]) => quality?.flags[field] ?? null;
@@ -73,6 +78,12 @@ export function assessReadiness(input: ReadinessInput): ProductReadiness {
   const verdict = rec.verdict;
   checks.push(verdict === "GO" || verdict === "PILOT"
     ? check("economics", "Economics", "pass", `The economics engine allows ${verdict === "GO" ? "a controlled test" : "a pilot"}.`)
+    : rules >= 3 && verdict === "DO_NOT_LAUNCH" ? check("economics", "Economics", "attention",
+      "Based on the evidence so far, advertising this product is likely to lose money. This does not stop you: the decision is yours.",
+      "Raise its price or lower its costs. The budget section says what the evidence is.")
+    : rules >= 3 && advertisingAllowed(verdict, rec.reasons) ? check("economics", "Economics", "attention",
+      "Some of this product's costs are not known yet, so whether ads can make a profit has not been worked out. This does not stop you advertising it.",
+      "Add the missing costs to see what you can afford to pay for a sale. The budget section lists them.")
     : check("economics", "Economics", "fail", `The economics engine says ${verdict.replace(/_/g, " ")}: ${rec.reasons.join(", ") || "see the economics"}.`,
       "Resolve the reasons the economics engine gives; readiness cannot override them.", true));
 
@@ -134,9 +145,10 @@ export function assessReadiness(input: ReadinessInput): ProductReadiness {
   const open = checks.filter((c) => c.status !== "pass");
   const status = blocking.length ? "NOT_READY" : open.length ? "NEEDS_ATTENTION" : "READY";
   return {
-    rules_version: READINESS_RULES_VERSION, product_id: product.product_id, status, holds_budget: blocking.length > 0, checks,
+    rules_version: rules, product_id: product.product_id, status, holds_budget: blocking.length > 0, checks,
     explanation: status === "READY" ? "Ready to advertise: every check passes."
       : status === "NOT_READY" ? `Not ready to advertise: ${blocking.map((c) => c.label.toLowerCase()).join(", ")}.`
+      : verdict === "DO_NOT_LAUNCH" ? `Nothing stops you advertising this product, but it is likely to lose money. ${open.length} thing(s) to improve: ${open.map((c) => c.label.toLowerCase()).join(", ")}.`
       : `Ready to advertise, with ${open.length} thing(s) to improve: ${open.map((c) => c.label.toLowerCase()).join(", ")}.`,
   };
 }

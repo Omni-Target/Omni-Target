@@ -848,7 +848,7 @@ In ties the portfolio is named as binding only when it actually cut the budget.
 - **Briefs saved before Phase 4** keep their S0.6 plan unchanged.
 
 **Brief flow:**
-- **Generation** runs and records the engine for the matched product **after every AI call** (since Phase 6 Task 6, 2026-12-26: once, before the first one, so that the models can read the result), stores `productShopifyId` and the snapshot, and never fabricates if the economics fail. **Changed 2026-12-27 (Phase 6, Task 6):** the verdict now decides whether a brief is written. Only GO and PILOT go on; any other verdict, and economics that could not be read, end the request before a model call or a charge.
+- **Generation** runs and records the engine for the matched product **after every AI call** (since Phase 6 Task 6, 2026-12-26: once, before the first one, so that the models can read the result), stores `productShopifyId` and the snapshot, and never fabricates if the economics fail. **Changed 2026-12-27 (Phase 6, Task 6):** the verdict now decides whether a brief is written. Only GO and PILOT go on; any other verdict, and economics that could not be read, end the request before a model call or a charge. **Changed again 2026-12-28 (Phase 6, D22):** unknown costs, rates or history, and an expected loss, no longer end it ("Three types of budget recommendation").
 - **Recalculation** (`POST /api/economics/brief`, rate-limited) runs when the merchant changes the maximum for this test (saved as the product's own `ad_test_limit`) or the test length, so the planner shows the engine's new answer.
 - **Saving the brief** (`PUT /api/campaigns/[id]`) recalculates on the server again. The product comes from the saved brief, never the request, and client-sent figures are never stored.
 
@@ -1428,3 +1428,61 @@ Meta legitimately reports *fewer* purchases than Shopify recorded (organic sales
 5. **Real campaign behaviour.** The threshold study assumes a steady true cost per sale (no creative fatigue or seasonality). Compare its error rates with real campaigns once there are enough.
 6. **The target-market restriction** is fed by Phase 5.
 7. **Production** still runs the old engine until release. The release checklist lists migrations 0052–0060; no new environment variables or schedules are needed.
+
+## Three types of budget recommendation (2026-12-28; migration 0075)
+
+**Product owner's decision (Phase 6, D22):** Omnitarget is useful from a merchant's first day, and better informed as the business grows. A merchant's stage is not one status. Each calculation asks only for what it needs.
+
+**The type is chosen by code** (`src/modules/economics/guidance.ts`). No model is asked. Two answers decide it, each on its own:
+
+| | Costs settle profit | Costs do not |
+|---|---|---|
+| **Enough ad results** | Performance-based scaling, with the costs | Performance-based scaling, profit not established |
+| **Not enough, or none** | Profitability-aware | Starter |
+
+- **Costs settle profit** when no input the calculation needs is missing. They also do when the known costs already exceed the revenue: `DO_NOT_LAUNCH`, whatever the missing ones are.
+- **There are enough ad results** in either of these cases:
+  - at least `min_scale_conversions` purchases (20 in policy version 3) are old enough to count;
+  - the lowest likely cost per purchase is already above the most a sale can pay for.
+- **What counts as ad results:** the product's own test campaigns, first the running one with the most purchases, then all of them in the last 90 days. A campaign for several products, and a tracking check, say nothing certain about one product.
+- **No type** for a `BLOCKED` product, or one without a price or a store currency. There is nothing to recommend spending on.
+
+**What each type needs and shows:**
+
+| Type | Needs | Shows |
+|---|---|---|
+| Starter | Price, store currency, and one amount from the merchant: the most they will spend on the test | That limit spread over the test's days, lowered to their daily, loss or monthly limit where one is set. Without the amount, it asks for it and shows none |
+| Profitability-aware | The cost inputs below | The engine's verdict, figures per order and budget, unchanged |
+| Performance-based scaling | Enough ad results | The recorded figures, and whether to raise, keep, reduce or pause |
+
+**Cost inputs, only where they apply to the product:**
+- the unit cost of its variants, in Shopify;
+- the payment rate and fixed fee, and other selling fees;
+- shipping per order, when the product is shipped;
+- fulfilment per order and per item;
+- landed costs: freight and duties not in the unit cost;
+- expected discount, refund and return rates, only without enough orders to measure them;
+- the cost of handling a return, only when returns happen;
+- the tax rate inside the prices, only when prices include tax and no order shows it.
+
+An entered 0, "Doesn't apply" and a blank stay three different answers. A blank is unknown, and is never read as zero.
+
+**The warning of a loss.** The merchant has the final say, so a product that is expected to lose money still gets its brief. Its budget section opens with a warning, before anything else:
+- **When:** the verdict is `DO_NOT_LAUNCH`, or the recorded reasons say that an order loses money before any ads, or that an ad costs more for each sale than a sale can pay for. That covers a product whose costs are partly unknown.
+- **Before the brief is written** the merchant reads the same evidence in a short notice, and chooses "Write the brief anyway" or goes back. No model has been called and no credit used by then. The server asks, so the one-click launch is covered too: the generate route answers `expected_loss` (409) until the request carries `expectedLossAccepted`. The answer is not remembered: the next new brief asks again. A free variation does not ask.
+- **What it says:** on all the evidence so far, advertising the product is likely to lose money and not make a profit; which evidence; and that the decision is the merchant's.
+- **The budget:** none is recommended for `DO_NOT_LAUNCH`. The engine still records zero. A running campaign keeps its own advice, usually to pause.
+- **The writer** is told that the merchant decides, and to write the ad as for any other product. The loss never reaches the ad.
+- `DO_NOT_LAUNCH` stays the recorded verdict. Merchants read it as "Not recommended: likely to lose money".
+- It is worded once, in `src/lib/brief-economics.ts`, so no surface can leave it out.
+
+**Limits kept on purpose:**
+- **A starter amount is the merchant's own limit, not a calculated budget.** The run's budget columns stay empty, and the verdict stays `INSUFFICIENT_DATA`. The amount is only in the recorded guidance and the brief.
+- **Without the costs, ad results never raise spend.** They can show a loss that no missing cost could undo, so they may advise the same spend, less, or a pause. They cannot show a profit, whatever the return on ad spend.
+- **With the costs, the campaign rules decide** (`evaluateCampaign`), with the attribution safeguard above.
+- **A calculated budget still needs the test, daily and monthly limits** (policy version 3). A merchant who completes the costs with only a test limit set is asked for the other two.
+- **Campaign results still have no screen and no import from Meta.** Until they do, a merchant reaches the performance-based type only through results recorded by the service.
+
+**Where it is recorded:** `product_recommendations.inputs.guidance` and `outputs.guidance`, for a brief's run only. It recomputes from them (`recomputeGuidance`). The brief keeps it in its economics snapshot. Briefs saved before this read as they did.
+
+**Where the merchant sees it:** the brief's budget card, the PDF and the plain text. Each names the type and says why it is shown, what it is based on, what it does not tell them and what would improve it. The wording is in one place: `src/lib/budget-recommendation.ts`.

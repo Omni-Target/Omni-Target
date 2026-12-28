@@ -1,7 +1,7 @@
 /**
- * Real Postgres tests for recorded product assessments (Phase 5, task 8; migration 0064): an assessment quotes the
- * verdict the economics engine recorded for its run, the order of authority is enforced by the table (guidance only for
- * GO and PILOT; any other verdict NOT_READY; the hold exactly when NOT_READY), interest research must be the product's,
+ * Real Postgres tests for recorded product assessments (Phase 5, task 8; migrations 0064 and 0075): an assessment quotes the
+ * verdict the economics engine recorded for its run, the order of authority is enforced by the table (no guidance,
+ * and NOT_READY, for BLOCKED; the hold exactly when NOT_READY), interest research must be the product's,
  * the latest assessment per product, the full record for recomputation, isolation and function-only access.
  * Synthetic rows only.
  *
@@ -9,6 +9,7 @@
  */
 import { afterAll, describe, expect, it } from "vitest";
 import pg from "pg";
+import { readFileSync } from "node:fs";
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url) throw new Error("TEST_DATABASE_URL is required. Provision a throwaway database with supabase/provision.mjs first.");
@@ -102,6 +103,38 @@ describe("recorded product assessments (0064)", () => {
     const wax = await research(key, 2);
     await expect(record(key, assessment(1, r, { interest_research_id: wax }))).rejects.toThrow(/the interest research is not the product's/);
     expect(Number((await one("select count(*) as n from public.product_assessments where shop_key = $1", [key])).n)).toBe(0);
+  });
+
+  it("a product whose costs are not known yet, or that is expected to lose money, may be ready and get guidance; its reversal keeps what was recorded and refuses more (0075)", async () => {
+    const { key } = await shop();
+    const r = await run(key, { 1: "INSUFFICIENT_DATA", 2: "BLOCKED" });
+    const losing = await run(key, { 1: "DO_NOT_LAUNCH" });
+    const unknownCosts = assessment(1, r, { verdict: "INSUFFICIENT_DATA", readiness: "NEEDS_ATTENTION" });
+    await record(key, unknownCosts);
+    await record(key, { ...unknownCosts, readiness: "NOT_READY", holds_budget: true });
+    const expectedLoss = assessment(1, losing, { verdict: "DO_NOT_LAUNCH", readiness: "NEEDS_ATTENTION" });
+    await record(key, expectedLoss);
+    for (const wrong of [{ guidance_given: true, readiness: "NOT_READY", holds_budget: true }, { guidance_given: false, readiness: "NEEDS_ATTENTION" }]) {
+      await expect(record(key, assessment(2, r, { verdict: "BLOCKED", ...wrong }))).rejects.toThrow(/check constraint/);
+    }
+    const file = (name) => readFileSync(new URL(`../migrations/${name}`, import.meta.url), "utf8");
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      await client.query(file("0075_recommendations_every_stage.down.sql"));
+      expect(Number((await client.query("select count(*) as n from public.product_assessments where shop_key = $1", [key])).rows[0].n)).toBe(3);
+      expect((await client.query("select 1 from public.economics_input_keys where key = 'price_tax_rate'")).rows).toEqual([]);
+      for (const refused of [unknownCosts, expectedLoss]) {
+        await client.query("savepoint refused");
+        await expect(client.query("select public.record_product_assessment($1, $2, 'test')", [key, JSON.stringify(refused)])).rejects.toThrow(/check constraint/);
+        await client.query("rollback to savepoint refused");
+      }
+      await client.query(file("0075_recommendations_every_stage.sql"));
+      await client.query("select public.record_product_assessment($1, $2, 'test')", [key, JSON.stringify(unknownCosts)]);
+    } finally {
+      await client.query("rollback").catch(() => {});
+      client.release();
+    }
   });
 
   it("isolates shops and is reachable by the service role only", async () => {
