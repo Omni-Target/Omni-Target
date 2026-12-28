@@ -1,21 +1,20 @@
 /**
- * Model configuration (Phase 6, task 3; D5, D14, D20). The only place in the application where a model ID appears: business
- * logic asks for a step, never a model. Every step uses Opus with its reasoning on, because the product owner puts an
- * accurate brief first (D20). There is no fallback to another model or provider, and Anthropic's server-side refusal
- * fallback stays disabled (D14): a refusal ends as `model_refused`.
+ * Model configuration (Phase 6, task 3; D5, D14, D21). The only place in the application where a model ID appears: business
+ * logic asks for a step, never a model. Every step uses Sonnet 5.6 (D21). There is no fallback to another model or provider,
+ * and Anthropic's server-side refusal fallback stays disabled (D14): a refusal ends as `model_refused`.
  *
- * Opus 5.6 always reasons and rejects a request that turns it off; `effort` sets how much. The settings of the copy, its
+ * Sonnet 5.6 always reasons and rejects a request that turns it off; `effort` sets how much. The settings of the copy, its
  * correction and the targeting are those measured on real products on 2026-12-28.
  */
 
 /** Recorded on every generation attempt. Bump whenever a step's model or settings change. */
-export const MODEL_ROUTING_VERSION = "routing-2026-12-28.opus";
+export const MODEL_ROUTING_VERSION = "routing-2026-12-28.sonnet";
 
 /** The steps business logic may request. */
 export type ModelStep = "copy" | "copy_retry" | "targeting" | "hooks_recovery";
 export const MODEL_STEPS: readonly ModelStep[] = Object.freeze(["copy", "copy_retry", "targeting", "hooks_recovery"]);
 
-export type ModelTier = "opus";
+export type ModelTier = "sonnet";
 
 export interface StepConfig {
   readonly tier: ModelTier;
@@ -27,13 +26,13 @@ export interface StepConfig {
   readonly timeoutMs: number;
 }
 
-const OPUS = "claude-opus-5-6";
+const SONNET = "claude-sonnet-5-6";
 
 export const STEP_CONFIG: Readonly<Record<ModelStep, StepConfig>> = Object.freeze({
-  copy: Object.freeze({ tier: "opus", model: OPUS, maxTokens: 4096, effort: "medium", timeoutMs: 60_000 }),
-  copy_retry: Object.freeze({ tier: "opus", model: OPUS, maxTokens: 4096, effort: "medium", timeoutMs: 60_000 }),
-  targeting: Object.freeze({ tier: "opus", model: OPUS, maxTokens: 4096, effort: "low", timeoutMs: 60_000 }),
-  hooks_recovery: Object.freeze({ tier: "opus", model: OPUS, maxTokens: 4096, effort: "low", timeoutMs: 30_000 }),
+  copy: Object.freeze({ tier: "sonnet", model: SONNET, maxTokens: 4096, effort: "medium", timeoutMs: 60_000 }),
+  copy_retry: Object.freeze({ tier: "sonnet", model: SONNET, maxTokens: 4096, effort: "medium", timeoutMs: 60_000 }),
+  targeting: Object.freeze({ tier: "sonnet", model: SONNET, maxTokens: 4096, effort: "low", timeoutMs: 60_000 }),
+  hooks_recovery: Object.freeze({ tier: "sonnet", model: SONNET, maxTokens: 4096, effort: "low", timeoutMs: 30_000 }),
 });
 
 /**
@@ -49,7 +48,7 @@ export interface ModelPrice {
   readonly cacheRead: number;
 }
 export const MODEL_PRICES: Readonly<Record<string, ModelPrice>> = Object.freeze({
-  [OPUS]: Object.freeze({ input: 4, output: 20, cacheWrite5m: 5, cacheWrite1h: 8, cacheRead: 0.2 }),
+  [SONNET]: Object.freeze({ input: 2, output: 10, cacheWrite5m: 2.5, cacheWrite1h: 4, cacheRead: 0.1 }),
 });
 
 /**

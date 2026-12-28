@@ -97,8 +97,8 @@ it("for a brief, returns the hooks as written, so that one correction covers the
   expect(profile.generation_status).toBe("generated");
 });
 
-/** All three openings are a real moment told as one flow, and what the product does in it comes from the merchant only. */
-const NATURAL = /All three openings must feel like a real moment[\s\S]*The three texts are one flow[\s\S]*it does only what the merchant says/;
+/** All three openings are a real moment told as one flow, nobody in them reviews the product, and what it does comes from the merchant only. */
+const NATURAL = /All three openings must feel like a real moment[\s\S]*The three texts are one flow[\s\S]*never gives a verdict on the product[\s\S]*it does only what the merchant says/;
 
 it("tells the targeting step nothing about the shop's other products, and nothing it does not use (Phase 6, task 10; AI-05)", async () => {
   const product = {

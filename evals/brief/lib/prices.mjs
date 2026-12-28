@@ -1,6 +1,6 @@
 // Pinned Anthropic prices (D12). Read 2026-12-03 from the Claude API reference: Sonnet 5 at $2 input and $10 output per
 // million tokens; prompt-cache writes cost 1.25x input for the 5-minute TTL and 2x for the 1-hour TTL; cache reads 0.1x.
-// Opus 5.6, read 2026-12-28: $4 and $20, the same cache-write multiples, and cache reads at 0.05x.
+// Sonnet 5.6 at $2 and $10, and Opus 5.6 at $4 and $20, read 2026-12-28: the same cache-write multiples, and cache reads at 0.05x.
 // A model missing from this table cannot be called: the spend guard refuses it (fail closed).
 import { INPUT_RESERVATION_FACTOR, INPUT_RESERVATION_PAD_TOKENS } from "../config.mjs";
 
@@ -10,6 +10,7 @@ export const PRICE_TABLE = Object.freeze({
   // US dollars per million tokens. Multiplying by a token count gives micro-dollars directly.
   models: Object.freeze({
     "claude-sonnet-5": Object.freeze({ input: 2.0, output: 10.0, cache_write_5m: 2.5, cache_write_1h: 4.0, cache_read: 0.2 }),
+    "claude-sonnet-5-6": Object.freeze({ input: 2.0, output: 10.0, cache_write_5m: 2.5, cache_write_1h: 4.0, cache_read: 0.1 }),
     "claude-opus-5-6": Object.freeze({ input: 4.0, output: 20.0, cache_write_5m: 5.0, cache_write_1h: 8.0, cache_read: 0.2 }),
   }),
 });

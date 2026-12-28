@@ -121,6 +121,7 @@ const NATURAL_OPENINGS = `All three openings must feel like a real moment that s
 - Show a detail or an identity in what the person does with the product. Nobody announces it.
 - The three texts are one flow: the on-screen text is the thought in that moment, the first line picks that thought up, and both belong to what the camera shows.
 - Write both the way a person talks to a friend, in plain everyday words. No slogans, no lists of features, and nothing like "One bottle, every part of your day".
+- Whoever speaks talks about the moment, and never gives a verdict on the product. "Hang on, where's my pencil?" is a moment. What someone thought of it, how well it did for them, or how they changed their mind about it is a customer's review, even when you invent the person: "I was sure I'd hate it, then it turned out lovely".
 - The scene is yours to imagine, but what the product does in it is not: it does only what the merchant says. Say nothing about what other products are like.`;
 
 /** Every brief pays for each word of it, so it holds only what changes the answer (owner decision D20, 2026-12-28). */

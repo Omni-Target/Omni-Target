@@ -110,7 +110,7 @@ For every check probe with `probe run` and `probe score`. `probe all` also opens
 
 ## Copy without thinking (performance step 3)
 
-Closed: the copy written without hidden thinking failed its evaluation on 2026-12-27. The setting that ran it left with the move to Opus 5.6, which always reasons and rejects a request that turns it off (D20). The comparison still reads the saved runs, and calls no model:
+Closed: the copy written without hidden thinking failed its evaluation on 2026-12-27. The setting that ran it is gone: Sonnet 5.6 always reasons, and rejects a request that turns it off (D21). The comparison still reads the saved runs, and calls no model:
 
 ```sh
 bash evals/brief/bin/eval.sh paired sheets <baseline-run> <candidate-run>   # → .local/paired/<candidate-run>/

@@ -113,14 +113,14 @@ describe("a successful attempt", () => {
     expect(h.rows).toHaveLength(1);
     const row = h.rows[0];
     expect(row).toMatchObject({
-      request_id: h.run.requestId, workspace_id: "ws-1", user_id: "user-1", feature: "copy", step: "copy", attempt: 1, tier: "opus",
+      request_id: h.run.requestId, workspace_id: "ws-1", user_id: "user-1", feature: "copy", step: "copy", attempt: 1, tier: "sonnet",
       model_requested: STEP_CONFIG.copy.model, model: STEP_CONFIG.copy.model, routing_version: MODEL_ROUTING_VERSION, price_version: PRICE_VERSION,
       input_tokens: 1000, output_tokens: 500, cache_creation_input_tokens: 200, cache_read_input_tokens: 3000, total_tokens: 4700,
       latency_ms: 8_250, stop_reason: "end_turn", outcome: "ok", failed_rule_ids: null,
     });
     expect(row.prompt_version).toMatch(/^sha256:[0-9a-f]{16}$/);
-    // 1000×$4 + 200×$8 (unsplit cache write, priced at the 1-hour rate) + 3000×$0.2 + 500×$20, per million tokens.
-    expect(row.cost_usd).toBeCloseTo(0.0162, 6);
+    // 1000×$2 + 200×$4 (unsplit cache write, priced at the 1-hour rate) + 3000×$0.1 + 500×$10, per million tokens.
+    expect(row.cost_usd).toBeCloseTo(0.0081, 6);
     expect(JSON.stringify(row)).not.toContain(SECRET_PRODUCT_TEXT);
     expect(JSON.stringify(row)).not.toContain("You write ad copy");
     expect(h.run.attempts).toEqual([{ step: "copy", attempt: 1, model: STEP_CONFIG.copy.model, outcome: "ok", latencyMs: 8_250, costUsd: row.cost_usd }]);
