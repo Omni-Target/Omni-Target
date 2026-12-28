@@ -151,11 +151,22 @@ export interface BriefEconomicsText extends BudgetPlanText {
 /** Reasons that mean a loss: on the order itself, or because an ad costs more for each sale than the sale leaves. */
 const LOSS_REASONS: readonly string[] = ["NEGATIVE_CONTRIBUTION_MARGIN", "CPA_ABOVE_BREAK_EVEN", "CPA_ABOVE_ORDER_VALUE"];
 
-function lossWarning(e: BriefEconomics): BriefEconomicsText["warning"] {
+/** What the evidence says when it points to a loss, or null. */
+function expectedLoss(e: BriefEconomics): string | null {
   const why = new Set([...(e.reasons ?? []), ...(e.recommendation?.performance?.reasons ?? [])].filter((r) => LOSS_REASONS.includes(r.code)).map((r) => r.text));
   if (e.verdict !== "DO_NOT_LAUNCH" && why.size === 0) return null;
-  return { title: "Warning: this product is likely to lose money",
-    text: ["Based on all the evidence we have so far, advertising this product is likely to lose you money and not make a profit.", ...why, "The brief is still yours to use: whether to advertise is your decision."].join(" ") };
+  return ["Based on all the evidence we have so far, advertising this product is likely to lose you money and not make a profit.", ...why].join(" ");
+}
+
+function lossWarning(e: BriefEconomics): BriefEconomicsText["warning"] {
+  const evidence = expectedLoss(e);
+  return evidence === null ? null : { title: "Warning: this product is likely to lose money", text: `${evidence} The brief is still yours to use: whether to advertise is your decision.` };
+}
+
+/** The same warning before the brief is written, so the merchant can decide before a credit is used (owner decision 2026-12-28). */
+export function lossNotice(e: BriefEconomics): string | null {
+  const evidence = expectedLoss(e);
+  return evidence === null ? null : `${evidence} You can still have the brief: the decision is yours. No credit was charged.`;
 }
 
 const LIKELY_LOSS = "Not recommended: likely to lose money";

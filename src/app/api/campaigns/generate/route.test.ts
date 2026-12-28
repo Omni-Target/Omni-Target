@@ -1589,20 +1589,47 @@ describe("only a product Phases 4 and 5 allow is written for (owner decisions 20
     expect(prompt).not.toMatch(/9,?100|INSUFFICIENT|leaves something for advertising/);
   });
 
-  it("a product that is expected to lose money is written, saved and charged once too: the brief keeps the verdict that warns the merchant, and the writer is not steered by it", async () => {
+  describe("a product that is expected to lose money", () => {
     const reasons = [{ code: "NEGATIVE_CONTRIBUTION_MARGIN", text: "Each order loses money before any advertising: variable costs exceed net revenue." }];
     const recommendation = { type: "profitability_aware", costs_complete: true, missing_costs: [], price: 10000, target_country: "NG", plan: null, performance: null, progress: null };
-    runs.economics = async () => ({ ...ECONOMICS, verdict: "DO_NOT_LAUNCH", reasons, recommendation, unit: { ...ECONOMICS.unit, contribution: -900, break_even_cpa: 0, target_cpa: 0 },
-      budget: { ...ECONOMICS.budget, status: "zero", kind: null, test_budget: 0, daily_budget: 0 } });
-    runs.assessment = async () => ({ ...ASSESSMENT, verdict: "DO_NOT_LAUNCH", readiness: { ...ASSESSMENT.readiness, status: "NEEDS_ATTENTION", checks: [{ key: "economics", label: "Economics", status: "attention", blocking: false, evidence: "Likely to lose money.", fix: null }] } });
-    const result = await generate([GOOD_COPY, TARGETING]);
-    expect(result.status).toBe(200);
-    expect(commit).toHaveBeenCalledTimes(1);
-    expect(commit.mock.calls[0][0].p_context.economics).toMatchObject({ verdict: "DO_NOT_LAUNCH", reasons, recommendation });
-    expect(records.rows.map((row) => row.step)).toContain("final_read");
-    const prompt = promptOf(model.calls[0]);
-    expect(prompt).toContain("Write the ad as you would for any other product.");
-    expect(prompt).not.toMatch(/loses money|Not recommended|leaves something for advertising/);
+    const asked = { requestId: REQUEST_ID, brandName: "KASA", productId: PRODUCT_ID };
+    beforeEach(() => {
+      runs.economics = async () => ({ ...ECONOMICS, verdict: "DO_NOT_LAUNCH", reasons, recommendation, unit: { ...ECONOMICS.unit, contribution: -900, break_even_cpa: 0, target_cpa: 0 },
+        budget: { ...ECONOMICS.budget, status: "zero", kind: null, test_budget: 0, daily_budget: 0 } });
+      runs.assessment = async () => ({ ...ASSESSMENT, verdict: "DO_NOT_LAUNCH", readiness: { ...ASSESSMENT.readiness, status: "NEEDS_ATTENTION", checks: [{ key: "economics", label: "Economics", status: "attention", blocking: false, evidence: "Likely to lose money.", fix: null }] } });
+    });
+
+    it("the merchant is told so first: no model is called and nothing is saved or charged until they go on", async () => {
+      for (const body of [asked, { ...asked, expectedLossAccepted: false }]) {
+        const result = await generate([GOOD_COPY, TARGETING], body);
+        expectRefused(result, "expected_loss", 409);
+        for (const words of ["likely to lose you money and not make a profit", reasons[0].text, "the decision is yours"]) expect(result.body.message).toContain(words);
+      }
+    });
+
+    it("once they go on, it is written, read, saved and charged once like any other: the brief keeps the verdict that warns them, and the writer is not steered by it", async () => {
+      const result = await generate([GOOD_COPY, TARGETING], { ...asked, expectedLossAccepted: true });
+      expect(result.status).toBe(200);
+      expect(commit).toHaveBeenCalledTimes(1);
+      expect(commit.mock.calls[0][0].p_context.economics).toMatchObject({ verdict: "DO_NOT_LAUNCH", reasons, recommendation });
+      expect(records.rows.map((row) => row.step)).toContain("final_read");
+      const prompt = promptOf(model.calls[0]);
+      expect(prompt).toContain("Write the ad as you would for any other product.");
+      expect(prompt).not.toMatch(/loses money|Not recommended|leaves something for advertising/);
+    });
+
+    it("a free variation is not asked about again", async () => {
+      const captured = storedPackage();
+      mirror.stored.mockImplementation(async () => parseStoredPackage(captured.canonical));
+      campaigns.campaign = { id: CAMPAIGN_ID, product_name: PRODUCT, product_description: DESCRIPTION, product_price: "10000.00", campaign_goal: "Drive Website Sales" };
+      campaigns.versions = [{ attempt_number: 1, evidence_package_sha256: captured.sha256, brief_data: { productName: PRODUCT, merchantDescription: null, evidencePackage: { sha256: captured.sha256 } } }];
+      expect((await generate([GOOD_COPY, TARGETING], variation())).status).toBe(200);
+    });
+  });
+
+  it("going on changes nothing for a product that is refused", async () => {
+    verdict("BLOCKED");
+    expectRefused(await generate([GOOD_COPY, TARGETING], { requestId: REQUEST_ID, brandName: "KASA", productId: PRODUCT_ID, expectedLossAccepted: true }), "product_not_eligible", 422);
   });
 
   it("the verdict stops it whatever the readiness says, or while the readiness is missing", async () => {
@@ -1892,7 +1919,7 @@ describe("what a brief reads is started together, once, and only for its own wor
     expect(early.given.assessment).toBe(early.given.economics);
   });
 
-  it("asks whether the request was answered before without waiting for the store, and a repeat is still the same request without its ID", async () => {
+  it("asks whether the request was answered before without waiting for the store, and a repeat is still the same request without its ID or the merchant's go-ahead", async () => {
     const release = held(preflight.insights);
     const done = generate([]);
     await settle();
@@ -1903,10 +1930,12 @@ describe("what a brief reads is started together, once, and only for its own wor
     const other = "2f6a1c3e-6b8f-4c1d-9a7e-0d1f2a3b4c5e";
     await generate([], { requestId: other, brandName: "KASA", productId: PRODUCT_ID });
     await generate([], { requestId: other, brandName: "KASA", productId: PRODUCT_ID, tonePreference: "Playful" });
+    await generate([], { requestId: other, brandName: "KASA", productId: PRODUCT_ID, expectedLossAccepted: true });
     const asked = preflight.receipt.mock.calls;
-    expect(asked.map(([tenant, id]) => [tenant, id])).toEqual([REQUEST_ID, other, other].map((id) => [{ userId: "user_test", workspaceId: WORKSPACE }, id]));
+    expect(asked.map(([tenant, id]) => [tenant, id])).toEqual([REQUEST_ID, other, other, other].map((id) => [{ userId: "user_test", workspaceId: WORKSPACE }, id]));
     expect(asked[1][2]).toBe(asked[0][2]);
     expect(asked[2][2]).not.toBe(asked[0][2]);
+    expect(asked[3][2]).toBe(asked[0][2]);
   });
 
   it("begins nothing for a request over its limit, and nothing about a product for a request without a shop", async () => {

@@ -112,7 +112,7 @@ const required = (name: string) => {
 function failureCategory(status: number, error: string | null, context: CaseContext, code: string | null = null) {
   if (status === 200) return "accepted";
   if (status === 400 && error === "invalid_request") return "request_refused";
-  if (code === "product_not_found" || code === "product_not_eligible" || code === "eligibility_unavailable") return code;
+  if (code === "product_not_found" || code === "product_not_eligible" || code === "eligibility_unavailable" || code === "expected_loss") return code;
   const attempts = context.attempts;
   if (attempts.some((attempt) => attempt.outcome === "refused")) return "spend_guard_refused";
   if (attempts.some((attempt) => attempt.stop_reason === "refusal")) return "model_refusal";

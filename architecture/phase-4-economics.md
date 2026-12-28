@@ -1469,6 +1469,7 @@ An entered 0, "Doesn't apply" and a blank stay three different answers. A blank 
 
 **The warning of a loss.** The merchant has the final say, so a product that is expected to lose money still gets its brief. Its budget section opens with a warning, before anything else:
 - **When:** the verdict is `DO_NOT_LAUNCH`, or the recorded reasons say that an order loses money before any ads, or that an ad costs more for each sale than a sale can pay for. That covers a product whose costs are partly unknown.
+- **Before the brief is written** the merchant reads the same evidence in a short notice, and chooses "Write the brief anyway" or goes back. No model has been called and no credit used by then. The server asks, so the one-click launch is covered too: the generate route answers `expected_loss` (409) until the request carries `expectedLossAccepted`. The answer is not remembered: the next new brief asks again. A free variation does not ask.
 - **What it says:** on all the evidence so far, advertising the product is likely to lose money and not make a profit; which evidence; and that the decision is the merchant's.
 - **The budget:** none is recommended for `DO_NOT_LAUNCH`. The engine still records zero. A running campaign keeps its own advice, usually to pause.
 - **The writer** is told that the merchant decides, and to write the ad as for any other product. The loss never reaches the ad.

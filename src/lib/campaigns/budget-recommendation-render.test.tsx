@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { BudgetPlanner } from "@/components/campaigns/budget-planner";
 import type { AiInsights, GeneratedCopy, StoreInsights } from "@/components/campaigns/types";
 import type { BriefAssessment } from "@/lib/brief-assessment";
-import { describeBriefEconomics, parseBriefEconomics, type BriefEconomics } from "@/lib/brief-economics";
+import { describeBriefEconomics, lossNotice, parseBriefEconomics, type BriefEconomics } from "@/lib/brief-economics";
 import { buildBriefHTML } from "@/lib/brief-html-template";
 import { parseBriefPdfParams } from "@/lib/brief-pdf-schema";
 import type { AdFigures, BriefRecommendation } from "@/lib/budget-recommendation";
@@ -109,7 +109,12 @@ describe("the three types, wherever the merchant sees a budget", () => {
     expect(html).toContain("Do not raise the budget while this product is likely to lose money.");
     expect(html).toContain("Orders coming in do not mean this product makes money.");
     expect(html).not.toMatch(/increase your daily budget gradually|Break-even ceiling/);
-    for (const [, economics] of CASES) for (const shown of Object.values(await everywhere(economics))) expect(shown).not.toContain("likely to lose");
+    // Before the brief is written the merchant reads the same evidence. Every other product shows neither.
+    expect(lossNotice(LOSING)).toBe(said.replace("The brief is still yours to use: whether to advertise is your decision.", "You can still have the brief: the decision is yours. No credit was charged."));
+    for (const [, economics] of CASES) {
+      expect(lossNotice(economics)).toBeNull();
+      for (const shown of Object.values(await everywhere(economics))) expect(shown).not.toContain("likely to lose");
+    }
   });
 
   it("a product that is not ready to advertise has its amounts held, whatever the type", async () => {

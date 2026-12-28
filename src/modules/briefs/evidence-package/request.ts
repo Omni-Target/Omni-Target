@@ -32,6 +32,8 @@ export const GenerateBriefRequest = z.strictObject({
   imageUrl: text(2_048).nullable().optional(),
   mediaUrl: text(2_048).nullable().optional(),
   isRegeneration: z.boolean().optional(),
+  /** The merchant was told that advertising the product is likely to lose money, and asked for the brief anyway. */
+  expectedLossAccepted: z.boolean().optional(),
   campaignId: z.string().regex(UUID).nullable().optional(),
 }).superRefine((request, ctx) => {
   if (request.isRegeneration) {
