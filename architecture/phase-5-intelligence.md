@@ -6,7 +6,7 @@ Authorised 2026-11-25, to begin once Phase 4 closed (closed 2026-11-25; policy v
 
 - All work on `staging`; every PR targets `staging`; nothing on `main`, production data, credentials, configuration or deployments. New production requirements go on the release checklist.
 - **The Phase 4 economics engine is the financial authority.** Phase 5 never overrides `DO_NOT_LAUNCH`, `BLOCKED` or `INSUFFICIENT_DATA`, never produces a budget, and can only add restrictions (never remove one).
-- **Changed 2026-12-28 (Phase 6, D22):** the verdict `INSUFFICIENT_DATA` stands, but it no longer means "not ready" when only costs, rates or history are missing. Nor does `DO_NOT_LAUNCH`: the merchant is warned of the expected loss, and decides. Such a product needs attention, can be advertised, and gets the guidance below. Without a price or a store currency, or with `BLOCKED`, it is still `NOT_READY`. Readiness rules version 3, assessment version 2. Records made under the earlier versions recompute under them. Where the rest of this document says "GO and PILOT only", read "products that may be advertised".
+- **Changed 2026-12-28 (Phase 6, D22):** the verdict `INSUFFICIENT_DATA` stands, but it no longer means "not ready" when only costs, rates or history are missing. Nor does `DO_NOT_LAUNCH`: the merchant is warned of the expected loss, and decides. Such a product needs attention, can be advertised, and gets the guidance below. Without a price or a store currency, or with `BLOCKED`, it is still `NOT_READY`. Readiness rules version 3, assessment version 2 (now 4 and 3; see Task 6). Records made under the earlier versions recompute under them. Where the rest of this document says "GO and PILOT only", read "products that may be advertised".
 - No Meta campaign publishing, no advertising spend, no direct campaign creation.
 - Deterministic, versioned rules. The AI writes copy from an evidence package; it never decides a location, an interest, a channel or a figure.
 - Task-by-task PRs with Verify and Database CI.
@@ -67,7 +67,7 @@ Per product, each check is `pass`, `attention`, `fail` or `unknown`, with eviden
 
 | Check | From |
 |---|---|
-| Active, published to the online store, with a product page | products (status, `online_store_url`, `published_at`) |
+| Active, published to the online store, with a product page that opens | products (status, `online_store_url`, `published_at`); since 2026-12-29 a visit to the page |
 | Images, description, category | Phase 3 quality flags |
 | Price and compare-at price consistent | quality flags |
 | Ships to the target market | market serviceability |
@@ -269,6 +269,23 @@ Every result states its scope and the number of orders it rests on, as verified 
 **Tests:** 5 unit tests: ready; each blocking failure; the economics verdict quoted, with a property check; attention items; unknown evidence. The live check comes with task 8, which assembles the inputs for real products.
 
 **Version 2 (task 8):** the live check found product pages Shopify was never asked about, and published products without a page address, failing the product-page check. A page never read is now unknown, and a published product without an address needs attention (see Task 8).
+
+**Version 4 (2026-12-29; assessment version 3; no migration):** whether shoppers can open the product's page is found out by opening it (`storefront.ts`).
+
+- **Why:** the first gated brief said "Ready to advertise" for a product whose store asks visitors for a password. A missing page address does not prove a password: Shopify gives none for other reasons too.
+- **How:** one request for the page's headers, to the store's own public address and with no credentials, made while the other reads run. It gives up after 5 seconds and never fails the assessment.
+- **The three answers:**
+
+| The visit | Product page | What the merchant reads |
+|---|---|---|
+| Ends on a product page | Pass | As before |
+| Is sent to Shopify's password page | Fails, and stops the launch | "Not ready to launch": do not publish an ad until the password is removed |
+| Anything else: refused, timed out, not found, or sent to another page | Not known | "Check the product page before you launch": Omnitarget could not confirm that shoppers can open it |
+
+- **What it does not stop:** the brief, its budget and its credit. The status stays `NEEDS_ATTENTION`, so the brief gate and the database's rule on held budgets are unchanged. `launch` (`blocked` or `unconfirmed`) carries the consequence.
+- **The writer is not told.** A store that is not open yet is no reason for a different ad.
+- An inactive or unpublished product is still `NOT_READY`, and its page is judged as before.
+- **Why not Shopify's own password setting:** the Admin API has one (`onlineStore.passwordProtection`). Its documentation names no scope, and a new scope would make every store reconnect.
 
 ### Task 7: Meta interest research (2026-11-30; migration 0063)
 

@@ -17,7 +17,7 @@ import { OMISSIONS_HEADING } from "@/lib/brief-omissions";
 import { META_CHECKS_HEADING } from "@/lib/meta-confirmation";
 import { computeBudgetPlan, describeBudgetPlan, type BudgetPlan } from "@/lib/budget-plan";
 import { describeBriefEconomics, type BriefEconomics } from "@/lib/brief-economics";
-import { assessmentTextLines, holdBudgetText, type BriefAssessment } from "@/lib/brief-assessment";
+import { assessmentTextLines, describeEventTracking, holdBudgetText, type BriefAssessment } from "@/lib/brief-assessment";
 
 /**
  * The merchant's maximum test budget for this brief (S0.6). Same inputs →
@@ -537,6 +537,7 @@ export function buildBriefText({
 
   const isGateway = gatewayInsight?.currentProductClassification === "Gateway";
   const productDecision = gatewayInsight?.productDecision;
+  const tracking = describeEventTracking(guidance.optimization_event, assessment);
 
   const productRoleSection = productDecision
     ? (() => {
@@ -614,6 +615,7 @@ export function buildBriefText({
     `Campaign Type: ${guidance.campaign_type}`,
     `Optimization Event: ${guidance.optimization_event}`,
     `Optimization Strategy: ${guidance.optimization_reasoning}`,
+    `${tracking.label}. ${tracking.text}`,
     `AI-Suggested Age (not customer data): ${guidance.seed_audience_suggestions?.age_min ?? 25} — ${guidance.seed_audience_suggestions?.age_max ?? 44}`,
     `AI-Suggested Gender (not customer data): ${guidance.seed_audience_suggestions?.gender ?? "All"}`,
     // Phase 5: a brief with a recorded assessment shows only its located buyers, channels and Meta-confirmed interests.

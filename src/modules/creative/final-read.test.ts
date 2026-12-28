@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { claimEvidenceFromSnapshot } from "@/modules/briefs/evidence-package/claim-evidence";
-import { FINAL_READ_CONTRACT, FINAL_READ_SYSTEM, finalReadRequest, flaggedBy, isFlagged, type Finding } from "./final-read";
+import { FIT_LINE, TSHIRT_COPY, TSHIRT_FACTS, TSHIRT_FIT, TSHIRT_TITLE, WAISTBAND_SENTENCE } from "./__fixtures__/tshirt";
+import { FINAL_READ_CONTRACT, FINAL_READ_SYSTEM, finalReadRequest, flaggedBy, isFlagged, PHOTO_READ_CONTRACT, PHOTO_READ_SYSTEM, type Finding } from "./final-read";
 
 /** The final read (D21): the model points at lines, and this code decides what that does. */
 const evidence = claimEvidenceFromSnapshot({ title: "Ember Oak Desk", brandName: "Ember", description: "Handmade. Solid oak construction. Two drawers slide on wooden runners.", siblingTitles: [] });
@@ -58,7 +59,51 @@ describe("what a finding does", () => {
   });
 });
 
+describe("the T-shirt whose first sentence was not true (2026-12-28)", () => {
+  const shop = (...said: string[]) => claimEvidenceFromSnapshot({ title: TSHIRT_TITLE, brandName: "Omni Dev", description: said.join(" "), siblingTitles: [] });
+  const AD = (["headline", "primaryText", "description"] as const).map((field) => ({ field, text: TSHIRT_COPY[field] }));
+  const readTee = (said: ReturnType<typeof shop>, ...changes: Array<Partial<Finding>>) => flaggedBy(changes.map(finding), AD, said);
+  const REST = ["The Cotton Jersey T Shirt hugs the body in stretchy, lightweight cotton with an incredibly soft feel.", "Picture it with your favorite trousers, then find your size in S, M or L."];
+
+  it.each(["contradicts_photo", "not_in_shop_text"] as const)("the waistband sentence goes, and only that one, when it is reported as %s", (kind) => {
+    const { flagged, doubts } = readTee(shop(TSHIRT_FACTS, TSHIRT_FIT), { quote: "Your tee meets your waistband", kind });
+    expect(doubts).toEqual([]);
+    expect(flagged).toMatchObject([{ field: "primaryText", kind, category: "statement" }]);
+    expect([WAISTBAND_SENTENCE, ...REST].filter((sentence) => !isFlagged(flagged[0], sentence))).toEqual(REST);
+  });
+
+  it("the photo never takes out what the merchant says in those words, nor what the reader is not certain of", () => {
+    for (const change of [{ quote: "hits below the natural waist" }, { quote: "Your tee meets your waistband", certain: "no" as const }]) {
+      expect(readTee(shop(TSHIRT_FACTS), { kind: "contradicts_photo", ...change })).toMatchObject({ flagged: [], doubts: [{}] });
+    }
+  });
+
+  it("\"fits true to size\" goes when only the sizes suggest it, and stays when the merchant says it", () => {
+    const fit = { line: "description", quote: "the tee fits true to size", why: "Only the sizes on sale are given." };
+    const { flagged } = readTee(shop(TSHIRT_FACTS, "Sizes: S, M, L."), fit);
+    expect(flagged).toMatchObject([{ field: "description", kind: "not_in_shop_text" }]);
+    expect(isFlagged(flagged[0], FIT_LINE)).toBe(true);
+    expect(readTee(shop(TSHIRT_FACTS, TSHIRT_FIT), { ...fit, quote: "fits true to size" })).toMatchObject({ flagged: [], doubts: [{ line: "description" }] });
+  });
+});
+
 describe("what the reader is asked", () => {
+  it("is told about the photo only when it has one: the rest of its instructions are the same, word for word", () => {
+    const start = PHOTO_READ_SYSTEM.indexOf("THE PRODUCT'S PHOTO");
+    const end = PHOTO_READ_SYSTEM.indexOf("THE RULES THE WRITER WAS GIVEN");
+    expect(PHOTO_READ_SYSTEM.slice(0, start) + PHOTO_READ_SYSTEM.slice(end)).toBe(FINAL_READ_SYSTEM);
+    expect(FINAL_READ_SYSTEM).not.toMatch(/photo/i);
+    // It can show a line to be wrong, and never supports one.
+    for (const rule of ["The photo never supports a line", "is still not_in_shop_text", "the merchant's words stand"]) expect(PHOTO_READ_SYSTEM).toContain(rule);
+    // Without a photo there is no such finding to give.
+    const contradiction = { findings: [finding({ kind: "contradicts_photo" })] };
+    expect([PHOTO_READ_CONTRACT.check(contradiction).ok, FINAL_READ_CONTRACT.check(contradiction).ok]).toEqual([true, false]);
+  });
+
+  it("is told that a fit is a fact like any other, and that sizes on sale do not give one", () => {
+    expect(FINAL_READ_SYSTEM).toContain("that a product is sold in several sizes does not say how it fits");
+  });
+
   it("shows what the merchant says and every line of the ad by its ID, and no empty one", () => {
     const request = finalReadRequest("Product: Ember Oak Desk", { ...evidence, merchant: [...evidence.merchant, { source: "notes", text: "Our best desk yet.", id: "n", key: null }] }, LINES);
     expect(request).toContain("Product: Ember Oak Desk");

@@ -29,6 +29,8 @@ export interface BriefInterest {
 /** Where advertising policy lets the product be advertised: everywhere but these countries, or in these only (OT-ONEOFF-01). */
 export interface BriefLocationScope { mode: "all_except" | "allowed_only"; countries: string[] }
 
+export type BriefLaunch = "blocked" | "unconfirmed";
+
 export interface BriefAssessment {
   version: typeof BRIEF_ASSESSMENT_VERSION;
   status: "assessed" | "unavailable";
@@ -42,7 +44,9 @@ export interface BriefAssessment {
   economics_run_id?: string;
   verdict?: BriefVerdict;
   market?: { status: "serviced" | "not_serviced" | "unknown"; target_country: string | null; explanation: string } | null;
-  readiness?: { status: "READY" | "NEEDS_ATTENTION" | "NOT_READY"; holds_budget: boolean; explanation: string; checks: BriefReadinessCheck[] };
+  readiness?: { status: "READY" | "NEEDS_ATTENTION" | "NOT_READY"; holds_budget: boolean; explanation: string; checks: BriefReadinessCheck[];
+    /** The page an ad would lead to: shoppers cannot open it, or nobody confirmed that they can. The brief itself goes on. */
+    launch?: BriefLaunch };
   guidance?: {
     given: boolean;
     reason: string | null;
@@ -162,7 +166,8 @@ export function parseBriefAssessment(value: unknown): BriefAssessment | null {
     market: m ? { status: oneOf(m.status, ["serviced", "not_serviced", "unknown"] as const, "unknown"), target_country: country(m.target_country),
       explanation: text(m.explanation, 600) } : null,
     readiness: {
-      status, holds_budget: status === "NOT_READY" && r?.holds_budget === true, explanation: text(r?.explanation, 600),
+      status, holds_budget: status === "NOT_READY" && r?.holds_budget === true,
+      ...(status !== "NOT_READY" && (r?.launch === "blocked" || r?.launch === "unconfirmed") ? { launch: r.launch } : {}), explanation: text(r?.explanation, 600),
       checks: arr(r?.checks, 12).map((x) => {
         const c = obj(x);
         return c && typeof c.label === "string" ? { key: text(c.key, 40), label: text(c.label, 80),
@@ -187,6 +192,15 @@ const UNAVAILABLE_TEXT: Record<AssessmentUnavailableReason, string> = {
   assessment_error: "The product could not be assessed just now. No locations, channels or interests are suggested until it is.",
 };
 const READINESS_LABELS = { READY: "Ready to advertise", NEEDS_ATTENTION: "Ready to advertise, with things to improve", NOT_READY: "Not ready to advertise" } as const;
+/** Before what the merchant can improve comes whether anybody can open the page the ad leads to. */
+const LAUNCH_LABELS: Record<BriefLaunch, string> = { blocked: "Not ready to launch", unconfirmed: "Check the product page before you launch" };
+const readinessLabel = (status: keyof typeof READINESS_LABELS, verdict: BriefVerdict | undefined) =>
+  (status !== "NOT_READY" && verdict === "DO_NOT_LAUNCH" ? "Can be advertised, but likely to lose money" : READINESS_LABELS[status]);
+/**
+ * The readiness as the writer reads it. Whether the store is open yet is for the merchant: it is no reason to write a weaker or a
+ * different ad, so it is not mentioned here.
+ */
+export const readinessForWriter = (a: BriefAssessment): string | null => (a.status === "assessed" && a.readiness ? readinessLabel(a.readiness.status, a.verdict) : null);
 const CHECK_LABELS: Record<ReadinessCheckStatus, string> = { pass: "Pass", attention: "Needs attention", fail: "Fails", unknown: "Not known" };
 const SEED_SOURCES: Record<string, string> = { category: "Shopify category", product_type: "product type", specification: "specification", title: "title",
   hypothesis: "AI hypothesis" };
@@ -198,8 +212,8 @@ export interface BriefAssessmentText {
   available: boolean;
   /** Why nothing is assessed, or why no guidance is given. */
   note: string | null;
-  readiness: { status: "READY" | "NEEDS_ATTENTION" | "NOT_READY"; label: string; explanation: string;
-    checks: Array<{ label: string; status: ReadinessCheckStatus; status_label: string; evidence: string; fix: string | null; blocking: boolean }> } | null;
+  readiness: { status: "READY" | "NEEDS_ATTENTION" | "NOT_READY"; launch: BriefLaunch | null; label: string; explanation: string;
+    checks: Array<{ key: string; label: string; status: ReadinessCheckStatus; status_label: string; evidence: string; fix: string | null; blocking: boolean }> } | null;
   market: string | null;
   locations: { heading: string; places: string[]; explanation: string } | null;
   cross_border: string[];
@@ -230,8 +244,9 @@ export function describeBriefAssessment(a: BriefAssessment): BriefAssessmentText
   return {
     available: true,
     note: g?.given ? null : withLimit(g?.reason ?? null),
-    readiness: { status: r.status, label: r.status !== "NOT_READY" && a.verdict === "DO_NOT_LAUNCH" ? "Can be advertised, but likely to lose money" : READINESS_LABELS[r.status], explanation: r.explanation,
-      checks: r.checks.map((c) => ({ label: c.label, status: c.status, status_label: CHECK_LABELS[c.status], evidence: c.evidence, fix: c.fix, blocking: c.blocking })) },
+    readiness: { status: r.status, launch: r.launch ?? null, label: r.launch ? LAUNCH_LABELS[r.launch] : readinessLabel(r.status, a.verdict), explanation: r.explanation,
+      checks: r.checks.map((c) => ({ key: c.key, label: c.label, status: c.status,
+        status_label: c.status === "fail" && !c.blocking ? "Stops the launch" : CHECK_LABELS[c.status], evidence: c.evidence, fix: c.fix, blocking: c.blocking })) },
     market: a.market?.explanation || null,
     locations: geo ? {
       heading: `Where buyers are in ${countryName(geo.target_country)}`,
@@ -270,6 +285,23 @@ export function holdBudgetText<T extends BudgetPlanText>(budget: T, a: BriefAsse
   const blocking = (a!.readiness?.checks ?? []).filter((c) => c.blocking);
   return { ...budget, heading: "Budget held: not ready to advertise", daily: "Held", total: "Held", duration: "Not set",
     explanation: `${blocking.map((c) => `${c.label}: ${c.evidence}`).join(" ")} No amount is shown until this is fixed. The economics are unchanged.`.trim() };
+}
+
+/**
+ * What a brief says beside the event it aims for. The goal is Omnitarget's choice; whether Meta receives that event is a fact
+ * about the store, and Omnitarget has never checked it with Meta. A connection, or the merchant's own word, is said as just that.
+ */
+export function describeEventTracking(event: string, a: BriefAssessment | null | undefined): { label: string; text: string } {
+  const name = event === "AddToCart" ? "Add to Cart" : event === "InitiateCheckout" ? "Initiate Checkout" : event;
+  const check = `Check in Meta Events Manager that the ${name} event is active and receiving recent website events before you publish.`;
+  const tracking = event === "Purchase" && a?.status === "assessed" ? a.readiness?.checks.find((one) => one.key === "tracking") : undefined;
+  if (tracking?.status === "pass") {
+    return { label: "Purchase tracking: set up, not checked with Meta", text: `${tracking.evidence} Omnitarget has not checked that Meta receives these events. ${check}` };
+  }
+  return {
+    label: `${name} tracking: not confirmed`,
+    text: `${name} is the goal chosen for this campaign, not proof that it is being measured. ${tracking ? `${tracking.evidence} ` : ""}Until Meta receives the event, it cannot aim for it or report it. ${check}`,
+  };
 }
 
 /** Plain-text lines for the readiness and guidance sections (the clipboard brief). */

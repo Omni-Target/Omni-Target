@@ -246,7 +246,7 @@ describe("model access goes through one configuration and one gateway (Phase 6, 
 
   it("the creative rules are pure: no model, database, network, clock, randomness or environment (tasks 5 and 6)", () => {
     const creative = files.filter((file) => file.path.startsWith("modules/creative/"));
-    expect(creative.map((file) => file.path).sort()).toEqual(["brand-voice", "claim-rules", "claim-text", "claims", "counting", "cta", "final-read", "meta-wording", "output-schema", "structure"].map((name) => `modules/creative/${name}.ts`));
+    expect(creative.map((file) => file.path).sort()).toEqual(["__fixtures__/tshirt", "brand-voice", "claim-rules", "claim-text", "claims", "counting", "cta", "final-read", "meta-wording", "output-schema", "structure"].map((name) => `modules/creative/${name}.ts`));
     for (const file of creative) {
       expect(imports(file.text).filter((specifier) => !["zod", "@/platform/ai/structured-output"].includes(specifier) && !specifier.startsWith("./")), file.path).toEqual([]);
       expect(withoutComments(file.text), file.path).not.toMatch(/\bDate\b|\bMath\.random\(|\brandomUUID\(|\bprocess\.env\b|\bfetch\(|\bIntl\b/);

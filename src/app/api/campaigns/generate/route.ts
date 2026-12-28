@@ -5,7 +5,7 @@ import { pruneBrief, type BriefRules } from "@/lib/campaigns/brief-repair";
 import { decisionsFor, renderMetaRules, renderNameRule, type BriefContext } from "@/lib/campaigns/brief-context";
 import { paidEligibility } from "@/lib/campaigns/paid-eligibility";
 import { generationOutcome, startTimings, type GenerationTimings } from "@/lib/campaigns/generation-timings";
-import { loadBriefVisuals, UnreadableMediaError } from "@/lib/campaigns/brief-media";
+import { loadBriefVisuals, photoToRead, UnreadableMediaError } from "@/lib/campaigns/brief-media";
 import { startProductReads, startStoreReads } from "@/lib/campaigns/brief-reads";
 import { fetchExchangeRateSnapshot } from "@/lib/exchange-rates";
 import { withDatabaseLimit } from "@/platform/database-limit";
@@ -556,7 +556,7 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
     // One call at most, for the copy and the hooks together. What is still wrong after it is left out; without a usable
     // headline, primary text or hook it throws, and the request ends before the commit. Text is never cut inside a sentence.
     timings.enter("correction");
-    const finished = await finishBrief({ copy: copyCall.output, hooks: wellFormedHooks(recommendations.creative_hooks) }, writing, run);
+    const finished = await finishBrief({ copy: copyCall.output, hooks: wellFormedHooks(recommendations.creative_hooks) }, writing, run, photoToRead(visuals));
 
     // The assessment this brief rests on, and the record of every model call, are written before it is saved. Beside them the
     // same package is assessed again: a product, answer, authorisation or ruleset can change while the models write. The

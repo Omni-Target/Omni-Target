@@ -1,4 +1,4 @@
-import { countryName, describeBriefAssessment, type BriefAssessment } from "@/lib/brief-assessment";
+import { countryName, describeBriefAssessment, readinessForWriter, type BriefAssessment } from "@/lib/brief-assessment";
 import { describeBriefEconomics, type BriefEconomics } from "@/lib/brief-economics";
 import { restrictedTitleWords, type ClaimEvidence } from "@/modules/creative/claims";
 import { renderTone } from "@/modules/creative/brand-voice";
@@ -69,6 +69,7 @@ function roomToAdvertise(budget: BriefEconomics["budget"]): string | null {
 export function decisionsFor(economics: BriefEconomics, assessment: BriefAssessment, complete = true): Decision[] {
   const money = describeBriefEconomics(economics);
   const market = describeBriefAssessment(assessment);
+  const readiness = readinessForWriter(assessment);
   const { geography, channels } = (assessment.guidance?.given && assessment.guidance) || { geography: null, channels: null };
   const open = assessment.readiness?.checks.filter((check) => check.status !== "pass").map((check) => check.label.toLowerCase()) ?? [];
   const target = assessment.market?.target_country ?? null;
@@ -82,7 +83,7 @@ export function decisionsFor(economics: BriefEconomics, assessment: BriefAssessm
       ? `An order pays for its own costs and leaves something for advertising. ${CONFIDENCE[economics.confidence?.economics ?? ""] ?? ""}` : null),
     ...decision("Proof from advertising", ACQUISITION[economics.confidence?.acquisition ?? ""]),
     ...decision("Room to advertise", roomToAdvertise(economics.budget)),
-    ...decision("Readiness", market.readiness && `${market.readiness.label}${open.length ? `: ${open.join(", ")}` : ""}.`),
+    ...decision("Readiness", readiness && `${readiness}${open.length ? `: ${open.join(", ")}` : ""}.`),
     ...decision("Market", assessment.market?.status === "serviced" ? `The store sells and delivers in ${countryName(target)}.`
       : assessment.market?.status === "unknown" ? `Whether the store delivers in ${countryName(target)} is not confirmed.` : null),
     ...decision("Where buyers are", (geography?.cities.length ? geography.cities : geography?.regions ?? []).slice(0, 5).map((place) => place.name).join(", ")),

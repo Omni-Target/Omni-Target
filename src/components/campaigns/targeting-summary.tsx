@@ -4,7 +4,7 @@ import { Alert } from "@/components/ui/alert";
 import { Sparkles, Zap, Target } from "lucide-react";
 import type { AiInsights, StoreInsights } from "./types";
 import { isDomesticCity, getEffectiveStoreCountry, isTier1Market } from "@/lib/market-geography";
-import type { BriefAssessment } from "@/lib/brief-assessment";
+import { describeEventTracking, type BriefAssessment } from "@/lib/brief-assessment";
 import { AssessedTargeting } from "./assessment-panels";
 
 type DisplayLocation = {
@@ -152,6 +152,7 @@ export function TargetingSummary({
     guidance?.optimization_reasoning ??
     aiInsights?.budget?.optimization_event?.reasoning ??
     "Purchase is a sales-goal hypothesis. Confirm that the website event is active in Meta Events Manager before publishing.";
+  const tracking = describeEventTracking(optimizationEvent, assessment);
 
   return (
     <Card className="p-6">
@@ -190,7 +191,7 @@ export function TargetingSummary({
               {optimizationReasoning}
             </p>
             <p className="mt-2 text-[11px] font-medium text-amber-900">
-              Meta event status is unverified. Confirm the selected website event in Events Manager before publishing.
+              <span className="font-semibold">{tracking.label}.</span> {tracking.text}
             </p>
             {recentFunnel && recentFunnel.cart_sessions !== null && recentFunnel.checkout_sessions !== null && recentFunnel.completed_checkout_sessions !== null && (
               <p className="mt-2 text-[11px] text-brand-700/80">

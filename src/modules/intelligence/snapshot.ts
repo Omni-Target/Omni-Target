@@ -15,7 +15,7 @@ export function toBriefAssessment(a: ProductAssessment, assessmentId: string | n
     version: BRIEF_ASSESSMENT_VERSION, status: "assessed", ...(assessmentId ? { assessment_id: assessmentId } : {}), ...(failed.length ? { failed_steps: [...failed] } : {}), product_id: a.product_id, assessed_at: a.assessed_at,
     economics_run_id: a.economics_run_id, verdict: a.verdict,
     market: a.market ? { status: a.market.status, target_country: a.market.target_country, explanation: a.market.explanation } : null,
-    readiness: { status: a.readiness.status, holds_budget: a.readiness.holds_budget, explanation: a.readiness.explanation,
+    readiness: { status: a.readiness.status, holds_budget: a.readiness.holds_budget, ...(a.readiness.launch ? { launch: a.readiness.launch } : {}), explanation: a.readiness.explanation,
       checks: a.readiness.checks.map((c) => ({ key: c.key, label: c.label, status: c.status, blocking: c.blocking, evidence: c.evidence, fix: c.fix })) },
     guidance: {
       given: g.given, reason: g.reason,

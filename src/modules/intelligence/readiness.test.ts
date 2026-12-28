@@ -21,14 +21,60 @@ const SERVICED: MarketServiceability = { rules_version: 1, target_country: "NG",
 const input = (patch: Partial<ReadinessInput> = {}): ReadinessInput => ({
   product: { product_id: 1, status: "active", online_store_url: "https://shop.example/products/board" },
   quality: quality(), market: SERVICED, recommendation: rec(), policies: [{ type: "REFUND_POLICY", title: "Refund policy" }],
-  tracking: { meta_connected: true, pixel_set: true }, ...patch });
+  tracking: { meta_connected: true, pixel_set: true }, storefront: "open", ...patch });
+const pageOf = (r: ReturnType<typeof assessReadiness>) => r.checks.find((c) => c.key === "product_page")!;
+
+describe("version 4: whether shoppers can open the product's page", () => {
+  const PUBLISHED = { product_id: 1, status: "active", online_store_url: null, published_at: "2026-11-01T00:00:00Z", page_read: true };
+  const LISTED = { ...PUBLISHED, online_store_url: "https://shop.example/products/board" };
+
+  it("a storefront behind a password is never called ready: it stops the launch, not the brief or its budget", () => {
+    // The first gated brief's product: published, no page address, and five things that said \"Ready to advertise\".
+    const r = assessReadiness(input({ product: PUBLISHED, storefront: "password", policies: [], tracking: { meta_connected: false, pixel_set: false },
+      recommendation: rec({ ...HEALTHY_80, inputs: { ...COMPLETE_COSTS, ...LIMITS, purchase_event_basis: undefined as unknown as number } }) }));
+    expect(r).toMatchObject({ rules_version: 4, status: "NEEDS_ATTENTION", holds_budget: false, launch: "blocked" });
+    expect(pageOf(r)).toMatchObject({ status: "fail", blocking: false, evidence: expect.stringMatching(/asks visitors for a password/), fix: expect.stringMatching(/remove the password.*before you publish/) });
+    expect(r.explanation).toMatch(/^Do not publish an ad yet: your store asks visitors for a password/);
+    expect(r.explanation).toMatch(/2 other thing\(s\) to improve: refund policy, purchase tracking\.$/);
+    expect(r.explanation).not.toMatch(/ready to advertise/i);
+    // A password set after Shopify last gave an address counts too.
+    expect(assessReadiness(input({ product: LISTED, storefront: "password" }))).toMatchObject({ status: "NEEDS_ATTENTION", launch: "blocked" });
+  });
+
+  it("a page that opened passes, with or without an address from Shopify", () => {
+    for (const product of [LISTED, PUBLISHED, { ...PUBLISHED, published_at: null, page_read: false }]) {
+      const r = assessReadiness(input({ product }));
+      expect(r).toMatchObject({ status: "READY", explanation: "Ready to advertise: every check passes." });
+      expect(r).not.toHaveProperty("launch");
+      expect(pageOf(r).status).toBe("pass");
+    }
+  });
+
+  it("what nobody could open is not confirmed, and never said to be locked, open or ready", () => {
+    for (const [product, storefront] of [[PUBLISHED, "unknown"], [LISTED, "unknown"], [PUBLISHED, undefined], [{ ...PUBLISHED, published_at: null, page_read: false }, "unknown"]] as const) {
+      const r = assessReadiness(input({ product, storefront }));
+      expect(r).toMatchObject({ status: "NEEDS_ATTENTION", holds_budget: false, launch: "unconfirmed" });
+      expect(pageOf(r)).toMatchObject({ status: "unknown", blocking: false });
+      expect(r.explanation).toMatch(/^Check the product's page before you publish an ad: Omnitarget could not confirm that shoppers can open it\.$/);
+    }
+    expect(pageOf(assessReadiness(input({ product: PUBLISHED, storefront: "unknown" }))).evidence).toMatch(/could not confirm.*may be behind a password/);
+  });
+
+  it("says an expected loss as well, and leaves a product that is not ready as it was", () => {
+    const losing = rec({ ...HEALTHY_80, variants: [{ price: 80, cost: 70, units: 100, available: 500 }] });
+    expect(assessReadiness(input({ product: PUBLISHED, storefront: "password", recommendation: losing })).explanation).toMatch(/^Do not publish an ad yet.*also likely to lose money/);
+    const unpublished = assessReadiness(input({ product: { ...PUBLISHED, published_at: null }, storefront: "password" }));
+    expect(unpublished).toMatchObject({ status: "NOT_READY", holds_budget: true, explanation: "Not ready to advertise: product page." });
+    expect(unpublished).not.toHaveProperty("launch");
+  });
+});
 
 describe("product readiness", () => {
   it("version 2: a page Shopify was never asked about is unknown, and a published product without an address needs attention; neither holds", () => {
-    const unread = assessReadiness(input({ product: { product_id: 1, status: "active", online_store_url: null, published_at: null, page_read: false } }));
+    const unread = assessReadiness(input({ product: { product_id: 1, status: "active", online_store_url: null, published_at: null, page_read: false } }), 3);
     expect(unread).toMatchObject({ status: "NEEDS_ATTENTION", holds_budget: false });
     expect(unread.checks.find((c) => c.key === "product_page")).toMatchObject({ status: "unknown", blocking: false, fix: "Refresh the product from Shopify." });
-    const locked = assessReadiness(input({ product: { product_id: 1, status: "active", online_store_url: null, published_at: "2026-11-01T00:00:00Z", page_read: true } }));
+    const locked = assessReadiness(input({ product: { product_id: 1, status: "active", online_store_url: null, published_at: "2026-11-01T00:00:00Z", page_read: true } }), 3);
     expect(locked).toMatchObject({ status: "NEEDS_ATTENTION", holds_budget: false });
     expect(locked.checks.find((c) => c.key === "product_page")).toMatchObject({ status: "attention", evidence: expect.stringMatching(/password-protected/) });
     const unpublished = assessReadiness(input({ product: { product_id: 1, status: "active", online_store_url: null, published_at: null, page_read: true } }));
@@ -74,7 +120,7 @@ describe("product readiness", () => {
   it("version 3: costs that are not known need attention and hold nothing; no price still does, and version 2 reads as it did", () => {
     const missing = input({ recommendation: rec({ ...HEALTHY_80, variants: [{ price: 80, cost: null, units: 100, available: 500 }] }) });
     const r = assessReadiness(missing);
-    expect(r).toMatchObject({ rules_version: 3, status: "NEEDS_ATTENTION", holds_budget: false, explanation: "Ready to advertise, with 1 thing(s) to improve: economics." });
+    expect(r).toMatchObject({ rules_version: 4, status: "NEEDS_ATTENTION", holds_budget: false, explanation: "Ready to advertise, with 1 thing(s) to improve: economics." });
     expect(r.checks[0]).toMatchObject({ key: "economics", status: "attention", blocking: false, evidence: expect.stringMatching(/not known yet.*does not stop you advertising/) });
     expect(assessReadiness(missing, 2)).toMatchObject({ rules_version: 2, status: "NOT_READY", holds_budget: true });
     const priceless = { ...missing.recommendation, reasons: ["PRICE_UNKNOWN", "UNIT_COST_MISSING"] };

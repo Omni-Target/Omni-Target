@@ -1,7 +1,7 @@
 // @vitest-environment node
 import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadBriefVisuals, UnreadableMediaError } from "./brief-media";
+import { loadBriefVisuals, photoToRead, UnreadableMediaError } from "./brief-media";
 import { isVideoUrl, VIDEO_FRAME_PERCENTS, videoFramePath } from "./video-frames";
 
 const HOST = "https://media.example.com";
@@ -103,6 +103,23 @@ describe("a photo", () => {
   it("is not needed", async () => {
     expect(await loadBriefVisuals(null, USER)).toEqual({ kind: "none", blocks: [] });
     expect(host).not.toHaveBeenCalled();
+  });
+});
+
+describe("what the final read sees", () => {
+  it("is the photo the copy step gets, byte for byte, without the mark that would make it dearer", async () => {
+    const photo = await picture(300, 200).jpeg().toBuffer();
+    host.mockImplementation(async () => answer(photo));
+    const visuals = await loadBriefVisuals(`${HOST}/uploads/${USER}/1-pants.jpg`, USER);
+    const [{ source }] = visuals.blocks as unknown as Sent[];
+    expect(photoToRead(visuals)).toEqual({ type: "image", source });
+    expect(host).toHaveBeenCalledTimes(1);
+  });
+
+  it("is nothing without a photo, or for a video; a photo that is not there is an error, never a read without it", () => {
+    expect(photoToRead({ kind: "none", blocks: [] })).toBeNull();
+    expect(photoToRead({ kind: "video", blocks: [{ type: "image", source: { type: "base64", media_type: "image/jpeg", data: "eA==" } }] })).toBeNull();
+    expect(() => photoToRead({ kind: "image", blocks: [] })).toThrow(UnreadableMediaError);
   });
 });
 

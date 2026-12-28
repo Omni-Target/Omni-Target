@@ -17,6 +17,8 @@ const repo = vi.hoisted(() => ({
 }));
 const other = vi.hoisted(() => ({ workspace: vi.fn(), shopKey: vi.fn(), insights: vi.fn(), metaAccess: vi.fn() }));
 const research = vi.hoisted(() => vi.fn());
+const visit = vi.hoisted(() => vi.fn());
+vi.mock("./storefront", () => ({ visitProductPage: visit }));
 vi.mock("./repository", () => repo);
 vi.mock("./interest-research", () => ({ researchProductInterests: research }));
 vi.mock("@/modules/credentials/meta", () => ({ getMetaAccessForShop: other.metaAccess }));
@@ -31,7 +33,7 @@ const RECOMMENDATION: RecordedRecommendation = {
   market: { rules_version: 1, target_country: "NG", status: "serviced", synced_at: null, explanation: "Sold and delivered to NG.",
     checks: { market: { state: "pass", evidence: "Active market Nigeria" }, shipping: { state: "pass", evidence: "Zone Domestic" } } },
 };
-const PAGE = { product: { product_id: 42, status: "active", online_store_url: "https://shop.example/products/mug" }, requires_shipping: true };
+const PAGE = { product: { product_id: 42, status: "active", online_store_url: "https://shop.example/products/mug" }, handle: "mug", requires_shipping: true };
 const place = { orders: 40, with_country: 40, countries: [{ country: "NG", orders: 40 }], regions: [{ country: "NG", province: "Lagos", orders: 25 }], cities: [{ country: "NG", city: "Lagos", orders: 22 }] };
 const GEOGRAPHY: GeographyEvidence = { as_of: "2026-12-27T00:00:00Z", window_days: 365, store: place, products: [{ product_id: 42, category_key: null, category: null, product: place }] };
 const visits = { orders: 40, journey_known: 30, groups: [{ referrer_host: "www.google.com", utm_source: null, utm_medium: null, visit_source: null, source_name: "web", journey_known: true, orders: 30, first_orders: 20 }] };
@@ -61,6 +63,7 @@ beforeEach(() => {
   repo.productInterestEvidence.mockReset().mockResolvedValue({ store_median_price: null, products: [] });
   repo.latestInterestResearch.mockReset().mockResolvedValue([]);
   repo.interestSearchTokens.mockReset().mockResolvedValue([]);
+  visit.mockReset().mockResolvedValue("open");
   other.workspace.mockReset().mockResolvedValue({ status: "active", shop_domain: "kasa.myshopify.com" });
   other.shopKey.mockReset().mockResolvedValue(7);
   other.insights.mockReset().mockResolvedValue(null);
@@ -177,6 +180,34 @@ describe("a failure is never taken for a success", () => {
   });
 });
 
+describe("the product's page, opened as a shopper would (2026-12-29)", () => {
+  const locked = () => {
+    visit.mockResolvedValue("password");
+    repo.productPageFacts.mockResolvedValue({ ...PAGE, product: { ...PAGE.product, online_store_url: null, published_at: "2026-11-01T00:00:00Z", page_read: true } });
+  };
+
+  it("a locked storefront is recorded and told to the merchant, and the brief and its budget go on", async () => {
+    locked();
+    const { early, final } = await assess();
+    expect(visit.mock.calls).toEqual([[{ online_store_url: null, handle: "mug", shopDomain: "kasa.myshopify.com" }]]);
+    expect(describeBriefAssessment(final).readiness).toMatchObject({ status: "NEEDS_ATTENTION", launch: "blocked", label: "Not ready to launch", explanation: expect.stringContaining("Do not publish an ad yet") });
+    expect(paidEligibility(ECONOMICS, early[0])).toEqual({ eligible: true });
+    expect(budgetHeld(final)).toBe(false);
+    // The brief keeps it, and the record holds what the visit found and recomputes from it.
+    expect(parseBriefAssessment(JSON.parse(JSON.stringify(final)))).toEqual(final);
+    const [record] = recorded();
+    expect(record).toMatchObject({ readiness: "NEEDS_ATTENTION", holds_budget: false, inputs: { version: 3, readiness: { storefront: "password" } } });
+    expect(assessmentRecomputes({ inputs: record.inputs, output: record.output })).toBe(true);
+  });
+
+  it("a page that cannot be checked is said to be unconfirmed, and stops nothing", async () => {
+    visit.mockResolvedValue("unknown");
+    const { early, final } = await assess();
+    expect(describeBriefAssessment(final).readiness).toMatchObject({ launch: "unconfirmed", label: "Check the product page before you launch" });
+    expect(paidEligibility(ECONOMICS, early[0])).toEqual({ eligible: true });
+  });
+});
+
 describe("reads a brief has already started (generation performance)", () => {
   const product = { shopKey: 7, shopDomain: "kasa.myshopify.com", productId: 42 };
   const AS_OF = new Date("2026-12-27T10:00:00Z");
@@ -187,7 +218,7 @@ describe("reads a brief has already started (generation performance)", () => {
   it("gives the same assessment from them, and reads nothing a second time: not the workspace, the shop or the store's snapshot", async () => {
     const without = await brief();
     expect([other.workspace, other.shopKey, other.insights].map((read) => read.mock.calls.length)).toEqual([1, 1, 1]);
-    const before = [repo.productPageFacts, repo.shopAssessmentContext, repo.productGeographyEvidence, repo.productChannelEvidence, repo.productInterestEvidence, repo.latestInterestResearch, other.metaAccess];
+    const before = [repo.productPageFacts, repo.shopAssessmentContext, repo.productGeographyEvidence, repo.productChannelEvidence, repo.productInterestEvidence, repo.latestInterestResearch, other.metaAccess, visit];
     for (const mock of [...before, other.workspace, other.shopKey, other.insights]) mock.mockClear();
     const withReads = await brief(start());
     expect(withReads).toEqual({ ...without, assessed_at: AS_OF.toISOString() });

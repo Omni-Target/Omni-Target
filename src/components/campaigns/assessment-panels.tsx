@@ -24,7 +24,7 @@ export function ReadinessCard({ assessment }: { assessment: BriefAssessment }) {
         <Alert variant="neutral">{t.note}</Alert>
       ) : (
         <div className="space-y-3">
-          <Badge variant={READINESS_TONE[t.readiness.status]}>{t.readiness.label}</Badge>
+          <Badge variant={t.readiness.launch === "blocked" ? "danger" : READINESS_TONE[t.readiness.status]}>{t.readiness.label}</Badge>
           <p className="text-sm text-foreground">{t.readiness.explanation}</p>
           {t.market && <p className="text-xs leading-relaxed text-muted-foreground">{t.market}</p>}
           <ul className="space-y-2">

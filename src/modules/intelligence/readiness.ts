@@ -4,7 +4,7 @@ import type { MarketServiceability } from "./serviceability";
 
 /**
  * Product advertising readiness (Phase 5, task 6; architecture/phase-5-intelligence.md, "Readiness"). Whether a product
- * is ready to be advertised, from what earlier phases already establish: the product page, Phase 3's data-quality
+ * is ready to be advertised, from what earlier phases already establish: the product page and whether it opens, Phase 3's data-quality
  * flags, market serviceability (task 3), the economics engine's verdict and stock facts (Phase 4), the shop's policies
  * and purchase tracking. Nothing is re-derived and nothing is guessed.
  *
@@ -20,9 +20,16 @@ import type { MarketServiceability } from "./serviceability";
  *
  * Version 3 (owner decisions 2026-12-28): costs that are not known yet, and an expected loss, no longer make a product not
  * ready. The first stop the profit calculation, not the advert; the second is a warning the merchant weighs. Assessments recorded under version 2 are recomputed under version 2.
+ *
+ * Version 4 (owner decision 2026-12-29): the product's page is opened as a shopper would (storefront.ts). A storefront that asks
+ * visitors for a password fails the check and stops a launch: the product is never called ready. It does not stop the brief or
+ * its budget, which can be prepared before the store opens. A page that nobody could open is not confirmed, and is said to be so.
  */
-export const READINESS_RULES_VERSION = 3;
-export type ReadinessRules = 2 | 3;
+export const READINESS_RULES_VERSION = 4;
+export type ReadinessRules = 2 | 3 | 4;
+
+/** What a visit to the product's page found. "unknown": there was no visit, or it settled nothing. */
+export type StorefrontVisit = "open" | "password" | "unknown";
 
 export type CheckStatus = "pass" | "attention" | "fail" | "unknown";
 export interface ReadinessCheck { key: string; label: string; status: CheckStatus; blocking: boolean; evidence: string; fix: string | null }
@@ -33,6 +40,11 @@ export interface ProductReadiness {
   /** True when a blocking check failed: no amount is to be shown until it is fixed. */
   holds_budget: boolean;
   checks: ReadinessCheck[];
+  /**
+   * Whether an ad may go live, when the page it leads to stands in the way (version 4). "blocked": shoppers cannot open it.
+   * "unconfirmed": nobody knows that they can. Neither stops the brief; a product that is NOT_READY has a stronger answer.
+   */
+  launch?: "blocked" | "unconfirmed";
   explanation: string;
 }
 
@@ -56,6 +68,8 @@ export interface ReadinessInput {
     /** False when the product was read before Omnitarget read product pages (Phase 3 fields): its page is unknown. */
     page_read?: boolean;
   };
+  /** What a visit to the product's page found; absent in an assessment recorded before version 4. */
+  storefront?: StorefrontVisit;
   /** Phase 3 data-quality flags; null when not read. */
   quality: ProductQuality | null;
   market: MarketServiceability | null;
@@ -90,7 +104,18 @@ export function assessReadiness(input: ReadinessInput, rules: ReadinessRules = R
   // 2. A product page to send people to. What was not read is unknown, never failed.
   const active = (product.status ?? "").toLowerCase() === "active";
   const page = (status: CheckStatus, evidence: string, fix: string | null = null) => check("product_page", "Product page", status, evidence, fix, status === "fail");
+  const unpublished = !product.online_store_url && product.page_read !== false && !product.published_at;
+  const visited = rules >= 4 && active && !unpublished;
+  const visit = input.storefront ?? "unknown";
   checks.push(!active ? page("fail", "The product is not active in Shopify.", "Set the product to Active and publish it to the Online Store sales channel.")
+    // Fails without blocking: it stops the launch, not the brief.
+    : visited && visit === "password" ? check("product_page", "Product page", "fail", "Shoppers cannot open this product's page: your store asks visitors for a password.",
+      "In Shopify, remove the password under Online Store > Preferences before you publish the ad.")
+    : visited && visit === "open" ? page("pass", "Active and published to the online store, and its page opens for shoppers.")
+    : visited && product.online_store_url ? page("unknown", "Shopify gives this product a page address, but Omnitarget could not confirm that shoppers can open it.",
+      "Open the page in a private browser window before you publish the ad.")
+    : visited && product.page_read !== false ? page("unknown", "Published to the online store, but Shopify gives no page address and Omnitarget could not confirm that shoppers can open the page. The store may be behind a password.",
+      "Open the page in a private browser window before you publish the ad.")
     : product.online_store_url ? page("pass", "Active and published to the online store.")
     : product.page_read === false ? page("unknown", "Whether the product has an online-store page was not read from Shopify: it was imported before Omnitarget read product pages.",
       "Refresh the product from Shopify.")
@@ -144,9 +169,18 @@ export function assessReadiness(input: ReadinessInput, rules: ReadinessRules = R
   const blocking = checks.filter((c) => c.blocking);
   const open = checks.filter((c) => c.status !== "pass");
   const status = blocking.length ? "NOT_READY" : open.length ? "NEEDS_ATTENTION" : "READY";
+  const pageStatus = checks.find((c) => c.key === "product_page")!.status;
+  const launch = rules < 4 || blocking.length || pageStatus === "pass" ? null : pageStatus === "fail" ? "blocked" as const : "unconfirmed" as const;
+  const others = open.filter((c) => c.key !== "product_page").map((c) => c.label.toLowerCase());
   return {
-    rules_version: rules, product_id: product.product_id, status, holds_budget: blocking.length > 0, checks,
-    explanation: status === "READY" ? "Ready to advertise: every check passes."
+    rules_version: rules, product_id: product.product_id, status, holds_budget: blocking.length > 0, checks, ...(launch ? { launch } : {}),
+    explanation: launch ? [
+      launch === "blocked" ? "Do not publish an ad yet: your store asks visitors for a password, so shoppers who click the ad cannot open the product's page. You can prepare the brief and the budget in the meantime."
+        : "Check the product's page before you publish an ad: Omnitarget could not confirm that shoppers can open it.",
+      ...(verdict === "DO_NOT_LAUNCH" ? ["Advertising this product is also likely to lose money."] : []),
+      ...(others.length ? [`${others.length} other thing(s) to improve: ${others.join(", ")}.`] : []),
+    ].join(" ")
+      : status === "READY" ? "Ready to advertise: every check passes."
       : status === "NOT_READY" ? `Not ready to advertise: ${blocking.map((c) => c.label.toLowerCase()).join(", ")}.`
       : verdict === "DO_NOT_LAUNCH" ? `Nothing stops you advertising this product, but it is likely to lose money. ${open.length} thing(s) to improve: ${open.map((c) => c.label.toLowerCase()).join(", ")}.`
       : `Ready to advertise, with ${open.length} thing(s) to improve: ${open.map((c) => c.label.toLowerCase()).join(", ")}.`,

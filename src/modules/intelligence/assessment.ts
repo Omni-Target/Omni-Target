@@ -2,7 +2,7 @@ import { advertisingAllowed } from "@/lib/advertising-allowed";
 import { CHANNEL_RULES, channelFit, type ChannelEvidence, type ChannelFit } from "./channels";
 import { GEOGRAPHY_RULES, productGeography, type GeographyEvidence, type ProductGeography } from "./geography";
 import { canonicalJson, INTEREST_RULES, presentInterests, type InterestInputs, type InterestOutput, type InterestPresentation } from "./interests";
-import { assessReadiness, type ProductReadiness, type ReadinessInput, type ReadinessRecommendation } from "./readiness";
+import { assessReadiness, type ProductReadiness, type ReadinessInput, type ReadinessRecommendation, type ReadinessRules } from "./readiness";
 import type { MarketServiceability, ShopMarketContext } from "./serviceability";
 
 /**
@@ -16,8 +16,12 @@ import type { MarketServiceability, ShopMarketContext } from "./serviceability";
  *
  * Version 2 (owner decisions 2026-12-28): costs that are not known yet, and an expected loss, do not make a product not ready
  * (readiness rules 3), and such a product gets guidance. An assessment recorded under version 1 is recomputed under version 1.
+ *
+ * Version 3 (owner decision 2026-12-29): the readiness says whether shoppers can open the product's page (readiness rules 4).
  */
-export const ASSESSMENT_VERSION = 2;
+export const ASSESSMENT_VERSION = 3;
+/** The readiness rules of each version, so that a recorded assessment is recomputed under its own. */
+const READINESS_RULES: Readonly<Record<number, ReadinessRules>> = { 1: 2, 2: 3, 3: 4 };
 
 /**
  * The recorded economics recommendation the assessment quotes: the run's product_recommendations output. Declared here
@@ -34,7 +38,7 @@ export interface AssessmentInputs {
   product_id: number;
   assessed_at: string;
   recommendation: RecordedRecommendation;
-  readiness: Pick<ReadinessInput, "product" | "quality" | "policies" | "tracking">;
+  readiness: Pick<ReadinessInput, "product" | "storefront" | "quality" | "policies" | "tracking">;
   /** Guidance evidence, read only for products that may be advertised. */
   geography: { evidence: GeographyEvidence; context: ShopMarketContext | null; requires_shipping: boolean | null } | null;
   channels: ChannelEvidence | null;
@@ -76,8 +80,8 @@ export const guidanceAllowed = ({ verdict, reasons }: Pick<ReadinessRecommendati
 export function assessProduct(inputs: AssessmentInputs): ProductAssessment {
   const rec = inputs.recommendation;
   const id = inputs.product_id;
-  const version = inputs.version === 1 ? 1 : ASSESSMENT_VERSION;
-  const readiness = assessReadiness({ ...inputs.readiness, market: rec.market, recommendation: rec }, version === 1 ? 2 : undefined);
+  const version = inputs.version in READINESS_RULES ? inputs.version : ASSESSMENT_VERSION;
+  const readiness = assessReadiness({ ...inputs.readiness, market: rec.market, recommendation: rec }, READINESS_RULES[version]);
   const allowed = guidanceAllowed(rec, version);
   const given = allowed && !inputs.guidance_failed;
   const target = rec.market?.target_country ?? inputs.geography?.context?.shop_country ?? null;
