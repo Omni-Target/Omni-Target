@@ -112,6 +112,18 @@ export interface TargetingProfile {
   timing: TimingOutput;
 }
 
+/**
+ * How the three video openings should feel. In the CEO's review of real ads (2026-12-28) the first one mostly read as a real moment,
+ * the second as a montage and the third as a slogan over a staged scene. Both calls that write openings get these rules.
+ */
+const NATURAL_OPENINGS = `All three openings must feel like a real moment that someone happened to film, never like a staged advert. The second and third need this as much as the first:
+- One person or animal, one place, one small thing going on, in one or two shots. No tour of places, no line-up of options, and no shot that is there only to display the product.
+- Start in the middle of what they are doing. The product comes in because the moment calls for it, and the scene ends with it in use.
+- Show a detail or an identity in what the person does with the product. Nobody announces it.
+- The three texts are one flow: the on-screen text is the thought in that moment, the first line picks that thought up, and both belong to what the camera shows.
+- Write both the way a person talks to a friend, in plain everyday words. No slogans, no lists of features, and nothing like "One bottle, every part of your day".
+- The scene is yours to imagine, but what the product does in it is not: it does only what the merchant says. Say nothing about what other products are like.`;
+
 export const ADVANTAGE_PLUS_SYSTEM_PROMPT = `You are a world-class senior Meta Ads media buyer and direct-response performance strategist briefing a busy e-commerce founder on a single-product Meta Advantage+ campaign.
 
 ═══════════════════════════════════════════════════════════════════
@@ -150,17 +162,17 @@ The three hooks must also use three different primary product propositions: (1) 
 2. "Identity / Status"
    - Core Mechanism: Signals who the buyer is, their aesthetic taste, social standing, aspirational lifestyle, or personal discernment.
    - When to Use: For statement items, luxury design, premium lifestyle goods, and items where personal identity drives purchase.
-   - Example Focus: "Command the room without shouting", "The signature of effortless discernment".
+   - Example Focus: "The one who packs the night before", "The friend who still sets the table".
 
 3. "Material / Craftsmanship"
    - Core Mechanism: Focuses on sensory and tactile quality, premium materials, weight, finish, hand-feel, or construction, as the merchant describes it. Name the detail and show it. Never conclude from a material that the product lasts, holds up or performs.
    - When to Use: When the merchant gives a material or a construction detail.
-   - Example Focus: "A close look at the weave", "The detail you notice up close".
+   - Example Focus: "The weave, as you fold it over your arm", "What your thumb finds first".
 
 4. "Usability / Transformation"
    - Core Mechanism: Demonstrates practical versatility, all-day utility, travel friendliness, or immediate physical transformation upon unboxing or daily use.
    - When to Use: For versatile everyday favorites, travel essentials, multi-use products, or effortless turn-key designs.
-   - Example Focus: "One less thing to think about in the morning", "From the first coffee to the last train".
+   - Example Focus: "One less thing to think about in the morning", "What your hands do with it on an ordinary day".
 
 5. "Contrarian / Curiosity"
    - Core Mechanism: Counter-intuitive observations or scroll-stopping questions about how people use this kind of product. Never a statistic or a surprising "fact" the merchant does not give.
@@ -172,10 +184,12 @@ The three hooks must also use three different primary product propositions: (1) 
    - When to Use: Only when the user prompt lists an offer you may state. Otherwise choose another angle.
    - Example Focus: the listed offer, with exactly its value and nothing added.
 
+${NATURAL_OPENINGS}
+
 Hook Formatting Rules:
-- on_screen_text: Maximum 8 words. Ultra-punchy, high contrast, readable in under 1.5 seconds on mobile.
-- visual_cue: Concrete, descriptive instruction for the video editor or photographer (e.g. macro close-up of stitching, dynamic walking motion in natural light). Maximum ${TEXT_LIMITS.visualDirectionCharacters} characters.
-- primary_text_hook: Engaging 1-2 sentence opening hook designed to halt the thumb scroll in Meta feeds.
+- on_screen_text: Maximum 8 words, readable in under 1.5 seconds on mobile.
+- visual_cue: Concrete instruction for whoever films it, with a phone if need be: who is there, what they are doing, the light and the framing (e.g. hands folding a shirt at a kitchen table in morning light). Maximum ${TEXT_LIMITS.visualDirectionCharacters} characters.
+- primary_text_hook: 1-2 sentences that carry on from the on-screen text and make someone stop scrolling.
 
 ═══════════════════════════════════════════════════════════════════
 SECTION 4: LOCATIONS AND INTERESTS (DECIDED BY OMNITARGET, NOT BY YOU)
@@ -563,7 +577,7 @@ export async function generateCreativeHooksOnly(
 ): Promise<{ hooks: HookOutput[]; omitted: Omission[]; kept?: BriefDraft["kept"] }> {
   const rules = writing.rulesAt(new Date());
   const hooksCall = await callModel("hooks_recovery", {
-    system: `Write three distinct Meta feed creative hooks for one product, from what the merchant says about it. Each hook must have a specific opening visual of at most ${TEXT_LIMITS.visualDirectionCharacters} characters, on-screen text of at most eight words, and an opening primary-text line. Use one practical benefit, one construction or material detail the merchant gives, and one styling or identity angle; where the merchant gives no such detail, write about the moment of use instead. Give each hook a different angle. Avoid generic lines such as "Style it your way" or "A closer look at the details". \n\n${CLAIM_GUIDANCE}`,
+    system: `Write three distinct Meta feed creative hooks for one product, from what the merchant says about it. Each hook must have a specific opening visual of at most ${TEXT_LIMITS.visualDirectionCharacters} characters, on-screen text of at most eight words, and an opening primary-text line. Use one practical benefit, one construction or material detail the merchant gives, and one styling or identity angle; where the merchant gives no such detail, write about the moment of use instead. Give each hook a different angle. Avoid generic lines such as "Style it your way" or "A closer look at the details".\n\n${NATURAL_OPENINGS}\n\n${CLAIM_GUIDANCE}`,
     messages: [{
       role: "user",
       content: [

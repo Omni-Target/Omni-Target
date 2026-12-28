@@ -97,6 +97,9 @@ it("for a brief, returns the hooks as written, so that one correction covers the
   expect(profile.generation_status).toBe("generated");
 });
 
+/** All three openings are a real moment told as one flow, and what the product does in it comes from the merchant only. */
+const NATURAL = /All three openings must feel like a real moment[\s\S]*The three texts are one flow[\s\S]*it does only what the merchant says/;
+
 it("tells the targeting step nothing about the shop's other products, and nothing it does not use (Phase 6, task 10; AI-05)", async () => {
   const product = {
     id: "pants-1", name: "Ego Pants (Noir)", revenue: 30000, units_sold: 3, in_stock: true, price: 10000, collection: "Pants", image_url: "",
@@ -136,6 +139,10 @@ it("tells the targeting step nothing about the shop's other products, and nothin
   expect(prompt).toContain("Recent campaigns with recorded spend: launch.");
   // Omnitarget decides locations and policy statements, and the model opens no page.
   expect(prompt).not.toMatch(/Portugal|Slovenia|Refund policy|https?:\/\//);
+  // The video openings are asked for as real moments, and no example asks for a montage or a slogan (CEO's review, 2026-12-28).
+  const system = createMessage.mock.calls[0][0].system[0].text;
+  expect(system).toMatch(NATURAL);
+  expect(system).not.toMatch(/ultra-punchy|from the first coffee to the last train|command the room/i);
 });
 
 it("without a brief (the retired endpoint), leaves out what breaks a rule and falls back when nothing is left, in one call", async () => {
@@ -228,6 +235,8 @@ it("generateCreativeHooksOnly standalone recovery succeeds and asks for structur
     thinking: { type: "disabled" },
   });
   expect(createMessage.mock.calls[0][0]).not.toHaveProperty("tools");
+  // The merchant's retry asks for the same natural openings as the brief itself.
+  expect(createMessage.mock.calls[0][0].system).toMatch(NATURAL);
   // The model comes from the configuration, never the caller; the SDK never retries; the attempt has a deadline.
   const { STEP_CONFIG } = await import("@/platform/ai/models");
   expect(createMessage.mock.calls[0][0].model).toBe(STEP_CONFIG.hooks_recovery.model);
