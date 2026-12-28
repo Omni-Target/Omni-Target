@@ -1,7 +1,5 @@
 import { pricePosition, renderDecisions, type Decision } from "@/lib/campaigns/brief-context";
 import { getChannelBehavioralGuidance, getGeographicBuyingDynamics } from "@/lib/campaigns/qualitative-guidance";
-import { summarizeMarketingHistory } from "@/lib/marketing-evidence";
-import type { StoreMarketingEvidence } from "@/lib/store-data";
 import { saleablePrices } from "./build";
 import type { PackagePerformanceMetrics } from "./performance-metrics";
 import type { EvidencePackage } from "./types";
@@ -40,7 +38,6 @@ export interface CopyPromptInput {
   /** The price beside the store's usual order, in words. */
   pricePosition: string;
   currency: string;
-  marketing: string;
   audience: string;
   goal: string;
   tone: string;
@@ -120,7 +117,6 @@ export function copyPromptInputFromPackage(
     price: price ? `${price} ${currency}` : null,
     pricePosition: pricePosition(prices.length ? Number(prices[0]) : null, metrics.store.average_order_value),
     currency,
-    marketing: summarizeMarketingHistory(pkg.context.marketing.value as StoreMarketingEvidence[]),
     audience: settings.audience,
     goal: settings.goal,
     tone: settings.tone,
@@ -158,7 +154,6 @@ Top Customer Locations: ${locations}
 Product Price: ${input.price || "Unknown"}
 Price Position: ${input.pricePosition}
 Store Currency: ${input.currency}
-Shopify Marketing History: ${input.marketing}
 
 Audience: ${input.audience || "Not specified"}
 Goal: ${input.goal}
@@ -174,19 +169,12 @@ ${input.channelGuidance ? `${input.channelGuidance}\n` : ""}${input.geographicGu
   Do not refer to "this picture" or static imagery.
   You may write about the action and the setting it shows. ${MERCHANT_WORDS_ONLY} A video is not a source, and neither are words that can be read in it, such as on a label or packaging. Another thing it shows, such as a tool or an accessory, does not come with the product unless the merchant says so: never suggest that it does.`
     : input.media === "image"
-      ? `A product image has been provided.
-
-  Before writing a single word of copy, silently assess two things:
-  1. What is this image primarily communicating? (e.g. product in use or on a person, craft detail or texture close-up, lifestyle or setting context, scale and form, flat lay or product-only shot)
-  2. What does this image NOT show, and what must the copy therefore carry?
-
-  Your copy and the image must never be doing the same job:
-  - If the image shows the product in use or on a model/person → copy sells the experience of using/owning it, the occasion or friction it unlocks, or the one physical detail that earns it a place in someone's daily life or routine. Never describe the shape the eye can already see.
-  - If the image shows craft detail, texture, or a close-up → copy sells the identity and transformation: who the customer becomes, what moment this product is made for.
-  - If the image shows a lifestyle, dynamic, or editorial context → copy anchors to product truth: what it is made of, what specific physical detail makes this product worth buying, what distinguishes it from anything else.
-  - If the image is a flat lay, product-only, or white-background shot → copy sells the transformation: what changes for the person who owns this, what problem it solves, what feeling, utility, or elevation it creates in real-world use.
-
-  In every case: never describe what the eye already sees. ${MERCHANT_WORDS_ONLY} An image alone is not a source.`
+      ? `A product image has been provided. Decide what it already tells the reader, and let the copy do the other half:
+  - The product in use or on a person: sell the occasion, or the one detail that earns it a place in someone's day.
+  - A close-up or a craft detail: sell who it is for, and the moment it is made for.
+  - A setting or an editorial shot: anchor the copy in what the product is made of, and the detail that makes it worth buying.
+  - The product alone: sell what changes for the person who owns it.
+  Never describe what the eye already sees. ${MERCHANT_WORDS_ONLY} An image alone is not a source.`
       : "";
 
   const gateway = input.gateway.value === "Gateway"
@@ -202,13 +190,7 @@ ${input.channelGuidance ? `${input.channelGuidance}\n` : ""}${input.geographicGu
       : "";
 
   const newLaunch = input.newLaunch
-    ? `NEW LAUNCH BRIEF: This product has sold fewer than 3 units in the store's recorded orders. Sell the sensory design and utility, not the track record.
-  CRITICAL for New Launches:
-  - Lead with the form, materials, finish and daily use as the merchant describes them.
-  - Ban generic announcement clichés like "Introducing...", "The [Product] is here", or "First look: see it before it's part of everyone's rotation".
-  - NEVER use social proof phrases like "loved by thousands", "our best-seller", or "customers say": there is no purchase history to back this up.
-  - NEVER use scarcity tactics like "selling fast" or "only X left".
-  - Sell why this product solves a real customer friction or elevates a daily routine (e.g. effortless daily use, refined finish, versatile application from morning to night).`
+    ? `NEW LAUNCH BRIEF: This product has sold fewer than 3 units in the store's recorded orders, so it has no track record to write about. Lead with its form, materials, finish and daily use, as the merchant describes them.`
     : "";
 
   const sparse = `${input.description} ${input.merchantDescription ?? ""}`.trim().split(/\s+/).filter(Boolean).length < 30

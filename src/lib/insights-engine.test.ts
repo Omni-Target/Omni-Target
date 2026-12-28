@@ -132,11 +132,11 @@ it("tells the targeting step nothing about the shop's other products, and nothin
 
   const prompt = String(createMessage.mock.calls[0][0].messages[0].content);
   expect(prompt).not.toMatch(/tidewater/i);
-  // What the merchant says about this product, and what its orders show, stay.
+  // What the merchant says about this product stays.
   expect(prompt).toContain("Wide-leg linen pants.");
   expect(prompt).toContain("custom.fabric: Linen");
-  expect(prompt).toContain("4 of 9 repeat first-time buyers returned for the same other product");
-  expect(prompt).toContain("Recent campaigns with recorded spend: launch.");
+  // The answer holds openings and an age range, so the store's orders and its marketing history stay out (D20).
+  expect(prompt).not.toMatch(/repeat first-time buyers|recorded spend/);
   // Omnitarget decides locations and policy statements, and the model opens no page.
   expect(prompt).not.toMatch(/Portugal|Slovenia|Refund policy|https?:\/\//);
   // The video openings are asked for as real moments, and no example asks for a montage or a slogan (CEO's review, 2026-12-28).

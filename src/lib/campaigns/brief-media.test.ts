@@ -48,11 +48,18 @@ describe("a video", () => {
     expect(host).not.toHaveBeenCalled();
   });
 
+  it("is sent as ten small frames, because each one is paid for", async () => {
+    const frame = await picture(675, 1200).jpeg().toBuffer();
+    host.mockImplementation(async () => answer(frame));
+    const { blocks } = await loadBriefVisuals(`${HOST}/uploads/${USER}/1-reel.mp4`, USER);
+    expect(await sizeOf(blocks[9])).toEqual({ width: 400, height: 711, format: "jpeg" });
+  });
+
   it("stored at Cloudinary keeps the frames Cloudinary makes", async () => {
     const frame = await picture(20, 30).jpeg().toBuffer();
     host.mockImplementation(async () => answer(frame));
     expect((await loadBriefVisuals("https://res.cloudinary.com/demo/video/upload/v1/reel.mp4", USER)).blocks).toHaveLength(10);
-    expect(asked()[3]).toBe("https://res.cloudinary.com/demo/video/upload/w_1200,c_limit,q_auto:good,f_jpg/so_30p/v1/reel.jpg");
+    expect(asked()[3]).toBe("https://res.cloudinary.com/demo/video/upload/w_400,c_limit,q_auto:good,f_jpg/so_30p/v1/reel.jpg");
   });
 });
 
@@ -65,18 +72,18 @@ describe("a photo", () => {
     expect(blocks).toEqual([{ type: "image", source: { type: "base64", media_type: "image/png", data: png.toString("base64") }, cache_control: { type: "ephemeral" } }]);
   });
 
-  it("is made no wider than 1200, the way up the phone held it", async () => {
+  it("is made no wider than 800, the way up the phone held it", async () => {
     const sideways = await picture(3000, 2000).withMetadata({ orientation: 6 }).jpeg().toBuffer();
     host.mockImplementation(async () => answer(sideways));
     const { blocks } = await loadBriefVisuals(`${HOST}/uploads/${USER}/1-pants.jpg`, USER);
-    expect(await sizeOf(blocks[0])).toEqual({ width: 1200, height: 1800, format: "jpeg" });
+    expect(await sizeOf(blocks[0])).toEqual({ width: 800, height: 1200, format: "jpeg" });
   });
 
   it("is asked of its host at the width it is sent at, and as it is stored when the host cannot do that", async () => {
     const photo = await picture(300, 200).jpeg().toBuffer();
     host.mockImplementation(async () => answer(photo));
     await loadBriefVisuals("https://cdn.shopify.com/s/files/1/pants.png?v=5", USER);
-    expect(asked()).toEqual(["https://cdn.shopify.com/s/files/1/pants.png?v=5&width=1200&format=jpg"]);
+    expect(asked()).toEqual(["https://cdn.shopify.com/s/files/1/pants.png?v=5&width=800&format=jpg"]);
     host.mockReset().mockImplementation(async (url: string) => (url.includes("width=") ? missing() : answer(photo)));
     expect((await loadBriefVisuals("https://cdn.shopify.com/s/files/1/pants.png?v=5", USER)).blocks).toHaveLength(1);
     expect(asked()[1]).toBe("https://cdn.shopify.com/s/files/1/pants.png?v=5");
