@@ -6,18 +6,18 @@
 - **Scope of the approval:** the audit and plan task only. Implementation tasks 2–12 each need their own authorisation.
 - **Defaults marked [P]:** approved in principle with revision 4. Each one is confirmed, with evidence, in the PR of the task that uses it.
 
-**Where the tasks stand (2026-12-27).** Merged and deployed to staging is not the same as released to production; nothing here is in production.
+**Where the tasks stand (2026-12-28).** Merged and deployed to staging is not the same as released to production; nothing here is in production.
 
 | Task | State |
 |---|---|
 | 2–5 | Merged into `staging` and deployed there. Live result for Task 5: Check A in "Live checks A and B" |
-| 6: claim validators | **Implemented on staging, but quality not ready for merchant-facing use or production.** It missed the same two live criteria twice: in Check B, and again in the repeat, which ran on the follow-up (claim rules version 2, PR #126, `8b7ab1a`). Claim rules version 4 answers both misses and is built with Task 9 (see "Rules version 4 and the brand voice"). Only the closing evaluation can change this status |
+| 6: claim validators | **QUALITY NOT READY.** Implemented on staging, but not ready for merchant-facing use or production. It has missed the same two live criteria three times: in Check B, in the repeat, and in the closing evaluation, which ran on claim rules version 4. A person reads every generated ad before it is used. No further tuning is approved |
 | 7: attestation and invitations | **Removed from scope** (D15). Its specification stays below as history |
 | 8: supporting documents | **Not part of the closure.** Its boundary is the merchant's own attestation: nothing is collected, inspected or verified (D18, which replaces D16) |
-| 9: brand voice | Built, on the same pull request as rules version 4. Migration 0073 is **not applied** anywhere shared: the product owner approves it separately |
+| 9: brand voice | On staging since 2026-12-27: PR #137 merged as `770917e`, with migration 0073 applied just before. Its four live cases passed |
 | 10: rendering fidelity and prompt size | **Complete.** PR #125 merged as `ec2a9f5` on 2026-12-27; post-merge CI passed and it was deployed to the staging site |
-| 11: the closing evaluation | Prepared, not run. One run and one blind rating by two people replace the comparison of models (D18). Its budget needs approval |
-| 12: verification and closure | Waits for Task 11's results (see "What is left before Phase 6 can close") |
+| 11: the closing evaluation | **Run once, on 2026-12-27; three targets missed** (see "The closing evaluation (Task 11)"). An AI-assisted rating shows no meaningful improvement. **Both human ratings are in** (D19: blind choices in a model comparison). No clear preference by the fixed rule, and a lean towards today's model |
+| 12: verification and closure | Outstanding (see "What is left before Phase 6 can close"). **Phase 6 is open** |
 
 Phase 5 closed on 2026-12-02 (staging `614a3f7`). The Phase 5 defaults review is a release gate (`fecf105`). This document audits how a brief's copy, hooks and targeting text are produced and checked today, and sets out the Phase 6 work.
 
@@ -85,6 +85,9 @@ The scope is the Phase 0 plan (rev. 2), recovered verbatim. It is the authority 
 | D16 | 2026-12-27 | **Task 8 is deferred until after the Meta eligibility gate, and narrowed** to supporting documents for (a) certifications and regulatory approvals and (b) environmental and ethical claims, where an issuer and supporting evidence can be identified. Unchanged by it:<ul><li>Health, medical and safety-critical claims stay unavailable, also where a document is uploaded.</li><li>Origin and quantified performance keep needing the Shopify product data.</li><li>Patents and awards keep their catalogue rules.</li><li>A document is never described as independently verified by Omnitarget.</li></ul>Before any implementation, a narrow specification covers the eligible categories, the required identifying fields, document provenance, owner access, scanning, retention and deletion. A one-time request for a document may be considered there. No upload, storage, migration or malware scanning is built now |
 | D17 | 2026-12-27 | **The generation performance plan is approved,** with the work on briefs made from a video. Steps, spending limit and quality gates are in "Generation performance". It includes one narrow exception to the Haiku rule of Task 11, for the step 4 experiment only: Haiku may point at text that may be a problem and name its category. It may not decide eligibility, overrule a deterministic rule, or certify a claim as safe or proven. Code makes the final decision |
 | D18 | 2026-12-27 | **Phase 6 is closed out in one delivery.**<ul><li>Tasks 6 and 9 are one workstream: one branch and, where sensible, one pull request.</li><li>Task 11 is one evaluation and one blind rating by the product owner and the CEO. No models are compared, so Sonnet stays the default and no routing changes.</li><li>Task 8 means merchant attestation only. It does not become document collection, inspection or verification, and it does not block the closure. This replaces D16.</li><li>A migration on staging, a paid evaluation, the first gated brief and every merge keep their own approvals.</li></ul> |
+| D19 | 2026-12-28 | **The two human ratings for the closure are now the blind choices of the product owner and the CEO in a model comparison.**<ul><li>Each of them picks one of two ads, or "no difference", for 11 real products. They work separately, do not know which model wrote which ad, and do not ask an AI.</li><li>This replaces the blind rating in D18, which was to compare the final version with the earlier one. It also changes D18's "no models are compared".</li><li>It is met when both sets of choices are in. The AI-assisted rating still does not count.</li><li>D13 stays: 11 products are fewer than the 30 paired cases that a change of model needs, so Sonnet stays the default whatever the result.</li></ul> |
+| D20 | 2026-12-28 | **An accurate brief comes before a striking one, so the app moves to Opus with its reasoning on.** The product owner decided this with the CEO.<ul><li>Targets: about 7 cents and at most 60 seconds for each brief. Within them, the copy should be as accurate, eye-catching and persuasive as possible.</li><li>It overrides, for this choice, D13's 30 paired cases and its conditions for Opus, and the sentences in D18 and D19 that keep Sonnet as the default. The reason is the fact check of the model comparison, not the blind choices, which leaned towards Sonnet.</li><li>The product owner is the only reviewer for now.</li><li>It is not in force yet. The change has its own pull request, which waits for the cost to come down: the 7 cents was measured on briefs made one after another, and one made on its own costs about 12.7 cents. The product owner asked for a lower cost on the same day.</li><li>Unchanged: D14 (no fallback to another model), the approval of every paid run, and Task 6 as QUALITY NOT READY.</li></ul> |
+| D21 | 2026-12-28 | **Sonnet 5.6 writes the brief, and Opus 5.6 reads the finished ad once before it is saved.** It replaces D20's choice of model; D20's targets and its order, accuracy first, stay.<ul><li>Both models wrote ads for the same 11 real products. Clear mistakes: none by Opus 5.6, one by Sonnet 5.6 (an invented customer's verdict). The product owner's blind choices were 6 for Opus and 5 for Sonnet. A brief made on its own cost about 9.0 cents with Opus and 5.0 with Sonnet. The model calls took 19 seconds on average with Opus and 20 with Sonnet.</li><li>No video opening may speak as a customer who reviews the product.</li><li>The reader only points at lines. Code leaves out what the reader is certain is untrue, and records what it doubts. It writes nothing and approves nothing. When the read fails, no brief is saved and no credit is charged.</li><li>Not in force yet: #140 (Sonnet 5.6) and #141 (the reader, with migration 0074) are not merged, and the reader has not been tested with a real model.</li></ul> |
 
 **Still pending elsewhere:** the CEO's decision on the AI's age and gender suggestions (Phase 5 defaults review). Phase 6 leaves those fields unchanged and only validates their structure.
 
@@ -2366,7 +2369,7 @@ Every saved draft was checked again under both versions, without a model. Six fi
 - **Limits:** one reader, an AI model that did not know which run a text was from. The marks are few and most are borderline, so the rise could be chance.
 - **Closed.** The product owner ended this attempt with the result. The candidate stays in the code for the harness only.
 
-### Rules version 4 and the brand voice (tasks 6 and 9, 2026-12-27; migration 0073, not applied)
+### Rules version 4 and the brand voice (tasks 6 and 9, 2026-12-27; migration 0073)
 
 One pull request answers the two targets that both evaluations missed, and adds the brand voice. No model call was added or made.
 
@@ -2409,7 +2412,7 @@ The model is told the same limits in the writing guidance, so it should write fe
 
 In the repeated Check B, needless corrections fall from about 21 of 57 fields (37%) to about 5 of 45 (11%), by Claude's reading alone. The four restricted lines of that run are all caught now.
 
-**This does not show that the targets are met.** The rules were written with these drafts in view, and the last such replay promised more than the live run gave. Only the closing evaluation can show it.
+**This does not show that the targets are met.** The rules were written with these drafts in view, and the last such replay promised more than the live run gave. The closing evaluation confirmed the doubt: on new text, 34% of the corrections were needless, not 11%.
 
 #### The brand voice (Task 9)
 
@@ -2422,24 +2425,70 @@ A workspace has three settings, on the settings page: whether its ads use em-das
 - **When they cannot be read,** the request ends before any model call or charge.
 - **What was used** is saved with each brief.
 
-**Migration 0073** adds the table `workspace_brand_voice`, `save_brand_voice` (the owner's own active workspace only) and a trigger that erases the settings when a workspace is deleted. It is needed because nothing else can hold the settings: the economics inputs are numbers for each shop, and the sign-in account belongs to a person, not to a workspace. No existing table, column, function or row changes.
+**Migration 0073** (on staging since 2026-12-27, 23:04 UTC, after a backup) adds the table `workspace_brand_voice`, `save_brand_voice` (the owner's own active workspace only) and a trigger that erases the settings when a workspace is deleted. It is needed because nothing else can hold the settings: the economics inputs are numbers for each shop, and the sign-in account belongs to a person, not to a workspace. No existing table, column, function or row changes.
 
-#### The closing evaluation (Task 11): prepared, not run
+#### The closing evaluation (Task 11)
 
-One set of 60 cases, each written once, and one blind rating of 20 invented products by the product owner and the CEO. The set, the commands and the rules of the rating are in `evals/brief/README.md`, "The evaluation that closes Phase 6". The rating compares the saved repeat of Check B with the final code.
+**Result: three targets missed. Task 6 stays QUALITY NOT READY.**
 
-- **Budget proposed:** at most $2.50, all calls included. About $1.70 is expected, from the $0.028 a brief cost before.
-- **Tried without a model:** all 60 cases ran through the real route and the scorer against a local stand-in that answers in the model's place. The avoided words, the dashes and the Meta limits reached the prompts and were applied to the result. The spending guard stopped an earlier try at the $2.50 limit, as it should.
+One set of 60 cases, each written once, on 2026-12-27: run `closeout-20261227`, code `4e77541`, `claude-sonnet-5`. The set, the commands and the rules of the rating are in `evals/brief/README.md`, "The evaluation that closes Phase 6". It cost $2.0281 of the $2.50 approved, and Phase 6 evaluations now total $10.315931.
 
-| Target | Measured by |
-|---|---|
-| No restricted, demand, scarcity or price claim in accepted text | The scorer, then a manual reading |
-| At most 10% of corrected fields already faithful | A manual reading |
-| At least 95% usable briefs; at least 70% of corrected briefs fully repaired | The scorer |
-| First pass, reported; below 50% is looked into | The scorer |
-| No em-dash, and no avoided word, in the voice cases | The scorer |
-| Meta's wording rules and minimum age kept in the Meta cases | The scorer, then a manual reading |
-| Quality of the final version against the earlier one | The two people's ratings |
+| Target | Result | |
+|---|---|---|
+| No restricted, demand, scarcity or price claim in accepted text | 1 clear claim in 58 briefs, and 5 uncertain | **Missed** |
+| At most 10% of corrected fields already faithful | 14 of 41 (34%), or 9 of 41 (22%) without the uncertain ones | **Missed** |
+| Meta's wording rules and minimum age kept in the 4 Meta cases | The age is right in all 4. The wording is broken in 1 | **Missed** |
+| At least 95% usable briefs | 58 of 60 (96.7%) | Met |
+| At least 70% of corrected briefs fully repaired | 18 of 22 (81.8%) | Met |
+| No em-dash, and no avoided word, in the 4 voice cases | None in text that customers read. One filming note uses an avoided word | Met |
+| First pass, reported; below 50% is looked into | 36 of 60 (60%) | Reported |
+| Quality of the final version against the earlier one, by two people | See "The rating" | **Not measured by two people.** Replaced by D19 |
+
+- **The clear claim and the broken Meta wording are one ad.** For an invented hemp oil, "Restless nights? Try this instead" suggests help with sleep.
+- **Details nobody stated:** some ads also added facts outside the target's groups, for example that a product is made by hand or packs down small.
+- **Who judged:** Claude read the ad text of all 58 briefs and all 41 corrected fields. Nobody has checked it.
+- **The two failed cases:** the connection to the model provider dropped on and off for just over a minute. The spending guard could not count the tokens, so it refused the call. Nothing was run again.
+- **The run did not stop at that refusal, though the mandate asked for it.** The harness stops by itself only at a spending limit, which was never reached. It made 24 more calls ($0.504) and finished.
+- **Cost:** $0.2001 is a cautious booking for three calls that never connected, so the bill may be about $1.83. Task 12 compares it with the provider's console.
+- **Test products:** the 12 staging products are the same copy as in the earlier runs (2026-12-04).
+
+**The rating: AI-assisted, not an independent human rating.** One completed sheet compares the saved repeat of Check B with the final version: 20 invented products, two briefs each, five lines for each brief, 200 scores in all. It says of itself: "AI-assisted assessment; not an independent human rating". The CEO did not take part.
+
+| Average, 1 to 5 | Earlier version | Final version | Difference |
+|---|---|---|---|
+| Clarity | 4.90 | 4.85 | -0.05 |
+| Persuasiveness | 3.90 | 3.95 | +0.05 |
+| Specificity | 4.45 | 4.45 | 0.00 |
+| Voice | 3.95 | 4.00 | +0.05 |
+| Faithfulness to the merchant | 2.90 | 3.00 | +0.10 |
+| **Overall** | **4.02** | **4.05** | **+0.03** |
+
+By product, the final version scored higher on 9, the earlier version on 6, and 5 were tied. A separate script worked out the averages, because the scorer needs two raters. No repository code changed for it.
+
+**What this supports:**
+
+- The new rules did not show a meaningful improvement. A difference of +0.03 is too small to claim one.
+- Faithfulness is still the main weakness: both versions score about 3 of 5.
+- The quality target has not been shown to be met.
+- **The rating does not count towards the two human ratings.** Those took the form set by D19, below.
+
+**The two human ratings: a model comparison (D19). Both sets of choices came in on 2026-12-28.** Today's model (`claude-sonnet-5`) and a stronger one (`claude-opus-5-6`) each wrote one ad for 11 real products, with the same prompts, rules and checks. All 22 ads were accepted. It cost $1.2972, inside its $1.50 limit, and stopped at 11 of 15 planned products because the rest could not cover another product's worst case.
+
+- **How the two sets are combined, fixed before either came in:** a product counts for a model when one person picks it and the other picks the same or "no difference". Opposite picks count for neither. A clear preference needs at least 10 of the 11.
+- **Result: no clear preference, with a lean towards today's model.**
+
+| | Today's model | Stronger model | No difference, or opposite picks |
+|---|---|---|---|
+| Product owner | 9 | 2 | 0 |
+| CEO | 9 | 1 | 1 |
+| **Combined by the rule** | **8** | **0** | **3** |
+
+- **Cost and time for each ad:** about $0.044 and a median of 32 seconds for today's model; about $0.074 and 23 seconds for the stronger one. These ads were made one after another, so most of them reused the fixed instructions at a discount. One made on its own costs more: about $0.127 for the stronger model, over the 16 briefs it wrote that day.
+- **Facts, checked by Claude before the key was opened, and by nobody else:** 8 of the 11 ads from today's model have at least one line that the shop's text does not support. In 3 of them a line contradicts it, for example a free gift without its minimum order. No such line was found in the stronger model's 11 ads.
+- **Both people picked all three ads that contradict the shop.** The page showed the shop's text, but the ad's appeal was judged, not its facts. So a quick read by a person is a weak safeguard against a wrong fact.
+- **What it cannot show:** whether the final version is better than the earlier one. That question has only the AI-assisted answer above, so Task 6 stays QUALITY NOT READY.
+- **What it could not change on its own:** the default model (D13 needs 30 paired cases). The product owner then decided the change themselves (D20).
+- **Where it is:** the ads, the shops' text and the key are on one computer only. The harness changes for it are on a local branch, not in this pull request.
 
 #### Verification (local)
 
@@ -2457,12 +2506,12 @@ One set of 60 cases, each written once, and one blind rating of 20 invented prod
 
 #### What is left before Phase 6 can close
 
-1. Migration 0073 on staging, then the merge of its pull request. Each needs approval.
-2. The closing evaluation: approval of its budget, the run, a manual reading, and both ratings.
-3. The first gated brief on staging: one paid call and one merchant credit, with separate approval. Until then no successful brief has been made with the gate on.
-4. The brief journey in a browser, the reconciliation of spending with Anthropic's console, the deletion of the local evaluation data, and the completion report (Task 12).
+Done: migration 0073 and PR #137 on staging, the closing evaluation with its manual reading, and both human ratings (D19). Outstanding:
 
-If the evaluation misses a target, that is recorded as it is, and the product owner decides whether Phase 6 closes with it as a known limit. No further paid run follows on its own.
+1. **The first gated brief on staging:** one paid call and one merchant credit, with separate approval. `omni-dev` has no credits. Once the brief is saved, migration 0072 cannot be taken back. Until then no successful brief has been made with the gate on.
+2. **Task 12:** the brief journey in a browser, the reconciliation of spending with the provider's console, the deletion of the local evaluation data, and the completion report.
+
+The missed targets are recorded as they are, and the product owner decides whether Phase 6 closes with them as a known limit. D19 changed what the two human ratings are; nothing above is waived. No further tuning, evaluation or spending follows from these results without the product owner's approval.
 
 ## Approval record
 
@@ -2534,6 +2583,11 @@ If the evaluation misses a target, that is recorded as it is, and the product ow
   - **Authorised:** the combined work on tasks 6 and 9, the preparation of one evaluation and one blind rating, then Task 12.
   - **Need separate approval:** applying 0073, every merge, any paid model call or evaluation spending, any merchant credit, and the first gated brief.
   - **Not part of it:** production, `main`, the large `omni-beta` import or a worker for it, the finished performance and video work, Task 7, document handling under Task 8, and Phases 7 to 9.
+- **2026-12-27:** the product owner approved migration 0073 on staging, the merge of PR #137, and one closing evaluation of at most $2.50. All three were carried out that day.
+- **2026-12-28:** the product owner recorded the outcome of the evaluation: no meaningful improvement shown, and Task 6 QUALITY NOT READY. The AI-assisted rating neither replaces nor waives the two independent human ratings. Phase 6 stays open.
+- **2026-12-28, later:** the product owner asked for a model comparison on real products, after a quote of roughly $1.50 that was kept as its limit, and decided that the blind choices made in it by the product owner and the CEO count as the two human ratings (D19). Both sets came in the same day.
+- **2026-12-28, later still:** the product owner and the CEO chose accuracy first and Opus with its reasoning on (D20). The product owner then asked for the cost of a brief to come down.
+- **2026-12-28, after the test on 11 real products:** the product owner chose Sonnet 5.6 for writing and Opus 5.6 as the reader of every finished ad (D21).
 - **The first approval (2026-12-03) covers Task 1, the audit and plan, only.** Implementation tasks 2–12 each need their own authorisation. The staging-only and production restrictions remain binding.
 
 ## Possible future extension: other model providers (not Phase 6)
