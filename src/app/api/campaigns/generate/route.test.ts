@@ -123,6 +123,8 @@ import sharp from "sharp";
 import { POST } from "./route";
 import { isDefinitiveGenerationResponse } from "@/lib/campaigns/pending-generation";
 import { STEP_CONFIG } from "@/platform/ai/models";
+import { TSHIRT_COPY, TSHIRT_FACTS, TSHIRT_HOOKS, TSHIRT_TITLE, WAISTBAND_SENTENCE } from "@/modules/creative/__fixtures__/tshirt";
+import { FINAL_READ_SYSTEM, PHOTO_READ_SYSTEM } from "@/modules/creative/final-read";
 import { DEFAULT_BRAND_VOICE } from "@/modules/creative/brand-voice";
 import { buildEvidencePackage, parseStoredPackage, sealEvidencePackage, type EvidenceSource } from "@/modules/briefs/evidence-package/build";
 import { canonicalJson } from "@/modules/briefs/evidence-package/canonical";
@@ -357,7 +359,7 @@ describe("the final read (D21)", () => {
     expect(promptOf(model.reads[0])).toContain(DESCRIPTION);
     for (const line of [COPY.headline, ...HOOKS.map((hook) => hook.primary_text_hook)]) expect(promptOf(model.reads[0])).toContain(line);
     expect(promptOf(model.reads[0])).not.toContain("Clinically proven comfort");
-    expect(saved().read).toEqual({ version: 1, removed: [], doubts: [] });
+    expect(saved().read).toEqual({ version: 2, photo: false, removed: [], doubts: [] });
   });
 
   it("what it is certain of is left out of the saved ad and recorded; what it doubts stays, and is recorded too", async () => {
@@ -1859,6 +1861,70 @@ describe("the merchant's photo or video (generation performance)", () => {
     expect(blocksOf(model.calls[0]).map(({ type }) => type)).toEqual(["image", "text"]);
     expect(host).toHaveBeenCalledTimes(1);
     expect(commit.mock.calls[0][0].p_context.timings.visuals).toEqual({ kind: "image", sent: 1 });
+  });
+
+  describe("beside the final read (owner decision 2026-12-29)", () => {
+    const photoFinding = (quote: string, certain = "yes") => json({ findings: [{ line: "primaryText", quote, kind: "contradicts_photo", certain, why: "The photo shows bare skin between the tee and the trousers." }] });
+
+    it("the reader gets the very photo the writer had, before the ad, in the one call it already made", async () => {
+      expect((await generate([GOOD_COPY, TARGETING], withMedia(PHOTO))).status).toBe(200);
+      expect(model.calls).toHaveLength(2);
+      expect(model.reads).toHaveLength(1);
+      expect(host).toHaveBeenCalledTimes(1);
+      const [photo, ad] = blocksOf(model.reads[0]);
+      expect(photo).toEqual({ type: "image", source: blocksOf(model.calls[0])[0].source });
+      expect(ad.text).toContain(COPY.headline);
+      expect(ad.text).toContain(DESCRIPTION);
+      expect(JSON.stringify(model.reads[0].body.system)).toContain("THE PRODUCT'S PHOTO");
+      expect(commit.mock.calls[0][0].p_context.corrections.read).toEqual({ version: 2, photo: true, removed: [], doubts: [] });
+    });
+
+    it("without a photo it reads the text alone, as before; so it does for a video, and the record says so", async () => {
+      for (const body of [undefined, withMedia(VIDEO)]) {
+        model.reads = [];
+        commit.mockClear();
+        expect((await generate([GOOD_COPY, TARGETING], body)).status).toBe(200);
+        const [{ body: sent }] = model.reads as Sent[];
+        expect(sent).toMatchObject({ system: FINAL_READ_SYSTEM, messages: [{ content: expect.stringContaining(COPY.headline) }] });
+        expect(JSON.stringify(sent)).not.toContain("contradicts_photo");
+        expect(commit.mock.calls[0][0].p_context.corrections.read).toMatchObject({ photo: false });
+      }
+      expect(FINAL_READ_SYSTEM).not.toBe(PHOTO_READ_SYSTEM);
+    });
+
+    it("the T-shirt's waistband sentence does not reach the saved ad, and nothing is written in its place", async () => {
+      mirror.source.mockResolvedValue({ ...SOURCE, product: { ...SOURCE.product, title: TSHIRT_TITLE, description_excerpt: TSHIRT_FACTS, product_type: "T-Shirts" } });
+      current.snapshot = { ...snapshot, products: [{ ...snapshot.products[0], name: TSHIRT_TITLE, description: TSHIRT_FACTS, product_type: "T-Shirts", tags: [] }, snapshot.products[1]] };
+      model.read = json({ findings: [
+        { line: "primaryText", quote: "Your tee meets your waistband", kind: "contradicts_photo", certain: "yes", why: "The photo shows bare skin between the tee and the trousers." },
+        { line: "description", quote: "the tee fits true to size", kind: "not_in_shop_text", certain: "yes", why: "Only the sizes on sale are given." },
+      ] });
+      const result = await generate([copyWith({ ...TSHIRT_COPY, cta: "Shop Now" }), targetingWith({ creative_hooks: TSHIRT_HOOKS })], withMedia(PHOTO));
+      expect(result.status).toBe(200);
+      const { p_copy: saved, p_context: context } = commit.mock.calls[0][0];
+      expect(saved.primary_text).toBe(TSHIRT_COPY.primaryText.replace(`${WAISTBAND_SENTENCE} `, ""));
+      expect(saved.headline).toBe(TSHIRT_COPY.headline);
+      expect(saved.description ?? "").toBe("");
+      expect(context.aiInsights.creative_hooks).toMatchObject(TSHIRT_HOOKS);
+      expect(context.corrections.read.removed.map(({ field, kind }: { field: string; kind: string }) => [field, kind])).toEqual([["primaryText", "contradicts_photo"], ["description", "not_in_shop_text"]]);
+      expect([model.calls.length, model.reads.length]).toEqual([2, 1]);
+    });
+
+    it("a photo it is not sure about takes nothing out", async () => {
+      model.read = photoFinding("wide-leg linen pants", "no");
+      expect((await generate([GOOD_COPY, TARGETING], withMedia(PHOTO))).status).toBe(200);
+      expect(commit.mock.calls[0][0].p_copy.primary_text).toBe(COPY.primaryText);
+      expect(commit.mock.calls[0][0].p_context.corrections.read).toMatchObject({ photo: true, removed: [], doubts: [{ kind: "contradicts_photo" }] });
+    });
+
+    it("a photo the reader cannot use ends the brief: no second read without it, and nothing saved or charged", async () => {
+      model.read = status(400, "Could not process image");
+      const result = await generate([GOOD_COPY, TARGETING], withMedia(PHOTO));
+      expect(result.status).toBeGreaterThanOrEqual(400);
+      expect(result.body).toMatchObject({ charged: false });
+      expect(model.reads).toHaveLength(1);
+      expect(commit).not.toHaveBeenCalled();
+    });
   });
 
   it.each([

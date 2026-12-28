@@ -15,6 +15,17 @@ export interface BriefVisuals {
   blocks: ModelContentBlockParam[];
 }
 
+/**
+ * The photo for the final read: the very one the copy step gets. It is read once, so it goes without the cache mark, which
+ * would only make it dearer. Null without a photo; a video's frames are not sent to the reader. A photo that should be there and
+ * is not ends the brief: the ad is never read as if it had been seen.
+ */
+export function photoToRead({ kind, blocks: [block] }: BriefVisuals): ModelContentBlockParam | null {
+  if (kind !== "image") return null;
+  if (block?.type !== "image") throw new UnreadableMediaError("image", new Error("no photo to read the ad beside"));
+  return { type: "image", source: block.source };
+}
+
 /** The photo or the video cannot be read, so no brief is written from it. */
 export class UnreadableMediaError extends Error {
   constructor(readonly kind: "image" | "video", cause: unknown) {

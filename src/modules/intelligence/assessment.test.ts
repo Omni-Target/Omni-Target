@@ -46,8 +46,8 @@ const answers: MetaAnswer[] = interestIn.seeds.map((s): MetaAnswer => ({ request
   .concat([{ request: { kind: "suggestion", interest_list: ["Snowboard"] }, api_version: "v25.0", answered_at: "2026-11-30T09:00:00.000Z", ok: true,
     http_status: 200, error: null, data: [] }]);
 const inputs = (patch: Partial<AssessmentInputs> = {}): AssessmentInputs => ({
-  version: 2, product_id: 1, assessed_at: "2026-11-30T10:00:00.000Z", recommendation: recorded(),
-  readiness: { product: { product_id: 1, status: "active", online_store_url: "https://shop.example/products/board" }, quality,
+  version: 3, product_id: 1, assessed_at: "2026-11-30T10:00:00.000Z", recommendation: recorded(),
+  readiness: { product: { product_id: 1, status: "active", online_store_url: "https://shop.example/products/board" }, storefront: "open", quality,
     policies: [{ type: "REFUND_POLICY", title: "Refund policy" }], tracking: { meta_connected: true, pixel_set: true } },
   geography: { evidence: geo, context: CONTEXT, requires_shipping: true }, channels,
   interests: { inputs: interestIn, research: { id: "research-1", output: decideInterests(interestIn, answers), researched_at: "2026-11-30T09:00:00.000Z", token_kind: "app" },
@@ -57,9 +57,9 @@ const inputs = (patch: Partial<AssessmentInputs> = {}): AssessmentInputs => ({
 describe("the product assessment", () => {
   it("quotes the verdict and market, and gives located, measured and verified guidance for a product the economics allows to test", () => {
     const a = assessProduct(inputs());
-    expect(a).toMatchObject({ version: 2, product_id: 1, economics_run_id: "run-1", interest_research_id: "research-1", verdict: recorded().verdict,
+    expect(a).toMatchObject({ version: 3, product_id: 1, economics_run_id: "run-1", interest_research_id: "research-1", verdict: recorded().verdict,
       market: SERVICED, readiness: { status: "READY", holds_budget: false },
-      rules: { assessment: 2, serviceability: 1, readiness: 3, geography: 1, channels: 1, interests: 1 } });
+      rules: { assessment: 3, serviceability: 1, readiness: 4, geography: 1, channels: 1, interests: 1 } });
     expect(guidanceAllowed(recorded())).toBe(true);
     expect(a.guidance.given).toBe(true);
     expect(a.guidance.geography).toMatchObject({ scope: "product", scope_orders: 40, target_country: "NG",
@@ -121,15 +121,18 @@ describe("the product assessment", () => {
       const market = pick([SERVICED, { ...SERVICED, status: "not_serviced" as const }, { ...SERVICED, status: "unknown" as const }, null]);
       const reasons = pick([["UNIT_COST_MISSING"], ["PRICE_UNKNOWN"]]);
       const base = inputs();
-      const drawn: AssessmentInputs = { ...base, recommendation: recorded({ verdict, market, reasons }), version: pick([1, 2]),
+      const drawn: AssessmentInputs = { ...base, recommendation: recorded({ verdict, market, reasons }), version: pick([1, 2, 3]),
         readiness: { ...base.readiness, product: { product_id: 1, status: pick(["active", "draft"]), online_store_url: pick(["https://x/p", null]) },
-          tracking: { meta_connected: pick([true, false, null]), pixel_set: pick([true, false, null]) } },
+          storefront: pick(["open", "password", "unknown", undefined]), tracking: { meta_connected: pick([true, false, null]), pixel_set: pick([true, false, null]) } },
         interests: rand() < 0.3 ? null : base.interests, channels: rand() < 0.3 ? null : base.channels };
       const a = assessProduct(drawn);
       expect(a.verdict).toBe(verdict);
       expect(a.guidance.given).toBe(drawn.version === 1 ? verdict === "GO" || verdict === "PILOT" : verdict !== "BLOCKED" && !(verdict === "INSUFFICIENT_DATA" && reasons[0] === "PRICE_UNKNOWN"));
       if (!a.guidance.given) expect(a.readiness.status).toBe("NOT_READY");
       expect(a.readiness.holds_budget).toBe(a.readiness.status === "NOT_READY");
+      // A page shoppers cannot open is never READY, and only this version says so.
+      if (a.readiness.launch) expect([a.version, a.readiness.status]).toEqual([3, "NEEDS_ATTENTION"]);
+      if (a.version === 3 && a.readiness.status === "READY") expect(drawn.readiness.storefront).toBe("open");
       // Stored as jsonb returns it (keys reordered), it recomputes exactly.
       expect(assessmentRecomputes(JSON.parse(canonicalJson({ inputs: drawn, output: a })))).toBe(true);
     }

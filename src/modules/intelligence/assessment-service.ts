@@ -12,7 +12,9 @@ import { createLogger } from "@/platform/logger";
 import { ASSESSMENT_VERSION, assessProduct, guidanceAllowed, type AssessmentInputs, type ProductAssessment } from "./assessment";
 import { researchProductInterests, type InterestResearchPorts, type ProductInterestResearch } from "./interest-research";
 import * as repo from "./repository";
+import type { StorefrontVisit } from "./readiness";
 import { toBriefAssessment, unavailableAssessment } from "./snapshot";
+import { visitProductPage } from "./storefront";
 
 /**
  * A brief product's assessment, made and recorded now (Phase 5, task 8), after the economics engine has run and recorded
@@ -38,13 +40,15 @@ async function metaTracking(reading: Promise<repo.MetaShopAccess>): Promise<Asse
 export interface AssessedProduct { shopKey: number; shopDomain: string; productId: number }
 
 /**
- * The reads an assessment needs, under way. They only read the database, so a brief may start them before the product's
- * verdict is known. Meta is never asked from here: that waits for the verdict.
+ * The reads an assessment needs, under way. They only read the database, and open the product's own public page, so a brief
+ * may start them before the product's verdict is known. Meta is never asked from here: that waits for the verdict.
  */
 export interface AssessmentReads {
   asOf: Date;
   readiness: {
     page: ReturnType<typeof repo.productPageFacts>;
+    /** Whether shoppers can open that page. Never fails. */
+    storefront: Promise<StorefrontVisit>;
     shop: ReturnType<typeof repo.shopAssessmentContext>;
     /** The product's quality as the store's snapshot has it. Null when it has none, or could not be read. */
     quality: Promise<ProductQuality | null>;
@@ -60,8 +64,11 @@ export interface AssessmentReads {
 
 /** `snapshot`: the shop's own, when the caller is reading it already. */
 export function startReadinessReads({ shopKey, shopDomain, productId }: AssessedProduct, snapshot?: Promise<{ data: StoreData | null } | null>): AssessmentReads["readiness"] {
+  const page = repo.productPageFacts(shopKey, productId);
   return allStarted({
-    page: repo.productPageFacts(shopKey, productId),
+    page,
+    storefront: page.then((facts): StorefrontVisit | Promise<StorefrontVisit> =>
+      (facts ? visitProductPage({ online_store_url: facts.product.online_store_url, handle: facts.handle, shopDomain }) : "unknown"), () => "unknown" as const),
     shop: repo.shopAssessmentContext(shopKey),
     quality: (snapshot ?? readShopInsights(shopKey)).then(
       (insights) => (insights?.data?.products.find((p) => String(p.id) === String(productId))?.quality ?? null) as ProductQuality | null, () => null),
@@ -106,11 +113,11 @@ export async function assessAndRecordProduct(params: {
   const recommendation = await repo.recordedRecommendation(shopKey, params.economicsRunId, productId);
   if (!recommendation) throw new Error("no recorded recommendation for the product in that run");
   const reading = params.reads?.readiness ?? startReadinessReads(params);
-  const [page, shop, quality, tracking] = await Promise.all([reading.page, reading.shop, reading.quality, metaTracking(reading.metaAccess)]);
+  const [page, storefront, shop, quality, tracking] = await Promise.all([reading.page, reading.storefront, reading.shop, reading.quality, metaTracking(reading.metaAccess)]);
   if (!page) throw new Error("the product is not in the synced store data");
   const settled: AssessmentInputs = {
     version: ASSESSMENT_VERSION, product_id: productId, assessed_at: now.toISOString(), recommendation,
-    readiness: { product: page.product, quality, policies: shop.policies, tracking }, geography: null, channels: null, interests: null,
+    readiness: { product: page.product, storefront, quality, policies: shop.policies, tracking }, geography: null, channels: null, interests: null,
   };
   let assessment = assessProduct(settled);
   params.onReadiness?.(assessment);

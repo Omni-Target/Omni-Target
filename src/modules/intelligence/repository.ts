@@ -48,9 +48,9 @@ export async function recordedRecommendation(shopKey: number, runId: string, pro
 /** Whether the product has a page to send people to, and whether it is shipped. */
 export async function productPageFacts(shopKey: number, productId: number):
   Promise<{ product: { product_id: number; status: string | null; online_store_url: string | null; published_at: string | null; page_read: boolean };
-    requires_shipping: boolean | null } | null> {
+    handle: string | null; requires_shipping: boolean | null } | null> {
   const [products, variants] = await Promise.all([
-    supabaseAdmin.from("products").select("status, online_store_url, published_at, fields_version").eq("shop_key", shopKey).eq("shopify_id", productId).maybeSingle(),
+    supabaseAdmin.from("products").select("status, handle, online_store_url, published_at, fields_version").eq("shop_key", shopKey).eq("shopify_id", productId).maybeSingle(),
     supabaseAdmin.from("product_variants").select("requires_shipping").eq("shop_key", shopKey).eq("product_shopify_id", productId).limit(250),
   ]);
   if (products.error) throw new Error(`products read failed: ${products.error.message}`);
@@ -61,6 +61,7 @@ export async function productPageFacts(shopKey: number, productId: number):
     // Product pages (onlineStoreUrl) are read with Phase 3's product fields (fields_version 2); earlier reads did not ask.
     product: { product_id: productId, status: products.data.status ?? null, online_store_url: products.data.online_store_url ?? null,
       published_at: products.data.published_at ?? null, page_read: Number(products.data.fields_version ?? 0) >= 2 },
+    handle: products.data.handle ?? null,
     requires_shipping: rows.some((r) => r.requires_shipping === true) ? true : rows.length > 0 && rows.every((r) => r.requires_shipping === false) ? false : null,
   };
 }

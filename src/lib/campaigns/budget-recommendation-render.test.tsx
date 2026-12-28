@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { ReadinessCard } from "@/components/campaigns/assessment-panels";
 import { BudgetPlanner } from "@/components/campaigns/budget-planner";
+import { TargetingSummary } from "@/components/campaigns/targeting-summary";
 import type { AiInsights, GeneratedCopy, StoreInsights } from "@/components/campaigns/types";
 import type { BriefAssessment } from "@/lib/brief-assessment";
 import { describeBriefEconomics, lossNotice, parseBriefEconomics, type BriefEconomics } from "@/lib/brief-economics";
@@ -50,6 +52,24 @@ const payload = (economics: BriefEconomics | null, assessment: BriefAssessment |
 const pdf = async (economics: BriefEconomics | null, assessment: BriefAssessment | null = null) => unescaped(await buildBriefHTML(payload(economics, assessment)));
 const plain = (economics: BriefEconomics | null, assessment: BriefAssessment | null = null) => buildBriefText({ ...common, economics, assessment });
 const everywhere = async (economics: BriefEconomics) => ({ planner: planner(economics), pdf: await pdf(economics), plain: plain(economics) });
+
+describe("what stands between a brief and its launch, on the page (2026-12-29)", () => {
+  const locked: BriefAssessment = { version: 1, status: "assessed", verdict: "PILOT", market: null, readiness: { status: "NEEDS_ATTENTION", holds_budget: false, launch: "blocked", explanation: "Do not publish an ad yet.",
+    checks: [{ key: "product_page", label: "Product page", status: "fail", blocking: false, evidence: "Your store asks visitors for a password.", fix: "Remove the password." },
+      { key: "tracking", label: "Purchase tracking", status: "attention", blocking: false, evidence: "Omnitarget cannot see a Meta pixel.", fix: null }] } };
+
+  it("the readiness card says that the product is not ready to launch, never that it is ready", () => {
+    const shown = unescaped(renderToStaticMarkup(<ReadinessCard assessment={locked} />));
+    for (const text of ["Not ready to launch", "Do not publish an ad yet.", "Stops the launch", "Remove the password."]) expect(shown).toContain(text);
+    expect(shown).not.toMatch(/Ready to advertise[^?]|Blocks advertising/);
+  });
+
+  it("the campaign settings say beside the goal that purchase tracking is not confirmed", () => {
+    const shown = unescaped(renderToStaticMarkup(<TargetingSummary aiInsights={aiInsights} storeInsights={storeInsights} loadingAiInsights={false} assessment={locked} />));
+    expect(shown).toContain("Purchase tracking: not confirmed");
+    expect(shown).toContain("Purchase is the goal chosen for this campaign, not proof that it is being measured. Omnitarget cannot see a Meta pixel.");
+  });
+});
 
 describe("the three types, wherever the merchant sees a budget", () => {
   it.each(CASES)("%s: its name, why, what it is based on, its limits and what would improve it are all in view", async (label, economics) => {

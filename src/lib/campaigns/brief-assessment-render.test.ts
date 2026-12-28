@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildBriefPdfPayload, buildBriefText } from "@/lib/campaigns/brief";
 import { buildBriefHTML } from "@/lib/brief-html-template";
 import { parseBriefPdfParams } from "@/lib/brief-pdf-schema";
-import type { BriefAssessment } from "@/lib/brief-assessment";
+import { describeEventTracking, type BriefAssessment } from "@/lib/brief-assessment";
 import type { BriefEconomics } from "@/lib/brief-economics";
 import type { AiInsights, GeneratedCopy, StoreInsights } from "@/components/campaigns/types";
 
@@ -107,6 +107,50 @@ describe("PDF", () => {
     const legacy = await buildBriefHTML(payload(null));
     expect(legacy).toContain("Saved before Omnitarget took locations and interests from recorded data");
     expect(legacy).toContain("AI Interest Fashion");
+  });
+});
+
+describe("what stands between a brief and its launch (2026-12-29)", () => {
+  const TRACKING = { key: "tracking", label: "Purchase tracking", status: "attention" as const, blocking: false,
+    evidence: "Omnitarget cannot see a Meta pixel or Conversions API connection for this shop.", fix: "Connect Meta in Omnitarget." };
+  const locked = assessment({ readiness: { status: "NEEDS_ATTENTION", holds_budget: false, launch: "blocked",
+    explanation: "Do not publish an ad yet: your store asks visitors for a password.", checks: [
+      { key: "product_page", label: "Product page", status: "fail", blocking: false, evidence: "Shoppers cannot open this product's page: your store asks visitors for a password.", fix: "Remove the password." }, TRACKING] } });
+  /** As the PDF route parses it. */
+  const pdf = async (a: BriefAssessment | null) => {
+    const parsed = parseBriefPdfParams(JSON.parse(JSON.stringify(payload(a))));
+    if (!parsed.ok) throw new Error("the PDF schema refused the brief");
+    return buildBriefHTML(parsed.params);
+  };
+
+  it("a locked storefront is said first in the text and at the PDF's launch panel, and the budget stays", async () => {
+    const text = buildBriefText({ ...common, assessment: locked });
+    const html = await pdf(locked);
+    expect(text).toContain("── READY TO ADVERTISE? ──\nNot ready to launch. Do not publish an ad yet");
+    expect(text).toContain("Product page (Stops the launch): Shoppers cannot open");
+    expect(html).toContain("<strong>Not ready to launch:</strong> Shoppers cannot open this product&#39;s page: your store asks visitors for a password. Remove the password.");
+    for (const surface of [text, html]) {
+      expect(surface).not.toMatch(/Ready to advertise[.,]|Blocks advertising|Budget held/);
+      expect(surface).toContain("₦42,000");
+    }
+  });
+
+  it("the campaign's goal is never shown as tracking that was verified", async () => {
+    for (const a of [locked, assessment(), null]) {
+      const text = buildBriefText({ ...common, assessment: a });
+      for (const surface of [text, await pdf(a)]) {
+        expect(surface).toContain("Purchase tracking: not confirmed");
+        expect(surface).toContain("Purchase is the goal chosen for this campaign, not proof that it is being measured.");
+      }
+      expect(text).toContain("Optimization Event: Purchase");
+    }
+    // What Omnitarget can see is said as that; a connection or the merchant's word is no check with Meta.
+    expect(describeEventTracking("Purchase", locked).text).toContain(TRACKING.evidence);
+    const said = assessment({ readiness: { ...locked.readiness!, checks: [{ ...TRACKING, status: "pass", evidence: "The merchant confirms Meta counts a purchase when it is paid.", fix: null }] } });
+    expect(describeEventTracking("Purchase", said)).toEqual({ label: "Purchase tracking: set up, not checked with Meta",
+      text: expect.stringMatching(/^The merchant confirms.*Omnitarget has not checked that Meta receives these events\./) });
+    // Purchase tracking says nothing about another event.
+    expect(describeEventTracking("AddToCart", said).label).toBe("Add to Cart tracking: not confirmed");
   });
 });
 

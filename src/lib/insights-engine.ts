@@ -8,6 +8,7 @@ import {
   settleModelAttempt,
   startGenerationRun,
   type GenerationRun,
+  type ModelContentBlockParam,
 } from "@/platform/ai/gateway";
 import { fetchExchangeRateSnapshot } from "./exchange-rates";
 import { withdrawnEngineBudget } from "./budget-plan";
@@ -23,7 +24,7 @@ import { CORRECTIONS_CONTRACT, HOOKS_CONTRACT, TARGETING_CONTRACT, type HookOutp
 import { TEXT_LIMITS } from "@/modules/creative/structure";
 import { CLAIM_GUIDANCE } from "@/modules/creative/claim-rules";
 import type { ClaimEvidence } from "@/modules/creative/claims";
-import { FINAL_READ_CONTRACT, FINAL_READ_SYSTEM, FINAL_READ_VERSION, finalReadRequest, flaggedBy, type FinalRead } from "@/modules/creative/final-read";
+import { FINAL_READ_CONTRACT, FINAL_READ_SYSTEM, FINAL_READ_VERSION, finalReadRequest, flaggedBy, PHOTO_READ_CONTRACT, PHOTO_READ_SYSTEM, type FinalRead } from "@/modules/creative/final-read";
 import { applyCorrections, correctionRequest, openDraft, pruneBrief, reviewBrief, reviewOutcome, textsOf, type BriefDraft, type BriefRules, type Omission, type PrunedBrief } from "./campaigns/brief-repair";
 import { DEFAULT_BRAND_VOICE, renderBrandVoice } from "@/modules/creative/brand-voice";
 import { pricePosition, renderCampaign, renderDecisions, renderMetaRules, renderNameRule, renderProductFacts, statableOffers, type BriefContext } from "./campaigns/brief-context";
@@ -404,20 +405,22 @@ export interface FinishedBrief {
 
 /**
  * The final read of a brief that already keeps every rule (owner decision D21): one call, always. What it is certain of is left
- * out, never rewritten. When it cannot be had the brief ends here, unsaved and uncharged: no ad goes out unread.
+ * out, never rewritten. When it cannot be had the brief ends here, unsaved and uncharged: no ad goes out unread. `photo` is
+ * the one the brief was written from; without it the reader has the text alone.
  */
-export async function finalRead(draft: BriefDraft, rules: BriefRules, run: GenerationRun): Promise<{ result: PrunedBrief; read: FinalRead }> {
+export async function finalRead(draft: BriefDraft, rules: BriefRules, run: GenerationRun, photo: ModelContentBlockParam | null = null): Promise<{ result: PrunedBrief; read: FinalRead }> {
   const lines = textsOf(draft);
+  const text = finalReadRequest(renderProductFacts(rules.evidence), rules.evidence, lines);
   const call = await callModel("final_read", {
-    system: FINAL_READ_SYSTEM,
-    messages: [{ role: "user", content: finalReadRequest(renderProductFacts(rules.evidence), rules.evidence, lines) }],
-    output: FINAL_READ_CONTRACT,
+    system: photo ? PHOTO_READ_SYSTEM : FINAL_READ_SYSTEM,
+    messages: [{ role: "user", content: photo ? [photo, { type: "text", text }] : text }],
+    output: photo ? PHOTO_READ_CONTRACT : FINAL_READ_CONTRACT,
   }, run);
   const { flagged, doubts } = flaggedBy(call.output.findings, lines, rules.evidence);
   if (flagged.length) console.warn("[Final read] Lines left out:", flagged.map(({ field, kind }) => `${field}: ${kind}`));
   return {
     result: pruneBrief(draft, { ...rules, flagged }),
-    read: { version: FINAL_READ_VERSION, removed: flagged.map(({ field, quote, kind, why }) => ({ field, quote, kind, why })), doubts },
+    read: { version: FINAL_READ_VERSION, photo: photo !== null, removed: flagged.map(({ field, quote, kind, why }) => ({ field, quote, kind, why })), doubts },
   };
 }
 
@@ -427,7 +430,7 @@ export async function finalRead(draft: BriefDraft, rules: BriefRules, run: Gener
  * out, and the rest of the brief stands. The finished ad is then read once for meaning (`finalRead`). It throws when that
  * read fails, or when no usable brief remains: no headline, primary text or hook.
  */
-export async function finishBrief(answer: BriefDraft, writing: BriefWriting, run: GenerationRun): Promise<FinishedBrief> {
+export async function finishBrief(answer: BriefDraft, writing: BriefWriting, run: GenerationRun, photo: ModelContentBlockParam | null = null): Promise<FinishedBrief> {
   const rules = writing.rulesAt(new Date());
   const first = openDraft(answer.copy, answer.hooks, rules);
   const { problems } = reviewBrief(first, rules);
@@ -456,7 +459,7 @@ export async function finishBrief(answer: BriefDraft, writing: BriefWriting, run
   const results = drafts.map((draft) => pruneBrief(draft, latest));
   const usable = results.find((result) => result.usable);
   if (usable?.usable) {
-    const { result: left, read } = await finalRead(usable.draft, latest, run);
+    const { result: left, read } = await finalRead(usable.draft, latest, run, photo);
     if (!left.usable) throw BriefContentError.from(left.problems);
     const fields = [...new Set(problems.map((problem) => problem.field))];
     return {

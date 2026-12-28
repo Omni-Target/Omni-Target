@@ -33,6 +33,16 @@ describe("Omnitarget's decisions", () => {
     expect(text).toContain("Ready to advertise, with things to improve: stock.");
   });
 
+  it("does not tell the writer that the store is still locked: that is for the merchant, and no reason for another ad (2026-12-29)", () => {
+    const { readiness } = assessed();
+    const checks = [{ key: "product_page", label: "Product page", status: "fail", blocking: false, evidence: "Your store asks visitors for a password.", fix: null }] as const;
+    for (const launch of ["blocked", "unconfirmed"] as const) {
+      const text = renderDecisions(decisionsFor(economics(), assessed({ readiness: { ...readiness!, checks: [...checks], launch } })));
+      expect(text).toContain("Ready to advertise, with things to improve: product page.");
+      expect(text).not.toMatch(/launch|password|publish/i);
+    }
+  });
+
   it("says how sure the economics are, what ads have proved and how much room there is, in the engine's own classes", () => {
     for (const [level, said] of [["high", "strong"], ["medium", "fair"], ["low", "thin"]]) {
       expect(topic("Economics", economics({ confidence: { economics: level, acquisition: "proven", overall: level, why: [] } }), assessed())).toContain(`The evidence for this is ${said}.`);

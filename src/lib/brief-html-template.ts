@@ -9,7 +9,7 @@ import {
 } from "./market-geography";
 import { readBudgetPlan } from "./budget-plan";
 import { describeBriefBudget, describeBriefEconomics, formatAmount, parseBriefEconomics } from "./brief-economics";
-import { budgetHeld, describeBriefAssessment, holdBudgetText, parseBriefAssessment } from "./brief-assessment";
+import { budgetHeld, describeBriefAssessment, describeEventTracking, holdBudgetText, parseBriefAssessment } from "./brief-assessment";
 import { offerValidityText } from "./offer-validity";
 import { OMISSIONS_HEADING } from "./brief-omissions";
 import { META_CHECKS_HEADING } from "./meta-confirmation";
@@ -260,6 +260,9 @@ export async function buildBriefHTML(
     guidance?.optimization_reasoning ??
     budget.optimization_event?.reasoning ??
     "";
+  const tracking = describeEventTracking(optimizationEvent, assessment);
+  /** Shoppers cannot open the page the ad leads to, or nobody confirmed that they can: said where the launch is set up. */
+  const launch = assessmentText?.readiness?.launch ? assessmentText.readiness : null;
 
   const effectiveStoreCountry = getEffectiveStoreCountry(params.storeCountry, currency);
 
@@ -588,7 +591,7 @@ export async function buildBriefHTML(
       <div class="flight-metric">
         <div class="flight-metric-val">${esc(optimizationEvent === "AddToCart" ? "Add to Cart" : optimizationEvent === "InitiateCheckout" ? "Initiate Checkout" : optimizationEvent)}</div>
         <div class="flight-metric-label">What to Optimize For</div>
-        <div class="flight-metric-sub">${optimizationEvent === "AddToCart" ? "Suggested starting goal" : optimizationEvent === "InitiateCheckout" ? "High-intent checkout starts" : "Direct customer orders"}</div>
+        <div class="flight-metric-sub">The campaign's goal. ${esc(tracking.label)}</div>
       </div>
       <div class="flight-metric">
         <div class="flight-metric-val flight-sku" title="${esc(params.productName)}">${esc(params.productName)}</div>
@@ -602,7 +605,8 @@ export async function buildBriefHTML(
       </div>
     </div>
     <div style="margin-top:10px; padding:9px 12px; border-radius:8px; background:#fffaeb; border:1px solid #fbe6bf; color:#92400e; font-size:11px; line-height:1.45;">
-      <strong>Before publishing:</strong> Confirm that ${esc(optimizationEvent === "AddToCart" ? "Add to Cart" : optimizationEvent === "InitiateCheckout" ? "Initiate Checkout" : optimizationEvent)} is active and receiving recent website events in Meta Events Manager. Shopify sessions do not verify Meta event health.
+      ${launch ? `<div style="margin-bottom:6px;"><strong>${esc(launch.label)}:</strong> ${esc(launch.checks.filter((c) => c.key === "product_page").map((c) => [c.evidence, c.fix].filter(Boolean).join(" ")).join(" "))}</div>` : ""}
+      <strong>${esc(tracking.label)}.</strong> ${esc(tracking.text)} Shopify sessions do not verify Meta event health.
     </div>
 
     <div class="cheat-sheet">
