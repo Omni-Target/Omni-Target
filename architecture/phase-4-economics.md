@@ -848,7 +848,7 @@ In ties the portfolio is named as binding only when it actually cut the budget.
 - **Briefs saved before Phase 4** keep their S0.6 plan unchanged.
 
 **Brief flow:**
-- **Generation** runs and records the engine for the matched product **after every AI call** (since Phase 6 Task 6, 2026-12-26: once, before the first one, so that the models can read the result), stores `productShopifyId` and the snapshot, and never fabricates if the economics fail. **Changed 2026-12-27 (Phase 6, Task 6):** the verdict now decides whether a brief is written. Only GO and PILOT go on; any other verdict, and economics that could not be read, end the request before a model call or a charge. **Changed again 2026-12-28 (Phase 6, D22):** unknown costs, rates or history no longer end it ("Three types of budget recommendation").
+- **Generation** runs and records the engine for the matched product **after every AI call** (since Phase 6 Task 6, 2026-12-26: once, before the first one, so that the models can read the result), stores `productShopifyId` and the snapshot, and never fabricates if the economics fail. **Changed 2026-12-27 (Phase 6, Task 6):** the verdict now decides whether a brief is written. Only GO and PILOT go on; any other verdict, and economics that could not be read, end the request before a model call or a charge. **Changed again 2026-12-28 (Phase 6, D22):** unknown costs, rates or history, and an expected loss, no longer end it ("Three types of budget recommendation").
 - **Recalculation** (`POST /api/economics/brief`, rate-limited) runs when the merchant changes the maximum for this test (saved as the product's own `ad_test_limit`) or the test length, so the planner shows the engine's new answer.
 - **Saving the brief** (`PUT /api/campaigns/[id]`) recalculates on the server again. The product comes from the saved brief, never the request, and client-sent figures are never stored.
 
@@ -1466,6 +1466,14 @@ Meta legitimately reports *fewer* purchases than Shopify recorded (organic sales
 - the tax rate inside the prices, only when prices include tax and no order shows it.
 
 An entered 0, "Doesn't apply" and a blank stay three different answers. A blank is unknown, and is never read as zero.
+
+**The warning of a loss.** The merchant has the final say, so a product that is expected to lose money still gets its brief. Its budget section opens with a warning, before anything else:
+- **When:** the verdict is `DO_NOT_LAUNCH`, or the recorded reasons say that an order loses money before any ads, or that an ad costs more for each sale than a sale can pay for. That covers a product whose costs are partly unknown.
+- **What it says:** on all the evidence so far, advertising the product is likely to lose money and not make a profit; which evidence; and that the decision is the merchant's.
+- **The budget:** none is recommended for `DO_NOT_LAUNCH`. The engine still records zero. A running campaign keeps its own advice, usually to pause.
+- **The writer** is told that the merchant decides, and to write the ad as for any other product. The loss never reaches the ad.
+- `DO_NOT_LAUNCH` stays the recorded verdict. Merchants read it as "Not recommended: likely to lose money".
+- It is worded once, in `src/lib/brief-economics.ts`, so no surface can leave it out.
 
 **Limits kept on purpose:**
 - **A starter amount is the merchant's own limit, not a calculated budget.** The run's budget columns stay empty, and the verdict stays `INSUFFICIENT_DATA`. The amount is only in the recorded guidance and the brief.

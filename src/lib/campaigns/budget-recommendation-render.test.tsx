@@ -92,6 +92,26 @@ describe("the three types, wherever the merchant sees a budget", () => {
     expect(planner(RAISE)).toContain("Raise the budget to $40.80/day");
   });
 
+  it("a product that is likely to lose money: a plain warning first in the budget section, no recommended amount, and the decision left to the merchant", async () => {
+    const LOSING = engine({ verdict: "DO_NOT_LAUNCH", reasons: [{ code: "NEGATIVE_CONTRIBUTION_MARGIN", text: "Each order loses money before any advertising: variable costs exceed net revenue." }],
+      unit: { ...engine({}).unit!, contribution: -10, contribution_margin: -0.1389, break_even_cpa: 0, maximum_viable_cpa: 0, target_cpa: 0, break_even_roas: null, target_roas: null, platform_target_roas: null },
+      budget: { ...withheld, status: "zero", test_budget: 0, daily_budget: 0 }, recommendation: recommendation({ type: "profitability_aware", costs_complete: true, missing_costs: [] }) });
+    const said = "Based on all the evidence we have so far, advertising this product is likely to lose you money and not make a profit. Each order loses money before any advertising: variable costs exceed net revenue. The brief is still yours to use: whether to advertise is your decision.";
+    for (const [surface, shown] of Object.entries(await everywhere(LOSING))) {
+      expect(shown, surface).toContain(said);
+      for (const text of ["No budget recommended", "None recommended", "spend only what you can afford to lose", "-$10"]) expect(shown, `${surface}: ${text}`).toContain(text);
+      expect(shown, surface).not.toMatch(/DO NOT LAUNCH|Do not launch|\$-10/);
+      const section = shown.slice(shown.lastIndexOf(said));
+      expect(section.indexOf("Profitability-aware budget recommendation"), `${surface}: before everything else in the section`).toBeGreaterThan(0);
+    }
+    expect(planner(LOSING)).toContain('role="alert"');
+    const html = await pdf(LOSING);
+    expect(html).toContain("Do not raise the budget while this product is likely to lose money.");
+    expect(html).toContain("Orders coming in do not mean this product makes money.");
+    expect(html).not.toMatch(/increase your daily budget gradually|Break-even ceiling/);
+    for (const [, economics] of CASES) for (const shown of Object.values(await everywhere(economics))) expect(shown).not.toContain("likely to lose");
+  });
+
   it("a product that is not ready to advertise has its amounts held, whatever the type", async () => {
     const held = (verdict: "PILOT" | "INSUFFICIENT_DATA") => ({ version: 1, status: "assessed", verdict, market: null, guidance: { given: false, reason: null, geography: null, channels: null, interests: null },
       readiness: { status: "NOT_READY", holds_budget: true, explanation: "Not ready to advertise: product page.", checks: [{ key: "product_page", label: "Product page", status: "fail", blocking: true, evidence: "The product is not active in Shopify.", fix: "Publish it." }] } }) as BriefAssessment;

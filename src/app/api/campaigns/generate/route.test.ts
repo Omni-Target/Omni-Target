@@ -1545,7 +1545,7 @@ describe("a restricted word in the product's own title (owner decision 2026-12-2
 });
 
 describe("only a product Phases 4 and 5 allow is written for (owner decisions 2026-12-27 and 2026-12-28)", () => {
-  const verdict = (name: string, reason = "Each order loses money before any advertising: variable costs exceed net revenue.", code = "X_Y") => {
+  const verdict = (name: string, reason = "No stock is available at any location that fulfils online orders.", code = "X_Y") => {
     runs.economics = async () => ({ ...ECONOMICS, verdict: name, reasons: [{ code, text: reason }], budget: { ...ECONOMICS.budget, status: "zero", kind: null } });
     // Phase 5 always finds such a product NOT_READY (readiness.test.ts).
     runs.assessment = async () => ({ ...ASSESSMENT, verdict: name, readiness: { ...ASSESSMENT.readiness, status: "NOT_READY", holds_budget: true }, guidance: { given: false, reason: "", geography: null, channels: null, interests: null } });
@@ -1559,11 +1559,11 @@ describe("only a product Phases 4 and 5 allow is written for (owner decisions 20
     expect(String(result.body.message)).not.toMatch(/\d/);
   }
 
-  it.each([["DO_NOT_LAUNCH", "X_Y"], ["BLOCKED", "X_Y"], ["INSUFFICIENT_DATA", "PRICE_UNKNOWN"]])("%s stops before any model call, with the recorded reason", async (name, code) => {
+  it.each([["BLOCKED", "X_Y"], ["INSUFFICIENT_DATA", "PRICE_UNKNOWN"]])("%s stops before any model call, with the recorded reason", async (name, code) => {
     verdict(name, undefined, code);
     const result = await generate([GOOD_COPY, TARGETING]);
     expectRefused(result, "product_not_eligible", 422);
-    expect(result.body.message).toContain("Each order loses money before any advertising");
+    expect(result.body.message).toContain("No stock is available at any location");
     expect(runs).toMatchObject({ economicsAt: 0, assessmentAt: 0 });
   });
 
@@ -1589,8 +1589,24 @@ describe("only a product Phases 4 and 5 allow is written for (owner decisions 20
     expect(prompt).not.toMatch(/9,?100|INSUFFICIENT|leaves something for advertising/);
   });
 
+  it("a product that is expected to lose money is written, saved and charged once too: the brief keeps the verdict that warns the merchant, and the writer is not steered by it", async () => {
+    const reasons = [{ code: "NEGATIVE_CONTRIBUTION_MARGIN", text: "Each order loses money before any advertising: variable costs exceed net revenue." }];
+    const recommendation = { type: "profitability_aware", costs_complete: true, missing_costs: [], price: 10000, target_country: "NG", plan: null, performance: null, progress: null };
+    runs.economics = async () => ({ ...ECONOMICS, verdict: "DO_NOT_LAUNCH", reasons, recommendation, unit: { ...ECONOMICS.unit, contribution: -900, break_even_cpa: 0, target_cpa: 0 },
+      budget: { ...ECONOMICS.budget, status: "zero", kind: null, test_budget: 0, daily_budget: 0 } });
+    runs.assessment = async () => ({ ...ASSESSMENT, verdict: "DO_NOT_LAUNCH", readiness: { ...ASSESSMENT.readiness, status: "NEEDS_ATTENTION", checks: [{ key: "economics", label: "Economics", status: "attention", blocking: false, evidence: "Likely to lose money.", fix: null }] } });
+    const result = await generate([GOOD_COPY, TARGETING]);
+    expect(result.status).toBe(200);
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(commit.mock.calls[0][0].p_context.economics).toMatchObject({ verdict: "DO_NOT_LAUNCH", reasons, recommendation });
+    expect(records.rows.map((row) => row.step)).toContain("final_read");
+    const prompt = promptOf(model.calls[0]);
+    expect(prompt).toContain("Write the ad as you would for any other product.");
+    expect(prompt).not.toMatch(/loses money|Not recommended|leaves something for advertising/);
+  });
+
   it("the verdict stops it whatever the readiness says, or while the readiness is missing", async () => {
-    verdict("DO_NOT_LAUNCH");
+    verdict("BLOCKED");
     for (const assessment of [ASSESSMENT, { version: 1, status: "unavailable", unavailable_reason: "assessment_error" }, null]) {
       runs.assessment = async () => assessment;
       expectRefused(await generate([GOOD_COPY, TARGETING]), "product_not_eligible", 422);
@@ -1618,7 +1634,7 @@ describe("only a product Phases 4 and 5 allow is written for (owner decisions 20
     mirror.stored.mockImplementation(async () => parseStoredPackage(captured.canonical));
     campaigns.campaign = { id: CAMPAIGN_ID, product_name: PRODUCT, product_description: DESCRIPTION, product_price: "10000.00", campaign_goal: "Drive Website Sales" };
     campaigns.versions = [{ attempt_number: 1, evidence_package_sha256: captured.sha256, brief_data: { productName: PRODUCT, merchantDescription: null, economics: ECONOMICS, assessment: ASSESSMENT, evidencePackage: { sha256: captured.sha256 } } }];
-    verdict("DO_NOT_LAUNCH");
+    verdict("BLOCKED");
     expectRefused(await generate([GOOD_COPY, TARGETING], variation()), "product_not_eligible", 422);
     // The product is no longer in the store: nothing can be established for it.
     runs.economics = async () => ({ version: 1, status: "unavailable", unavailable_reason: "product_not_identified" });
@@ -1626,7 +1642,7 @@ describe("only a product Phases 4 and 5 allow is written for (owner decisions 20
   });
 
   it("every goal is a paid ad, and meets the same check", async () => {
-    verdict("DO_NOT_LAUNCH");
+    verdict("BLOCKED");
     for (const campaignGoal of ["Drive Website Sales", "Grow Brand Awareness", "Promote a New Collection", "Retarget Past Visitors"]) {
       expectRefused(await generate([GOOD_COPY, TARGETING], { requestId: REQUEST_ID, brandName: "KASA", productId: PRODUCT_ID, campaignGoal }), "product_not_eligible", 422);
     }
@@ -1692,7 +1708,7 @@ describe("how long a brief takes (generation performance)", () => {
   });
 
   it.each([
-    ["the product may not be advertised", "eligibility", 422, "not_eligible", () => { runs.economics = async () => ({ ...ECONOMICS, verdict: "DO_NOT_LAUNCH" }); return []; }],
+    ["the product may not be advertised", "eligibility", 422, "not_eligible", () => { runs.economics = async () => ({ ...ECONOMICS, verdict: "BLOCKED" }); return []; }],
     ["the economics cannot be read", "eligibility", 503, "failed", () => { runs.economics = async () => { throw new Error("the database is away"); }; return []; }],
     ["the copy call times out", "copy", 503, "failed", () => [new APIConnectionTimeoutError()]],
     ["the hooks call is refused", "targeting", 422, "failed", () => [GOOD_COPY, answer([], "refusal")]],
@@ -1835,7 +1851,7 @@ describe("the merchant's photo or video (generation performance)", () => {
   });
 
   it("a product that may not be advertised is refused for that, whatever its media", async () => {
-    runs.economics = async () => ({ ...ECONOMICS, verdict: "DO_NOT_LAUNCH" });
+    runs.economics = async () => ({ ...ECONOMICS, verdict: "BLOCKED" });
     expectCoded(await generate([], withMedia(`${HOST}/uploads/user_test/gone.jpg`)), "product_not_eligible", 422);
   });
 });

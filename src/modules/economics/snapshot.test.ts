@@ -55,7 +55,7 @@ describe("the only wording for a brief's budget", () => {
     expect(missing).toMatchObject({ verdict: "INSUFFICIENT_DATA", daily: "Withheld", total: "Withheld" });
     expect(missing.explanation).toMatch(/No unit cost is recorded in Shopify.*No figure is estimated/);
     const unviable = describeBriefEconomics(snapshot({ ...HEALTHY_80, variants: [{ price: 80, cost: 70, units: 100, available: 500 }] }));
-    expect(unviable).toMatchObject({ verdict: "DO_NOT_LAUNCH", heading: "Do not launch: no budget", daily: "$0", total: "$0" });
+    expect(unviable).toMatchObject({ verdict: "DO_NOT_LAUNCH", heading: "Do not launch: no budget", daily: "$0", total: "$0", warning: { title: expect.stringContaining("likely to lose money") } });
     const noLimit = describeBriefEconomics(snapshot(HEALTHY_80, null, {}));
     expect(noLimit).toMatchObject({ heading: "Set your spending limit to get a budget", daily: "Not set" });
     expect(describeBriefEconomics(unavailableEconomics("product_not_identified"))).toMatchObject({ daily: "Not available", verdict: null });

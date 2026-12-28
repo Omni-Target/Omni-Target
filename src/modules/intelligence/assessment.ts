@@ -14,8 +14,8 @@ import type { MarketServiceability, ShopMarketContext } from "./serviceability";
  *     the Meta interests Meta confirmed (task 7).
  * Pure: everything it decides from is in its inputs, recorded with it, and it recomputes exactly from them.
  *
- * Version 2 (owner decision 2026-12-28): costs that are not known yet do not make a product not ready (readiness rules 3), and
- * such a product gets guidance. An assessment recorded under version 1 is recomputed under version 1.
+ * Version 2 (owner decisions 2026-12-28): costs that are not known yet, and an expected loss, do not make a product not ready
+ * (readiness rules 3), and such a product gets guidance. An assessment recorded under version 1 is recomputed under version 1.
  */
 export const ASSESSMENT_VERSION = 2;
 

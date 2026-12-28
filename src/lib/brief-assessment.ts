@@ -171,7 +171,7 @@ export function parseBriefAssessment(value: unknown): BriefAssessment | null {
       }).filter(nonNull),
     },
     guidance: {
-      given: g?.given === true && v.verdict !== "DO_NOT_LAUNCH" && v.verdict !== "BLOCKED", reason: optText(g?.reason, 400),
+      given: g?.given === true && v.verdict !== "BLOCKED", reason: optText(g?.reason, 400),
       geography: parseGeography(g?.geography), channels: parseChannels(g?.channels), interests: parseInterests(g?.interests),
     },
     ...parseLocationScope(v.location_scope),
@@ -230,7 +230,7 @@ export function describeBriefAssessment(a: BriefAssessment): BriefAssessmentText
   return {
     available: true,
     note: g?.given ? null : withLimit(g?.reason ?? null),
-    readiness: { status: r.status, label: READINESS_LABELS[r.status], explanation: r.explanation,
+    readiness: { status: r.status, label: r.status !== "NOT_READY" && a.verdict === "DO_NOT_LAUNCH" ? "Can be advertised, but likely to lose money" : READINESS_LABELS[r.status], explanation: r.explanation,
       checks: r.checks.map((c) => ({ label: c.label, status: c.status, status_label: CHECK_LABELS[c.status], evidence: c.evidence, fix: c.fix, blocking: c.blocking })) },
     market: a.market?.explanation || null,
     locations: geo ? {
@@ -259,13 +259,11 @@ export function describeBriefAssessment(a: BriefAssessment): BriefAssessmentText
 }
 
 /**
- * The NOT_READY hold (order of authority, 3): when readiness fails a blocking check for a product the economics allows to
- * advertise, no amount is shown until it is fixed. Any other verdict already shows none. Missing costs hold nothing themselves,
- * except in briefs saved while they did (the economics check is then the blocking one, and no amount was made).
+ * The NOT_READY hold (order of authority, 3): when readiness fails a blocking check, no amount is shown until it is fixed.
+ * When the economics check is the blocking one, the economics already shows no amount, with its own reasons.
  */
 export const budgetHeld = (a: BriefAssessment | null | undefined): boolean =>
-  a?.status === "assessed" && a.readiness?.holds_budget === true && (a.verdict === "GO" || a.verdict === "PILOT"
-    || (a.verdict === "INSUFFICIENT_DATA" && !a.readiness.checks.some((c) => c.key === "economics" && c.blocking)));
+  a?.status === "assessed" && a.readiness?.holds_budget === true && !a.readiness.checks.some((c) => c.key === "economics" && c.blocking);
 
 export function holdBudgetText<T extends BudgetPlanText>(budget: T, a: BriefAssessment | null | undefined): T {
   if (!budgetHeld(a)) return budget;

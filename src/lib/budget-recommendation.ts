@@ -166,6 +166,8 @@ export interface RecommendationContext {
   break_even_cpa: number | null;
   /** The engine recommends an amount, within the merchant's limits and stock. */
   engine_budget: boolean;
+  /** The evidence points to a loss, and the budget section warns of it. */
+  likely_loss: boolean;
 }
 
 /** What to add for a missing cost: in Shopify, or in Settings. */
@@ -267,6 +269,18 @@ function describeProfitability(r: BriefRecommendation, c: RecommendationContext)
     };
   }
   const guessed = c.lines.some((l) => l.source === "merchant_estimate" || l.source === "store_proxy");
+  const ownHistory = guessed ? ["More orders of this product, so that your own history replaces the estimates."] : [];
+  const wholeBusiness = "Whether your whole business makes a profit: rent, salaries and other fixed costs are not in these figures.";
+  if (c.likely_loss) {
+    return {
+      why: "This recommendation takes your product costs and selling expenses into account. " + ((c.break_even_cpa ?? 0) > 0
+        ? "Its ads have cost more for each sale than a sale leaves you."
+        : "Together they come to more than an order brings in, so nothing is left to pay for ads."),
+      based_on: ["The product's price and everything an order costs you", ...costBasis(c)],
+      not_established: ["Whether a different price, lower costs or different ads would change this.", wholeBusiness],
+      improves: ["A higher price or lower costs for this product.", ...ownHistory], budget: null,
+    };
+  }
   return {
     why: "This recommendation takes your product costs and selling expenses into account, so it shows what you can afford to pay in ads for a sale. "
       + (r.progress ? `Its ads have brought ${many(r.progress.purchases, "purchase")} that we can count so far, and we need about ${r.progress.needed} to judge them. ` : "We do not have ad results for this product yet. ")
@@ -275,9 +289,9 @@ function describeProfitability(r: BriefRecommendation, c: RecommendationContext)
     not_established: [
       "That your ads will reach the target cost per sale. Only a campaign can show that.",
       "How many sales the test will bring.",
-      "Whether your whole business makes a profit: rent, salaries and other fixed costs are not in these figures.",
+      wholeBusiness,
     ],
-    improves: [adResults(r.progress?.needed ?? null), ...(guessed ? ["More orders of this product, so that your own history replaces the estimates."] : [])],
+    improves: [adResults(r.progress?.needed ?? null), ...ownHistory],
     budget: null,
   };
 }
@@ -331,6 +345,7 @@ function describePerformance(r: BriefRecommendation, c: RecommendationContext): 
     why: `This product's ads have enough results to judge, so this recommendation uses what they actually did${costs ? ", together with your costs" : ""}. `
       + (costs ? "Your profitability assessment is only as good as the costs you entered."
         : c.verdict === "DO_NOT_LAUNCH" ? "The costs we know already come to more than an order brings in."
+        : c.likely_loss ? "Some of your costs are missing, but what these ads cost for each sale is already more than an order can leave."
         : "Whether they make a profit has not been established, because some of your costs are missing."),
     based_on: [
       `${p.window_days === null && p.campaign_name ? `Your running campaign "${p.campaign_name}"` : `This product's ad campaigns${p.window_days ? ` in the last ${p.window_days} days` : ""}`}: `
@@ -339,7 +354,7 @@ function describePerformance(r: BriefRecommendation, c: RecommendationContext): 
       ...(costs ? ["The product's price and everything an order costs you", ...costBasis(c)] : []),
     ],
     not_established: [
-      ...(costs ? [] : ["Whether these ads make a profit. A good return on ad spend alone does not show it.", "Your profit margin, or how much you can pay in ads for a sale."]),
+      ...(costs ? [] : c.likely_loss ? ["The exact loss on each sale: the missing costs can only make it larger."] : ["Whether these ads make a profit. A good return on ad spend alone does not show it.", "Your profit margin, or how much you can pay in ads for a sale."]),
       ...(p.attribution ? [p.attribution.text] : []),
       "That future results will match past ones.",
       "Purchases and revenue are as the ad platform counted them.",

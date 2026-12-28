@@ -11,9 +11,9 @@ const assessment = (status: string, checks: unknown[] = []) => ({ version: 1, st
 const VERDICTS: BriefVerdict[] = ["GO", "PILOT", "DO_NOT_LAUNCH", "INSUFFICIENT_DATA", "BLOCKED"];
 
 describe("paid eligibility", () => {
-  it("allows GO, PILOT and a product whose costs are not known yet, with a readiness that is not NOT_READY", () => {
+  it("allows every verdict but BLOCKED, with a readiness that is not NOT_READY", () => {
     const allowed = VERDICTS.flatMap((verdict) => ["READY", "NEEDS_ATTENTION", "NOT_READY"].filter((status) => paidEligibility(economics(verdict), assessment(status)).eligible).map((status) => `${verdict} ${status}`));
-    expect(allowed).toEqual(["GO READY", "GO NEEDS_ATTENTION", "PILOT READY", "PILOT NEEDS_ATTENTION", "INSUFFICIENT_DATA READY", "INSUFFICIENT_DATA NEEDS_ATTENTION"]);
+    expect(allowed).toEqual(["GO READY", "GO NEEDS_ATTENTION", "PILOT READY", "PILOT NEEDS_ATTENTION", "DO_NOT_LAUNCH READY", "DO_NOT_LAUNCH NEEDS_ATTENTION", "INSUFFICIENT_DATA READY", "INSUFFICIENT_DATA NEEDS_ATTENTION"]);
   });
 
   it("refuses no product for a cost, a rate or a history that is missing, and still refuses one with no price or no currency", () => {

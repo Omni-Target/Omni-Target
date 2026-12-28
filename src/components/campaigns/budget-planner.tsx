@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useId, useState } from "react";
-import { Calculator, Sprout, TrendingUp } from "lucide-react";
+import { Calculator, Sprout, TrendingUp, TriangleAlert } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -21,7 +22,8 @@ import type { AiInsights, StoreInsights } from "./types";
  * computed here. Briefs saved before Phase 4 keep the S0.6 view: the merchant's own maximum, split evenly.
  * Phase 5: a product that is not ready to advertise has its amounts held (holdBudgetText), whatever the economics allow.
  * Every recommendation says which of the three types it is, why, what it is based on, what it does not establish and what
- * would improve it (budget-recommendation.ts), here in the card and never behind a tooltip.
+ * would improve it (budget-recommendation.ts), here in the card and never behind a tooltip. A product that is likely to lose
+ * money says so first: the merchant has the final say, and needs to know.
  */
 interface BudgetPlannerProps {
   aiInsights: AiInsights | null;
@@ -124,11 +126,13 @@ export function BudgetPlanner({
         {engine?.recommendation ? "Budget recommendation" : engine ? "Economics and test budget" : "Test budget"}
       </h3>
 
+      {engine?.warning && <Alert variant="danger" icon={<TriangleAlert className="size-4.5" aria-hidden />} title={engine.warning.title} className="mb-4 mt-2">{engine.warning.text}</Alert>}
+
       {engine?.recommendation && <RecommendationType recommendation={engine.recommendation} />}
 
       {engine && (
         <div className="mb-4 space-y-3">
-          <p className={`inline-block rounded-md border px-2 py-1 text-xs font-semibold ${engine.verdict && !(engine.recommendation && engine.verdict === "INSUFFICIENT_DATA") ? VERDICT_TONE[engine.verdict] : "border-border text-muted-foreground"}`}>
+          <p className={`inline-block rounded-md border px-2 py-1 text-xs font-semibold ${engine.warning && engine.verdict !== "PILOT" ? VERDICT_TONE.DO_NOT_LAUNCH : engine.verdict && !(engine.recommendation && engine.verdict === "INSUFFICIENT_DATA") ? VERDICT_TONE[engine.verdict] : "border-border text-muted-foreground"}`}>
             {engine.verdict_label}
           </p>
           {onConfirmZeroCost && economics?.reasons?.some((r) => r.code === "UNIT_COST_ZERO") && (

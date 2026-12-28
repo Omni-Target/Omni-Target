@@ -158,7 +158,35 @@ describe("profitability-aware", () => {
     const { engine, guidance, text } = recommend({ variants: [{ price: 10, cost: 12, available: 50 }] });
     expect(engine.verdict).toBe("DO_NOT_LAUNCH");
     expect(guidance).toMatchObject({ type: "profitability_aware", costs_complete: false, plan: null });
-    expect(text).toMatchObject({ heading: "Do not launch: no budget", daily: "$0", recommendation: { why: expect.stringContaining("already come to more than an order brings in") } });
+    expect(text).toMatchObject({ heading: "No budget recommended", daily: "None recommended", verdict_label: "Not recommended: likely to lose money", recommendation: { why: expect.stringContaining("already come to more than an order brings in") } });
+    expect(text.warning!.text).toContain("Each order loses money before any advertising");
+  });
+});
+
+describe("the warning of a loss", () => {
+  const LOSING: Scenario = { ...HEALTHY_80, variants: [{ price: 80, cost: 70, units: 100, available: 500 }] };
+  const BAD_ADS = days(20, 50, 1);   // $50 a sale, and a sale leaves $30
+
+  it("is given for a loss the evidence shows: on the order itself, on its ads, and with costs still missing", () => {
+    const shown = {
+      order: recommend(LOSING), ads: recommend(HEALTHY_80, { campaigns: [campaign(BAD_ADS, { max_loss: null })], reconciliation: RECONCILED }),
+      ended: recommend(HEALTHY_80, { campaigns: [campaign(BAD_ADS, { status: "ended" })] }),
+      costs_missing: recommend(SELLING_WITHOUT_COSTS, { campaigns: [campaign(days(20, 200, 1), { max_loss: null })] }),
+    };
+    for (const [which, { text }] of Object.entries(shown)) {
+      expect(text.warning, which).toMatchObject({ title: "Warning: this product is likely to lose money",
+        text: expect.stringMatching(/^Based on all the evidence we have so far, advertising this product is likely to lose you money and not make a profit\. .+ whether to advertise is your decision\.$/) });
+    }
+    expect(shown.order.engine.verdict).toBe("DO_NOT_LAUNCH");
+    expect(shown.order.text).toMatchObject({ heading: "No budget recommended", reasons: [], recommendation: { why: expect.stringContaining("nothing is left to pay for ads") } });
+    expect(shown.order.text.figures).toContainEqual(["Contribution before advertising", expect.stringMatching(/^-\$\d/)]);
+    expect(shown.costs_missing.text).toMatchObject({ verdict_label: "Not recommended: likely to lose money", heading: "Pause this campaign" });
+    expect(JSON.stringify(shown.costs_missing.text)).not.toMatch(/has not been established|Whether these ads make a profit/);
+  });
+
+  it("is not given where a loss is not shown: costs or results that are missing, or ads over target but under break-even", () => {
+    for (const { text } of [recommend({ variants: [{ price: 80, cost: null, available: 50 }] }), recommend(SELLING_WITHOUT_COSTS), recommend(HEALTHY_80), recommend(HEALTHY_80, { campaigns: [campaign(SELLS_WELL)], reconciliation: RECONCILED }),
+      recommend(HEALTHY_80, { campaigns: [campaign(days(20, 54, 2))], reconciliation: RECONCILED })]) expect(text.warning).toBeNull();
   });
 });
 
@@ -200,7 +228,7 @@ describe("performance-based", () => {
     expect(at(days(20, 200, 1)).guidance.performance).toMatchObject({ action: "pause", reasons: ["CPA_ABOVE_ORDER_VALUE"] });
     expect(at(days(20, most * 1.05, 1)).guidance.performance).toMatchObject({ action: "reduce", reasons: ["CPA_ABOVE_ORDER_VALUE"], next_daily_budget: null });
     expect(at(days(20, most * 0.95, 1)).guidance.performance).toMatchObject({ action: "maintain" });
-    expect(at(days(5, 200, 0), { max_loss: 900 }).guidance.performance).toMatchObject({ action: "pause", reasons: ["LOSS_LIMIT_REACHED"] });
+    expect(at(days(5, 200, 0), { max_loss: 900 }).guidance.performance).toMatchObject({ action: "pause", reasons: ["LOSS_LIMIT_REACHED", "CPA_ABOVE_ORDER_VALUE"] });
     const guide = at(SELLS_WELL);
     const judged = guide.row.inputs.guidance.performance.running.measure;
     expect(guide.guidance.performance!.other_costs_must_stay_under).toBeCloseTo(80 - judged.cpa_upper, 2);

@@ -176,7 +176,7 @@ const ACTIONS: Record<FeedbackAction, SpendAction> = {
  */
 function judgeWithoutCosts({ measure, max_loss }: NonNullable<PerformanceEvidence["running"]>, recommendation: ProductRecommendation, policy: EconomicsPolicySettings): { action: SpendAction; reasons: ReasonCode[] } {
   const most = mostASaleCanPay(recommendation);
-  if (most !== null && max_loss !== null && measure.spend - measure.conversions * most >= max_loss) return { action: "pause", reasons: ["LOSS_LIMIT_REACHED"] };
+  if (most !== null && max_loss !== null && measure.spend - measure.conversions * most >= max_loss) return { action: "pause", reasons: ["LOSS_LIMIT_REACHED", ...(certainLoss(measure, most) ? ["CPA_ABOVE_ORDER_VALUE" as const] : [])] };
   if (certainLoss(measure, most)) return { action: "pause", reasons: ["CPA_ABOVE_ORDER_VALUE"] };
   if (noStockForAds(recommendation)) return { action: "pause", reasons: ["INVENTORY_LIMITED"] };
   if (measure.matured_conversions < policy.min_scale_conversions) return { action: "maintain", reasons: ["INSUFFICIENT_CONVERSION_EVIDENCE"] };
@@ -205,9 +205,9 @@ export function budgetGuidance(args: { args: RecommendArgs; recommendation: Prod
   }
 
   const m = money(economics.currency);
-  const lossShown = !settled && certainLoss(judged.measure, most);
+  const lossShown = certainLoss(judged.measure, most);
   const decided: { action: SpendAction | null; reasons: ReasonCode[]; next: number | null } =
-    !running ? { action: null, reasons: lossShown ? ["CPA_ABOVE_ORDER_VALUE"] : [], next: null }
+    !running ? { action: null, reasons: lossShown ? [settled ? "CPA_ABOVE_BREAK_EVEN" : "CPA_ABOVE_ORDER_VALUE"] : [], next: null }
     : settled ? { action: ACTIONS[running.feedback.action], reasons: running.feedback.reasons, next: running.feedback.next_daily_budget }
     : { ...judgeWithoutCosts(running, recommendation, policy), next: null };
   const perPurchase = judged.figures.revenue_per_purchase;

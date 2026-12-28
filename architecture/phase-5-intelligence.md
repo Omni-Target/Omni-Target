@@ -6,7 +6,7 @@ Authorised 2026-11-25, to begin once Phase 4 closed (closed 2026-11-25; policy v
 
 - All work on `staging`; every PR targets `staging`; nothing on `main`, production data, credentials, configuration or deployments. New production requirements go on the release checklist.
 - **The Phase 4 economics engine is the financial authority.** Phase 5 never overrides `DO_NOT_LAUNCH`, `BLOCKED` or `INSUFFICIENT_DATA`, never produces a budget, and can only add restrictions (never remove one).
-- **Changed 2026-12-28 (Phase 6, D22):** the verdict `INSUFFICIENT_DATA` stands, but it no longer means "not ready" when only costs, rates or history are missing. Such a product needs attention, can be advertised, and gets the guidance below. Without a price or a store currency it is still `NOT_READY`. Readiness rules version 3, assessment version 2. Records made under the earlier versions recompute under them. Where the rest of this document says "GO and PILOT only", read "products that may be advertised".
+- **Changed 2026-12-28 (Phase 6, D22):** the verdict `INSUFFICIENT_DATA` stands, but it no longer means "not ready" when only costs, rates or history are missing. Nor does `DO_NOT_LAUNCH`: the merchant is warned of the expected loss, and decides. Such a product needs attention, can be advertised, and gets the guidance below. Without a price or a store currency, or with `BLOCKED`, it is still `NOT_READY`. Readiness rules version 3, assessment version 2. Records made under the earlier versions recompute under them. Where the rest of this document says "GO and PILOT only", read "products that may be advertised".
 - No Meta campaign publishing, no advertising spend, no direct campaign creation.
 - Deterministic, versioned rules. The AI writes copy from an evidence package; it never decides a location, an interest, a channel or a figure.
 - Task-by-task PRs with Verify and Database CI.
@@ -263,7 +263,7 @@ Every result states its scope and the number of orders it rests on, as verified 
 | Purchase tracking | Omnitarget's Meta connection, or the merchant's confirmed purchase basis | never: Omnitarget cannot see a merchant's own pixel |
 
 - **Overall:** `NOT_READY` when a blocking check fails, which sets `holds_budget`; `NEEDS_ATTENTION` when anything else is open or unknown; `READY` otherwise.
-- **Never more advertisable:** readiness never makes a product more advertisable than the economics allows. A verdict other than GO or PILOT is always `NOT_READY` (tested). (Since 2026-12-28, except `INSUFFICIENT_DATA` where only costs, rates or history are missing: that needs attention.) The only new hold beyond the engine's own restrictions is a product with no product page.
+- **Never more advertisable:** readiness never makes a product more advertisable than the economics allows. A verdict other than GO or PILOT is always `NOT_READY` (tested). (Since 2026-12-28, except `DO_NOT_LAUNCH`, and `INSUFFICIENT_DATA` where only costs, rates or history are missing: those need attention.) The only new hold beyond the engine's own restrictions is a product with no product page.
 - Unread evidence is unknown, never failed.
 
 **Tests:** 5 unit tests: ready; each blocking failure; the economics verdict quoted, with a property check; attention items; unknown evidence. The live check comes with task 8, which assembles the inputs for real products.

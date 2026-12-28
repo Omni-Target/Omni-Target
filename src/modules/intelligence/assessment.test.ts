@@ -69,7 +69,7 @@ describe("the product assessment", () => {
   });
 
   it("gives no guidance, and is not ready, for a product that may not be advertised; the verdict is quoted unchanged", () => {
-    for (const [verdict, reason] of [["DO_NOT_LAUNCH", "NEGATIVE_CONTRIBUTION_MARGIN"], ["INSUFFICIENT_DATA", "PRICE_UNKNOWN"], ["BLOCKED", "OUT_OF_STOCK"]] as const) {
+    for (const [verdict, reason] of [["INSUFFICIENT_DATA", "PRICE_UNKNOWN"], ["BLOCKED", "OUT_OF_STOCK"]] as const) {
       const a = assessProduct(inputs({ recommendation: recorded({ verdict, reasons: [reason] }) }));
       expect(a).toMatchObject({ verdict, interest_research_id: null, readiness: { status: "NOT_READY" },
         guidance: { given: false, geography: null, channels: null, interests: null } });
@@ -94,6 +94,18 @@ describe("the product assessment", () => {
     expect(budgetHeld(toBriefAssessment(pageless, "a-2"))).toBe(true);
   });
 
+  it("a product that is expected to lose money gets the same guidance, and its brief says so; recorded before that, it reads as it did", () => {
+    const losing = inputs({ recommendation: recorded({ verdict: "DO_NOT_LAUNCH", reasons: ["NEGATIVE_CONTRIBUTION_MARGIN"] }) });
+    const a = assessProduct(losing);
+    expect(a).toMatchObject({ verdict: "DO_NOT_LAUNCH", readiness: { status: "NEEDS_ATTENTION", holds_budget: false }, guidance: { given: true } });
+    const brief = parseBriefAssessment(JSON.parse(JSON.stringify(toBriefAssessment(a, "a-1"))))!;
+    expect(brief.guidance!.given).toBe(true);
+    expect(describeBriefAssessment(brief).readiness).toMatchObject({ label: "Can be advertised, but likely to lose money" });
+    const old = assessProduct({ ...losing, version: 1 });
+    expect(old).toMatchObject({ readiness: { status: "NOT_READY" }, guidance: { given: false } });
+    expect(describeBriefAssessment(toBriefAssessment(old, "a-0")).readiness).toMatchObject({ label: "Not ready to advertise" });
+  });
+
   it("holds the budget for a product without a page, without touching the verdict", () => {
     const base = inputs();
     const a = assessProduct({ ...base, readiness: { ...base.readiness, product: { product_id: 1, status: "active", online_store_url: null } } });
@@ -115,7 +127,7 @@ describe("the product assessment", () => {
         interests: rand() < 0.3 ? null : base.interests, channels: rand() < 0.3 ? null : base.channels };
       const a = assessProduct(drawn);
       expect(a.verdict).toBe(verdict);
-      expect(a.guidance.given).toBe(verdict === "GO" || verdict === "PILOT" || (drawn.version === 2 && verdict === "INSUFFICIENT_DATA" && reasons[0] === "UNIT_COST_MISSING"));
+      expect(a.guidance.given).toBe(drawn.version === 1 ? verdict === "GO" || verdict === "PILOT" : verdict !== "BLOCKED" && !(verdict === "INSUFFICIENT_DATA" && reasons[0] === "PRICE_UNKNOWN"));
       if (!a.guidance.given) expect(a.readiness.status).toBe("NOT_READY");
       expect(a.readiness.holds_budget).toBe(a.readiness.status === "NOT_READY");
       // Stored as jsonb returns it (keys reordered), it recomputes exactly.
@@ -142,7 +154,7 @@ describe("the brief's assessment snapshot", () => {
     tampered.guidance.interests.interests[0].verified_at = "not a date";
     expect(parseBriefAssessment(tampered)!.guidance!.interests!.interests).toEqual([]);   // no Meta ID or no verification time: not an interest
     expect(parseBriefAssessment({ ...snapshot, verdict: "MAYBE" })).toBeNull();
-    expect(parseBriefAssessment({ ...snapshot, verdict: "DO_NOT_LAUNCH" })!.guidance!.given).toBe(false);
+    expect(parseBriefAssessment({ ...snapshot, verdict: "BLOCKED" })!.guidance!.given).toBe(false);
     expect(parseBriefAssessment({ version: 1, status: "unavailable", unavailable_reason: "nope" })).toEqual({ version: 1, status: "unavailable", unavailable_reason: "assessment_error" });
   });
 
@@ -159,14 +171,14 @@ describe("the brief's assessment snapshot", () => {
   });
 
   it("says why there is no guidance or no assessment", () => {
-    const blocked = describeBriefAssessment(toBriefAssessment(assessProduct(inputs({ recommendation: recorded({ verdict: "DO_NOT_LAUNCH" }) })), "a"));
+    const blocked = describeBriefAssessment(toBriefAssessment(assessProduct(inputs({ recommendation: recorded({ verdict: "BLOCKED" }) })), "a"));
     expect(blocked).toMatchObject({ available: true, locations: null, channels: null, interests: null, readiness: { status: "NOT_READY" } });
     expect(blocked.note).toMatch(/no locations, channels or interests are suggested/);
     expect(describeBriefAssessment({ version: 1, status: "unavailable", unavailable_reason: "product_not_identified" }))
       .toMatchObject({ available: false, readiness: null, note: expect.stringMatching(/not linked to a product/) });
   });
 
-  it("holds the displayed budget only for a GO or PILOT product that is not ready", () => {
+  it("holds the displayed budget only when something other than the economics makes a product not ready", () => {
     const budget = { heading: "Pilot: up to ₦500 over 14 days", daily: "Up to ₦35/day", total: "₦500 maximum over 14 days", duration: "14-day test", explanation: "x", verdict: "PILOT" };
     const base = inputs();
     const notReady = toBriefAssessment(assessProduct({ ...base, readiness: { ...base.readiness, product: { product_id: 1, status: "draft", online_store_url: null } } }), "a");
@@ -174,8 +186,8 @@ describe("the brief's assessment snapshot", () => {
     expect(holdBudgetText(budget, notReady)).toMatchObject({ heading: "Budget held: not ready to advertise", daily: "Held", total: "Held", verdict: "PILOT" });
     expect(holdBudgetText(budget, notReady).explanation).toMatch(/^Product page: The product is not active in Shopify\. No amount is shown until this is fixed/);
     expect(holdBudgetText(budget, snapshot)).toBe(budget);
-    const dnl = toBriefAssessment(assessProduct(inputs({ recommendation: recorded({ verdict: "DO_NOT_LAUNCH" }) })), "a");
-    expect(budgetHeld(dnl)).toBe(false);   // the economics already shows no amount, with its own reasons
+    const blocked = toBriefAssessment(assessProduct(inputs({ recommendation: recorded({ verdict: "BLOCKED" }) })), "a");
+    expect(budgetHeld(blocked)).toBe(false);   // the economics already shows no amount, with its own reasons
     expect(holdBudgetText(budget, null)).toBe(budget);
   });
 });

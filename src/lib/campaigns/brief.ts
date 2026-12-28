@@ -46,6 +46,7 @@ export function budgetPlanTextLines(plan: BudgetPlan, economics?: BriefEconomics
     const e = holdBudgetText(describeBriefEconomics(economics), assessment);
     const r = e.recommendation;
     return [
+      ...(e.warning ? [`${e.warning.title.toUpperCase()}. ${e.warning.text}`] : []),
       ...(r ? [r.label, `Why you see this: ${r.why}`] : []),
       `Verdict: ${e.verdict_label}`,
       ...e.figures.map(([label, value]) => `${label}: ${value}`),

@@ -242,6 +242,7 @@ export async function buildBriefHTML(
   // The type of recommendation. A starter plan is the merchant's own limit; a running campaign keeps its own budget.
   const recommendation = economicsText?.recommendation ?? null;
   const starter = !held && economics?.recommendation?.plan?.status === "planned" ? economics.recommendation.plan : null;
+  const warning = economicsText?.warning ?? null;
   const costsUnknown = economics?.recommendation !== undefined && !economics.recommendation.costs_complete && economics.verdict !== "DO_NOT_LAUNCH";
   const hasBudget = held ? false : economics ? recommended !== null || starter !== null : budgetPlan.basis === "merchant_cap";
   const daily = held ? null : economics ? recommended?.daily_budget ?? starter?.daily ?? null : budgetPlan.daily_cap;
@@ -581,7 +582,7 @@ export async function buildBriefHTML(
     <div class="flight-metric-grid">
       <div class="flight-metric">
         <div class="flight-metric-val">${running ? esc(budgetPlanText.daily) : `${held ? "Held" : daily ? money(daily) : economics && recommendation?.type !== "starter" ? "None" : "Not set"}<span class="flight-metric-unit">/day</span>`}</div>
-        <div class="flight-metric-label">${held ? "Budget held: not ready to advertise" : recommendation ? esc(recommendation.label) : economics ? (hasBudget ? "Recommended Daily Budget" : esc(economicsText?.verdict_label ?? "Daily Budget")) : hasBudget ? "Your Daily Cap" : "Daily Budget"}</div>
+        <div class="flight-metric-label">${held ? "Budget held: not ready to advertise" : warning ? esc(warning.title) : recommendation ? esc(recommendation.label) : economics ? (hasBudget ? "Recommended Daily Budget" : esc(economicsText?.verdict_label ?? "Daily Budget")) : hasBudget ? "Your Daily Cap" : "Daily Budget"}</div>
         <div class="flight-metric-sub">${esc(budgetPlanText.duration)} · 1 Ad Set</div>
       </div>
       <div class="flight-metric">
@@ -989,6 +990,8 @@ export async function buildBriefHTML(
   const budgetHTML = card(
     "Budget & spending plan",
     `
+    ${warning ? `<div class="callout callout-danger"><div class="callout-label">${esc(warning.title)}</div>
+      <p class="prose">${esc(warning.text)}</p></div>` : ""}
     ${readinessHTML}
     ${recommendation ? `<div class="callout callout-info"><div class="callout-label">${esc(recommendation.label)}</div>
       <p class="prose">${esc(recommendation.why)}</p></div>` : ""}
@@ -1002,7 +1005,7 @@ export async function buildBriefHTML(
     ${row(economics ? "Daily budget" : "Daily cap", esc(budgetPlanText.daily))}
     ${row(economics ? "Test budget" : "Maximum total spend", esc(budgetPlanText.total))}
     ${row("Test length", esc(budgetPlanText.duration))}
-    ${recommendation ? `<div style="margin-top:14px;">${([["What this is based on", recommendation.based_on], ["What this does not tell you", recommendation.not_established],
+    ${recommendation ? `<div style="margin:14px 0 12px;">${([["What this is based on", recommendation.based_on], ["What this does not tell you", recommendation.not_established],
       ["What would give you a better recommendation", recommendation.improves]] as const).filter(([, items]) => items.length)
       .map(([title, items]) => field(title, `<ul class="prose" style="margin:0; padding-left:16px; list-style-type:disc;">${items.map((item) => `<li>${esc(item)}</li>`).join("")}</ul>`)).join("")}</div>` : ""}
     ${row("Ad sets", "1 (your primary domestic market)")}
@@ -1125,8 +1128,10 @@ export async function buildBriefHTML(
   // number at all, so none is invented.
   const contributionCeiling = decisionEvidence?.price_less_unit_cost ?? null;
   const economicsUnit = economics?.status === "computed" ? economics.unit : null;
-  const contributionLabel = economicsUnit && economicsUnit.break_even_cpa !== null && economicsUnit.target_cpa !== null
+  const contributionLabel = economicsUnit && economicsUnit.break_even_cpa !== null && economicsUnit.target_cpa !== null && economicsUnit.break_even_cpa > 0
     ? `Break-even cost per sale: ${money(economicsUnit.break_even_cpa)} (every variable cost counted); target ${money(economicsUnit.target_cpa)}. Above break-even each sale loses money; between the two, hold and optimise rather than scale.`
+    : warning
+    ? "On the evidence so far, a sale does not cover its own costs and its ads. Orders coming in do not mean this product makes money."
     : costsUnknown
     ? "Some of your costs are not known yet, so no cost-per-sale limit is shown. Add them in Settings before judging whether these sales make a profit."
     : contributionCeiling !== null && contributionCeiling > 0
@@ -1155,7 +1160,8 @@ export async function buildBriefHTML(
           </div>
           <div style="display:flex; flex-direction:column; gap:3px;">
             <div><strong>• Verify net profit:</strong> Ensure customer revenue comfortably covers production, shipping, and payment gateway fees.</div>
-            <div><strong>• When to scale:</strong> ${costsUnknown ? "Orders alone do not show a profit. Add your costs in Settings first, so you know what you can afford to pay for a sale. Until then, keep to the maximum you set."
+            <div><strong>• When to scale:</strong> ${warning ? "Do not raise the budget while this product is likely to lose money. Change its price, its costs or the ad first, then create a new brief to check again."
+              : costsUnknown ? "Orders alone do not show a profit. Add your costs in Settings first, so you know what you can afford to pay for a sale. Until then, keep to the maximum you set."
               : "Once you see consistent orders, increase your daily budget gradually (by ~20% every 3–4 days) to grow volume while preserving ad delivery efficiency. Raise the maximum test budget you set first; never exceed it."}</div>
           </div>
         </div>
@@ -1353,6 +1359,7 @@ export async function buildBriefHTML(
   .callout-label{ font-size:8.5px; font-weight:800; letter-spacing:1.4px; text-transform:uppercase; color:var(--text-2); margin-bottom:5px; }
   .callout-info{ background:#f7f8fa; border-color:var(--border); }
   .callout-success{ background:#f0fdf4; border-color:#c6f0d2; } .callout-success .callout-label{ color:#15803d; }
+  .callout-danger{ background:#fef2f2; border-color:#fca5a5; } .callout-danger .callout-label{ color:#b91c1c; font-size:10px; }
   .callout-standalone{ display:flex; gap:12px; align-items:flex-start; margin-bottom:16px; }
   .callout-ic{ flex-shrink:0; width:30px; height:30px; border-radius:8px; background:#fff; border:1px solid #c6f0d2; color:#15803d; display:flex; align-items:center; justify-content:center; }
   .callout-ic svg{ width:16px; height:16px; }
