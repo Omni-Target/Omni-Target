@@ -5,6 +5,7 @@ import Anthropic, {
   APIError,
   APIUserAbortError,
 } from "@anthropic-ai/sdk";
+import type { StepConfig } from "./models";
 import type { ResponseContract } from "./structured-output";
 
 /**
@@ -22,7 +23,7 @@ export type ModelSystem = string | Anthropic.TextBlockParam[];
 export type ModelUsage = Anthropic.Usage;
 
 /**
- * The fields a caller may set: the prompt, and what the answer must be. Model, output cap and thinking come from
+ * The fields a caller may set: the prompt, and what the answer must be. Model, output cap and effort come from
  * configuration; nothing else is allowed. No step uses tools: every answer is structured JSON (task 5).
  */
 export interface ModelRequest<T = unknown> {
@@ -35,10 +36,9 @@ export interface ModelRequest<T = unknown> {
 export interface ModelRequestBody {
   system: ModelSystem;
   messages: ModelMessageParam[];
-  output_config: { format: Anthropic.JSONOutputFormat };
+  output_config: { format: Anthropic.JSONOutputFormat; effort: StepConfig["effort"] };
   model: string;
   max_tokens: number;
-  thinking?: { type: "disabled" };
 }
 
 export interface ModelClient {

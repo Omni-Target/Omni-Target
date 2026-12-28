@@ -17,7 +17,7 @@ import type { ModelMessage, ModelRequest } from "./client";
 import { failureBody, FAILURE_MESSAGES, FAILURE_STATUS, ModelCallError } from "./failures";
 import { responseContract } from "./structured-output";
 import { callModel, classifyError, recordsWritten, settleModelAttempt, startGenerationRun, stopOutcome, type GatewayDeps } from "./gateway";
-import { MAX_TRANSIENT_RETRIES, MIN_ATTEMPT_MS, MODEL_BUDGET_MS, MODEL_ROUTING_VERSION, PRICE_VERSION, RETRY_WAIT_MS, STEP_CONFIG } from "./models";
+import { MAX_TRANSIENT_RETRIES, MIN_ATTEMPT_MS, MODEL_BUDGET_MS, MODEL_ROUTING_VERSION, MODEL_STEPS, PRICE_VERSION, RETRY_WAIT_MS, STEP_CONFIG } from "./models";
 
 const SECRET_PRODUCT_TEXT = "Hand-beaded cowrie trousers, a private catalogue description";
 const request: ModelRequest = {
@@ -84,15 +84,15 @@ async function failure(promise: Promise<unknown>): Promise<ModelCallError> {
 }
 
 describe("a successful attempt", () => {
-  it("sends the prompt with the configured model, output cap and thinking, a timeout and no SDK retries", async () => {
+  it("sends the prompt with the configured model, output cap and effort, a timeout and no SDK retries", async () => {
     const h = harness([message()]);
     const result = await callModel("targeting", request, h.run, h.deps);
     expect(result).toMatchObject({ step: "targeting", attempt: 1, recordId: "record-1", summaryIndex: 0, output: {} });
     expect(h.calls).toHaveLength(1);
     expect(h.calls[0].body).toMatchObject({
-      model: STEP_CONFIG.targeting.model, max_tokens: STEP_CONFIG.targeting.maxTokens, thinking: { type: "disabled" },
+      model: STEP_CONFIG.targeting.model, max_tokens: STEP_CONFIG.targeting.maxTokens,
       system: request.system, messages: request.messages,
-      output_config: { format: { type: "json_schema", schema: request.output.schema } },
+      output_config: { format: { type: "json_schema", schema: request.output.schema }, effort: STEP_CONFIG.targeting.effort },
     });
     // Structured JSON is the answer itself: no step offers or forces a tool.
     expect(h.calls[0].body).not.toHaveProperty("tools");
@@ -100,11 +100,11 @@ describe("a successful attempt", () => {
     expect(h.calls[0].options).toEqual({ timeout: STEP_CONFIG.targeting.timeoutMs, maxRetries: 0 });
   });
 
-  it("leaves thinking unset where the configuration says so (copy keeps the model's default)", async () => {
-    const h = harness([message()]);
-    await callModel("copy", request, h.run, h.deps);
-    expect(h.calls[0].body).not.toHaveProperty("thinking");
-    expect(h.calls[0].body).toMatchObject({ model: STEP_CONFIG.copy.model, max_tokens: STEP_CONFIG.copy.maxTokens });
+  it("never sends a thinking setting: the model always reasons, and rejects a request that turns it off", async () => {
+    const h = harness([message(), message(), message(), message()]);
+    for (const step of MODEL_STEPS) await callModel(step, request, h.run, h.deps);
+    expect(h.calls).toHaveLength(MODEL_STEPS.length);
+    for (const call of h.calls) expect(call.body).not.toHaveProperty("thinking");
   });
 
   it("records the attempt: identifiers, versions, tokens, cost, latency, stop reason and outcome, and no text", async () => {
@@ -113,14 +113,14 @@ describe("a successful attempt", () => {
     expect(h.rows).toHaveLength(1);
     const row = h.rows[0];
     expect(row).toMatchObject({
-      request_id: h.run.requestId, workspace_id: "ws-1", user_id: "user-1", feature: "copy", step: "copy", attempt: 1, tier: "sonnet",
+      request_id: h.run.requestId, workspace_id: "ws-1", user_id: "user-1", feature: "copy", step: "copy", attempt: 1, tier: "opus",
       model_requested: STEP_CONFIG.copy.model, model: STEP_CONFIG.copy.model, routing_version: MODEL_ROUTING_VERSION, price_version: PRICE_VERSION,
       input_tokens: 1000, output_tokens: 500, cache_creation_input_tokens: 200, cache_read_input_tokens: 3000, total_tokens: 4700,
       latency_ms: 8_250, stop_reason: "end_turn", outcome: "ok", failed_rule_ids: null,
     });
     expect(row.prompt_version).toMatch(/^sha256:[0-9a-f]{16}$/);
-    // 1000×$2 + 200×$4 (unsplit cache write, priced at the 1-hour rate) + 3000×$0.2 + 500×$10, per million tokens.
-    expect(row.cost_usd).toBeCloseTo(0.0084, 6);
+    // 1000×$4 + 200×$8 (unsplit cache write, priced at the 1-hour rate) + 3000×$0.2 + 500×$20, per million tokens.
+    expect(row.cost_usd).toBeCloseTo(0.0162, 6);
     expect(JSON.stringify(row)).not.toContain(SECRET_PRODUCT_TEXT);
     expect(JSON.stringify(row)).not.toContain("You write ad copy");
     expect(h.run.attempts).toEqual([{ step: "copy", attempt: 1, model: STEP_CONFIG.copy.model, outcome: "ok", latencyMs: 8_250, costUsd: row.cost_usd }]);

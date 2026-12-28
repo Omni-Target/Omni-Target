@@ -110,14 +110,9 @@ For every check probe with `probe run` and `probe score`. `probe all` also opens
 
 ## Copy without thinking (performance step 3)
 
-`EVAL_THINKING=off` puts the app's own candidate settings (`COPY_WITHOUT_THINKING` in `src/platform/ai/models.ts`) in place of the default for one run. The copy and its correction are then asked for without hidden thinking, and nothing else changes. It works only with `EVAL_TASK=step3_thinking`, so no other allocation can pay for it.
-
-The comparison is with a saved run that had thinking on. Nothing below calls a model except the two `run` lines, which need the owner's approval first:
+Closed: the copy written without hidden thinking failed its evaluation on 2026-12-27. The setting that ran it left with the move to Opus 5.6, which always reasons and rejects a request that turns it off (D20). The comparison still reads the saved runs, and calls no model:
 
 ```sh
-bash evals/brief/bin/eval.sh ledger allocate          # once: adds the $1.70 to the journal
-EVAL_TASK=step3_thinking EVAL_THINKING=off EVAL_REPS_SYNTHETIC=2 bash evals/brief/bin/eval.sh run <candidate-run>
-EVAL_TASK=step3_thinking EVAL_THINKING=off EVAL_DATASET=task6-probes EVAL_CONCURRENCY=1 bash evals/brief/bin/eval.sh run <candidate-probes>
 bash evals/brief/bin/eval.sh paired sheets <baseline-run> <candidate-run>   # → .local/paired/<candidate-run>/
 bash evals/brief/bin/eval.sh paired verdict <baseline-run> <candidate-run>  # after both sheets are filled
 ```

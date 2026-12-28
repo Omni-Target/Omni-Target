@@ -18,7 +18,7 @@ import { timed } from "../spans";
 
 /**
  * The only way the application calls a model (Phase 6, task 3; AI-04, F6, F8, F9; D5, D6, D14). A caller names a step
- * and supplies the prompt; the model, output cap and thinking come from `models.ts`. Every attempt:
+ * and supplies the prompt; the model, output cap and effort come from `models.ts`. Every attempt:
  *   - has a deadline: the step's timeout, capped by what is left of the run's budget, so a route answers before its
  *     function limit, and no attempt starts with less than MIN_ATTEMPT_MS left;
  *   - is recorded in `api_usage_log`, success or failure;
@@ -120,10 +120,9 @@ export async function callModel<T>(
     const body = {
       system: request.system,
       messages: request.messages,
-      output_config: { format: { type: "json_schema" as const, schema: request.output.schema } },
+      output_config: { format: { type: "json_schema" as const, schema: request.output.schema }, effort: config.effort },
       model: config.model,
       max_tokens: config.maxTokens,
-      ...(config.thinking ? { thinking: { type: config.thinking.type } } : {}),
     };
 
     const started = deps.now();

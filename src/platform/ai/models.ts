@@ -1,65 +1,46 @@
 /**
- * Model configuration (Phase 6, task 3; D5, D14). The only place in the application where a model ID appears: business
- * logic asks for a step, never a model. Every step uses Sonnet, the D5 default; another tier needs a code-defined
- * condition backed by Task 11's evidence and your approval, and none exists yet. There is no fallback to another model or
- * provider, and Anthropic's server-side refusal fallback stays disabled (D14): a refusal ends as `model_refused`.
+ * Model configuration (Phase 6, task 3; D5, D14, D20). The only place in the application where a model ID appears: business
+ * logic asks for a step, never a model. Every step uses Opus with its reasoning on, because the product owner puts an
+ * accurate brief first (D20). There is no fallback to another model or provider, and Anthropic's server-side refusal
+ * fallback stays disabled (D14): a refusal ends as `model_refused`.
  *
- * The request settings below are those the calls have used since before task 3 (staging `bdbe130`): copy and its retry
- * send no `thinking` (Sonnet 5's adaptive default), and targeting and hooks recovery disable it. Task 5 replaced the
- * forced tool calls that needed it disabled with structured output, and kept the settings, so its evaluation compares the
- * contract alone.
+ * Opus 5.6 always reasons and rejects a request that turns it off; `effort` sets how much. The settings of the copy, its
+ * correction and the targeting are those measured on real products on 2026-12-28.
  */
 
 /** Recorded on every generation attempt. Bump whenever a step's model or settings change. */
-export const MODEL_ROUTING_VERSION = "routing-2026-12-05.sonnet";
+export const MODEL_ROUTING_VERSION = "routing-2026-12-28.opus";
 
 /** The steps business logic may request. */
 export type ModelStep = "copy" | "copy_retry" | "targeting" | "hooks_recovery";
 export const MODEL_STEPS: readonly ModelStep[] = Object.freeze(["copy", "copy_retry", "targeting", "hooks_recovery"]);
 
-export type ModelTier = "sonnet";
+export type ModelTier = "opus";
 
 export interface StepConfig {
   readonly tier: ModelTier;
   readonly model: string;
+  /** Reasoning counts towards this cap. */
   readonly maxTokens: number;
-  /** null sends no `thinking`, leaving the model's default. */
-  readonly thinking: { readonly type: "disabled" } | null;
-  /** null sends no effort setting, leaving the model's default. */
-  readonly effort: null;
+  readonly effort: "low" | "medium" | "high";
   /** The longest a single attempt may take, before the run's own deadline is applied. */
   readonly timeoutMs: number;
 }
 
-const SONNET = "claude-sonnet-5";
-const NO_THINKING = Object.freeze({ type: "disabled" as const });
+const OPUS = "claude-opus-5-6";
 
 export const STEP_CONFIG: Readonly<Record<ModelStep, StepConfig>> = Object.freeze({
-  copy: Object.freeze({ tier: "sonnet", model: SONNET, maxTokens: 4096, thinking: null, effort: null, timeoutMs: 60_000 }),
-  copy_retry: Object.freeze({ tier: "sonnet", model: SONNET, maxTokens: 4096, thinking: null, effort: null, timeoutMs: 60_000 }),
-  targeting: Object.freeze({ tier: "sonnet", model: SONNET, maxTokens: 4096, thinking: NO_THINKING, effort: null, timeoutMs: 60_000 }),
-  hooks_recovery: Object.freeze({ tier: "sonnet", model: SONNET, maxTokens: 1200, thinking: NO_THINKING, effort: null, timeoutMs: 30_000 }),
+  copy: Object.freeze({ tier: "opus", model: OPUS, maxTokens: 4096, effort: "medium", timeoutMs: 60_000 }),
+  copy_retry: Object.freeze({ tier: "opus", model: OPUS, maxTokens: 4096, effort: "medium", timeoutMs: 60_000 }),
+  targeting: Object.freeze({ tier: "opus", model: OPUS, maxTokens: 4096, effort: "low", timeoutMs: 60_000 }),
+  hooks_recovery: Object.freeze({ tier: "opus", model: OPUS, maxTokens: 4096, effort: "low", timeoutMs: 30_000 }),
 });
 
 /**
- * The candidate of performance step 3: the copy and its correction written without Sonnet 5's hidden thinking. Nothing in the
- * application uses it. The evaluation harness puts it in place of the settings above (evals/brief/stages/routing.ts), and it
- * becomes the default only in a later change, once the paired evaluation has passed its three quality gates.
- */
-export const COPY_WITHOUT_THINKING = Object.freeze({
-  MODEL_ROUTING_VERSION: "routing-2026-12-27.sonnet-copy-no-thinking",
-  STEP_CONFIG: Object.freeze({
-    ...STEP_CONFIG,
-    copy: Object.freeze({ ...STEP_CONFIG.copy, thinking: NO_THINKING }),
-    copy_retry: Object.freeze({ ...STEP_CONFIG.copy_retry, thinking: NO_THINKING }),
-  }) as Readonly<Record<ModelStep, StepConfig>>,
-});
-
-/**
- * Prices in US dollars per million tokens, pinned as the evaluation's price table (anthropic-2026-12-03). Cache writes
+ * Prices in US dollars per million tokens, pinned as the evaluation's price table (evals/brief/lib/prices.mjs). Cache writes
  * without a TTL breakdown are priced at the 1-hour rate, the dearer, so a recorded cost never understates.
  */
-export const PRICE_VERSION = "anthropic-2026-12-03";
+export const PRICE_VERSION = "anthropic-2026-12-28";
 export interface ModelPrice {
   readonly input: number;
   readonly output: number;
@@ -68,7 +49,7 @@ export interface ModelPrice {
   readonly cacheRead: number;
 }
 export const MODEL_PRICES: Readonly<Record<string, ModelPrice>> = Object.freeze({
-  [SONNET]: Object.freeze({ input: 2, output: 10, cacheWrite5m: 2.5, cacheWrite1h: 4, cacheRead: 0.2 }),
+  [OPUS]: Object.freeze({ input: 4, output: 20, cacheWrite5m: 5, cacheWrite1h: 8, cacheRead: 0.2 }),
 });
 
 /**

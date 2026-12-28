@@ -230,9 +230,8 @@ it("generateCreativeHooksOnly standalone recovery succeeds and asks for structur
   expect(recoveredHooks).toHaveLength(3);
   expect(createMessage).toHaveBeenCalledTimes(1);
   expect(createMessage.mock.calls[0][0]).toMatchObject({
-    max_tokens: 1200,
+    max_tokens: 4096,
     output_config: { format: { type: "json_schema", schema: { required: ["creative_hooks"], additionalProperties: false } } },
-    thinking: { type: "disabled" },
   });
   expect(createMessage.mock.calls[0][0]).not.toHaveProperty("tools");
   // The merchant's retry asks for the same natural openings as the brief itself.
