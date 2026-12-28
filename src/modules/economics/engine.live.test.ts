@@ -66,8 +66,9 @@ describe("live economics engine", () => {
     // 1. Reproducibility from what was stored.
     let reproduced = 0;
     for (const r of stored.recommendations) {
-      const args = r.inputs as Parameters<typeof recommendProduct>[0];
-      expect(recommendProduct(args), `product ${r.product_id}`).toEqual(r.outputs);
+      const { guidance: _inputs, ...args } = r.inputs as Parameters<typeof recommendProduct>[0] & { guidance?: unknown };
+      const { guidance: _output, ...output } = r.outputs as Record<string, unknown>;
+      expect(recommendProduct(args), `product ${r.product_id}`).toEqual(output);
       reproduced += 1;
     }
 

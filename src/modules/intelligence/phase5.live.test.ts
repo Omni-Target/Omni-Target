@@ -77,7 +77,7 @@ describe("Phase 5 verification", () => {
       const foreignRec = away.result.recommendations.find((r) => r.product_id === product.id)?.output;
       if (!rec || !foreignRec) continue;
       // The foreign run differs only by the target's serviceability: not serviced blocks GO and PILOT; nothing else moves.
-      if (foreignRec.market?.status === "not_serviced" && guidanceAllowed(rec.verdict)) {
+      if (foreignRec.market?.status === "not_serviced" && (rec.verdict === "GO" || rec.verdict === "PILOT")) {
         expect(foreignRec.verdict).toBe("BLOCKED");
         expect(foreignRec.reasons).toContain("TARGET_MARKET_NOT_SERVICED");
         expect(foreignRec.budget.test_budget ?? 0).toBe(0);
@@ -85,13 +85,13 @@ describe("Phase 5 verification", () => {
         expect(foreignRec.verdict).toBe(rec.verdict);
       }
 
-      // Criteria: assessments quote the verdict, give guidance only to GO and PILOT, hold only when NOT_READY, recompute.
+      // Criteria: assessments quote the verdict, give guidance only to products that may be advertised, hold only when NOT_READY, recompute.
       const { id, assessment } = await assessAndRecordProduct({ shopKey: key, shopDomain: domain, productId: product.id, economicsRunId: home.runId,
         requestedBy: "phase5-task9-live" });
       expect(assessment.verdict).toBe(rec.verdict);
-      expect(assessment.guidance.given).toBe(guidanceAllowed(rec.verdict));
+      expect(assessment.guidance.given).toBe(guidanceAllowed(rec));
       expect(assessment.readiness.holds_budget).toBe(assessment.readiness.status === "NOT_READY");
-      if (!guidanceAllowed(rec.verdict)) expect(assessment.readiness.status).toBe("NOT_READY");
+      if (!guidanceAllowed(rec)) expect(assessment.readiness.status).toBe("NOT_READY");
       const stored = await repo.storedProductAssessment(key, id);
       expect(assessmentRecomputes(stored!)).toBe(true);
       // Criteria: every interest verified by Meta with its ID and time; every location located, scoped and above the thresholds.
@@ -163,7 +163,7 @@ describe("Phase 5 verification", () => {
       shop_country: context?.shop_country ?? null, products: rows.length,
       verdicts: rows.reduce((acc: Record<string, number>, r) => ({ ...acc, [r.verdict]: (acc[r.verdict] ?? 0) + 1 }), {}),
       blocked_abroad: rows.filter((r) => r.market.after.reasons.length > 0).length,
-      held: rows.filter((r) => r.readiness.held && guidanceAllowed(r.verdict as never)).length,
+      held: rows.filter((r) => r.readiness.held && (r.verdict === "GO" || r.verdict === "PILOT")).length,
       render_checks: { products: rows.length, ai_sentinel_leaks: leaks, held_amount_leaks: heldLeaks },
       before_unverified_interest_products: rows.filter((r) => r.interests.before_unverified).length,
       before_online_shopping_products: rows.filter((r) => r.interests.before.some((i: string) => /online shopping/i.test(i))).length,

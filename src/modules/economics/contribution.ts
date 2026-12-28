@@ -219,6 +219,11 @@ export function computeProductEconomics({ evidence, product, inputs, policy, var
     if (sales.allocated_tax > 0) notes.add("TAX_ALLOCATED");
   } else if (store.orders > 0 && store.tax_base > 0) {
     taxShare = rate(store.tax_amount / store.tax_base, "store_proxy", store.orders, "the store's tax on its orders");
+  } else if (taxIncluded && inputs.price_tax_rate?.value != null) {
+    // No order shows it yet: the merchant's tax rate, as the share of the price that is tax (20% on top is 1/6 of the price).
+    const entered = inputs.price_tax_rate;
+    taxShare = rate((entered.value as number) / (1 + (entered.value as number)), entered.state, null, "the tax rate the merchant says their prices include");
+    if (entered.stale) notes.add("COST_SETTINGS_STALE");
   } else if (taxIncluded) {
     taxShare = rate(null, "missing", null, "prices include tax, but no order shows how much");
     missing.add("TAX_RATE_UNKNOWN");

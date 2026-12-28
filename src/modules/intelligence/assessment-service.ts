@@ -17,7 +17,7 @@ import { toBriefAssessment, unavailableAssessment } from "./snapshot";
 /**
  * A brief product's assessment, made and recorded now (Phase 5, task 8), after the economics engine has run and recorded
  * the product's recommendation. Never throws: when the product cannot be assessed the snapshot says why and carries no
- * guidance. Meta's interest search is read only and runs only for GO and PILOT products.
+ * guidance. Meta's interest search is read only and runs only for products that may be advertised.
  *
  * The verdict and the readiness are settled first, from the recorded economics run and the store's own data. The guidance and
  * the recording come after and change neither, so a failure in either is reported as that failure, with the readiness intact.
@@ -116,7 +116,7 @@ export async function assessAndRecordProduct(params: {
   params.onReadiness?.(assessment);
   let inputs = settled;
   let guidanceError: unknown = null;
-  if (guidanceAllowed(recommendation.verdict)) {
+  if (guidanceAllowed(recommendation)) {
     try {
       const researchFrom = Date.now();
       let researched: InterestResearchTiming["reason"] = null;

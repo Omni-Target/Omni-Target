@@ -3,8 +3,10 @@
  * engine's own, copied, not recomputed; each reason carries its plain-language text from the catalogue.
  */
 import { BRIEF_ECONOMICS_VERSION, type BriefEconomics, type UnavailableReason } from "@/lib/brief-economics";
+import type { BriefRecommendation } from "@/lib/budget-recommendation";
 import { COST_LINES, REVENUE_LINES, type LineKey } from "./contribution";
-import { REASONS, isReason } from "./reasons";
+import type { BudgetGuidance } from "./guidance";
+import { REASONS, isReason, type ReasonCode } from "./reasons";
 import type { ProductRecommendation } from "./recommend";
 
 const LABELS: Record<LineKey, string> = {
@@ -17,7 +19,12 @@ const LABELS: Record<LineKey, string> = {
 
 const describe = (codes: string[]) => codes.filter(isReason).map((code) => ({ code, text: REASONS[code].text }));
 
-export function toBriefEconomics(rec: ProductRecommendation, meta: { runId: string; policyVersion: number; computedAt: string }): BriefEconomics {
+const worded = (code: ReasonCode) => ({ code, text: REASONS[code].text });
+const toBriefRecommendation = (g: BudgetGuidance): BriefRecommendation => ({
+  ...g, performance: g.performance && { ...g.performance, reasons: g.performance.reasons.map(worded), attribution: g.performance.attribution && worded(g.performance.attribution) },
+});
+
+export function toBriefEconomics(rec: ProductRecommendation, meta: { runId: string; policyVersion: number; computedAt: string }, guidance: BudgetGuidance | null = null): BriefEconomics {
   const e = rec.economics;
   const keys: LineKey[] = [...REVENUE_LINES, ...COST_LINES, "variable_costs", "contribution"];
   return {
@@ -37,6 +44,7 @@ export function toBriefEconomics(rec: ProductRecommendation, meta: { runId: stri
       test_days: rec.budget.test_days, max_experimental_loss: rec.budget.max_experimental_loss, binding: rec.budget.binding,
       ceilings: rec.budget.ceilings, sales_at_target_cpa: rec.budget.sales_at_target_cpa,
     },
+    ...(guidance ? { recommendation: toBriefRecommendation(guidance) } : {}),
   };
 }
 

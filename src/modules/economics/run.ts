@@ -5,6 +5,7 @@
  * the run. Every recommendation keeps the exact arguments that produced it, so it can be recomputed.
  */
 import type { EconomicsEvidence, ProductEvidence } from "./evidence";
+import type { BudgetGuidance, GuidanceInputs } from "./guidance";
 import type { ResolvedInputs } from "./inputs";
 import type { VariantInputs } from "./contribution";
 import type { EconomicsPolicySettings } from "./policy";
@@ -28,6 +29,8 @@ export interface RecordedRecommendation {
   /** Exactly what recommendProduct received. */
   args: RecommendArgs;
   output: ProductRecommendation;
+  /** A brief's product: which type of budget recommendation it gets, with what that was decided from (guidance.ts). */
+  guidance?: { inputs: GuidanceInputs; output: BudgetGuidance | null };
 }
 
 export interface EconomicsRunResult {
@@ -75,7 +78,7 @@ export const recompute = (recorded: RecordedRecommendation) => recommendProduct(
 
 /** The rows record_economics_run stores (migration 0054): headline columns plus the full arguments and output. */
 export function recordedRows(result: EconomicsRunResult) {
-  return result.recommendations.map(({ product_id, args, output }) => ({
+  return result.recommendations.map(({ product_id, args, output, guidance }) => ({
     product_id,
     verdict: output.verdict,
     reasons: output.reasons,
@@ -86,8 +89,8 @@ export function recordedRows(result: EconomicsRunResult) {
     test_days: output.budget.test_days,
     break_even_cpa: output.economics.break_even_cpa,
     target_cpa: output.economics.target_cpa,
-    inputs: args,
-    outputs: output,
+    inputs: guidance ? { ...args, guidance: guidance.inputs } : args,
+    outputs: guidance ? { ...output, guidance: guidance.output } : output,
   }));
 }
 

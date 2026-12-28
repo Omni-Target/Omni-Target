@@ -91,6 +91,13 @@ describe("missing and unreliable inputs never become numbers", () => {
 
   it("prices that include tax need a tax rate; none seen means unknown", () => {
     expect(economics({ variants: [{ price: 80, cost: 30 }], orders: 0, taxesIncluded: true, inputs: COMPLETE_COSTS }).missing).toContain("TAX_RATE_UNKNOWN");
+    // The rate the merchant gives stands in until an order shows the tax: 25% on top is a fifth of the price. "No tax" is a known zero.
+    const taxed = (price_tax_rate: number | "none", more: Partial<Scenario> = {}) => economics({ variants: [{ price: 80, cost: 30 }], orders: 0, taxesIncluded: true, inputs: { ...COMPLETE_COSTS, price_tax_rate }, ...more });
+    expect(taxed(0.25).missing).not.toContain("TAX_RATE_UNKNOWN");
+    expect(taxed(0.25).rates.tax_share).toMatchObject({ value: 0.2, provenance: "merchant_entered" });
+    expect(taxed("none").rates.tax_share).toMatchObject({ value: 0, provenance: "confirmed_none" });
+    expect(taxed(0.25, { orders: 100, variants: [{ price: 80, cost: 30, units: 100 }], taxShare: 0.1 }).rates.tax_share).toMatchObject({ value: 0.1, provenance: "observed" });
+    expect(taxed(0.25, { taxesIncluded: false }).rates.tax_share.value).not.toBe(0.2);
   });
 });
 

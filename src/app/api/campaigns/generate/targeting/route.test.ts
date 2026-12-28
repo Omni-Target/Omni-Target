@@ -302,7 +302,8 @@ describe("hooks recovery", () => {
   it("writes none for a brief whose recorded verdict or readiness rules out a paid ad, or which recorded none: no model call (owner decision 2026-12-27)", async () => {
     const { economics, assessment } = DECIDED;
     for (const verdict of ["DO_NOT_LAUNCH", "BLOCKED", "INSUFFICIENT_DATA"]) {
-      versions.list = [{ id: "v-1", evidence_package_sha256: null, brief_data: { economics: { ...economics, verdict }, assessment } }];
+      const reasons = verdict === "INSUFFICIENT_DATA" ? [{ code: "PRICE_UNKNOWN", text: "The product has no variant with a price." }] : [];
+      versions.list = [{ id: "v-1", evidence_package_sha256: null, brief_data: { economics: { ...economics, verdict, reasons }, assessment } }];
       expectCoded(await recover([hooks(HOOKS)]), "product_not_eligible", 422);
     }
     versions.list = [{ id: "v-1", evidence_package_sha256: null, brief_data: { economics, assessment: { ...assessment, readiness: { ...assessment.readiness, status: "NOT_READY", holds_budget: true } } } }];

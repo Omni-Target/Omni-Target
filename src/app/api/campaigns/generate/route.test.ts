@@ -1544,9 +1544,9 @@ describe("a restricted word in the product's own title (owner decision 2026-12-2
   });
 });
 
-describe("only a product Phases 4 and 5 allow is written for (owner decision 2026-12-27)", () => {
-  const verdict = (name: string, reason = "Each order loses money before any advertising: variable costs exceed net revenue.") => {
-    runs.economics = async () => ({ ...ECONOMICS, verdict: name, reasons: [{ code: "X_Y", text: reason }], budget: { ...ECONOMICS.budget, status: "zero", kind: null } });
+describe("only a product Phases 4 and 5 allow is written for (owner decisions 2026-12-27 and 2026-12-28)", () => {
+  const verdict = (name: string, reason = "Each order loses money before any advertising: variable costs exceed net revenue.", code = "X_Y") => {
+    runs.economics = async () => ({ ...ECONOMICS, verdict: name, reasons: [{ code, text: reason }], budget: { ...ECONOMICS.budget, status: "zero", kind: null } });
     // Phase 5 always finds such a product NOT_READY (readiness.test.ts).
     runs.assessment = async () => ({ ...ASSESSMENT, verdict: name, readiness: { ...ASSESSMENT.readiness, status: "NOT_READY", holds_budget: true }, guidance: { given: false, reason: "", geography: null, channels: null, interests: null } });
   };
@@ -1559,12 +1559,34 @@ describe("only a product Phases 4 and 5 allow is written for (owner decision 202
     expect(String(result.body.message)).not.toMatch(/\d/);
   }
 
-  it.each(["DO_NOT_LAUNCH", "BLOCKED", "INSUFFICIENT_DATA"])("%s stops before any model call, with the recorded reason", async (name) => {
-    verdict(name);
+  it.each([["DO_NOT_LAUNCH", "X_Y"], ["BLOCKED", "X_Y"], ["INSUFFICIENT_DATA", "PRICE_UNKNOWN"]])("%s stops before any model call, with the recorded reason", async (name, code) => {
+    verdict(name, undefined, code);
     const result = await generate([GOOD_COPY, TARGETING]);
     expectRefused(result, "product_not_eligible", 422);
     expect(result.body.message).toContain("Each order loses money before any advertising");
     expect(runs).toMatchObject({ economicsAt: 0, assessmentAt: 0 });
+  });
+
+  it("a new merchant's product, with no costs, orders or ad results, is written, read, saved and charged once like any other", async () => {
+    // What the engine and the assessment record for one (guidance.test.ts, assessment.test.ts).
+    const missing = ["UNIT_COST_MISSING", "PAYMENT_FEES_MISSING", "SHIPPING_COST_MISSING", "DISCOUNT_RATE_UNKNOWN", "RETURN_RATE_UNVERIFIED"];
+    const recommendation = { type: "starter", costs_complete: false, missing_costs: missing, price: 10000, target_country: "NG", performance: null, progress: null,
+      plan: { status: "needs_test_limit", reason: "TEST_LIMIT_MISSING", total: null, daily: null, days: 14, limited_by: null, below_one_order: false } };
+    const unknown = Object.fromEntries(Object.keys(ECONOMICS.unit).map((key) => [key, null]));
+    runs.economics = async () => ({ ...ECONOMICS, verdict: "INSUFFICIENT_DATA", reasons: missing.map((code) => ({ code, text: `${code} is not known.` })), unit: { ...unknown, contribution_upper_bound: 9100 },
+      confidence: { economics: null, acquisition: "unproven", overall: null, why: [] }, recommendation,
+      budget: { ...ECONOMICS.budget, status: "withheld", kind: null, test_budget: null, daily_budget: null, test_days: null, max_experimental_loss: null, binding: null, sales_at_target_cpa: null } });
+    runs.assessment = async () => ({ ...ASSESSMENT, verdict: "INSUFFICIENT_DATA", readiness: { ...ASSESSMENT.readiness, checks: [{ key: "economics", label: "Economics", status: "attention", blocking: false, evidence: "Some costs are not known yet.", fix: null }] },
+      guidance: { ...ASSESSMENT.guidance, geography: null, channels: null } });
+    const result = await generate([GOOD_COPY, TARGETING]);
+    expect(result.status).toBe(200);
+    expect(commit).toHaveBeenCalledTimes(1);   // the save is the only debit
+    expect(commit.mock.calls[0][0].p_context.economics.recommendation).toEqual(recommendation);
+    expect(records.rows.map((row) => row.step)).toContain("final_read");
+    // The models are told that profit is not known, in words: no missing cost is dressed up, and no figure leaves.
+    const prompt = promptOf(model.calls[0]);
+    expect(prompt).toContain("Commercial verdict (calculated by Omnitarget): Profitability not assessed yet");
+    expect(prompt).not.toMatch(/9,?100|INSUFFICIENT|leaves something for advertising/);
   });
 
   it("the verdict stops it whatever the readiness says, or while the readiness is missing", async () => {

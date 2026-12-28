@@ -10,6 +10,8 @@ export const MERCHANT_INPUT_KEYS = [
   "ad_monthly_limit", "ad_test_limit", "ad_daily_limit", "ad_max_loss", "advertising_excluded",
   // 0056: a confirmed zero unit cost (product or variant), and when Meta counts a purchase (0 placed, 1 paid).
   "unit_cost_zero_confirmed", "purchase_event_basis",
+  // 0075: the tax rate inside the merchant's prices, until an order shows the tax.
+  "price_tax_rate",
 ] as const;
 export type MerchantInputKey = (typeof MERCHANT_INPUT_KEYS)[number];
 
@@ -53,9 +55,9 @@ export interface ResolvedInput {
   unusable?: "currency_changed";
 }
 
-/** Keys added in 0056 may be absent from records made before it. */
-export type ResolvedInputs = Record<Exclude<MerchantInputKey, "unit_cost_zero_confirmed" | "purchase_event_basis">, ResolvedInput>
-  & Partial<Record<"unit_cost_zero_confirmed" | "purchase_event_basis", ResolvedInput>>;
+/** Keys added in 0056 and 0075 may be absent from records made before them. */
+type LaterInputKey = "unit_cost_zero_confirmed" | "purchase_event_basis" | "price_tax_rate";
+export type ResolvedInputs = Record<Exclude<MerchantInputKey, LaterInputKey>, ResolvedInput> & Partial<Record<LaterInputKey, ResolvedInput>>;
 
 /** One product's inputs: its override, else the shop's value, else missing. */
 export function resolveMerchantInputs(

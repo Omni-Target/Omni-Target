@@ -424,7 +424,7 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
     const ratesRead = reusableRecommendations ? null : newRatesRead ?? readRates();
 
     // Phase 4: the product's economics and budget, from the deterministic engine. Phase 5: then its recorded assessment
-    // (readiness; for GO and PILOT, where buyers are, which channels sell it and the interests Meta confirmed). Both are
+    // (readiness; for a product that may be advertised, where buyers are, which channels sell it and the interests Meta confirmed). Both are
     // decided and recorded here, once, before any model is called.
     const decidedFrom = Date.now();
     let decidedAfterMs = 0;

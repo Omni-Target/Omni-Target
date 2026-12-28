@@ -237,11 +237,16 @@ export async function buildBriefHTML(
   const assessmentText = assessment ? describeBriefAssessment(assessment) : null;
   const held = budgetHeld(assessment);
   const budgetPlanText = holdBudgetText(describeBriefBudget(budgetPlan, economics), assessment);
-  const recommended = !held && economics?.status === "computed" && economics.budget?.status === "recommended" ? economics.budget : null;
-  const hasBudget = held ? false : economics ? recommended !== null : budgetPlan.basis === "merchant_cap";
-  const daily = held ? null : economics ? recommended?.daily_budget ?? null : budgetPlan.daily_cap;
-  const duration = economics ? recommended?.test_days ?? budgetPlan.duration_days : budgetPlan.duration_days;
-  const testTotal = held ? 0 : economics ? recommended?.test_budget ?? 0 : budgetPlan.max_total_budget ?? 0;
+  const running = !held && economics?.recommendation?.performance?.action != null;
+  const recommended = !held && !running && economics?.status === "computed" && economics.budget?.status === "recommended" ? economics.budget : null;
+  // The type of recommendation. A starter plan is the merchant's own limit; a running campaign keeps its own budget.
+  const recommendation = economicsText?.recommendation ?? null;
+  const starter = !held && economics?.recommendation?.plan?.status === "planned" ? economics.recommendation.plan : null;
+  const costsUnknown = economics?.recommendation !== undefined && !economics.recommendation.costs_complete && economics.verdict !== "DO_NOT_LAUNCH";
+  const hasBudget = held ? false : economics ? recommended !== null || starter !== null : budgetPlan.basis === "merchant_cap";
+  const daily = held ? null : economics ? recommended?.daily_budget ?? starter?.daily ?? null : budgetPlan.daily_cap;
+  const duration = economics ? recommended?.test_days ?? starter?.days ?? budgetPlan.duration_days : budgetPlan.duration_days;
+  const testTotal = held ? 0 : economics ? recommended?.test_budget ?? starter?.total ?? 0 : budgetPlan.max_total_budget ?? 0;
   const money = (n: number) => (economics?.currency ? formatAmount(n, economics.currency) : fmt(n, currency, symbol));
 
   const campaignType =
@@ -575,8 +580,8 @@ export async function buildBriefHTML(
 
     <div class="flight-metric-grid">
       <div class="flight-metric">
-        <div class="flight-metric-val">${held ? "Held" : daily ? money(daily) : economics ? "None" : "Not set"}<span class="flight-metric-unit">/day</span></div>
-        <div class="flight-metric-label">${held ? "Budget held: not ready to advertise" : economics ? (hasBudget ? "Recommended Daily Budget" : esc(economicsText?.verdict_label ?? "Daily Budget")) : hasBudget ? "Your Daily Cap" : "Daily Budget"}</div>
+        <div class="flight-metric-val">${running ? esc(budgetPlanText.daily) : `${held ? "Held" : daily ? money(daily) : economics && recommendation?.type !== "starter" ? "None" : "Not set"}<span class="flight-metric-unit">/day</span>`}</div>
+        <div class="flight-metric-label">${held ? "Budget held: not ready to advertise" : recommendation ? esc(recommendation.label) : economics ? (hasBudget ? "Recommended Daily Budget" : esc(economicsText?.verdict_label ?? "Daily Budget")) : hasBudget ? "Your Daily Cap" : "Daily Budget"}</div>
         <div class="flight-metric-sub">${esc(budgetPlanText.duration)} · 1 Ad Set</div>
       </div>
       <div class="flight-metric">
@@ -985,6 +990,8 @@ export async function buildBriefHTML(
     "Budget & spending plan",
     `
     ${readinessHTML}
+    ${recommendation ? `<div class="callout callout-info"><div class="callout-label">${esc(recommendation.label)}</div>
+      <p class="prose">${esc(recommendation.why)}</p></div>` : ""}
     ${economicsText ? `<div class="callout callout-info"><div class="callout-label">Verdict: ${esc(economicsText.verdict_label)}</div>
       ${economicsText.reasons.length ? `<p class="prose">${esc(economicsText.reasons.join(" "))}</p>` : ""}</div>
     ${economicsText.figures.map(([label, value]) => row(esc(label), esc(value))).join("")}` : ""}
@@ -995,6 +1002,9 @@ export async function buildBriefHTML(
     ${row(economics ? "Daily budget" : "Daily cap", esc(budgetPlanText.daily))}
     ${row(economics ? "Test budget" : "Maximum total spend", esc(budgetPlanText.total))}
     ${row("Test length", esc(budgetPlanText.duration))}
+    ${recommendation ? `<div style="margin-top:14px;">${([["What this is based on", recommendation.based_on], ["What this does not tell you", recommendation.not_established],
+      ["What would give you a better recommendation", recommendation.improves]] as const).filter(([, items]) => items.length)
+      .map(([title, items]) => field(title, `<ul class="prose" style="margin:0; padding-left:16px; list-style-type:disc;">${items.map((item) => `<li>${esc(item)}</li>`).join("")}</ul>`)).join("")}</div>` : ""}
     ${row("Ad sets", "1 (your primary domestic market)")}
     <p class="prose" style="margin-top:8px;">Run the test as 1 ad set so your budget is not split. If you choose to test overseas buyers, give that test its own separate budget.</p>`,
     ICONS.budget,
@@ -1117,6 +1127,8 @@ export async function buildBriefHTML(
   const economicsUnit = economics?.status === "computed" ? economics.unit : null;
   const contributionLabel = economicsUnit && economicsUnit.break_even_cpa !== null && economicsUnit.target_cpa !== null
     ? `Break-even cost per sale: ${money(economicsUnit.break_even_cpa)} (every variable cost counted); target ${money(economicsUnit.target_cpa)}. Above break-even each sale loses money; between the two, hold and optimise rather than scale.`
+    : costsUnknown
+    ? "Some of your costs are not known yet, so no cost-per-sale limit is shown. Add them in Settings before judging whether these sales make a profit."
     : contributionCeiling !== null && contributionCeiling > 0
     ? `Break-even ceiling: ad spend above ~${fmt(contributionCeiling, currency, symbol)} per sale loses money on product cost alone (price minus recorded unit cost, before shipping, fees and returns). Staying under it does not guarantee a profit.`
     : "No unit cost is recorded in Shopify, so no cost-per-sale ceiling can be calculated. Work out your margin before judging ad spend per sale.";
@@ -1143,7 +1155,8 @@ export async function buildBriefHTML(
           </div>
           <div style="display:flex; flex-direction:column; gap:3px;">
             <div><strong>• Verify net profit:</strong> Ensure customer revenue comfortably covers production, shipping, and payment gateway fees.</div>
-            <div><strong>• When to scale:</strong> Once you see consistent orders, increase your daily budget gradually (by ~20% every 3–4 days) to grow volume while preserving ad delivery efficiency. Raise the maximum test budget you set first; never exceed it.</div>
+            <div><strong>• When to scale:</strong> ${costsUnknown ? "Orders alone do not show a profit. Add your costs in Settings first, so you know what you can afford to pay for a sale. Until then, keep to the maximum you set."
+              : "Once you see consistent orders, increase your daily budget gradually (by ~20% every 3–4 days) to grow volume while preserving ad delivery efficiency. Raise the maximum test budget you set first; never exceed it."}</div>
           </div>
         </div>
       </div>

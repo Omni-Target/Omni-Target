@@ -46,7 +46,7 @@ const answers: MetaAnswer[] = interestIn.seeds.map((s): MetaAnswer => ({ request
   .concat([{ request: { kind: "suggestion", interest_list: ["Snowboard"] }, api_version: "v25.0", answered_at: "2026-11-30T09:00:00.000Z", ok: true,
     http_status: 200, error: null, data: [] }]);
 const inputs = (patch: Partial<AssessmentInputs> = {}): AssessmentInputs => ({
-  version: 1, product_id: 1, assessed_at: "2026-11-30T10:00:00.000Z", recommendation: recorded(),
+  version: 2, product_id: 1, assessed_at: "2026-11-30T10:00:00.000Z", recommendation: recorded(),
   readiness: { product: { product_id: 1, status: "active", online_store_url: "https://shop.example/products/board" }, quality,
     policies: [{ type: "REFUND_POLICY", title: "Refund policy" }], tracking: { meta_connected: true, pixel_set: true } },
   geography: { evidence: geo, context: CONTEXT, requires_shipping: true }, channels,
@@ -57,10 +57,10 @@ const inputs = (patch: Partial<AssessmentInputs> = {}): AssessmentInputs => ({
 describe("the product assessment", () => {
   it("quotes the verdict and market, and gives located, measured and verified guidance for a product the economics allows to test", () => {
     const a = assessProduct(inputs());
-    expect(a).toMatchObject({ version: 1, product_id: 1, economics_run_id: "run-1", interest_research_id: "research-1", verdict: recorded().verdict,
+    expect(a).toMatchObject({ version: 2, product_id: 1, economics_run_id: "run-1", interest_research_id: "research-1", verdict: recorded().verdict,
       market: SERVICED, readiness: { status: "READY", holds_budget: false },
-      rules: { assessment: 1, serviceability: 1, readiness: 2, geography: 1, channels: 1, interests: 1 } });
-    expect(guidanceAllowed(a.verdict)).toBe(true);
+      rules: { assessment: 2, serviceability: 1, readiness: 3, geography: 1, channels: 1, interests: 1 } });
+    expect(guidanceAllowed(recorded())).toBe(true);
     expect(a.guidance.given).toBe(true);
     expect(a.guidance.geography).toMatchObject({ scope: "product", scope_orders: 40, target_country: "NG",
       cities: [{ name: "Lagos", orders: 22 }, { name: "Abuja", orders: 9 }] });
@@ -68,13 +68,30 @@ describe("the product assessment", () => {
     expect(a.guidance.interests).toMatchObject({ status: "verified", interests: [{ meta_id: "6003071930229", api_version: "v25.0", verified_at: "2026-11-30T09:00:00.000Z" }] });
   });
 
-  it("gives no guidance, and is not ready, for a product the economics does not allow to test; the verdict is quoted unchanged", () => {
-    for (const verdict of ["DO_NOT_LAUNCH", "INSUFFICIENT_DATA", "BLOCKED"] as const) {
-      const a = assessProduct(inputs({ recommendation: recorded({ verdict, reasons: ["CONTRIBUTION_NOT_POSITIVE"] }) }));
+  it("gives no guidance, and is not ready, for a product that may not be advertised; the verdict is quoted unchanged", () => {
+    for (const [verdict, reason] of [["DO_NOT_LAUNCH", "NEGATIVE_CONTRIBUTION_MARGIN"], ["INSUFFICIENT_DATA", "PRICE_UNKNOWN"], ["BLOCKED", "OUT_OF_STOCK"]] as const) {
+      const a = assessProduct(inputs({ recommendation: recorded({ verdict, reasons: [reason] }) }));
       expect(a).toMatchObject({ verdict, interest_research_id: null, readiness: { status: "NOT_READY" },
         guidance: { given: false, geography: null, channels: null, interests: null } });
       expect(a.guidance.reason).toMatch(new RegExp(`economics engine says ${verdict.replace(/_/g, " ")}`));
     }
+  });
+
+  it("a product whose costs are not known yet gets the same guidance, and needs attention; an assessment recorded before that reads as it did", () => {
+    const newMerchant = inputs({ recommendation: recorded({ verdict: "INSUFFICIENT_DATA", reasons: ["UNIT_COST_MISSING", "PAYMENT_FEES_MISSING"] }) });
+    const a = assessProduct(newMerchant);
+    expect(a).toMatchObject({ verdict: "INSUFFICIENT_DATA", readiness: { status: "NEEDS_ATTENTION", holds_budget: false }, guidance: { given: true, geography: { scope: "product" } } });
+    const before = { ...newMerchant, version: 1 };
+    const old = assessProduct(before);
+    expect(old).toMatchObject({ version: 1, rules: { assessment: 1, readiness: 2 }, readiness: { status: "NOT_READY", holds_budget: true }, guidance: { given: false } });
+    expect(assessmentRecomputes({ inputs: before, output: old })).toBe(true);
+    // The brief's snapshot keeps the guidance, and holds an amount only for what really blocks.
+    const brief = parseBriefAssessment(JSON.parse(JSON.stringify(toBriefAssessment(a, "a-1"))))!;
+    expect(brief.guidance!.given).toBe(true);
+    expect(budgetHeld(brief)).toBe(false);
+    expect(budgetHeld(toBriefAssessment(old, "a-0"))).toBe(false);   // a brief saved then showed no amount, and still reads as it did
+    const pageless = assessProduct({ ...newMerchant, readiness: { ...newMerchant.readiness, product: { product_id: 1, status: "active", online_store_url: null } } });
+    expect(budgetHeld(toBriefAssessment(pageless, "a-2"))).toBe(true);
   });
 
   it("holds the budget for a product without a page, without touching the verdict", () => {
@@ -83,21 +100,22 @@ describe("the product assessment", () => {
     expect(a).toMatchObject({ verdict: recorded().verdict, readiness: { status: "NOT_READY", holds_budget: true }, guidance: { given: true } });
   });
 
-  it("never changes the verdict, gives guidance only to GO and PILOT, and recomputes from what is stored (seeded random inputs)", () => {
+  it("never changes the verdict, gives guidance only to products that may be advertised, and recomputes from what is stored (seeded random inputs)", () => {
     let state = 11;
     const rand = () => ((state = (state * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
     const pick = <T,>(xs: readonly T[]) => xs[Math.floor(rand() * xs.length)];
     for (let run = 0; run < 300; run++) {
       const verdict = pick(["GO", "PILOT", "DO_NOT_LAUNCH", "INSUFFICIENT_DATA", "BLOCKED"] as const);
       const market = pick([SERVICED, { ...SERVICED, status: "not_serviced" as const }, { ...SERVICED, status: "unknown" as const }, null]);
+      const reasons = pick([["UNIT_COST_MISSING"], ["PRICE_UNKNOWN"]]);
       const base = inputs();
-      const drawn: AssessmentInputs = { ...base, recommendation: recorded({ verdict, market }),
+      const drawn: AssessmentInputs = { ...base, recommendation: recorded({ verdict, market, reasons }), version: pick([1, 2]),
         readiness: { ...base.readiness, product: { product_id: 1, status: pick(["active", "draft"]), online_store_url: pick(["https://x/p", null]) },
           tracking: { meta_connected: pick([true, false, null]), pixel_set: pick([true, false, null]) } },
         interests: rand() < 0.3 ? null : base.interests, channels: rand() < 0.3 ? null : base.channels };
       const a = assessProduct(drawn);
       expect(a.verdict).toBe(verdict);
-      expect(a.guidance.given).toBe(verdict === "GO" || verdict === "PILOT");
+      expect(a.guidance.given).toBe(verdict === "GO" || verdict === "PILOT" || (drawn.version === 2 && verdict === "INSUFFICIENT_DATA" && reasons[0] === "UNIT_COST_MISSING"));
       if (!a.guidance.given) expect(a.readiness.status).toBe("NOT_READY");
       expect(a.readiness.holds_budget).toBe(a.readiness.status === "NOT_READY");
       // Stored as jsonb returns it (keys reordered), it recomputes exactly.

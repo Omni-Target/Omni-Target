@@ -1,6 +1,6 @@
 /**
  * A brief's product assessment (Phase 5, task 8): the recorded readiness, market serviceability, and the guidance the
- * intelligence rules give for GO and PILOT products (where buyers are, which channels sell the product, the Meta
+ * intelligence rules give for products that may be advertised (where buyers are, which channels sell the product, the Meta
  * interests Meta confirmed), kept with the brief as a bounded snapshot, and the only wording any surface uses for it
  * (brief view, budget planner, PDF, plain text). Nothing here is computed: every statement was made by the versioned
  * rules (src/modules/intelligence) and recorded with its evidence. No location or interest comes from the AI.
@@ -9,6 +9,7 @@
  */
 import type { BriefVerdict } from "./brief-economics";
 import type { BudgetPlanText } from "./budget-plan";
+import { countryName } from "./country-name";
 
 export const BRIEF_ASSESSMENT_VERSION = 1 as const;
 export type AssessmentUnavailableReason = "shop_not_connected" | "product_not_identified" | "economics_unavailable" | "assessment_error";
@@ -170,7 +171,7 @@ export function parseBriefAssessment(value: unknown): BriefAssessment | null {
       }).filter(nonNull),
     },
     guidance: {
-      given: g?.given === true && (v.verdict === "GO" || v.verdict === "PILOT"), reason: optText(g?.reason, 400),
+      given: g?.given === true && v.verdict !== "DO_NOT_LAUNCH" && v.verdict !== "BLOCKED", reason: optText(g?.reason, 400),
       geography: parseGeography(g?.geography), channels: parseChannels(g?.channels), interests: parseInterests(g?.interests),
     },
     ...parseLocationScope(v.location_scope),
@@ -191,15 +192,7 @@ const SEED_SOURCES: Record<string, string> = { category: "Shopify category", pro
   hypothesis: "AI hypothesis" };
 const pct = (share: number) => `${Math.round(share * 100)}%`;
 const people = (n: number) => n.toLocaleString("en-GB");
-const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
-export const countryName = (code: string | null) => {
-  if (!code) return "the target country";
-  try {
-    return regionNames.of(code) ?? code;
-  } catch {
-    return code;
-  }
-};
+export { countryName };
 
 export interface BriefAssessmentText {
   available: boolean;
@@ -267,10 +260,12 @@ export function describeBriefAssessment(a: BriefAssessment): BriefAssessmentText
 
 /**
  * The NOT_READY hold (order of authority, 3): when readiness fails a blocking check for a product the economics allows to
- * test, no amount is shown until it is fixed. Any other verdict already shows none.
+ * advertise, no amount is shown until it is fixed. Any other verdict already shows none. Missing costs hold nothing themselves,
+ * except in briefs saved while they did (the economics check is then the blocking one, and no amount was made).
  */
 export const budgetHeld = (a: BriefAssessment | null | undefined): boolean =>
-  a?.status === "assessed" && a.readiness?.holds_budget === true && (a.verdict === "GO" || a.verdict === "PILOT");
+  a?.status === "assessed" && a.readiness?.holds_budget === true && (a.verdict === "GO" || a.verdict === "PILOT"
+    || (a.verdict === "INSUFFICIENT_DATA" && !a.readiness.checks.some((c) => c.key === "economics" && c.blocking)));
 
 export function holdBudgetText<T extends BudgetPlanText>(budget: T, a: BriefAssessment | null | undefined): T {
   if (!budgetHeld(a)) return budget;
