@@ -44,7 +44,9 @@ import { buildGenerationContext, productIdForName } from "@/lib/campaigns/insigh
 import { buildBriefPdfPayload, buildBriefText } from "@/lib/campaigns/brief";
 import { omissionLines } from "@/lib/brief-omissions";
 import { merchantChecks } from "@/lib/meta-confirmation";
+import { photoReview, type SavedAd, type SavedPhotoDecision } from "@/lib/photo-review";
 import { useMetaConfirmation } from "@/components/campaigns/meta-confirmation";
+import { usePhotoDecision } from "@/components/campaigns/photo-review";
 import { parseBriefEconomics, type BriefEconomics } from "@/lib/brief-economics";
 import { parseBriefAssessment, type BriefAssessment } from "@/lib/brief-assessment";
 import {
@@ -113,6 +115,7 @@ function CampaignsContent() {
   // likely to lose money; and the brief that is waiting for the merchant to read either.
   const metaCheck = useMetaCheck();
   const metaConfirmation = useMetaConfirmation();
+  const photoDecision = usePhotoDecision((versionId, saved) => showDecision(versionId, saved));
   const [lossNotice, setLossNotice] = useState("");
   const [waitingBrief, setWaitingBrief] = useState<{ productName: string; overrides?: GenerationOverrides } | null>(null);
   const [showBuyCredits, setShowBuyCredits] = useState(false);
@@ -434,7 +437,24 @@ function CampaignsContent() {
     }
   }, [viewState]);
 
+  // What the photo may contradict in the variation shown (D24), and what the merchant's answer changed in it.
+  const shownVariation = variations[selectedVariationIndex];
+  const shownAd = useMemo((): SavedAd => ({
+    headline: shownVariation?.copy.headline ?? "", primaryText: shownVariation?.copy.primaryText ?? "", description: shownVariation?.copy.description ?? "",
+    copywriterNote: shownVariation?.copy.copywriterNote ?? null, hooks: shownVariation?.aiInsights?.creative_hooks ?? [],
+  }), [shownVariation]);
+  const review = useMemo(() => photoReview({ ad: shownAd, data: shownVariation?.saved }), [shownAd, shownVariation]);
+  const showDecision = (versionId: string, { copy, creative_hooks, photo_review }: SavedPhotoDecision) => {
+    const withHooks = (insights: AiInsights | null | undefined) => (insights ? { ...insights, creative_hooks: [...creative_hooks] } : insights);
+    setVariations((current) => current.map((one) => (one.versionId === versionId
+      ? { ...one, copy: { ...one.copy, ...copy }, aiInsights: withHooks(one.aiInsights), saved: { ...one.saved, photo_review } } : one)));
+    if (versionId !== currentVersionId) return;
+    setGeneratedCopy((current) => (current ? { ...current, ...copy } : current));
+    setProductAiInsights((current) => withHooks(current) ?? null);
+  };
+
   const handleCopy = (text: string, field: string) => {
+    if (review.open.length) return;
     navigator.clipboard.writeText(text);
     setCopiedField(field);
     setTimeout(() => setCopiedField(null), 1500);
@@ -832,7 +852,7 @@ function CampaignsContent() {
   };
 
   const handleCopyBrief = () => {
-    if (!generatedCopy) return;
+    if (!generatedCopy || review.open.length) return;
     const briefText = buildBriefText({
       generatedCopy,
       selectedCta,
@@ -1133,6 +1153,10 @@ function CampaignsContent() {
                 checks: variations[selectedVariationIndex]?.metaChecks ?? [], confirmed: metaConfirmation.isConfirmed(currentVersionId, false),
                 busy: metaConfirmation.busy, error: metaConfirmation.error, onConfirm: () => void metaConfirmation.confirm(campaignId, currentVersionId),
               } : undefined}
+              photoReview={campaignId && currentVersionId ? {
+                review, ad: shownAd, photoUrl: mediaCloudUrl || mediaPreviewUrl || null, busy: photoDecision.busy, messages: photoDecision.messagesFor(currentVersionId),
+                onDecide: (request) => void photoDecision.decide(campaignId, currentVersionId, request),
+              } : undefined}
               hooks={
                 variations[selectedVariationIndex]?.aiInsights?.creative_hooks ??
                 effectiveAiInsights?.creative_hooks
@@ -1186,6 +1210,7 @@ function CampaignsContent() {
       {modalOpen && pdfParams && (
         <PdfBriefModal
           open={modalOpen}
+          brief={{ campaignId, versionId: currentVersionId }}
           params={pdfParams}
           onFinalize={handleFinalize}
           finalizing={finalizing}

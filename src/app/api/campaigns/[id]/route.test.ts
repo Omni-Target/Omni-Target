@@ -179,3 +179,28 @@ describe("PUT /api/campaigns/[id] — Phase 4 economics", () => {
     expect(context.budget_plan).toMatchObject({ basis: "merchant_cap", max_total_budget: 140, daily_cap: 10 });
   });
 });
+
+describe("PUT /api/campaigns/[id]: the merchant's answers about the photo (D24)", () => {
+  const DOUBT = { line: "headline", quote: "h", kind: "contradicts_photo", certain: "no", why: "w" };
+  beforeEach(() => {
+    requireUser.mockReset().mockResolvedValue({ ok: true, userId: "user-1" });
+    tenantFor.mockReset().mockResolvedValue({ userId: "user-1", workspaceId: "ws-1" });
+    getCampaign.mockReset().mockResolvedValue({ id: "campaign-1", brief_data: {} });
+    finalizeBriefVersion.mockReset().mockResolvedValue(undefined);
+  });
+  const sent = { versionId: "version-1", briefData: { photo_review: { decisions: [] }, creative_hooks: [{ angle: "a" }], goal: "Sales" } };
+
+  it("are never taken from the browser, nor are the hooks of a brief that asked", async () => {
+    getBriefVersions.mockResolvedValue([{ id: "version-1", is_selected: true, brief_data: { corrections: { read: { doubts: [DOUBT] } } } }]);
+    expect((await put(sent)).status).toBe(200);
+    expect(savedContext()).toMatchObject({ goal: "Sales" });
+    for (const key of ["photo_review", "creative_hooks"]) expect(savedContext()).not.toHaveProperty(key);
+  });
+
+  it("change nothing for a brief that did not ask: its hooks are saved as before, and saving is never held back", async () => {
+    getBriefVersions.mockResolvedValue([{ id: "version-1", is_selected: true, brief_data: { corrections: { read: { doubts: [{ ...DOUBT, kind: "customer_opinion" }] } } } }]);
+    expect((await put({ ...sent, status: "complete" })).status).toBe(200);
+    expect(savedContext()).toMatchObject({ creative_hooks: [{ angle: "a" }] });
+    expect(savedContext()).not.toHaveProperty("photo_review");
+  });
+});

@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/api/require-user";
-import { acknowledgeBriefRules, tenantFor } from "@/modules/campaigns/repository";
+import { PHOTO_REVIEW_FIRST, photoReview, savedBrief } from "@/lib/photo-review";
+import { acknowledgeBriefRules, getBriefVersion, tenantFor } from "@/modules/campaigns/repository";
 
 /**
  * The merchant confirms the rules of Meta's that no computer checked, before using a brief (owner decision RA-5). The rules
  * are the version's own record, never the request's, and the database writes who confirmed them and when, once. It is the
- * merchant's word: not a check, and not Meta's approval.
+ * merchant's word: not a check, and not Meta's approval. It is about the text as it stands, so a question about the photo, whose
+ * answer can change that text, comes first (D24).
  */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const authResult = await requireUser();
@@ -17,6 +19,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const tenant = await tenantFor(authResult.userId);
   if (!tenant) return NextResponse.json({ error: "Not found" }, { status: 404 });
   try {
+    const version = await getBriefVersion(tenant, id, versionId as string);
+    if (version && photoReview(savedBrief({}, version)).open.length > 0) return NextResponse.json({ error: PHOTO_REVIEW_FIRST, code: "photo_review_needed" }, { status: 409 });
     return NextResponse.json({ ok: true, confirmation: await acknowledgeBriefRules(tenant, id, versionId as string) });
   } catch (error) {
     const reason = error instanceof Error ? error.message : "";

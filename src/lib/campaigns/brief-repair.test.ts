@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CopyOutput, HookOutput } from "@/modules/creative/output-schema";
 import { claimEvidenceFromSnapshot } from "@/modules/briefs/evidence-package/claim-evidence";
 import { flaggedBy, type Finding } from "@/modules/creative/final-read";
-import { applyCorrections, correctionRequest, openDraft, pruneBrief, reviewBrief, reviewOutcome, textsOf, type BriefDraft, type BriefRules } from "./brief-repair";
+import { applyCorrections, correctionRequest, openDraft, pruneBrief, reviewBrief, reviewEdit, reviewOutcome, textsOf, type BriefDraft, type BriefRules } from "./brief-repair";
 import { BriefContentError } from "./generation-errors";
 
 /** Targeted correction (Phase 6, task 6; owner decision 2026-12-26): one bad line never costs the merchant the rest of the brief. */
@@ -348,5 +348,27 @@ describe("the whole brief is refused only when no usable one is left", () => {
     const more = ["before the first coffee of the day", "planed, sanded and oiled by hand", "in any room with a good window"];
     const wordy = HOOKS.map((hook, index) => ({ ...hook, on_screen_text: `${hook.on_screen_text}, ${more[index]}` }));
     expect(pruned(draft({}, wordy)).draft.hooks).toHaveLength(3);
+  });
+});
+
+describe("a merchant's own new wording (owner decision D24)", () => {
+  const broken = (field: string, before: string, after: string, rules = RULES) => reviewEdit(field, before, after, rules).problems.map(({ ruleId, claim }) => claim?.claim ?? ruleId);
+
+  it("is held to the same rules as the brief's", () => {
+    expect(broken("primaryText", COPY.primaryText, "Handmade from solid oak, with a scratch-resistant surface.")).toEqual([]);
+    expect(broken("primaryText", COPY.primaryText, "Handmade from solid oak. The surface is waterproof.")).toEqual(["waterproof"]);
+    expect(broken("description", COPY.description, "It pairs with the Tidewater Lamp.")).toEqual(["copy_wording"]);
+    expect(broken("hook_1.on_screen_text", HOOKS[0].on_screen_text, "Only $20 today")).toEqual(["Only $20"]);
+  });
+
+  it("answers for what it adds alone: not for what the field was saved with, nor for a short text", () => {
+    const saved = "The surface is waterproof. Solid oak, by hand.";
+    expect(broken("primaryText", saved, "The surface is waterproof. Solid oak.")).toEqual([]);
+    expect(broken("primaryText", saved, "The surface is waterproof and fireproof.")).toEqual(["fireproof"]);
+    expect(broken("primaryText", COPY.primaryText, "Oak.")).toEqual([]);
+  });
+
+  it("says when the offer it states ends", () => {
+    expect(reviewEdit("primaryText", COPY.primaryText, "Handmade from solid oak.", RULES).offerValidUntil).toBeNull();
   });
 });

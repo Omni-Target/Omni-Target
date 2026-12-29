@@ -6,6 +6,7 @@ import { economicsForBrief } from "@/modules/economics/brief-run";
 import { assessmentForBrief } from "@/modules/intelligence/assessment-service";
 import { constrainForBrief } from "@/modules/meta-gate/constraints";
 import { CONFIRM_FIRST, needsConfirmation } from "@/lib/meta-confirmation";
+import { hasPhotoFindings } from "@/lib/photo-review";
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const authResult = await requireUser();
@@ -25,8 +26,9 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
   if (context && (typeof context !== "object" || Array.isArray(context))) {
     return NextResponse.json({ error: "Invalid brief context" }, { status: 400 });
   }
-  // The policy record and hooks written later are saved by the server alone (0072): a browser's copy of them is never stored.
-  for (const key of ["policy", "recovered_creative_hooks", "recovered_hooks_evidence"]) if (context) delete context[key];
+  // The policy record, hooks written later (0072) and the merchant's answers about the photo (D24) are saved by the server alone: a
+  // browser's copy of them is never stored. Nor are the hooks of a brief that asked about its photo: an answer can change one.
+  for (const key of ["policy", "recovered_creative_hooks", "recovered_hooks_evidence", "photo_review", ...(hasPhotoFindings(version.brief_data) ? ["creative_hooks"] : [])]) if (context) delete context[key];
   // A brief with a rule of Meta's that no computer checked is not finished until its creator confirms it (RA-5).
   if (body.status === "complete" && needsConfirmation(version)) return NextResponse.json({ error: CONFIRM_FIRST, code: "policy_confirmation_needed" }, { status: 409 });
   for (const key of ["selectedDuration", "selectedIntlDuration"]) {

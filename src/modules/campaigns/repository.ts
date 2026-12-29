@@ -61,6 +61,37 @@ export async function getBriefVersions(ctx: TenantContext, campaignId: string) {
   return data ?? [];
 }
 
+/**
+ * One version with `xmin`, the revision Postgres gives a row each time it is written, for `changeBriefVersion`. Null when it is
+ * not this creator's.
+ */
+export async function getBriefVersion(ctx: TenantContext, campaignId: string, versionId: string) {
+  const { data, error } = await supabaseAdmin.from("campaign_brief_versions").select("*, xmin").eq("id", versionId).eq("campaign_id", campaignId).eq("workspace_id", ctx.workspaceId).eq("clerk_user_id", ctx.userId).maybeSingle();
+  if (error) throw new Error("Could not load the brief version.");
+  return data;
+}
+
+/** The text of a version after the merchant changed it, with the brief's record of that (lib/photo-review.ts). */
+export interface VersionChange { headline: string; primary_text: string; description: string; copywriter_note: string | null; brief_data: Record<string, unknown> }
+
+/** Writes a change of the version as it was read. False, and nothing written, when anything has been saved on it since. */
+export async function changeBriefVersion(ctx: TenantContext, version: { id: string; campaign_id: string; xmin: string }, change: VersionChange): Promise<boolean> {
+  const { data, error } = await supabaseAdmin.from("campaign_brief_versions").update(change)
+    .eq("id", version.id).eq("campaign_id", version.campaign_id).eq("workspace_id", ctx.workspaceId).eq("clerk_user_id", ctx.userId).eq("xmin", version.xmin).select("id");
+  if (error) throw new Error("Could not save the brief version.");
+  return (data ?? []).length === 1;
+}
+
+/**
+ * The campaign's own copy of its chosen version, written again from that version. `finalize_brief_version` waits for any save of
+ * the campaign that is under way, so what a version says after this call is what stays.
+ */
+export async function refreshChosenVersion(ctx: TenantContext, campaignId: string): Promise<void> {
+  const { data, error } = await supabaseAdmin.from("campaign_brief_versions").select("id").eq("campaign_id", campaignId).eq("workspace_id", ctx.workspaceId).eq("clerk_user_id", ctx.userId).eq("is_selected", true).maybeSingle();
+  if (error) throw new Error("Could not load the chosen version.");
+  if (data) await finalizeBriefVersion(ctx, campaignId, data.id, {}, {});
+}
+
 async function readReceipt(ctx: TenantContext, requestId: string) {
   const { data, error } = await supabaseAdmin.from("brief_generation_receipts")
     .select("request_hash, response, workspace_id").eq("clerk_user_id", ctx.userId).eq("request_id", requestId).maybeSingle();

@@ -10,6 +10,7 @@ import { CtaSelector } from "../cta-selector";
 import { CreativeHooksCard } from "../creative-hooks-card";
 import { MetaConfirmation, type MetaConfirmationProps } from "../meta-confirmation";
 import { OmissionsNotice } from "../omissions-notice";
+import { isPhotoLocked, PhotoReview, type PhotoReviewProps } from "../photo-review";
 import type { SavedOmissions } from "@/lib/brief-omissions";
 import type { GeneratedCopy, AiInsights, CreativeHook } from "../types";
 
@@ -19,7 +20,7 @@ export interface BriefVariation {
   tone: string;
   aiInsights?: AiInsights | null;
   /** What this attempt's brief records as left out (Phase 6, task 6). */
-  saved?: SavedOmissions | null;
+  saved?: (SavedOmissions & { photo_review?: unknown }) | null;
   /** The points of Meta's rules the merchant confirms for this attempt (RA-5). */
   metaChecks?: readonly string[];
 }
@@ -59,6 +60,8 @@ export interface ReviewStepProps {
   leftOut?: readonly string[];
   /** Absent when Meta's rules leave the merchant nothing to confirm. */
   confirmation?: MetaConfirmationProps;
+  /** What the photo may contradict, for the merchant to decide (D24). */
+  photoReview?: PhotoReviewProps;
   hooks?: CreativeHook[];
   hooksLoading?: boolean;
   hooksGenerationStatus?: "generated" | "fallback";
@@ -94,6 +97,7 @@ export function ReviewStep({
   errorMsg,
   leftOut = [],
   confirmation,
+  photoReview,
   hooks,
   hooksLoading = false,
   hooksGenerationStatus,
@@ -107,7 +111,7 @@ export function ReviewStep({
     tone || "Let AI decide",
   );
 
-  const locked = confirmation !== undefined && confirmation.checks.length > 0 && !confirmation.confirmed;
+  const locked = isPhotoLocked(photoReview) || (confirmation !== undefined && confirmation.checks.length > 0 && !confirmation.confirmed);
 
   return (
     <div>
@@ -233,7 +237,8 @@ export function ReviewStep({
       )}
 
       <OmissionsNotice lines={leftOut} className="mb-6" />
-      {confirmation && <MetaConfirmation {...confirmation} className="mb-6" />}
+      {photoReview && <PhotoReview {...photoReview} className="mb-6" />}
+      {confirmation && <MetaConfirmation {...confirmation} waiting={isPhotoLocked(photoReview)} className="mb-6" />}
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <div className="space-y-6 xl:col-span-8">
