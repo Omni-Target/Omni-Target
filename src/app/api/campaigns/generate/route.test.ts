@@ -21,7 +21,7 @@ vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
       create: async (body: Record<string, unknown>, options: Record<string, unknown>) => {
         const reading = "findings" in (body as { output_config: { format: { schema: { properties: object } } } }).output_config.format.schema.properties;
         (reading ? model.reads : model.calls).push({ body, options });
-        const nothingFound = { type: "message", role: "assistant", content: [{ type: "text", text: '{"findings":[]}' }], stop_reason: "end_turn", usage: { input_tokens: 0, output_tokens: 0 } };
+        const nothingFound = { type: "message", role: "assistant", content: [{ type: "text", text: '{"findings":[],"rewrites":[]}' }], stop_reason: "end_turn", usage: { input_tokens: 0, output_tokens: 0 } };
         const next = reading ? model.read ?? nothingFound : model.script.shift();
         if (!next) throw new Error("no scripted answer");
         if (next instanceof Error) throw next;
@@ -126,6 +126,7 @@ import { STEP_CONFIG } from "@/platform/ai/models";
 import { TSHIRT_COPY, TSHIRT_FACTS, TSHIRT_HOOKS, TSHIRT_TITLE, WAISTBAND_SENTENCE } from "@/modules/creative/__fixtures__/tshirt";
 import { FINAL_READ_SYSTEM, PHOTO_READ_SYSTEM } from "@/modules/creative/final-read";
 import { DEFAULT_BRAND_VOICE } from "@/modules/creative/brand-voice";
+import { photoReview, savedBrief } from "@/lib/photo-review";
 import { buildEvidencePackage, parseStoredPackage, sealEvidencePackage, type EvidenceSource } from "@/modules/briefs/evidence-package/build";
 import { canonicalJson } from "@/modules/briefs/evidence-package/canonical";
 import { REMOVED_REQUEST_FIELDS } from "@/modules/briefs/evidence-package/request";
@@ -345,8 +346,13 @@ describe("a brief that succeeds", () => {
   });
 });
 
-describe("the final read (D21)", () => {
-  const found = (...findings: Array<Record<string, string>>) => json({ findings: findings.map((one) => ({ kind: "customer_opinion", certain: "yes", why: "Nobody said this.", ...one })) });
+describe("the final read (D21, D25)", () => {
+  const found = (...findings: Array<Record<string, string>>) => put({}, ...findings);
+  /** The reader's answer: what it found, and its own text for those lines. */
+  const put = (rewrites: Record<string, string>, ...findings: Array<Record<string, string>>) => json({
+    findings: findings.map((one) => ({ kind: "customer_opinion", certain: "yes", why: "Nobody said this.", ...one })),
+    rewrites: Object.entries(rewrites).map(([line, text]) => ({ line, text })),
+  });
   const VERDICT = "These won me over by lunch.";
   const saved = () => commit.mock.calls[0][0].p_context.corrections;
 
@@ -359,17 +365,30 @@ describe("the final read (D21)", () => {
     expect(promptOf(model.reads[0])).toContain(DESCRIPTION);
     for (const line of [COPY.headline, ...HOOKS.map((hook) => hook.primary_text_hook)]) expect(promptOf(model.reads[0])).toContain(line);
     expect(promptOf(model.reads[0])).not.toContain("Clinically proven comfort");
-    expect(saved().read).toEqual({ version: 2, photo: false, removed: [], doubts: [] });
+    expect(saved().read).toEqual({ version: 3, photo: false, rewritten: [], removed: [], doubts: [] });
   });
 
-  it("what it is certain of is left out of the saved ad and recorded; what it doubts stays, and is recorded too", async () => {
-    model.read = found({ line: "primaryText", quote: VERDICT }, { line: "hook_2.primary_text_hook", quote: "closer view", certain: "no" });
+  it("its own text for a line goes into the saved ad, whether it was certain or not, with no further call", async () => {
+    const [first, second] = [`${COPY.primaryText} The legs are cut wide.`, "Hand-beaded cowrie details, up close."];
+    model.read = put({ primaryText: first, "hook_2.primary_text_hook": second }, { line: "primaryText", quote: VERDICT }, { line: "hook_2.primary_text_hook", quote: "closer view", certain: "no" });
+    expect((await generate([copyWith({ primaryText: `${COPY.primaryText} ${VERDICT}` }), TARGETING])).status).toBe(200);
+    expect(commit.mock.calls[0][0].p_copy.primary_text).toBe(first);
+    expect(commit.mock.calls[0][0].p_context.aiInsights.creative_hooks[1].primary_text_hook).toBe(second);
+    expect(saved()).toMatchObject({ omitted: [], read: { rewritten: [
+      { field: "primaryText", before: `${COPY.primaryText} ${VERDICT}`, after: first, findings: [{ certain: "yes" }] },
+      { field: "hook_2.primary_text_hook", before: HOOKS[1].primary_text_hook, after: second, findings: [{ certain: "no" }] },
+    ], removed: [], doubts: [] } });
+    expect([model.calls.length, model.reads.length]).toEqual([2, 1]);
+  });
+
+  it("what it gives no usable text for is left out of the saved ad and recorded, certain or not", async () => {
+    model.read = put({ primaryText: `${COPY.primaryText} They are clinically proven.` }, { line: "primaryText", quote: VERDICT }, { line: "copywriterNote", quote: "the beadwork", certain: "no" });
     const result = await generate([copyWith({ primaryText: `${COPY.primaryText} ${VERDICT}` }), TARGETING]);
     expect(result.status).toBe(200);
     expect(JSON.stringify([result.body, commit.mock.calls[0][0].p_copy ?? null])).not.toContain(`${COPY.primaryText} ${VERDICT}`);
     expect(saved()).toMatchObject({
-      omitted: [{ field: "primaryText", what: "sentences", ruleIds: ["read_customer_opinion"], claims: [{ claim: VERDICT, category: "demand" }] }],
-      read: { removed: [{ field: "primaryText", quote: VERDICT, kind: "customer_opinion", why: "Nobody said this." }], doubts: [{ line: "hook_2.primary_text_hook", certain: "no" }] },
+      omitted: [{ field: "primaryText", what: "sentences", ruleIds: ["read_customer_opinion"], claims: [{ claim: VERDICT, category: "demand" }] }, { field: "copywriterNote", what: "field" }],
+      read: { removed: [{ field: "primaryText", quote: VERDICT, kind: "customer_opinion", certain: "yes", why: "Nobody said this." }, { field: "copywriterNote", certain: "no" }], rewritten: [], doubts: [] },
     });
     expect(model.calls).toHaveLength(2);
     expect(model.reads).toHaveLength(1);
@@ -379,7 +398,7 @@ describe("the final read (D21)", () => {
     ["times out", () => new APIConnectionTimeoutError(), "model_timeout", 503],
     ["is refused", () => text("", "refusal"), "model_refused", 422],
     ["is cut off", () => text("{\"findings\": [", "max_tokens"), "output_truncated", 502],
-    ["cannot be read", () => json({ findings: [{ line: "headline" }] }), "output_invalid", 502],
+    ["cannot be read", () => json({ findings: [{ line: "headline" }], rewrites: [] }), "output_invalid", 502],
     ["names a line no brief has", () => found({ line: "hook_4.visual_cue", quote: "x" }), "output_invalid", 502],
   ])("when it %s, no ad goes out unread: nothing is saved or charged", async (_label, answer_, code, http) => {
     model.read = answer_();
@@ -1864,7 +1883,7 @@ describe("the merchant's photo or video (generation performance)", () => {
   });
 
   describe("beside the final read (owner decision 2026-12-29)", () => {
-    const photoFinding = (quote: string, certain = "yes") => json({ findings: [{ line: "primaryText", quote, kind: "contradicts_photo", certain, why: "The photo shows bare skin between the tee and the trousers." }] });
+    const photoFinding = (quote: string, certain = "yes") => json({ findings: [{ line: "primaryText", quote, kind: "contradicts_photo", certain, why: "The photo shows bare skin between the tee and the trousers." }], rewrites: [] });
 
     it("the reader gets the very photo the writer had, before the ad, in the one call it already made", async () => {
       expect((await generate([GOOD_COPY, TARGETING], withMedia(PHOTO))).status).toBe(200);
@@ -1876,7 +1895,7 @@ describe("the merchant's photo or video (generation performance)", () => {
       expect(ad.text).toContain(COPY.headline);
       expect(ad.text).toContain(DESCRIPTION);
       expect(JSON.stringify(model.reads[0].body.system)).toContain("THE PRODUCT'S PHOTO");
-      expect(commit.mock.calls[0][0].p_context.corrections.read).toEqual({ version: 2, photo: true, removed: [], doubts: [] });
+      expect(commit.mock.calls[0][0].p_context.corrections.read).toEqual({ version: 3, photo: true, rewritten: [], removed: [], doubts: [] });
     });
 
     it("without a photo it reads the text alone, as before; so it does for a video, and the record says so", async () => {
@@ -1892,25 +1911,51 @@ describe("the merchant's photo or video (generation performance)", () => {
       expect(FINAL_READ_SYSTEM).not.toBe(PHOTO_READ_SYSTEM);
     });
 
-    it("the T-shirt's waistband sentence does not reach the saved ad, and nothing is written in its place", async () => {
-      mirror.source.mockResolvedValue({ ...SOURCE, product: { ...SOURCE.product, title: TSHIRT_TITLE, description_excerpt: TSHIRT_FACTS, product_type: "T-Shirts" } });
-      current.snapshot = { ...snapshot, products: [{ ...snapshot.products[0], name: TSHIRT_TITLE, description: TSHIRT_FACTS, product_type: "T-Shirts", tags: [] }, snapshot.products[1]] };
-      model.read = json({ findings: [
-        { line: "primaryText", quote: "Your tee meets your waistband", kind: "contradicts_photo", certain: "yes", why: "The photo shows bare skin between the tee and the trousers." },
-        { line: "description", quote: "the tee fits true to size", kind: "not_in_shop_text", certain: "yes", why: "Only the sizes on sale are given." },
-      ] });
-      const result = await generate([copyWith({ ...TSHIRT_COPY, cta: "Shop Now" }), targetingWith({ creative_hooks: TSHIRT_HOOKS })], withMedia(PHOTO));
-      expect(result.status).toBe(200);
-      const { p_copy: saved, p_context: context } = commit.mock.calls[0][0];
-      expect(saved.primary_text).toBe(TSHIRT_COPY.primaryText.replace(`${WAISTBAND_SENTENCE} `, ""));
-      expect(saved.headline).toBe(TSHIRT_COPY.headline);
-      expect(saved.description ?? "").toBe("");
-      expect(context.aiInsights.creative_hooks).toMatchObject(TSHIRT_HOOKS);
-      expect(context.corrections.read.removed.map(({ field, kind }: { field: string; kind: string }) => [field, kind])).toEqual([["primaryText", "contradicts_photo"], ["description", "not_in_shop_text"]]);
-      expect([model.calls.length, model.reads.length]).toEqual([2, 1]);
+    describe("the T-shirt whose first sentence was not true", () => {
+      const teeAd = () => [copyWith({ ...TSHIRT_COPY, cta: "Shop Now" }), targetingWith({ creative_hooks: TSHIRT_HOOKS })];
+      const HEM = "Your tee has a hem that hits below the natural waist.";
+      const read = (certain: string, rewrites: Record<string, string>) => json({
+        findings: [
+          { line: "primaryText", quote: "Your tee meets your waistband", kind: "contradicts_photo", certain, why: "The photo shows bare skin between the tee and the trousers." },
+          { line: "description", quote: "the tee fits true to size", kind: "not_in_shop_text", certain: "yes", why: "Only the sizes on sale are given." },
+        ],
+        rewrites: Object.entries(rewrites).map(([line, text]) => ({ line, text })),
+      });
+      const saved = () => commit.mock.calls[0][0];
+      beforeEach(() => {
+        mirror.source.mockResolvedValue({ ...SOURCE, product: { ...SOURCE.product, title: TSHIRT_TITLE, description_excerpt: TSHIRT_FACTS, product_type: "T-Shirts" } });
+        current.snapshot = { ...snapshot, products: [{ ...snapshot.products[0], name: TSHIRT_TITLE, description: TSHIRT_FACTS, product_type: "T-Shirts", tags: [] }, snapshot.products[1]] };
+      });
+
+      it.each(["yes", "no"])("the reader's own sentence, from the merchant's words, takes its place, and nobody is asked (certain: %s)", async (certain) => {
+        const [primaryText, description] = [TSHIRT_COPY.primaryText.replace(WAISTBAND_SENTENCE, HEM), "Stitching details trace the short sleeves and hem."];
+        model.read = read(certain, { primaryText, description });
+        expect((await generate(teeAd(), withMedia(PHOTO))).status).toBe(200);
+        expect(saved().p_copy).toMatchObject({ headline: TSHIRT_COPY.headline, primary_text: primaryText, description });
+        expect(saved().p_context.corrections).toMatchObject({ omitted: [], read: { photo: true, rewritten: [{ field: "primaryText" }, { field: "description" }], removed: [], doubts: [] } });
+        expect([model.calls.length, model.reads.length]).toEqual([2, 1]);
+      });
+
+      it("without a text that can be used, what it is certain of is left out", async () => {
+        model.read = read("yes", { description: "Our certified organic tee." });
+        expect((await generate(teeAd(), withMedia(PHOTO))).status).toBe(200);
+        expect(saved().p_copy.primary_text).toBe(TSHIRT_COPY.primaryText.replace(`${WAISTBAND_SENTENCE} `, ""));
+        expect(saved().p_copy.description ?? "").toBe("");
+        expect(saved().p_context.aiInsights.creative_hooks).toMatchObject(TSHIRT_HOOKS);
+        expect(saved().p_context.corrections.read.removed.map(({ field, kind }: { field: string; kind: string }) => [field, kind])).toEqual([["primaryText", "contradicts_photo"], ["description", "not_in_shop_text"]]);
+      });
+
+      it("without one, what it only doubts because of the photo stays for the merchant to decide (D24)", async () => {
+        model.read = read("no", { primaryText: TSHIRT_COPY.primaryText.replace(WAISTBAND_SENTENCE, "Your tee is certified organic.") });
+        expect((await generate(teeAd(), withMedia(PHOTO))).status).toBe(200);
+        expect(saved().p_copy.primary_text).toBe(TSHIRT_COPY.primaryText);
+        const { p_context } = saved();
+        expect(p_context.corrections.read).toMatchObject({ rewritten: [], removed: [{ field: "description" }], doubts: [{ line: "primaryText", kind: "contradicts_photo", certain: "no" }] });
+        expect(photoReview(savedBrief({}, { primary_text: TSHIRT_COPY.primaryText, brief_data: p_context })).open).toMatchObject([{ place: { field: "primaryText", text: WAISTBAND_SENTENCE } }]);
+      });
     });
 
-    it("a photo it is not sure about takes nothing out", async () => {
+    it("the photo never changes what the merchant says in those words", async () => {
       model.read = photoFinding("wide-leg linen pants", "no");
       expect((await generate([GOOD_COPY, TARGETING], withMedia(PHOTO))).status).toBe(200);
       expect(commit.mock.calls[0][0].p_copy.primary_text).toBe(COPY.primaryText);

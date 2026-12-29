@@ -1,7 +1,7 @@
 import { avoidedWordsIn, DEFAULT_BRAND_VOICE, withoutDashes, type BrandVoice } from "@/modules/creative/brand-voice";
 import { checkClaims, claimMessage, claimRuleIds, isKeepable, mayKeep, neutralTitle, withNeutralTitle, type ClaimEvidence, type ClaimReview, type ClaimSurface, type ClaimText, type KeepRequest, type UnsupportedClaim } from "@/modules/creative/claims";
 import { sentences } from "@/modules/creative/counting";
-import { isFlagged, type AdLine, type FlaggedText } from "@/modules/creative/final-read";
+import { hasWords, isFlagged, type AdLine, type FinalRead, type Finding, type FlaggedText, type Rewrite } from "@/modules/creative/final-read";
 import { metaWordingProblems, META_RULE_GUIDANCE, type MetaAdRules } from "@/modules/creative/meta-wording";
 import type { CopyOutput, Correction, HookOutput } from "@/modules/creative/output-schema";
 import { fieldLimitErrors, TEXT_LIMITS } from "@/modules/creative/structure";
@@ -21,8 +21,8 @@ import { normalizeCopyPunctuation, wordingErrors } from "./validate-copy";
  *     the field or the hook. A headline that cannot stay becomes the title or, where the title holds a restricted word,
  *     another permitted text. No usable brief is left only when no primary text or no hook can stay. Length and the
  *     brand's own avoided words never do that: such text stays, rather than cost the merchant the brief.
- *  5. The final read (modules/creative/final-read.ts) then points at lines whose meaning is wrong, and `pruneBrief` leaves
- *     those out in the same way (`BriefRules.flagged`).
+ *  5. The final read (modules/creative/final-read.ts) then points at lines whose meaning is wrong and writes them again.
+ *     `applyRead` uses a rewrite that keeps every rule, and leaves the rest out in the same way (`BriefRules.flagged`).
  *
  * Pure: no model, clock or database.
  */
@@ -53,7 +53,7 @@ export interface BriefRules {
   meta?: MetaAdRules;
   /** How the workspace wants its ads to sound; the defaults when absent. */
   voice?: BrandVoice;
-  /** What the final read found in this very draft. */
+  /** What the final read found in this very draft, and may not stay. */
   flagged?: readonly FlaggedText[];
 }
 
@@ -278,6 +278,58 @@ export function applyCorrections(draft: BriefDraft, problems: readonly FieldProb
     };
   });
   return { ...openDraft(copy, hooks, rules), ...(kept.size ? { kept: [...kept.values()] } : {}) };
+}
+
+/** The draft with another text in one of its fields. */
+function withLine(draft: BriefDraft, field: string, text: string): BriefDraft {
+  if (!field.startsWith("hook_")) return { ...draft, copy: draft.copy && { ...draft.copy, [field]: text } };
+  return { ...draft, hooks: draft.hooks.map((hook, index) => ({ ...hook, ...Object.fromEntries(HOOK_FIELDS.filter((name) => hookField(index, name) === field).map((name) => [name, text])) })) };
+}
+/** Punctuation and names made right, as in any answer of a model. */
+const opened = ({ copy, hooks }: BriefDraft, rules: BriefRules): BriefDraft => openDraft(copy, hooks, rules);
+const lineOf = (draft: BriefDraft, field: string): string => textsOf(draft).find((line) => line.field === field)?.text ?? "";
+
+/** A doubt about the photo that no rewrite settled goes to the merchant (D24, lib/photo-review.ts). */
+const asksMerchant = ({ certain, kind }: Finding) => kind === "contradicts_photo" && certain === "no";
+
+/**
+ * The brief after its final read (owner decision D25, 2026-12-29). For each reported line the reader's own rewrite is used when
+ * it no longer has what was reported, keeps the merchant's own words that were only doubted, and breaks no rule. Otherwise the
+ * reported words are left out, certain or not, with two exceptions: a doubt about the photo is the merchant's to settle, and a
+ * mere doubt never costs the merchant the whole brief. What stays for either reason is recorded.
+ */
+export function applyRead(draft: BriefDraft, { flagged, doubts }: { flagged: readonly FlaggedText[]; doubts: readonly Finding[] }, rewrites: readonly Rewrite[], rules: BriefRules): { result: PrunedBrief; read: Pick<FinalRead, "rewritten" | "removed" | "doubts"> } {
+  const rewritten: FinalRead["rewritten"] = [];
+  let next = draft;
+  for (const field of new Set(flagged.map((one) => one.field))) {
+    const text = rewrites.find(({ line }) => line === field)?.text.trim();
+    if (!text) continue;
+    const before = lineOf(draft, field);
+    const after = lineOf(opened(withLine(draft, field, text), rules), field);
+    const about = flagged.filter((one) => one.field === field);
+    const settled = about.filter((one) => !isFlagged(one, after));
+    const usable = settled.length > 0 && about.every((one) => settled.includes(one) || asksMerchant(one.finding))
+      && doubts.every(({ line, quote }) => line !== field || !hasWords(before, quote) || hasWords(after, quote))
+      // A hook that now repeats another counts against the rewrite: the draft that was read had no such pair.
+      && reviewBrief(withLine(next, field, after), rules).problems.every((problem) => problem.mild === "short" || (problem.field !== field && problem.ruleId !== "hook_repeated"));
+    if (!usable) continue;
+    next = withLine(next, field, after);
+    rewritten.push({ field, before, after, findings: settled.map(({ finding }) => finding) });
+  }
+
+  const open = flagged.filter((one) => isFlagged(one, lineOf(next, one.field)));
+  const certain = open.filter(({ finding }) => finding.certain === "yes");
+  const unsure = open.filter(({ finding }) => finding.certain === "no" && !asksMerchant(finding));
+  const all = pruneBrief(next, { ...rules, flagged: [...certain, ...unsure] });
+  const removed = all.usable || !unsure.length ? [...certain, ...unsure] : certain;
+  return {
+    result: removed === certain ? pruneBrief(next, { ...rules, flagged: certain }) : all,
+    read: {
+      rewritten,
+      removed: removed.map(({ field, quote, kind, finding: { certain: sure, why } }) => ({ field, quote, kind, certain: sure, why })),
+      doubts: [...doubts, ...open.filter((one) => !removed.includes(one)).map(({ finding }) => finding)],
+    },
+  };
 }
 
 export interface Omission {

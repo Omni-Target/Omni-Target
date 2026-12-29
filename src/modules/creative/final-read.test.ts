@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { claimEvidenceFromSnapshot } from "@/modules/briefs/evidence-package/claim-evidence";
 import { FIT_LINE, TSHIRT_COPY, TSHIRT_FACTS, TSHIRT_FIT, TSHIRT_TITLE, WAISTBAND_SENTENCE } from "./__fixtures__/tshirt";
 import { FINAL_READ_CONTRACT, FINAL_READ_SYSTEM, finalReadRequest, flaggedBy, isFlagged, PHOTO_READ_CONTRACT, PHOTO_READ_SYSTEM, type Finding } from "./final-read";
+import { TEXT_LIMITS } from "./structure";
 
-/** The final read (D21): the model points at lines, and this code decides what that does. */
+/** The final read (D21, D25): the model points at lines and writes them again, and code decides what that does. */
 const evidence = claimEvidenceFromSnapshot({ title: "Ember Oak Desk", brandName: "Ember", description: "Handmade. Solid oak construction. Two drawers slide on wooden runners.", siblingTitles: [] });
 const LINES = [
   { field: "headline", text: "Ember Oak Desk" },
@@ -37,10 +38,10 @@ describe("what a finding does", () => {
     }
   });
 
-  it("one that is not certain is only recorded", () => {
+  it("one that is not certain may not stay as it is either (D25)", () => {
     const { flagged, doubts } = read({ certain: "no", quote: "turned out lovely" });
-    expect(flagged).toEqual([]);
-    expect(doubts).toHaveLength(1);
+    expect(flagged).toMatchObject([{ field: "primaryText", finding: { certain: "no" } }]);
+    expect(doubts).toEqual([]);
   });
 
   it("a run of words the merchant uses exactly is no invention, but one shared word shows nothing", () => {
@@ -72,9 +73,9 @@ describe("the T-shirt whose first sentence was not true (2026-12-28)", () => {
     expect([WAISTBAND_SENTENCE, ...REST].filter((sentence) => !isFlagged(flagged[0], sentence))).toEqual(REST);
   });
 
-  it("the photo never takes out what the merchant says in those words, nor what the reader is not certain of", () => {
-    for (const change of [{ quote: "hits below the natural waist" }, { quote: "Your tee meets your waistband", certain: "no" as const }]) {
-      expect(readTee(shop(TSHIRT_FACTS), { kind: "contradicts_photo", ...change })).toMatchObject({ flagged: [], doubts: [{}] });
+  it("the photo never touches what the merchant says in those words", () => {
+    for (const certain of ["yes", "no"] as const) {
+      expect(readTee(shop(TSHIRT_FACTS), { kind: "contradicts_photo", quote: "hits below the natural waist", certain })).toMatchObject({ flagged: [], doubts: [{}] });
     }
   });
 
@@ -94,9 +95,9 @@ describe("what the reader is asked", () => {
     expect(PHOTO_READ_SYSTEM.slice(0, start) + PHOTO_READ_SYSTEM.slice(end)).toBe(FINAL_READ_SYSTEM);
     expect(FINAL_READ_SYSTEM).not.toMatch(/photo/i);
     // It can show a line to be wrong, and never supports one.
-    for (const rule of ["The photo never supports a line", "is still not_in_shop_text", "the merchant's words stand"]) expect(PHOTO_READ_SYSTEM).toContain(rule);
+    for (const rule of ["The photo never supports a line", "is still not_in_shop_text", "the merchant's words stand", "never from the photo"]) expect(PHOTO_READ_SYSTEM).toContain(rule);
     // Without a photo there is no such finding to give.
-    const contradiction = { findings: [finding({ kind: "contradicts_photo" })] };
+    const contradiction = { findings: [finding({ kind: "contradicts_photo" })], rewrites: [] };
     expect([PHOTO_READ_CONTRACT.check(contradiction).ok, FINAL_READ_CONTRACT.check(contradiction).ok]).toEqual([true, false]);
   });
 
@@ -120,9 +121,19 @@ describe("what the reader is asked", () => {
     expect(request).toContain("notes for this brief: None beyond the above");
   });
 
-  it("is given the writer's rules, and may answer only with findings on the lines of a brief", () => {
+  it("shows what the brand and Meta ask of any text, for its rewrites alone, and nothing when they ask nothing", () => {
+    expect(finalReadRequest("Product: Ember Oak Desk", evidence, LINES, ["", 'Words this brand never uses: "cozy".'])).toMatch(/For your rewrites alone\..*\nWords this brand never uses: "cozy"\.$/);
+    expect(finalReadRequest("Product: Ember Oak Desk", evidence, LINES, ["", ""])).not.toContain("For your rewrites");
+  });
+
+  it("is told to take every fact of a rewrite from the merchant, and the form each line keeps", () => {
+    for (const rule of ["Each fact in it must be in what the merchant says", `at most ${TEXT_LIMITS.headlineWords} words`, `at most ${TEXT_LIMITS.hookOnScreenWords} words`]) expect(FINAL_READ_SYSTEM).toContain(rule);
+  });
+
+  it("is given the writer's rules, and may answer only about the lines of a brief", () => {
     expect(FINAL_READ_SYSTEM).toContain("THE RULES THE WRITER WAS GIVEN");
-    const accepts = (findings: unknown[]) => FINAL_READ_CONTRACT.check({ findings }).ok;
+    const accepts = (findings: unknown[], rewrites: unknown[] = []) => FINAL_READ_CONTRACT.check({ findings, rewrites }).ok;
+    expect([accepts([finding({})], [{ line: "primaryText", text: "Handmade." }]), accepts([finding({})], [{ line: "cta", text: "Buy" }]), FINAL_READ_CONTRACT.check({ findings: [] }).ok]).toEqual([true, false, false]);
     expect([accepts([]), accepts([finding({ line: "hook_3.visual_cue" })])]).toEqual([true, true]);
     expect([accepts([finding({ line: "hook_4.visual_cue" })]), accepts([{ ...finding({}), text: "A better line." }])]).toEqual([false, false]);
   });
