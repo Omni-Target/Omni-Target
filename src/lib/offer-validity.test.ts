@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import { offerValidityText, savedOfferValidUntil } from "./offer-validity";
 
 describe("when a brief's offers end (task 6)", () => {
-  it("is the earliest end its two claim records hold", () => {
+  it("is the earliest end its claim records and the merchant's own edits hold", () => {
     const brief = { evidence: { offerValidUntil: "2027-01-31T00:00:00.000Z" }, recovered_hooks_evidence: { offerValidUntil: "2027-01-10T09:30:00.000Z" } };
     expect(savedOfferValidUntil(brief)).toBe("2027-01-10T09:30:00.000Z");
+    expect(savedOfferValidUntil({ ...brief, photo_review: { offerValidUntil: "2027-01-05T00:00:00.000Z" } })).toBe("2027-01-05T00:00:00.000Z");
     expect(savedOfferValidUntil({ evidence: { offerValidUntil: null } })).toBeNull();
     for (const older of [null, undefined, {}, { evidence: { rulesVersion: 1, mapping: [] } }, { evidence: { offerValidUntil: "soon" } }]) expect(savedOfferValidUntil(older)).toBeNull();
   });

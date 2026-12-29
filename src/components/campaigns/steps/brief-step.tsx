@@ -15,6 +15,7 @@ import type { BriefPDFParams } from "@/lib/brief-pdf-types";
 import { offerValidityText } from "@/lib/offer-validity";
 import { MetaConfirmation, type MetaConfirmationProps } from "../meta-confirmation";
 import { OmissionsNotice } from "../omissions-notice";
+import { isPhotoLocked, PhotoReview, type PhotoReviewProps } from "../photo-review";
 
 export interface BriefStepProps {
   generatedCopy: GeneratedCopy;
@@ -56,6 +57,8 @@ export interface BriefStepProps {
   leftOut?: readonly string[];
   /** Absent when Meta's rules leave the merchant nothing to confirm (RA-5). */
   confirmation?: MetaConfirmationProps;
+  /** Absent when the brief is not a saved version. What the photo may contradict, for the merchant to decide (D24). */
+  photoReview?: PhotoReviewProps;
   // Outer container class — defaults to a centered narrow column; the durable
   // /campaigns/[id] page overrides it to fill the width beside its rail.
   className?: string;
@@ -92,11 +95,12 @@ export function BriefStep({
   offerValidUntil = null,
   leftOut = [],
   confirmation,
+  photoReview,
   className = "mx-auto max-w-3xl",
 }: BriefStepProps) {
   const isGateway = gatewayInsight?.currentProductClassification === "Gateway";
   const offerValidity = offerValidityText(offerValidUntil);
-  const locked = confirmation !== undefined && confirmation.checks.length > 0 && !confirmation.confirmed;
+  const locked = isPhotoLocked(photoReview) || (confirmation !== undefined && confirmation.checks.length > 0 && !confirmation.confirmed);
   const hooksMissing = (aiInsights?.creative_hooks_status ?? aiInsights?.generation_status) === "fallback";
 
   return (
@@ -157,7 +161,8 @@ export function BriefStep({
       )}
 
       <div className="space-y-6">
-        {confirmation && <MetaConfirmation {...confirmation} />}
+        {photoReview && <PhotoReview {...photoReview} />}
+        {confirmation && <MetaConfirmation {...confirmation} waiting={isPhotoLocked(photoReview)} />}
         <Card className="p-6">
           <h3 className="mb-5 text-sm font-semibold uppercase tracking-widest text-subtle-foreground">
             Ad copy

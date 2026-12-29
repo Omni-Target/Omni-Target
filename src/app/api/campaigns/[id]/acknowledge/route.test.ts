@@ -1,9 +1,9 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const m = vi.hoisted(() => ({ requireUser: vi.fn(), tenantFor: vi.fn(), acknowledgeBriefRules: vi.fn() }));
+const m = vi.hoisted(() => ({ requireUser: vi.fn(), tenantFor: vi.fn(), acknowledgeBriefRules: vi.fn(), getBriefVersion: vi.fn() }));
 vi.mock("@/lib/api/require-user", () => ({ requireUser: m.requireUser }));
-vi.mock("@/modules/campaigns/repository", () => ({ tenantFor: m.tenantFor, acknowledgeBriefRules: m.acknowledgeBriefRules }));
+vi.mock("@/modules/campaigns/repository", () => ({ tenantFor: m.tenantFor, acknowledgeBriefRules: m.acknowledgeBriefRules, getBriefVersion: m.getBriefVersion }));
 
 import { POST } from "./route";
 
@@ -16,6 +16,7 @@ beforeEach(() => {
   m.requireUser.mockReset().mockResolvedValue({ ok: true, userId: "user-1" });
   m.tenantFor.mockReset().mockResolvedValue(TENANT);
   m.acknowledgeBriefRules.mockReset().mockResolvedValue({ by: "user-1", at: "2026-12-27T10:00:00Z", checks: [] });
+  m.getBriefVersion.mockReset().mockResolvedValue({ brief_data: {} });
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => vi.restoreAllMocks());
@@ -36,6 +37,17 @@ describe("the merchant's confirmation of the rules no computer checked (RA-5)", 
     m.requireUser.mockResolvedValue({ ok: false, response: new Response(null, { status: 401 }) });
     expect((await confirm({ versionId: VERSION })).status).toBe(401);
     expect(m.acknowledgeBriefRules).not.toHaveBeenCalled();
+  });
+
+  it("waits for the merchant's answer about the photo, which can still change the text (D24)", async () => {
+    const finding = { line: "headline", quote: "a red mug", kind: "contradicts_photo", certain: "no", why: "It is blue." };
+    const version = (data: Record<string, unknown> = {}) => ({ headline: "Meet a red mug", brief_data: { corrections: { read: { doubts: [finding] } }, ...data } });
+    m.getBriefVersion.mockResolvedValue(version());
+    const response = await confirm({ versionId: VERSION });
+    expect([response.status, (await response.json()).code]).toEqual([409, "photo_review_needed"]);
+    expect(m.acknowledgeBriefRules).not.toHaveBeenCalled();
+    m.getBriefVersion.mockResolvedValue(version({ photo_review: { decisions: [{ finding, decision: "keep" }] } }));
+    expect((await confirm({ versionId: VERSION })).status).toBe(200);
   });
 
   it.each([["version_not_found", 404], ["acknowledgement_not_needed", 409], ["connection lost", 503]])("answers %s with %i, and never shows the database's words", async (reason, status) => {

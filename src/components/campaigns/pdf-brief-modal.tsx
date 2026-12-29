@@ -7,6 +7,14 @@ import { Button } from "@/components/ui/button";
 import { useMounted } from "@/components/ui/use-mounted";
 import { pdfFileName, type BriefPDFParams } from "@/lib/brief-pdf-types";
 
+const PREVIEW_FAILED = "Couldn't render the preview.";
+/** Why the server will not give this brief out, or null when it did or could not try. */
+async function refusalOf(res: Response): Promise<string | null> {
+  if (![404, 409].includes(res.status)) return null;
+  const body = (await res.json().catch(() => null)) as { error?: string } | null;
+  return body?.error ?? "This brief cannot be exported yet.";
+}
+
 /**
  * Full-screen brief viewer, rendered as a modal (no route change). It shows the
  * exact same white-themed brief document that used to open on a standalone page
@@ -18,20 +26,24 @@ import { pdfFileName, type BriefPDFParams } from "@/lib/brief-pdf-types";
  */
 export function PdfBriefModal({
   open,
+  brief,
   params,
   onFinalize,
   finalizing = false,
 }: {
   open: boolean;
+  /** The saved brief: the server takes the ad's text from it, and refuses one that still has a question about its photo (D24). */
+  brief: { campaignId: string | null; versionId: string | null };
   params: BriefPDFParams | null;
   onFinalize: () => void;
   finalizing?: boolean;
 }) {
+  const { campaignId, versionId } = brief;
   const mounted = useMounted();
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [html, setHtml] = useState<string | null>(null);
   const [building, setBuilding] = useState(true);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState("");
   const [downloading, setDownloading] = useState(false);
 
   // Fetch the exact brief document HTML (embed mode = no toolbar / auto-print).
@@ -39,21 +51,24 @@ export function PdfBriefModal({
     if (!open || !params) return;
     let cancelled = false;
     setBuilding(true);
-    setError(false);
+    setError("");
     setHtml(null);
     (async () => {
       try {
         const res = await fetch("/api/campaigns/pdf?embed=1", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(params),
+          body: JSON.stringify({ ...params, campaignId, versionId }),
         });
-        if (!res.ok) throw new Error(`Preview failed: ${res.status}`);
+        if (!res.ok) {
+          if (!cancelled) setError((await refusalOf(res)) ?? PREVIEW_FAILED);
+          return;
+        }
         const text = await res.text();
         if (!cancelled) setHtml(text);
       } catch (e) {
         console.error("Failed to load brief preview:", e);
-        if (!cancelled) setError(true);
+        if (!cancelled) setError(PREVIEW_FAILED);
       } finally {
         if (!cancelled) setBuilding(false);
       }
@@ -70,7 +85,7 @@ export function PdfBriefModal({
       document.body.style.overflow = prevOverflow;
       document.title = prevTitle;
     };
-  }, [open, params]);
+  }, [open, params, campaignId, versionId]);
 
   // Print the document exactly as before (browser dialog → Save as PDF).
   const handlePrint = () => {
@@ -103,8 +118,15 @@ export function PdfBriefModal({
       const res = await fetch("/api/campaigns/pdf?format=pdf", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(params),
+        body: JSON.stringify({ ...params, campaignId, versionId }),
       });
+      // A refusal is an answer: only a failure to make the file falls back to printing.
+      const refusal = await refusalOf(res);
+      if (refusal) {
+        setHtml(null);
+        setError(refusal);
+        return;
+      }
       if (!res.ok) throw new Error(`Download failed: ${res.status}`);
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
@@ -122,11 +144,11 @@ export function PdfBriefModal({
     } finally {
       setDownloading(false);
     }
-  }, [params]);
+  }, [params, campaignId, versionId]);
 
   if (!mounted || !open) return null;
 
-  const busy = building || error;
+  const busy = building || error !== "";
 
   return createPortal(
     <div className="fixed inset-0 z-[100] flex flex-col bg-ink">
@@ -180,10 +202,12 @@ export function PdfBriefModal({
           </div>
         ) : error ? (
           <div className="flex h-full flex-col items-center justify-center gap-1 px-6 text-center text-sm text-ink-foreground/80">
-            <p>Couldn&apos;t render the preview.</p>
-            <p className="text-ink-foreground/60">
-              You can still finalize the campaign to continue.
-            </p>
+            <p>{error}</p>
+            {error === PREVIEW_FAILED && (
+              <p className="text-ink-foreground/60">
+                You can still finalize the campaign to continue.
+              </p>
+            )}
           </div>
         ) : html ? (
           <iframe

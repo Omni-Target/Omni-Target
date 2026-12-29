@@ -199,6 +199,20 @@ export function reviewBrief(draft: BriefDraft, rules: BriefRules): BriefReview {
   return { claims: checkClaims(texts.filter(({ text }) => text.trim()).map(({ field, text }) => claimText(field, text)), rules.evidence), problems };
 }
 
+/**
+ * What a person's new wording of a field breaks that the field did not break before it (owner decision D24), and when the offers it
+ * states end. What the brief was saved with is not the edit's doing. A text that became short is no problem.
+ */
+export function reviewEdit(field: string, before: string, after: string, rules: BriefRules): { problems: FieldProblem[]; offerValidUntil: string | null } {
+  const siblings = siblingNames(rules);
+  const key = ({ ruleId, claim, message, mild }: FieldProblem) => `${ruleId}|${claim ? claim.claim.toLowerCase() : mild === "long" ? "" : message}`;
+  const known = new Set(fieldProblems(field, before, rules, siblings).map(key));
+  return {
+    problems: fieldProblems(field, after, rules, siblings).filter((problem) => problem.mild !== "short" && !known.has(key(problem))),
+    offerValidUntil: checkClaims([claimText(field, after)], rules.evidence).supported.flatMap((claim) => (claim.valid_until ? [claim.valid_until] : [])).sort()[0] ?? null,
+  };
+}
+
 /** The outcome a review's problems make, and the rules they broke, for the attempt's record. Null when there are none. */
 export function reviewOutcome(problems: readonly FieldProblem[]): { outcome: "claims_unsupported" | "style_rules_failed" | "hooks_unusable"; ruleIds: string[] } | null {
   if (!problems.length) return null;

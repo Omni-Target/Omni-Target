@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
 import type * as React from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
@@ -25,6 +25,8 @@ import { savedOfferValidUntil } from "@/lib/offer-validity";
 import { omissionLines } from "@/lib/brief-omissions";
 import { CONFIRM_FIRST, confirmationLines, merchantChecks } from "@/lib/meta-confirmation";
 import { useMetaConfirmation } from "@/components/campaigns/meta-confirmation";
+import { usePhotoDecision } from "@/components/campaigns/photo-review";
+import { PHOTO_REVIEW_FIRST, photoReview, savedBrief } from "@/lib/photo-review";
 import { parseBriefEconomics, type BriefEconomics } from "@/lib/brief-economics";
 import { parseBriefAssessment, type BriefAssessment } from "@/lib/brief-assessment";
 
@@ -52,6 +54,8 @@ interface BriefData {
   corrections?: unknown;
   /** The policy assessment the version was written under, with the points no computer checked (OT-ONEOFF-01). */
   policy?: unknown;
+  /** What the merchant decided about lines the photo may contradict (D24). */
+  photo_review?: unknown;
   generatedAt?: string;
   brandName?: string;
   productName?: string;
@@ -83,6 +87,7 @@ export interface BriefCampaign {
   cta: string | null;
   copywriter_note: string | null;
   brief_data: BriefData | null;
+  media_url?: string | null;
   product_price?: string | null;
   product_description?: string | null;
 }
@@ -191,6 +196,15 @@ export function BriefView({
   const metaChecks = useMemo(() => merchantChecks({ policy }), [policy]);
   const confirmed = metaConfirmation.isConfirmed(activeVersionId, Boolean(activeVersion?.policy_acknowledgement));
   const metaLines = useMemo(() => confirmationLines(metaChecks, confirmed), [metaChecks, confirmed]);
+  // What the photo may contradict (D24). After an answer the page is read again, so it shows what is saved.
+  const [refreshing, startRefresh] = useTransition();
+  const photoDecision = usePhotoDecision((versionId) => {
+    setLocalRecoveredHooks((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== versionId)));
+    startRefresh(() => router.refresh());
+  });
+  const saved = useMemo(() => savedBrief(campaign, activeVersion), [campaign, activeVersion]);
+  const review = useMemo(() => photoReview(saved), [saved]);
+  const photoLocked = review.open.length > 0;
   const productPrice = bd.productPrice ?? (campaign.product_price ? Number(campaign.product_price) : undefined);
 
   // The copy shown + exported is whichever variation is being viewed.
@@ -311,12 +325,14 @@ export function BriefView({
   );
 
   const handleCopy = (text: string, field: string) => {
+    if (photoLocked) return;
     navigator.clipboard.writeText(text);
     setCopiedField(field);
     setTimeout(() => setCopiedField(null), 1500);
   };
 
   const handleCopyBrief = () => {
+    if (photoLocked) return setSaveError(PHOTO_REVIEW_FIRST);
     const briefText = buildBriefText({
       generatedCopy: displayedCopy,
       selectedCta: displayedCta,
@@ -478,7 +494,7 @@ export function BriefView({
             selectedIntlDuration={selectedIntlDuration}
             setSelectedIntlDuration={setSelectedIntlDuration}
             isDownloadingPdf={false}
-            onDownloadPdf={() => setModalOpen(true)}
+            onDownloadPdf={() => (photoLocked ? setSaveError(PHOTO_REVIEW_FIRST) : setModalOpen(true))}
             onCopyBrief={handleCopyBrief}
             onCreateNew={() => router.push("/campaigns")}
             gatewayInsight={gatewayInsight}
@@ -493,15 +509,20 @@ export function BriefView({
               checks: metaChecks, confirmed, busy: metaConfirmation.busy, error: metaConfirmation.error,
               onConfirm: () => void metaConfirmation.confirm(campaign.id, activeVersionId),
             } : undefined}
+            photoReview={activeVersionId ? {
+              review, ad: saved.ad, photoUrl: campaign.media_url ?? null, busy: photoDecision.busy || refreshing, messages: photoDecision.messagesFor(activeVersionId),
+              onDecide: (request) => void photoDecision.decide(campaign.id, activeVersionId, request),
+            } : undefined}
             recalculating={recalculating}
             onConfirmZeroCost={hasEconomics ? () => void recalculate(undefined, selectedDuration, true) : undefined}
           />
         </div>
       </div>
 
-      {modalOpen && (
+      {modalOpen && !photoLocked && (
         <PdfBriefModal
           open
+          brief={{ campaignId: campaign.id, versionId: activeVersionId }}
           params={pdfParams}
           onFinalize={handleFinalize}
           finalizing={finalizing}

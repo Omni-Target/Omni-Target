@@ -4,6 +4,10 @@ import { enforceRateLimit } from "@/lib/api/rate-limit";
 import { pdfFileName } from "@/lib/brief-pdf-types";
 import { MAX_PDF_BODY_BYTES, parseBriefPdfParams } from "@/lib/brief-pdf-schema";
 import { buildBriefHTML } from "@/lib/brief-html-template";
+import { savedOfferValidUntil } from "@/lib/offer-validity";
+import { copyOf, PHOTO_REVIEW_FIRST, photoReview, savedBrief } from "@/lib/photo-review";
+import { uuidOrNull } from "@/lib/shopify-oauth";
+import { getBriefVersion, getBriefVersions, getCampaign, tenantFor } from "@/modules/campaigns/repository";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -15,6 +19,9 @@ export const maxDuration = 60;
  * schema-validated before rendering; the HTML carries a strict document CSP
  * (no script, no external requests), the preview iframe is sandboxed, and the
  * headless Chromium renderer blocks every non-data: request.
+ *
+ * The ad itself never comes from the browser (owner decision D24): the request names the saved brief, and its text and hooks are
+ * read here. A brief with an open question about its photo is not rendered in any form, the preview included, which can be printed.
  */
 export async function POST(request: Request) {
   const authResult = await requireUser();
@@ -51,7 +58,21 @@ export async function POST(request: Request) {
   if (!validated.ok) {
     return NextResponse.json({ error: "Invalid brief payload", field: validated.error }, { status: 400 });
   }
-  const params = validated.params;
+
+  const brief = await exportedBrief(userId, body as { campaignId?: unknown; versionId?: unknown }).catch((error: unknown) => {
+    console.error("[PDF API] The saved brief could not be read:", error instanceof Error ? error.message : String(error));
+    return "unavailable" as const;
+  });
+  if (brief === "unavailable") return NextResponse.json({ error: "Your saved brief could not be read. Please try again." }, { status: 503 });
+  if (!brief) return NextResponse.json({ error: "This brief was not found. Reload the page and try again." }, { status: 404 });
+  if (photoReview(brief).open.length > 0) return NextResponse.json({ error: PHOTO_REVIEW_FIRST, code: "photo_review_needed" }, { status: 409 });
+  const params = {
+    ...validated.params,
+    copy: { ...validated.params.copy, ...copyOf(brief.ad) },
+    offerValidUntil: savedOfferValidUntil(brief.data),
+    // Hooks the page does not show, such as an old brief's placeholders, are not added.
+    creative_hooks: validated.params.creative_hooks?.length ? [...brief.ad.hooks] : [],
+  };
 
   const searchParams = new URL(request.url).searchParams;
   // `format=pdf` → render a real, downloadable PDF via headless Chromium.
@@ -90,4 +111,20 @@ export async function POST(request: Request) {
     console.error("[PDF API] Generation error:", err instanceof Error ? err.message : String(err));
     return NextResponse.json({ error: "Failed to generate brief" }, { status: 500 });
   }
+}
+
+/** The saved brief the request names, only when it is the session user's. Without a version: the chosen one, or a brief older than versions. */
+async function exportedBrief(userId: string, { campaignId, versionId }: { campaignId?: unknown; versionId?: unknown }) {
+  const id = uuidOrNull(campaignId);
+  const named = uuidOrNull(versionId);
+  const tenant = id && (versionId == null || named) ? await tenantFor(userId) : null;
+  const campaign = tenant && id ? await getCampaign(tenant, id) : null;
+  if (!tenant || !id || !campaign) return null;
+  if (named) {
+    const version = await getBriefVersion(tenant, id, named);
+    return version && savedBrief(campaign, version);
+  }
+  const versions = await getBriefVersions(tenant, id);
+  const chosen = versions.find((version) => version.is_selected) ?? null;
+  return versions.length && !chosen ? null : savedBrief(campaign, chosen);
 }

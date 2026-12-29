@@ -53,6 +53,16 @@ const claimsOf = (value: unknown) => array(value).map(fields)
   .map((claim) => ({ said: text(claim.claim, 80), reason: Object.hasOwn(REASONS, text(claim.category, 40)) ? REASONS[claim.category as ClaimCategory] : "" }))
   .filter(({ said, reason }) => said && reason);
 
+/** Why the merchant's own new wording cannot be saved, with the same reasons. `message` is the rule's, for wording that is no claim. */
+export function wordingRefusal({ ruleId, message, claim }: { ruleId: string; message: string; claim?: { claim: string; category: ClaimCategory } }): string {
+  if (claim) return `${quote([claim.claim])}: ${REASONS[claim.category]}`;
+  if (ruleId.startsWith("meta_")) return META_RULE;
+  if (ruleId !== "copy_wording") return message;
+  const other = /^Sibling product reference detected: "(.*)"$/.exec(message);
+  if (other) return `It names another product of your store: ${quote([other[1]])}.`;
+  return message.startsWith("Exclamation mark") ? "Leave out the exclamation mark." : `Omnitarget's ads avoid this wording (${message}).`;
+}
+
 export interface SavedOmissions { corrections?: unknown; recovered_hooks_evidence?: unknown; recovered_creative_hooks?: unknown }
 
 /**

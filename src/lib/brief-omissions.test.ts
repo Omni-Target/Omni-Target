@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderSavedBrief } from "@/modules/briefs/brief-renderings";
 import { CLAIM_CATEGORIES } from "@/modules/creative/claim-rules";
 import { parseBriefPdfParams } from "./brief-pdf-schema";
-import { MAX_OMISSION_LINES, omissionLines, OMISSIONS_HEADING } from "./brief-omissions";
+import { MAX_OMISSION_LINES, omissionLines, OMISSIONS_HEADING, wordingRefusal } from "./brief-omissions";
 import { META_CHECKS_HEADING } from "./meta-confirmation";
 
 /** What the merchant reads when a brief leaves something out (Phase 6, task 6; owner decision 2026-12-27). */
@@ -130,4 +130,12 @@ describe("the brief page, the copied text and the PDF show the same notice", () 
       for (const shown of [markup, html, text]) expect(shown.toLowerCase()).not.toContain(OMISSIONS_HEADING.toLowerCase());
     }
   });
+});
+
+it("a merchant's own wording is refused with a reason they can act on (D24)", () => {
+  expect(wordingRefusal({ ruleId: "claim_durability", message: "m", claim: { claim: "waterproof", category: "durability" } })).toBe("“waterproof”: We could not match this to your product details or notes.");
+  expect(wordingRefusal({ ruleId: "meta_text", message: "internal" })).not.toContain("internal");
+  expect(wordingRefusal({ ruleId: "copy_wording", message: 'Sibling product reference detected: "Silk Runner"' })).toBe("It names another product of your store: “Silk Runner”.");
+  expect(wordingRefusal({ ruleId: "copy_wording", message: "Exclamation mark detected" })).toBe("Leave out the exclamation mark.");
+  expect(wordingRefusal({ ruleId: "copy_wording", message: 'Forbidden buzzword detected: "elevate"' })).toContain("elevate");
 });

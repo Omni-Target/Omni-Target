@@ -10,11 +10,13 @@ export interface MetaConfirmationProps {
   confirmed: boolean;
   busy?: boolean;
   error?: string;
+  /** The ad has an open question about its photo. An answer can change the text, so that comes first (D24). */
+  waiting?: boolean;
   onConfirm: () => void;
 }
 
 /** The points of Meta's rules that only a person can check, and the merchant's word that they did (RA-5). Nothing without any. */
-export function MetaConfirmation({ checks, confirmed, busy = false, error = "", onConfirm, className }: MetaConfirmationProps & { className?: string }) {
+export function MetaConfirmation({ checks, confirmed, busy = false, error = "", waiting = false, onConfirm, className }: MetaConfirmationProps & { className?: string }) {
   if (!checks.length) return null;
   return (
     <Alert variant={confirmed ? "neutral" : "warning"} role="note" className={className}
@@ -25,8 +27,8 @@ export function MetaConfirmation({ checks, confirmed, busy = false, error = "", 
         ? <p>This is your own check, not Meta&apos;s approval. Meta reviews every ad itself.</p>
         : (
           <>
-            <Button size="sm" className="mt-1" isLoading={busy} onClick={onConfirm}>I&apos;ve checked these points</Button>
-            <p className="mt-2 text-xs">You can copy or download the brief once you confirm.</p>
+            <Button size="sm" className="mt-1" isLoading={busy} disabled={waiting} onClick={onConfirm}>I&apos;ve checked these points</Button>
+            <p className="mt-2 text-xs">{waiting ? "First answer the question about your photo above." : "You can copy or download the brief once you confirm."}</p>
           </>
         )}
       {error && <p role="alert" className="mt-2 font-medium text-danger-700">{error}</p>}
