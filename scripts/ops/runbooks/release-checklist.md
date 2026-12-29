@@ -20,10 +20,11 @@ production will need.
   approved, in place and verified on staging, with a clear way for a merchant to resolve a policy question. The active
   ruleset expires on 7 March 2027. The migrations it needs (0070, 0070a, 0071 and 0072) have been on the staging database since
   2026-12-27. Production gets them at the release.
-- **The quality of the generated ads (Phase 6).** Task 6 is QUALITY NOT READY: its last evaluation missed three targets.
+- **The quality of the generated ads (Phase 6).** Phase 6 closed on 2026-12-29 with this as a known limit: Task 6 is
+  QUALITY NOT READY, because its last evaluation missed three targets.
   Merchants see and can use an ad as soon as it is saved, so nobody reads it for them first. The production release does
   not start until the product owner has accepted the checks that stand in for that reading
-  (`architecture/phase-6-ai-reliability.md`, "What is left before Phase 6 can close").
+  (`architecture/phase-6-ai-reliability.md`, D26 and "How Phase 6 closed").
 - **Not needed for the release (product owner, 2026-12-27):** the attestation and invitation system (Phase 6, Task 7,
   removed) and supporting documents (Task 8, not built). They add no migration, storage or malware scanner to this
   checklist (`architecture/phase-6-ai-reliability.md`, D15 and D18).
