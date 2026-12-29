@@ -4,6 +4,7 @@ import { STORE_SNAPSHOT_SCHEMA_VERSION, type StoreData } from "@/lib/store-data"
 import type { CanonicalInputsReport, CanonicalMetaobject, CanonicalOrder, CanonicalProduct, MirrorReturnEvidence, MirrorReturnSignal } from "./canonical";
 import type { StoredShopContext } from "./context";
 import type { ProductQualityFacts } from "@/modules/quality/rules";
+import { GEOGRAPHY_RULES } from "@/modules/intelligence/geography";
 
 /** The mirror reads and the stored snapshot of the read path (migration 0043). */
 async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
@@ -68,10 +69,19 @@ export interface StoredInsights {
   computedAt: string;
   schemaVersion: number;
 }
+/**
+ * A store's buying days are named from as many orders as its places are. With fewer, the "peak" is one order's day. The rule is
+ * applied here, where every page and brief reads the snapshot, so a snapshot stored before the rule follows it too.
+ */
+export function withKnownBuyingDays(data: StoreData): StoreData {
+  if (!data?.orders?.peak_days?.length || data.orders.order_count >= GEOGRAPHY_RULES.storeMinOrders) return data;
+  return { ...data, orders: { ...data.orders, peak_days: [] } };
+}
+
 export async function readShopInsights(shopKey: number): Promise<StoredInsights | null> {
   const { data, error } = await supabaseAdmin.from("shop_insights").select("data, computed_at, schema_version").eq("shop_key", shopKey).maybeSingle();
   if (error) throw new Error(`shop_insights read failed: ${error.message}`);
-  return data ? { data: data.data as StoreData, computedAt: String(data.computed_at), schemaVersion: Number(data.schema_version) } : null;
+  return data ? { data: withKnownBuyingDays(data.data as StoreData), computedAt: String(data.computed_at), schemaVersion: Number(data.schema_version) } : null;
 }
 
 export const shopsInsightsDue = (maxAgeSeconds: number, limit: number) =>

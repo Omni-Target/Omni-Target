@@ -1,6 +1,8 @@
 # Phase 6: AI reliability
 
-**Status: Task 1 (audit and plan), revision 5, final. Approved 2026-12-03.**
+**Phase 6 is closed (2026-12-29).** The product owner closed it with three missed quality targets recorded as a known limit (D26). Everything is on staging and nothing is in production. The quality of the ads is still marked **not ready** for production, which needs the owner's separate decision. This status replaces an older one below wherever they differ.
+
+**The plan: Task 1 (audit and plan), revision 5, final. Approved 2026-12-03.**
 
 - **Approved:** revision 4, in principle, together with the final safeguards recorded here: the D8 safeguards, D13, D14 and the I4 addendum.
 - **Scope of the approval:** the audit and plan task only. Implementation tasks 2–12 each need their own authorisation.
@@ -17,7 +19,7 @@
 | 9: brand voice | On staging since 2026-12-27: PR #137 merged as `770917e`, with migration 0073 applied just before. Its four live cases passed |
 | 10: rendering fidelity and prompt size | **Complete.** PR #125 merged as `ec2a9f5` on 2026-12-27; post-merge CI passed and it was deployed to the staging site |
 | 11: the closing evaluation | **Run once, on 2026-12-27; three targets missed** (see "The closing evaluation (Task 11)"). An AI-assisted rating shows no meaningful improvement. **Both human ratings are in** (D19: blind choices in a model comparison). No clear preference by the fixed rule, and a lean towards today's model |
-| 12: verification and closure | **Checks done on 2026-12-29** (see "Verification and closure (Task 12)"). Three things are open: the provider's bill, the PDF download on staging, and the product owner's decision on the missed targets. **Phase 6 is open** |
+| 12: verification and closure | **Checks done on 2026-12-29** (see "Verification and closure (Task 12)"). The provider's bill agrees, the PDF download works on staging, and the product owner decided on the missed targets the same day. **Phase 6 is closed** (D26) |
 
 Phase 5 closed on 2026-12-02 (staging `614a3f7`). The Phase 5 defaults review is a release gate (`fecf105`). This document audits how a brief's copy, hooks and targeting text are produced and checked today, and sets out the Phase 6 work.
 
@@ -92,6 +94,7 @@ The scope is the Phase 0 plan (rev. 2), recovered verbatim. It is the authority 
 | D23 | 2026-12-29 | **The final reader also sees the product's photo, and a brief says what still stands before a launch.** Both follow from the first gated brief.<ul><li>**The mistake:** its ad said "Your tee meets your waistband". The merchant never says so, and the photo shows bare skin between the two. The reader had the text alone and let it pass.</li><li>The reader gets the same photo the writer had, in the call it already makes. The photo can show a line to be wrong. It never supports one, and the merchant's own words outweigh it. Code still decides what is left out, and nothing is rewritten.</li><li>Without a photo the text alone is read. That also holds for a video, whose frames the reader does not get. The record says which (`corrections.read.photo`). A photo that cannot be read ends the brief, uncharged.</li><li>The reader is also told that a fit is a fact like any other, and that sizes on sale do not give one.</li><li>**Measured once, on 2026-12-29** ($0.2122 of an approved $0.30). With the photo, the reader named the waistband line in three reads of three, and in none of two without it. It was never certain, so the line stayed (D24). The photo added about 0.5 cents to a read without a finding, and about 1.3 cents to one with a finding. A few reads of one ad say nothing about how often it is right in general.</li><li>A store that asks visitors for a password is no longer called ready (`phase-5-intelligence.md`, Task 6, version 4). The brief is still written.</li><li>Beside the campaign's goal, every brief says whether purchase tracking is confirmed. Omnitarget has never checked it with Meta, and says so.</li></ul> |
 | D24 | 2026-12-29 | **When the reader thinks that the photo contradicts the ad but is not certain, the merchant decides.** It follows from the test in D23.<ul><li>Only a `contradicts_photo` finding with `certain: "no"` asks. A certain one is still left out before the brief is saved. Every other doubt is recorded and nothing more, as before. The reader, its prompt, the credits and the saving of a new brief are unchanged.</li><li>The brief shows the exact sentence, what the reader said and the photo. The merchant keeps, edits or removes it. New wording is held to the same claim, style, brand and Meta wording rules as the ad. No model is called and no credit is used.</li><li>**Until every such question has an answer, the ad is not copied or exported.** The server refuses the PDF in all its forms, the preview included. The copy buttons and the copied text are made in the browser, so only the page can hold those back. The brief can still be opened, read and saved. Where the merchant also confirms points of Meta's rules (RA-5), the photo comes first, because an answer can change the text they confirm.</li><li>The PDF's ad now comes from the saved brief that the request names, never from the browser.</li><li>When the reader's words are not in the saved text, or stand in more than one place, nothing is guessed. The merchant points at the sentence, or confirms that the ad stays as it is.</li><li>**The record:** the reader's finding stays as it was (`corrections.read.doubts`). Each answer is added to `brief_data.photo_review` on the version, with the finding, the field, the text before and after, who and when. The text and the record are one write, which fails when anything else was saved since it was read. No migration.</li><li>Left as it is: a contradiction the reader is certain of, but whose words are the merchant's own, is only recorded.</li></ul> |
 | D25 | 2026-12-29 | **The final reader puts a wrong line right itself.** The product owner asked why Opus only points at a false line, when it can think and has the merchant's description.<ul><li>In the call it already makes, the reader writes every line it reports again, certain or not. Each fact in the new line must come from the merchant's words, never from the photo.</li><li>Code uses the new line only when the reported words are gone, the merchant's own words are still there, no other hook is repeated, and it breaks none of the ad's rules: claims, length, wording, brand voice and Meta's wording. Otherwise the reported words are left out, now also when the reader was not certain.</li><li>**The merchant's own words are never replaced**, even when the photo seems to disagree. Such a finding is only recorded.</li><li>Two kinds of doubt can still stay in the ad. One about the photo asks the merchant (D24), when no new line could be used. One whose removal would leave no usable brief is only recorded: a mere doubt never costs the merchant the whole brief.</li><li>This replaces three sentences: "It writes nothing" in D21, "nothing is rewritten" in D23 and "Every other doubt is recorded and nothing more" in D24.</li><li>**Its limits:** the reader cannot put right what it does not notice. A new line is checked by the word rules and not read again, so one with a wrong meaning could pass.</li><li>**Tested once, on 2026-12-29** ($0.3298 of an approved $0.50): 12 reads of 11 finished ads, with 13 wrong lines known beforehand. Ten were planted, one was written by the model itself, and one was the T-shirt's sentence, read twice. The reader found all 13, wrote each again, and code used every new line. No wrong line was left, and no other line changed. Read against the shops' own words, 12 new lines are true. One misstates a detail (what a booklet's recipes are for), which the word rules cannot see. The T-shirt was put right both times, though the reader was certain only once. A read cost 2.7 cents and took 3.6 seconds on average.</li><li>**What the test does not show:** how often the reader misses a wrong line in new ads. The products and the kinds of mistake were known from its first test. No new line broke a rule, so leaving the words out instead rests on tests with written answers. One judge read the results: Claude, on the same model as the reader.</li><li>**The record:** `corrections.read` (version 3) adds `rewritten`, with each line before and after and what was found in it. Briefs saved earlier read as before. No migration.</li></ul> |
+| D26 | 2026-12-29 | **Phase 6 closes with its three missed targets as a known limit.**<ul><li>**The targets,** from the closing evaluation of 2026-12-27: 1 clear and 5 uncertain restricted, demand, scarcity or price claims in 58 briefs (target: none); 34% of the corrected fields were already faithful, or 22% without the uncertain ones (target: at most 10%); Meta's wording broken in 1 of the 4 Meta cases (target: none). The clear claim and the broken wording are one ad.</li><li>**What was added since:** a second model reads every finished ad (D21) with the product's photo (D23), puts wrong lines right (D25), and the merchant decides about a doubt over the photo (D24). In its tests it found every line known to be wrong. **How many wrong lines get through today has not been measured,** because that evaluation ran before the reader existed.</li><li>**What closing does not mean:** the targets are not met and not waived for the release. Task 6 stays QUALITY NOT READY, and the production release still needs the product owner to accept the checks that stand in for a person's reading. No evaluation, tuning or spending follows from this decision.</li></ul> |
 
 **Still pending elsewhere:** the CEO's decision on the AI's age and gender suggestions (Phase 5 defaults review). Phase 6 leaves those fields unchanged and only validates their structure.
 
@@ -2532,7 +2535,7 @@ By product, the final version scored higher on 9, the earlier version on 6, and 
 
 **Not covered:**
 
-- No brief has been written on the current code. The last one (2026-12-28) came before the reader saw photos (D23) and before the merchant's answer about a photo (D24), so both have run in tests only, not in the app.
+- When these checks ran, no brief had been written since the reader sees photos (D23). One has been since, below. It had nothing to correct, so a rewrite (D25) and the merchant's answer about a photo (D24) have run in tests only, not in the app.
 - `omni-beta`'s journey in the browser was the product owner's own seven briefs of 2026-12-27. It was not repeated.
 - The test stores are behind a password, so only "Learn More" was ever offered there. "Shop Now" and "Get Offer" rest on tests.
 
@@ -2596,19 +2599,26 @@ The same 39 cases, scored again with the same version of the checks (`evals/brie
 
 A gap above 10% stops further runs (D12). Only the product owner can read the bill.
 
-#### What is left before Phase 6 can close
+#### How Phase 6 closed
 
-Done: migration 0073 and PR #137 on staging, the closing evaluation with its manual reading, both human ratings (D19), and Task 12's checks. The first gated brief was written on 2026-12-28: one test credit on `omni-dev`, three model calls, $0.0599, 30.6 seconds. Migration 0072 can no longer be taken back. Its ad had one untrue sentence, and its readiness was too kind (D23).
+Before the decision: migration 0073 and PR #137 on staging, the closing evaluation with its manual reading, both human ratings (D19), Task 12's checks, the bill, the PDF download, and two gated briefs on `omni-dev`, one test credit each:
 
-Since then the bill has been compared and agrees, and the PDF download works on staging (both 2026-12-29).
+| | 2026-12-28 | 2026-12-29 |
+|---|---|---|
+| Code on staging | `c501579` | `18480ce` (PR #146, D25) |
+| Model calls | 3, $0.0599 | 3, $0.0683 |
+| Time | 30.6 seconds | 38.9 seconds from the click |
+| Final reader | Text only | Text and photo |
+| The ad | One untrue sentence | Nothing to correct. Claude, on the same model as the reader, read every line against the shop's text and the photo and agrees |
+| Readiness | Too kind (D23) | "Not ready to launch": the store is behind a password |
 
-Outstanding, with the product owner:
+Migration 0072 can no longer be taken back, because gated briefs exist.
 
-1. **The missed targets:** they are recorded as they are, and the product owner decides whether Phase 6 closes with them as a known limit. That decision cannot rest on a person reading every ad, because in production nobody does. What stands between a wrong line and the merchant is the claim rules, the final read (D21, D23), its corrections (D25) and the merchant's answer about the photo (D24). Until D25, a line the reader doubted for any other reason stayed in the ad, and the merchant was not told. The closing evaluation ran before the final read existed, so how many wrong lines get through today has not been measured.
+**The product owner then closed the phase (D26).** That decision could not rest on a person reading every ad, because in production nobody does. What stands between a wrong line and the merchant is the claim rules, the final read (D21, D23), its corrections (D25) and the merchant's answer about the photo (D24).
 
-One more brief on the current code is recommended, not required: it would show the photo and the merchant's answer working in the app. It needs its own approval (one test credit, about 7 cents).
+**One fault the second brief showed, fixed with the closure:** it named Monday and Tuesday as the store's "peak buying days", and Monday to launch, from two orders. Days now need as many orders as places do (`GEOGRAPHY_RULES.storeMinOrders`, 20). With fewer, the brief, its PDF and the copied text name none. The rule is applied where the store's snapshot is read (`src/modules/insights/repository.ts`), so stored snapshots follow it at once. Briefs already saved keep their text.
 
-D19 changed what the two human ratings are; nothing above is waived. No further tuning, evaluation or spending follows from these results without the product owner's approval.
+**Carried to the release:** the quality of the ads (D26) and the other entries of the release checklist below.
 
 ## Approval record
 
@@ -2688,7 +2698,9 @@ D19 changed what the two human ratings are; nothing above is waived. No further 
 - **2026-12-29:** the product owner told Task 12 to proceed. Its checks ran without a model call, a credit or a change to staging's settings. Nothing in it closes the phase.
 - **2026-12-29:** the product owner pointed out that merchants see and can use an ad at once, so no person can read every ad first. The status of Task 6 and the release checklist no longer say so.
 - **2026-12-29:** the product owner approved the final reader's own corrections (D25) as their own pull request with no paid calls, `CHROMIUM_PACK_URL` on staging, and the merge of PR #145 (`41131dd`). Merging D25, and any paid test of it, need separate approval.
-- **2026-12-29, later:** the product owner gave the provider's total ($14.86), and approved the merge of PR #147 and a paid test of D25 of at most $0.50. Both were carried out that day. Merging D25 is still open.
+- **2026-12-29, later:** the product owner gave the provider's total ($14.86), and approved the merge of PR #147 and a paid test of D25 of at most $0.50. Both were carried out that day.
+- **2026-12-29, after the test:** the product owner approved the merge of D25 (PR #146, `18480ce`) and one test brief on `omni-dev` for one test credit. Both were carried out that day.
+- **2026-12-29:** the product owner **closed Phase 6** with the three missed targets as a known limit (D26), and approved the pull request that records it and fixes the buying days. Merging it needs separate approval. Phase 7 is not started by this.
 - **The first approval (2026-12-03) covers Task 1, the audit and plan, only.** Implementation tasks 2–12 each need their own authorisation. The staging-only and production restrictions remain binding.
 
 ## Possible future extension: other model providers (not Phase 6)
@@ -2712,6 +2724,6 @@ The configuration module and the harness make such an evaluation possible withou
   - `0075_recommendations_every_stage` (D22): replaces two checks on `product_assessments` with wider ones, and adds one optional merchant input (`price_tax_rate`). No row changes. Apply it **before** the code: without it, the assessment of a product with unknown costs, or with an expected loss, cannot be saved. The code before it works with it. Its down migration keeps the recorded assessments and deletes saved tax rates.
 - **One environment variable that was never listed:** `CHROMIUM_PACK_URL`. Without it "Download PDF" fails. It predates Phase 6; Task 12 found it. On Node 24 it also needs the fix of 2026-12-29 in `render-pdf.ts`. No private storage prefix or malware scanner: those belonged to Task 8 (D18).
 - **The production Anthropic key** must have access to `claude-sonnet-5-6` and `claude-opus-5-6`. Opus 5.6 needs the account's 30-day data retention. Without either model every brief fails, uncharged.
-- **Task 6 is QUALITY NOT READY.** Merchant-facing use needs the product owner's decision on that first.
+- **Task 6 is QUALITY NOT READY, also after the closure (D26).** Merchant-facing use needs the product owner's decision on that first.
 - **The Meta eligibility gate must be in place before the production release.** The active ruleset expires on 7 March 2027.
 - Promptfoo and the evaluation containers are dev-only.
