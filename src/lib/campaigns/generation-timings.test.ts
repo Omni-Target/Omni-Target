@@ -95,6 +95,10 @@ describe("how a request ended", () => {
     expect(generationOutcome(stoppedIn(stage), { status, replayed: false })).toBe(outcome);
   });
 
+  it("is cancelled when the merchant stopped it, not failed", () => {
+    expect(generationOutcome(stoppedIn("targeting"), { status: 409, replayed: false, cancelled: true })).toBe("cancelled");
+  });
+
   it("is a replay when the saved answer was sent again, never a saved brief", () => {
     expect(generationOutcome(stoppedIn("preparation"), { status: 200, replayed: true })).toBe("replayed");
   });

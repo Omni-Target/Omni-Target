@@ -41,12 +41,18 @@ export interface ModelRequestBody {
   max_tokens: number;
 }
 
+interface ModelCallOptions { timeout: number; maxRetries: 0; signal?: AbortSignal }
+
+/** An answer while the provider is still sending it: its text as it arrives, then the whole message. */
+export interface ModelStream {
+  on(event: "text", listener: (delta: string) => void): unknown;
+  finalMessage(): Promise<ModelMessage>;
+}
+
 export interface ModelClient {
   messages: {
-    create(
-      body: ModelRequestBody,
-      options: { timeout: number; maxRetries: 0; signal?: AbortSignal },
-    ): Promise<ModelMessage>;
+    create(body: ModelRequestBody, options: ModelCallOptions): Promise<ModelMessage>;
+    stream(body: ModelRequestBody, options: ModelCallOptions): ModelStream;
   };
 }
 

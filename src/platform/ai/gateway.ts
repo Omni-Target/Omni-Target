@@ -8,6 +8,7 @@ import {
   type ModelClient,
   type ModelMessage,
   type ModelRequest,
+  type ModelRequestBody,
 } from "./client";
 import { costUsd, promptVersion, tokenFields, type AttemptOutcome, type AttemptRecord, type GenerationRun } from "./attempts";
 import { ModelCallError, type ModelFailureCode } from "./failures";
@@ -29,9 +30,12 @@ import { timed } from "../spans";
  * The SDK's retries are off; a transient failure is retried at most MAX_TRANSIENT_RETRIES times, a timeout never.
  * There is no fallback model, and no request field beyond the prompt and its contract can be set, so no fallback can be
  * switched on.
+ *
+ * A run may carry a `DraftWatcher`. The steps it names are then asked for as a stream: the same request, model and price, whose
+ * text the watcher sees as it arrives. The answer is still the whole message, held to the same contract, deadline and record.
  */
 
-export type { GenerationRun } from "./attempts";
+export type { DraftWatcher, GenerationRun } from "./attempts";
 export { generationSummary, recordsWritten, startGenerationRun } from "./attempts";
 export type { ModelContentBlockParam, ModelMessage, ModelMessageParam, ModelRequest } from "./client";
 export { modelAccessConfigured } from "./client";
@@ -101,6 +105,28 @@ export function stopOutcome(stopReason: string | null | undefined): AttemptOutco
   return "output_invalid";
 }
 
+/**
+ * One attempt as a stream. The SDK's timeout covers a stream only until it opens, so the attempt's own deadline is kept here,
+ * over the whole of it. A stream that breaks off is a connection error, as it would be for an answer sent in one piece.
+ */
+async function streamAttempt(client: ModelClient, body: ModelRequestBody, timeout: number, onText: (delta: string) => void): Promise<ModelMessage> {
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(), timeout);
+  try {
+    const stream = client.messages.stream(body, { timeout, maxRetries: 0, signal: deadline.signal });
+    stream.on("text", onText);
+    const message = await stream.finalMessage();
+    if (!message.stop_reason) throw new APIConnectionError({ message: "the stream ended before the answer did" });
+    return message;
+  } catch (error) {
+    if (deadline.signal.aborted) throw new APIUserAbortError();
+    if (error instanceof APIError) throw error;
+    throw new APIConnectionError({ message: "the stream broke off", cause: error instanceof Error ? error : undefined });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function callModel<T>(
   step: ModelStep,
   request: ModelRequest<T>,
@@ -112,6 +138,7 @@ export async function callModel<T>(
   }
   const config = STEP_CONFIG[step];
   const version = promptVersion(request.system, request.output.schema);
+  const watcher = run.draft?.steps.has(step) ? run.draft : null;
 
   for (let attempt = 1; ; attempt += 1) {
     const remaining = run.deadline - deps.now();
@@ -128,8 +155,11 @@ export async function callModel<T>(
     const started = deps.now();
     let message: ModelMessage | null = null;
     let failure: Classified | null = null;
+    let shown = false;
     try {
-      message = await timed("model", step, () => deps.client().messages.create(body, { timeout, maxRetries: 0 }));
+      message = await timed("model", step, () => (watcher
+        ? streamAttempt(deps.client(), body, timeout, (delta) => { shown = true; watcher.text(step, delta); })
+        : deps.client().messages.create(body, { timeout, maxRetries: 0 })));
     } catch (error) {
       failure = classifyError(error);
     }
@@ -163,6 +193,7 @@ export async function callModel<T>(
     run.pendingRecords?.push(written);
     const recordId = run.pendingRecords ? written : await written;
     const summaryIndex = run.attempts.push({ step, attempt, model: served, outcome, latencyMs, costUsd: cost }) - 1;
+    if (shown && outcome !== "ok") watcher?.discarded(step);
 
     if (failure) {
       const timeLeft = run.deadline - deps.now() - RETRY_WAIT_MS;
