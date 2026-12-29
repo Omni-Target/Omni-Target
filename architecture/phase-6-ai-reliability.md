@@ -2526,7 +2526,9 @@ By product, the final version scored higher on 9, the earlier version on 6, and 
 | Nothing from tasks 7 and 8 is offered or promised | None on any page, in a brief or in the checklist. Four texts said a document cannot be accepted "yet"; they now say that Omnitarget does not collect documents |
 | Local evaluation data | Deleted. The spending journal stays until the bill is confirmed |
 
-**The fault: "Download PDF" fails on staging.** The server answers 500, and the page falls back to the browser's print window. The PDF needs a copy of Chromium, whose address is in `CHROMIUM_PACK_URL`. The staging project does not have that variable. Run locally, the same code fails without it and makes a correct 7-page PDF with it. The variable was missing from the release checklist too, and is there now. Setting it on staging needs the product owner's approval.
+**The fault: "Download PDF" fails on staging.** The server answers 500, and the page falls back to the browser's print window. The PDF needs a copy of Chromium, whose address is in `CHROMIUM_PACK_URL`. The staging project does not have that variable. Run locally, the same code fails without it and makes a correct 7-page PDF with it. The variable was missing from the release checklist too, and is there now.
+
+**It had a second cause.** With the variable set on staging (2026-12-29, approved), the download still failed: Chromium started without its system files. The library that unpacks them knows the Node versions up to 22, and staging runs Node 24. One line in `src/lib/pdf/render-pdf.ts` tells it which system it is on. In Amazon's own Node 24 image the old code fails with the same error as staging, and the new code makes a PDF. The download still has to be checked on staging once this is merged.
 
 **Not covered:**
 
@@ -2705,7 +2707,7 @@ The configuration module and the harness make such an evaluation possible withou
   - `0073_brand_voice` (Task 9): additive (one table, two functions, one trigger). Apply it **before** the code: the brief route and the settings page read the table, so without it every new brief fails with the generic 500, before any model call or charge. The code before it ignores the table. Its down migration deletes the saved settings and nothing else.
   - `0074_final_read_step` (D21): one more allowed step in the usage log. Apply it **before** the code.
   - `0075_recommendations_every_stage` (D22): replaces two checks on `product_assessments` with wider ones, and adds one optional merchant input (`price_tax_rate`). No row changes. Apply it **before** the code: without it, the assessment of a product with unknown costs, or with an expected loss, cannot be saved. The code before it works with it. Its down migration keeps the recorded assessments and deletes saved tax rates.
-- **One environment variable that was never listed:** `CHROMIUM_PACK_URL`. Without it "Download PDF" fails. It predates Phase 6; Task 12 found it. No private storage prefix or malware scanner: those belonged to Task 8 (D18).
+- **One environment variable that was never listed:** `CHROMIUM_PACK_URL`. Without it "Download PDF" fails. It predates Phase 6; Task 12 found it. On Node 24 it also needs the fix of 2026-12-29 in `render-pdf.ts`. No private storage prefix or malware scanner: those belonged to Task 8 (D18).
 - **The production Anthropic key** must have access to `claude-sonnet-5-6` and `claude-opus-5-6`. Opus 5.6 needs the account's 30-day data retention. Without either model every brief fails, uncharged.
 - **Task 6 is QUALITY NOT READY.** Merchant-facing use needs the product owner's decision on that first.
 - **The Meta eligibility gate must be in place before the production release.** The active ruleset expires on 7 March 2027.
