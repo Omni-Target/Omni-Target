@@ -678,10 +678,20 @@
       "cost_usd": 0.212236,
       "open_reservations_usd": 0,
       "status": "ended"
+    },
+    {
+      "run_id": "rewrites-20261229",
+      "task": "rewrites",
+      "model": "claude-opus-5-6",
+      "started_at": "2026-12-29T15:50:14.878Z",
+      "attempts": 12,
+      "cost_usd": 0.329788,
+      "open_reservations_usd": 0,
+      "status": "ended"
     }
   ],
   "totals": {
-    "phase_usd": 14.416856,
+    "phase_usd": 14.746644,
     "by_task_usd": {
       "task2": 2.030358,
       "task5": 0.244494,
@@ -693,7 +703,8 @@
       "natural_openings": 0.663217,
       "short_instructions": 1.082242,
       "final_read": 0.846072,
-      "photo_read": 0.212236
+      "photo_read": 0.212236,
+      "rewrites": 0.329788
     }
   }
 }
