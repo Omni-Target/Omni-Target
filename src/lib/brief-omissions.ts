@@ -12,7 +12,7 @@ export const OMISSIONS_HEADING = "Left out of this ad";
 export const MAX_OMISSION_LINES = 10;
 export const MAX_OMISSION_LINE = 600;
 
-const DOCUMENT = "An ad needs a supporting document to say this, and Omnitarget cannot take one yet.";
+const DOCUMENT = "An ad needs a supporting document to say this, and Omnitarget does not collect documents.";
 const SHOPIFY = "This is used only when your product details in Shopify say exactly this. Add it there, then create a new brief.";
 const UNMATCHED = "We could not match this to your product details or notes.";
 const REASONS: Readonly<Record<ClaimCategory, string>> = {
