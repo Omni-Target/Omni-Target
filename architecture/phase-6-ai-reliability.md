@@ -11,7 +11,7 @@
 | Task | State |
 |---|---|
 | 2–5 | Merged into `staging` and deployed there. Live result for Task 5: Check A in "Live checks A and B" |
-| 6: claim validators | **QUALITY NOT READY.** Implemented on staging, but not ready for merchant-facing use or production. It has missed the same two live criteria three times: in Check B, in the repeat, and in the closing evaluation, which ran on claim rules version 4. A person reads every generated ad before it is used. No further tuning is approved |
+| 6: claim validators | **QUALITY NOT READY.** Implemented on staging, but not ready for merchant-facing use or production. It has missed the same two live criteria three times: in Check B, in the repeat, and in the closing evaluation, which ran on claim rules version 4. Nobody but the merchant reads an ad: it is in their dashboard, ready to use, as soon as it is saved (product owner, 2026-12-29). So a person's reading cannot be the safeguard. No further tuning is approved |
 | 7: attestation and invitations | **Removed from scope** (D15). Its specification stays below as history |
 | 8: supporting documents | **Not part of the closure.** Its boundary is the merchant's own attestation: nothing is collected, inspected or verified (D18, which replaces D16) |
 | 9: brand voice | On staging since 2026-12-27: PR #137 merged as `770917e`, with migration 0073 applied just before. Its four live cases passed |
@@ -2599,7 +2599,7 @@ Outstanding, all three with the product owner:
 
 1. **The bill:** the provider's amounts for the days in "Spending", to compare with ours.
 2. **The PDF download:** approval to set `CHROMIUM_PACK_URL` on the staging project and deploy again.
-3. **The missed targets:** they are recorded as they are, and the product owner decides whether Phase 6 closes with them as a known limit.
+3. **The missed targets:** they are recorded as they are, and the product owner decides whether Phase 6 closes with them as a known limit. That decision cannot rest on a person reading every ad, because in production nobody does. What stands between a wrong line and the merchant is the claim rules, the final read (D21, D23) and the merchant's answer about the photo (D24). A line the reader only doubts for any other reason stays in the ad, and the merchant is not told. The closing evaluation ran before the final read existed, so how many wrong lines get through today has not been measured.
 
 One more brief on the current code is recommended, not required: it would show the photo and the merchant's answer working in the app. It needs its own approval (one test credit, about 7 cents).
 
@@ -2681,6 +2681,7 @@ D19 changed what the two human ratings are; nothing above is waived. No further 
 - **2026-12-28, later still:** the product owner and the CEO chose accuracy first and Opus with its reasoning on (D20). The product owner then asked for the cost of a brief to come down.
 - **2026-12-28, after the test on 11 real products:** the product owner chose Sonnet 5.6 for writing and Opus 5.6 as the reader of every finished ad (D21). The reader's test on 36 finished ads cost $0.85.
 - **2026-12-29:** the product owner told Task 12 to proceed. Its checks ran without a model call, a credit or a change to staging's settings. Nothing in it closes the phase.
+- **2026-12-29:** the product owner pointed out that merchants see and can use an ad at once, so no person can read every ad first. The status of Task 6 and the release checklist no longer say so.
 - **The first approval (2026-12-03) covers Task 1, the audit and plan, only.** Implementation tasks 2–12 each need their own authorisation. The staging-only and production restrictions remain binding.
 
 ## Possible future extension: other model providers (not Phase 6)
