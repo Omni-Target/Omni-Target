@@ -16,6 +16,9 @@ async function launchBrowser(): Promise<Browser> {
     !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
 
   if (serverless) {
+    // This version of the library unpacks the system files Chromium needs only on the Node versions it knows, up to 22, and
+    // looks once, when it is loaded. Vercel's Node 24 runs on the same system as Node 22 (Amazon Linux 2023).
+    process.env.AWS_LAMBDA_JS_RUNTIME ??= "nodejs22.x";
     const chromium = (await import("@sparticuz/chromium-min")).default;
     const puppeteer = await import("puppeteer-core");
     // For @sparticuz/chromium-min the Chromium binary is fetched from a hosted
