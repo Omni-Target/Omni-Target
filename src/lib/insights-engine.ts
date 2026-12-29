@@ -25,7 +25,7 @@ import { TEXT_LIMITS } from "@/modules/creative/structure";
 import { CLAIM_GUIDANCE } from "@/modules/creative/claim-rules";
 import type { ClaimEvidence } from "@/modules/creative/claims";
 import { FINAL_READ_CONTRACT, FINAL_READ_SYSTEM, FINAL_READ_VERSION, finalReadRequest, flaggedBy, PHOTO_READ_CONTRACT, PHOTO_READ_SYSTEM, type FinalRead } from "@/modules/creative/final-read";
-import { applyCorrections, correctionRequest, openDraft, pruneBrief, reviewBrief, reviewOutcome, textsOf, type BriefDraft, type BriefRules, type Omission, type PrunedBrief } from "./campaigns/brief-repair";
+import { applyCorrections, applyRead, correctionRequest, openDraft, pruneBrief, reviewBrief, reviewOutcome, textsOf, type BriefDraft, type BriefRules, type Omission, type PrunedBrief } from "./campaigns/brief-repair";
 import { DEFAULT_BRAND_VOICE, renderBrandVoice } from "@/modules/creative/brand-voice";
 import { pricePosition, renderCampaign, renderDecisions, renderMetaRules, renderNameRule, renderProductFacts, statableOffers, type BriefContext } from "./campaigns/brief-context";
 
@@ -404,24 +404,23 @@ export interface FinishedBrief {
 }
 
 /**
- * The final read of a brief that already keeps every rule (owner decision D21): one call, always. What it is certain of is left
- * out, never rewritten. When it cannot be had the brief ends here, unsaved and uncharged: no ad goes out unread. `photo` is
- * the one the brief was written from; without it the reader has the text alone.
+ * The final read of a brief that already keeps every rule (owner decisions D21 and D25): one call, always. The reader reports
+ * what is wrong and writes those lines again, and `applyRead` decides what becomes of each. When it cannot be had the brief
+ * ends here, unsaved and uncharged: no ad goes out unread. `photo` is the one the brief was written from; without it the
+ * reader has the text alone.
  */
 export async function finalRead(draft: BriefDraft, rules: BriefRules, run: GenerationRun, photo: ModelContentBlockParam | null = null): Promise<{ result: PrunedBrief; read: FinalRead }> {
   const lines = textsOf(draft);
-  const text = finalReadRequest(renderProductFacts(rules.evidence), rules.evidence, lines);
+  const text = finalReadRequest(renderProductFacts(rules.evidence), rules.evidence, lines, [renderNameRule(rules.evidence), renderMetaRules(rules.meta), renderBrandVoice(rules.voice ?? DEFAULT_BRAND_VOICE)]);
   const call = await callModel("final_read", {
     system: photo ? PHOTO_READ_SYSTEM : FINAL_READ_SYSTEM,
     messages: [{ role: "user", content: photo ? [photo, { type: "text", text }] : text }],
     output: photo ? PHOTO_READ_CONTRACT : FINAL_READ_CONTRACT,
   }, run);
-  const { flagged, doubts } = flaggedBy(call.output.findings, lines, rules.evidence);
-  if (flagged.length) console.warn("[Final read] Lines left out:", flagged.map(({ field, kind }) => `${field}: ${kind}`));
-  return {
-    result: pruneBrief(draft, { ...rules, flagged }),
-    read: { version: FINAL_READ_VERSION, photo: photo !== null, removed: flagged.map(({ field, quote, kind, why }) => ({ field, quote, kind, why })), doubts },
-  };
+  const { result, read } = applyRead(draft, flaggedBy(call.output.findings, lines, rules.evidence), call.output.rewrites, rules);
+  const named = (found: ReadonlyArray<{ field: string }>) => found.map(({ field }) => field);
+  if (read.rewritten.length || read.removed.length) console.warn("[Final read] Lines rewritten and left out:", { rewritten: named(read.rewritten), removed: named(read.removed) });
+  return { result, read: { version: FINAL_READ_VERSION, photo: photo !== null, ...read } };
 }
 
 /**

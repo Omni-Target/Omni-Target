@@ -25,7 +25,7 @@ vi.mock("@/platform/ai/client", async (importOriginal) => {
     targeting: () => ({ demographics: { gender: "All", demographic_justification: "Anyone.", age_min: 25, age_max: 45, age_reasoning: "The price." }, creative_hooks: three() }),
     copy_retry: () => ({ corrections: [{ id: "headline", keep: "no", quote: "", text: "Ready for the day" }] }),
     hooks_recovery: () => ({ creative_hooks: three() }),
-    final_read: () => ({ findings: [] }),
+    final_read: () => ({ findings: [], rewrites: [] }),
   };
   return {
     ...actual,

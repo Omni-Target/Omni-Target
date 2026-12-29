@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CopyOutput, HookOutput } from "@/modules/creative/output-schema";
 import { claimEvidenceFromSnapshot } from "@/modules/briefs/evidence-package/claim-evidence";
 import { flaggedBy, type Finding } from "@/modules/creative/final-read";
-import { applyCorrections, correctionRequest, openDraft, pruneBrief, reviewBrief, reviewEdit, reviewOutcome, textsOf, type BriefDraft, type BriefRules } from "./brief-repair";
+import { applyCorrections, applyRead, correctionRequest, openDraft, pruneBrief, reviewBrief, reviewEdit, reviewOutcome, textsOf, type BriefDraft, type BriefRules } from "./brief-repair";
 import { BriefContentError } from "./generation-errors";
 
 /** Targeted correction (Phase 6, task 6; owner decision 2026-12-26): one bad line never costs the merchant the rest of the brief. */
@@ -327,6 +327,101 @@ describe("what the final read found (D21)", () => {
   it("leaves no usable brief when no primary text or no hook can stay", () => {
     expect(read(draft(), ["primaryText", "not in the line"])).toMatchObject({ usable: false });
     expect(read(draft(), ...HOOKS.map((hook, index): [string, string] => [`hook_${index + 1}.on_screen_text`, hook.on_screen_text]))).toMatchObject({ usable: false });
+  });
+});
+
+describe("the final reader's own rewrites (owner decision D25)", () => {
+  const FALSE_LINE = "It never needs any care.";
+  const found = (line: string, quote: string, change: Partial<Finding> = {}): Finding => ({ line, quote, kind: "not_in_shop_text", certain: "yes", why: "The merchant does not say it.", ...change });
+  const read = (one: BriefDraft, findings: Finding[], rewrites: Record<string, string>, rules = RULES) => {
+    expect(reviewBrief(one, rules).problems).toEqual([]);
+    const { result, read: record } = applyRead(one, flaggedBy(findings, textsOf(one), rules.evidence), Object.entries(rewrites).map(([line, text]) => ({ line, text })), rules);
+    if (!result.usable) throw new Error("refused");
+    return { ...result, record };
+  };
+  const wrong = draft({ primaryText: `Handmade from solid oak. ${FALSE_LINE}` });
+
+  it.each(["yes", "no"] as const)("a rewrite that keeps every rule takes the line's place, when the reader is certain: %s", (certain) => {
+    const finding = found("primaryText", "never needs any care", { certain });
+    const { draft: after, omitted, record } = read(wrong, [finding], { primaryText: "Handmade from solid oak \u2014 the surface is scratch-resistant." });
+    // Its dash is made calm, like the dash in any other answer.
+    const text = "Handmade from solid oak, the surface is scratch-resistant.";
+    expect(after).toEqual({ copy: { ...COPY, primaryText: text }, hooks: HOOKS });
+    expect(omitted).toEqual([]);
+    expect(record).toEqual({ rewritten: [{ field: "primaryText", before: wrong.copy!.primaryText, after: text, findings: [finding] }], removed: [], doubts: [] });
+  });
+
+  it("a hook is put right instead of lost", () => {
+    const one = draft({}, withHook(1, { primary_text_hook: FALSE_LINE }));
+    const { draft: after } = read(one, [found("hook_2.primary_text_hook", FALSE_LINE)], { "hook_2.primary_text_hook": "Run a palm along the grain." });
+    expect(after.hooks).toEqual(HOOKS);
+  });
+
+  const META = { ...RULES, meta: { textRules: ["no_alcohol_depiction"], minimumAge: null } };
+  const VOICE = { ...RULES, voice: { emDashesAllowed: false, avoidedWords: ["sturdy"], defaultTone: null } };
+  it.each<[string, string, BriefRules]>([
+    ["makes a claim the merchant did not", "Handmade from solid oak. The surface is waterproof.", RULES],
+    ["still says what was reported", "Handmade from solid oak, and it never needs any care.", RULES],
+    ["names another product", "Handmade from solid oak. It pairs with the Tidewater Lamp.", RULES],
+    ["is too long", "Handmade from solid oak. The surface is scratch-resistant. It holds 40 kg. Sit down and write. Then write more.", RULES],
+    ["breaks Meta's wording", "Handmade from solid oak. Set down a glass of wine.", META],
+    ["uses a word the brand avoids", "Handmade from solid oak. A sturdy place to write.", VOICE],
+    ["is empty", " ", RULES],
+  ])("one that %s is not used, and the false words are left out", (_what, text, rules) => {
+    for (const certain of ["yes", "no"] as const) {
+      const { draft: after, omitted, record } = read(wrong, [found("primaryText", "never needs any care", { certain })], { primaryText: text }, rules);
+      expect(after.copy!.primaryText).toBe("Handmade from solid oak.");
+      expect(omitted).toMatchObject([{ field: "primaryText", what: "sentences", ruleIds: ["read_not_in_shop_text"] }]);
+      expect(record).toMatchObject({ rewritten: [], removed: [{ field: "primaryText", quote: "never needs any care", certain }], doubts: [] });
+    }
+  });
+
+  it("one that repeats another hook is not used", () => {
+    const one = draft({}, withHook(1, { on_screen_text: "No care needed" }));
+    const repeat = HOOKS[0].on_screen_text;
+    const { draft: after, record } = read(one, [found("hook_2.on_screen_text", "No care needed")], { "hook_2.on_screen_text": `${repeat}. ${HOOKS[0].primary_text_hook}` });
+    expect(after.hooks).toEqual([HOOKS[0], HOOKS[2]]);
+    expect(record.rewritten).toEqual([]);
+  });
+
+  it("a line with two findings needs both put right", () => {
+    const one = draft({ primaryText: `${FALSE_LINE} It suits every room.` });
+    const both = [found("primaryText", "never needs any care"), found("primaryText", "suits every room")];
+    expect(read(one, both, { primaryText: "Handmade from solid oak. Two sides, one top." }).record.rewritten).toMatchObject([{ findings: both }]);
+    expect(applyRead(one, flaggedBy(both, textsOf(one), RULES.evidence), [{ line: "primaryText", text: "Handmade from solid oak. It suits every room." }], RULES).result.usable).toBe(false);
+  });
+
+  it("the merchant's own words are never replaced: a rewrite without them is not used, and one for a line with nothing else wrong is ignored", () => {
+    const one = draft({ primaryText: `It has a scratch-resistant surface. ${FALSE_LINE}` });
+    const own = found("primaryText", "scratch-resistant surface", { kind: "contradicts_photo" });
+    // Two words show nothing; three the merchant uses in a row do.
+    const said = { ...RULES, evidence: claimEvidenceFromSnapshot({ title: TITLE, brandName: "Ember", description: "Handmade. Solid oak construction. It has a scratch-resistant surface.", siblingTitles: ["Tidewater Lamp"] }) };
+    const mixed = read(one, [{ ...own, quote: "has a scratch-resistant surface" }, found("primaryText", "never needs any care")], { primaryText: "Handmade from solid oak. Sit down and write." }, said);
+    expect(mixed.draft.copy!.primaryText).toBe("It has a scratch-resistant surface.");
+    expect(mixed.record).toMatchObject({ rewritten: [], removed: [{ quote: "never needs any care" }], doubts: [{ kind: "contradicts_photo" }] });
+    const alone = read(draft({ primaryText: "It has a scratch-resistant surface. Sit down and write." }), [{ ...own, quote: "has a scratch-resistant surface" }], { primaryText: "Handmade from solid oak. Sit down." }, said);
+    expect(alone.draft.copy!.primaryText).toBe("It has a scratch-resistant surface. Sit down and write.");
+    expect(alone.record).toMatchObject({ rewritten: [], removed: [], doubts: [{ kind: "contradicts_photo" }] });
+  });
+
+  it("a doubt about the photo is settled by a rewrite that holds, and otherwise asks the merchant (D24)", () => {
+    const doubt = found("primaryText", "never needs any care", { kind: "contradicts_photo", certain: "no" });
+    expect(read(wrong, [doubt], { primaryText: "Handmade from solid oak. The surface is scratch-resistant." }).record).toMatchObject({ rewritten: [{ findings: [doubt] }], doubts: [] });
+    for (const rewrites of [{}, { primaryText: "Handmade from solid oak. The surface is waterproof." }] as Array<Record<string, string>>) {
+      const asked = read(wrong, [doubt], rewrites);
+      expect(asked.draft).toEqual(wrong);
+      expect(asked.record).toEqual({ rewritten: [], removed: [], doubts: [doubt] });
+    }
+    // When it is certain, the words go.
+    expect(read(wrong, [{ ...doubt, certain: "yes" }], {}).draft.copy!.primaryText).toBe("Handmade from solid oak.");
+  });
+
+  it("a mere doubt never costs the merchant the whole brief; a certain finding still can", () => {
+    const doubt = found("primaryText", "not in the line", { certain: "no" });
+    const kept = read(wrong, [doubt, found("headline", "built from")], {});
+    expect(kept.draft.copy).toMatchObject({ primaryText: wrong.copy!.primaryText, headline: TITLE });
+    expect(kept.record).toMatchObject({ removed: [{ field: "headline" }], doubts: [doubt] });
+    expect(applyRead(wrong, flaggedBy([{ ...doubt, certain: "yes" }], textsOf(wrong), RULES.evidence), [], RULES).result.usable).toBe(false);
   });
 });
 

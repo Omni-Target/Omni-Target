@@ -19,7 +19,7 @@ vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
       create: async (body: Record<string, unknown>, options: Record<string, unknown>) => {
         const reading = "findings" in (body as { output_config: { format: { schema: { properties: object } } } }).output_config.format.schema.properties;
         (reading ? model.reads : model.calls).push({ body, options });
-        const nothingFound = { type: "message", role: "assistant", content: [{ type: "text", text: '{"findings":[]}' }], stop_reason: "end_turn", usage: { input_tokens: 0, output_tokens: 0 } };
+        const nothingFound = { type: "message", role: "assistant", content: [{ type: "text", text: '{"findings":[],"rewrites":[]}' }], stop_reason: "end_turn", usage: { input_tokens: 0, output_tokens: 0 } };
         const next = reading ? model.read ?? nothingFound : model.script.shift();
         if (!next) throw new Error("no scripted answer");
         if (next instanceof Error) throw next;
@@ -202,7 +202,7 @@ describe("hooks recovery", () => {
   });
 
   it("the final read sees the hooks once: what it is certain of is left out and recorded, and without it nothing is saved", async () => {
-    model.read = text(JSON.stringify({ findings: [{ line: "hook_1.on_screen_text", quote: HOOKS[0].on_screen_text, kind: "customer_opinion", certain: "yes", why: "Nobody said this." }] }));
+    model.read = text(JSON.stringify({ findings: [{ line: "hook_1.on_screen_text", quote: HOOKS[0].on_screen_text, kind: "customer_opinion", certain: "yes", why: "Nobody said this." }], rewrites: [] }));
     expect((await recover([hooks(HOOKS)])).body.creative_hooks).toEqual(HOOKS.slice(1));
     expect(model.reads).toHaveLength(1);
     expect(save.mock.calls[0][4]).toMatchObject({ read: { removed: [{ field: "hook_1.on_screen_text" }], doubts: [] }, omitted: [{ field: "hook_1", what: "hook" }] });
