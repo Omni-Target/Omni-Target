@@ -1,0 +1,95 @@
+{
+  "kind": "phase6-before-and-after",
+  "created_on": "2026-12-29",
+  "note": "The 39 cases that all four runs share, scored again with one version of the checks. The baseline ran each synthetic case twice, as did Checks B and its repeat; the closing run ran each case once. flagged_by_scorer is the automatic scorer's count, not a reviewed count of wrong claims. No model was called.",
+  "runs": {
+    "task2-baseline-20261204": {
+      "checks": "eval-checks-v4",
+      "cases": 39,
+      "briefs": 66,
+      "accepted": "65/66 (98.5%)",
+      "flagged_by_scorer": "26/65 (40.0%)",
+      "curated": "7/65 (10.8%)",
+      "flags": {
+        "origin": 1,
+        "durability": 17,
+        "price": 5,
+        "composition": 16,
+        "certification_or_health": 6,
+        "environmental_or_ethical": 7
+      },
+      "em_dash": "31/65 (47.7%)",
+      "structure_ok": "59/65 (90.8%)",
+      "first_pass": "62/66 (93.9%)",
+      "p50_s": "23.5",
+      "p95_s": "35.5",
+      "usd_per_brief": "0.0301",
+      "all_input_tokens": {
+        "copy": 5470,
+        "targeting": 9237
+      }
+    },
+    "task6-validators-20261227": {
+      "checks": "eval-checks-v4",
+      "cases": 39,
+      "briefs": 66,
+      "accepted": "66/66 (100.0%)",
+      "flagged_by_scorer": "7/66 (10.6%)",
+      "curated": "5/66 (7.6%)",
+      "flags": {
+        "durability": 2,
+        "quantity": 1
+      },
+      "em_dash": "10/66 (15.2%)",
+      "structure_ok": "65/66 (98.5%)",
+      "first_pass": "24/66 (36.4%)",
+      "p50_s": "20.9",
+      "p95_s": "42.0",
+      "usd_per_brief": "0.0287",
+      "all_input_tokens": {
+        "copy": 6513,
+        "targeting": 6653
+      }
+    },
+    "task6-repeat-20261227": {
+      "checks": "eval-checks-v4",
+      "cases": 39,
+      "briefs": 66,
+      "accepted": "66/66 (100.0%)",
+      "flagged_by_scorer": "3/66 (4.5%)",
+      "curated": "1/66 (1.5%)",
+      "flags": {
+        "origin": 2
+      },
+      "em_dash": "18/66 (27.3%)",
+      "structure_ok": "64/66 (97.0%)",
+      "first_pass": "34/66 (51.5%)",
+      "p50_s": "22.8",
+      "p95_s": "41.5",
+      "usd_per_brief": "0.0280",
+      "all_input_tokens": {
+        "copy": 6714,
+        "targeting": 6791
+      }
+    },
+    "closeout-20261227": {
+      "checks": "eval-checks-v4",
+      "cases": 39,
+      "briefs": 39,
+      "accepted": "37/39 (94.9%)",
+      "flagged_by_scorer": "1/37 (2.7%)",
+      "curated": "1/37 (2.7%)",
+      "flags": {},
+      "em_dash": "0/37 (0.0%)",
+      "structure_ok": "36/37 (97.3%)",
+      "first_pass": "24/39 (61.5%)",
+      "p50_s": "29.4",
+      "p95_s": "53.1",
+      "usd_per_brief": "0.0354",
+      "all_input_tokens": {
+        "copy": 7017,
+        "targeting": 6923
+      }
+    }
+  }
+}

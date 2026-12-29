@@ -87,7 +87,7 @@ The hard limits are $25 per run, $150 for Phase 6, and each task's own allocatio
 
   They are kept in `.local/fixtures/`, which is gitignored and readable only by the owner. No order, customer or address data is ever selected.
 - **Everything else stays local.** Raw model outputs, attempt records, Promptfoo output, the journal and probe logs all stay in `.local/`, which is gitignored. Only aggregate numbers are committed.
-- **At evaluation closure (Phase 6 Task 12)**, delete `.local/`, keeping the journal until spending has been reconciled.
+- **At evaluation closure (Phase 6 Task 12)**, delete `.local/`, keeping the journal until spending has been reconciled. Done on 2026-12-29: only `.local/ledger/` is left. The final amounts are in `spend-ledger.json`, and the comparison of the first run with the last is in `results/before-and-after-20261229.json`.
 
 ## Check A: do the live answers keep the app's formats?
 

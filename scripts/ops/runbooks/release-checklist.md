@@ -18,10 +18,15 @@ production will need.
   verified on staging before the release.
 - **The Meta eligibility gate (product owner, 2026-12-27).** The production release does not start until the gate is
   approved, in place and verified on staging, with a clear way for a merchant to resolve a policy question. The active
-  ruleset expires on 7 March 2027. The migrations it needs (0070, 0070a, 0071 and 0072) have not been applied to staging yet.
+  ruleset expires on 7 March 2027. The migrations it needs (0070, 0070a, 0071 and 0072) have been on the staging database since
+  2026-12-27. Production gets them at the release.
+- **The quality of the generated ads (Phase 6).** Task 6 is QUALITY NOT READY: its last evaluation missed three targets.
+  Merchants see and can use an ad as soon as it is saved, so nobody reads it for them first. The production release does
+  not start until the product owner has accepted the checks that stand in for that reading
+  (`architecture/phase-6-ai-reliability.md`, "What is left before Phase 6 can close").
 - **Not needed for the release (product owner, 2026-12-27):** the attestation and invitation system (Phase 6, Task 7,
-  removed) and supporting documents (Task 8, deferred until after the Meta gate). They add no migration, storage or
-  malware scanner to this checklist (`architecture/phase-6-ai-reliability.md`, D15 and D16).
+  removed) and supporting documents (Task 8, not built). They add no migration, storage or malware scanner to this
+  checklist (`architecture/phase-6-ai-reliability.md`, D15 and D18).
 
 ## Environment variables
 
@@ -44,6 +49,8 @@ copy of staging's.
 | `META_RECOMMENDATION_ENABLED` | Phase 6.5 close-out | `POST /api/meta/recommendation` | Leave unset (off) until migration 0070 and its prerequisites are in place and the owner approves |
 | `SHOPIFY_TOKEN_REFRESH_DISABLED` | S1 | Stops token refresh on an environment sharing tokens | Unset in production |
 | `SHOPIFY_TEST_BILLING` | S0 (SEC-12) | Allows Shopify test charges to grant credits | Unset in production |
+| `CHROMIUM_PACK_URL` | Before the modernisation; found missing on staging in Phase 6 task 12 | Where the server gets Chromium to make a brief's PDF. Without it, "Download PDF" answers 500 and the page opens the print window instead | The address in `.env.example`; its version must match `@sparticuz/chromium-min` in `package.json`. Then download one brief as a PDF |
+| `ANTHROPIC_API_KEY` | Before the modernisation; models changed in Phase 6 (D21) | Writes and checks every brief | A production key with access to `claude-sonnet-5-6` and `claude-opus-5-6`. Opus 5.6 needs 30-day data retention on the account. Without either model every brief fails, uncharged |
 | `LOG_LEVEL` | Phase 1 task 1 | Structured logger level | Unset (`info`) |
 | `REDACTION_SUPPRESSION_KEY` | Phase 2 task 2 | Keys the digests that stop redacted customers and orders from being stored again (migration 0031) | Generate 32 random bytes, base64-encoded, and set it as sensitive in Vercel production and Trigger.dev Production. Keep a recovery copy with the key custodian. Never replace it without keeping the old key: digests made under a lost key can't be matched, and redacted data could return |
 | `TRIGGER_SECRET_KEY` | Phase 2 task 3 | Lets the app trigger Trigger.dev tasks. Locally it is the Development key (`tr_dev_…`) in `.env.local` | The Trigger.dev project's Production secret key (`tr_prod_…`), set in Vercel production only |
@@ -84,6 +91,13 @@ copy of staging's.
     - a new brief's locations, channels and Meta interests come from its product's recorded assessment, and the AI no longer suggests any;
     - a product that is not ready to advertise has its budget amounts held;
     - briefs saved before the release keep the AI suggestions they stored, labelled as such.
+- Phase 6 (AI reliability) adds five migrations. Apply all migrations in number order, each **before** the code of the release:
+  - **0065** adds the record of every model call. Without it, each record fails to save and only a log line says so.
+  - **0066** adds the evidence packages. Without it every new brief fails, uncharged. Its down migration deletes the stored packages, so once any exist, roll back only with a verified backup. Afterwards refresh each shop's context, so that discounts carry their scope.
+  - **0073** adds the brand voice. Without it every new brief fails, uncharged. Its down migration deletes the saved settings.
+  - **0074** allows the final reader's step in the usage log.
+  - **0075** widens two checks on `product_assessments` and adds an optional tax rate. Without it, the assessment of a product with unknown costs or an expected loss cannot be saved.
+  - The Meta gate's own migrations (0070 to 0072) come between them. See `architecture/phase-6.5-policy.md`. Once a gated brief exists, 0072 cannot be taken back.
 - Phase 6.5 (advertising policy): **0069** moves the five ruleset lifecycle functions from `service_role` to the `policy_operator` role (PR 1, decision D1). After it, the application's service-role key can't change a policy ruleset. Production needs all of the following:
   - **Apply 0069 after 0067 and 0068,** with the hardened runner: `node supabase/migrate.mjs up --only 0069` (verified TLS against the pinned roots since PR 0), under the release's own authorisation.
   - **Checks before applying:** the target's identity, the latest migration 0068, no `policy_operator` role, exactly `postgres=X` and `service_role=X` on each of the five functions, and no CREATE for PUBLIC on schema `public` (0069 refuses it). Save a snapshot of the function permissions and role memberships.

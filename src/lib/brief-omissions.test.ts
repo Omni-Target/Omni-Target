@@ -33,14 +33,14 @@ describe("what a brief left out, in the merchant's words", () => {
   it("says that a hook is missing, and which hook changed, by the number the brief shows", () => {
     expect(lines([omitted("hook_1", "hook", [["best seller", "demand"]], { angle: "Material / Craftsmanship" }), omitted("hook_3.visual_cue", "sentences", [["BPA-free", "safety"]], { angle: "Identity / Status" })])).toEqual([
       "One creative hook, which said “best seller”. Ads from Omnitarget do not mention popularity, scarcity or customer opinions.",
-      "“BPA-free” in the visual direction of hook 2. An ad needs a supporting document to say this, and Omnitarget cannot take one yet.",
+      "“BPA-free” in the visual direction of hook 2. An ad needs a supporting document to say this, and Omnitarget does not collect documents.",
     ]);
     const repeated = (field: string) => ({ field, what: "hook", ruleIds: ["hook_repeated"], claims: [] });
     expect(lines([repeated("hook_2"), repeated("hook_3")])).toEqual(["Two creative hooks. It repeated another hook."]);
   });
 
   it("explains once that the product's name can hold a word that the ad leaves out", () => {
-    const line = "Your product's name includes “Organic”. An ad needs a supporting document to say this, and Omnitarget cannot take one yet. The ad describes the product without it. The name in your store has not changed.";
+    const line = "Your product's name includes “Organic”. An ad needs a supporting document to say this, and Omnitarget does not collect documents. The ad describes the product without it. The name in your store has not changed.";
     const inBrief = [omitted("primaryText", "title_words", [["organic", "environmental"]]), omitted("description", "sentences", [["organic", "environmental"]])];
     expect(lines(inBrief, [ORGANIC], "Organic Cotton Tee")).toEqual([line]);
     // The model left it out by itself: the merchant still reads why.
@@ -48,7 +48,7 @@ describe("what a brief left out, in the merchant's words", () => {
     expect(lines([omitted("headline", "replaced_by_neutral", [["Organic", "environmental"]])], [ORGANIC], "Organic Cotton Tee")[0]).toContain("The ad describes the product without it, in the headline too.");
     // A field that went whole because of the word is still named, and so is another claim.
     expect(lines([omitted("description", "field", [["organic", "environmental"], ["softest", "unclassified"]])], [ORGANIC], "Organic Cotton Tee").slice(1)).toEqual([
-      "The description, which said “organic”. An ad needs a supporting document to say this, and Omnitarget cannot take one yet.",
+      "The description, which said “organic”. An ad needs a supporting document to say this, and Omnitarget does not collect documents.",
       "The description, which said “softest”. Ads from Omnitarget do not claim proof, or to be the best.",
     ]);
   });

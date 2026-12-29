@@ -59,9 +59,9 @@ const NONE: readonly EvidenceRoute[] = [];
 
 export const CLAIM_CATEGORIES: Readonly<Record<ClaimCategory, CategoryRule>> = Object.freeze({
   safety: { routes: NONE, strictness: 0, needs: "Safety claims are not available in generated copy, in any words: they need confirmation from the body that issued the rating." },
-  health: { routes: NONE, strictness: 1, needs: "Health claims need an identifiable study, issuing body or registration, which Omnitarget cannot accept yet." },
-  certification: { routes: NONE, strictness: 2, needs: "Certifications, approvals and testing, by anyone and in any words, need a document, which Omnitarget cannot accept yet." },
-  environmental: { routes: NONE, strictness: 3, needs: "Environmental and ethical claims need a supporting document, which Omnitarget cannot accept yet." },
+  health: { routes: NONE, strictness: 1, needs: "Health claims need an identifiable study, issuing body or registration, which Omnitarget does not collect." },
+  certification: { routes: NONE, strictness: 2, needs: "Certifications, approvals and testing, by anyone and in any words, need a document, which Omnitarget does not collect." },
+  environmental: { routes: NONE, strictness: 3, needs: "Environmental and ethical claims need a supporting document, which Omnitarget does not collect." },
   demand: { routes: NONE, strictness: 4, needs: "Demand, scarcity and what other people choose, use or think are never allowed, in any words." },
   unclassified: { routes: NONE, strictness: 5, needs: "Claims of proof, universal fit or being the best are not allowed." },
   price: { routes: NONE, strictness: 6, needs: "Amounts of money are not allowed here: prices change after the ad is published, and planning figures are internal." },

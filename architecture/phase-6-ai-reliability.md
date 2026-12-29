@@ -6,18 +6,18 @@
 - **Scope of the approval:** the audit and plan task only. Implementation tasks 2–12 each need their own authorisation.
 - **Defaults marked [P]:** approved in principle with revision 4. Each one is confirmed, with evidence, in the PR of the task that uses it.
 
-**Where the tasks stand (2026-12-28).** Merged and deployed to staging is not the same as released to production; nothing here is in production.
+**Where the tasks stand (2026-12-29).** Merged and deployed to staging is not the same as released to production; nothing here is in production.
 
 | Task | State |
 |---|---|
 | 2–5 | Merged into `staging` and deployed there. Live result for Task 5: Check A in "Live checks A and B" |
-| 6: claim validators | **QUALITY NOT READY.** Implemented on staging, but not ready for merchant-facing use or production. It has missed the same two live criteria three times: in Check B, in the repeat, and in the closing evaluation, which ran on claim rules version 4. A person reads every generated ad before it is used. No further tuning is approved |
+| 6: claim validators | **QUALITY NOT READY.** Implemented on staging, but not ready for merchant-facing use or production. It has missed the same two live criteria three times: in Check B, in the repeat, and in the closing evaluation, which ran on claim rules version 4. Nobody but the merchant reads an ad: it is in their dashboard, ready to use, as soon as it is saved (product owner, 2026-12-29). So a person's reading cannot be the safeguard. No further tuning is approved |
 | 7: attestation and invitations | **Removed from scope** (D15). Its specification stays below as history |
 | 8: supporting documents | **Not part of the closure.** Its boundary is the merchant's own attestation: nothing is collected, inspected or verified (D18, which replaces D16) |
 | 9: brand voice | On staging since 2026-12-27: PR #137 merged as `770917e`, with migration 0073 applied just before. Its four live cases passed |
 | 10: rendering fidelity and prompt size | **Complete.** PR #125 merged as `ec2a9f5` on 2026-12-27; post-merge CI passed and it was deployed to the staging site |
 | 11: the closing evaluation | **Run once, on 2026-12-27; three targets missed** (see "The closing evaluation (Task 11)"). An AI-assisted rating shows no meaningful improvement. **Both human ratings are in** (D19: blind choices in a model comparison). No clear preference by the fixed rule, and a lean towards today's model |
-| 12: verification and closure | Outstanding (see "What is left before Phase 6 can close"). **Phase 6 is open** |
+| 12: verification and closure | **Checks done on 2026-12-29** (see "Verification and closure (Task 12)"). Three things are open: the provider's bill, the PDF download on staging, and the product owner's decision on the missed targets. **Phase 6 is open** |
 
 Phase 5 closed on 2026-12-02 (staging `614a3f7`). The Phase 5 defaults review is a release gate (`fecf105`). This document audits how a brief's copy, hooks and targeting text are produced and checked today, and sets out the Phase 6 work.
 
@@ -2512,14 +2512,98 @@ By product, the final version scored higher on 9, the earlier version on 6, and 
 | `tsc --noEmit`; ESLint on the changed files | Clean |
 | `pnpm build`, full unit and database suites | Left to CI on the pull request |
 
+#### Verification and closure (Task 12, 2026-12-29)
+
+**Result: the phase works as designed on staging, with one fault found (the PDF download) and the quality targets still missed.** The checks ran on staging at `5918f10`, with the database at migration 0075. No model was called, no credit was used and no brief was written.
+
+| Check | Result |
+|---|---|
+| Full suites, in CI on exactly `5918f10` (run 52417590693) | Unit: 4,059 passed, 4 skipped. Database: 576 passed, 1 skipped. Types, lint, build, the scorer without a network and the migrations on a fresh database all passed |
+| Live check on both staging shops (`src/modules/briefs/phase6.live.test.ts`; read only, no model) | Passed on both: 12 products and every saved Phase 6 brief of each shop (7 and 5) |
+| The brief journey in a browser, on the `omni-dev` test account, up to the paid step | Passed, except **"Download PDF"** |
+| Records and credits | 26 model-call records, none with a missing field, the slowest call 35.1 s. 12 briefs, 12 receipts, 12 credits |
+| Nothing from tasks 7 and 8 is offered or promised | None on any page, in a brief or in the checklist. Four texts said a document cannot be accepted "yet"; they now say that Omnitarget does not collect documents |
+| Local evaluation data | Deleted. The spending journal stays until the bill is confirmed |
+
+**The fault: "Download PDF" fails on staging.** The server answers 500, and the page falls back to the browser's print window. The PDF needs a copy of Chromium, whose address is in `CHROMIUM_PACK_URL`. The staging project does not have that variable. Run locally, the same code fails without it and makes a correct 7-page PDF with it. The variable was missing from the release checklist too, and is there now. Setting it on staging needs the product owner's approval.
+
+**Not covered:**
+
+- No brief has been written on the current code. The last one (2026-12-28) came before the reader saw photos (D23) and before the merchant's answer about a photo (D24), so both have run in tests only, not in the app.
+- `omni-beta`'s journey in the browser was the product owner's own seven briefs of 2026-12-27. It was not repeated.
+- The test stores are behind a password, so only "Learn More" was ever offered there. "Shop Now" and "Get Offer" rest on tests.
+
+##### Before and after
+
+The same 39 cases, scored again with the same version of the checks (`evals/brief/results/before-and-after-20261229.json`). "Before" is the code of 2026-12-04, before any Phase 6 change to the prompts or the checks.
+
+| | Before (`2a8d319`) | Check B | Check B, repeated | Closing evaluation (`4e77541`) |
+|---|---|---|---|---|
+| Briefs | 66 | 66 | 66 | 39 |
+| Usable | 98.5% | 100% | 100% | 94.9% |
+| Flagged by the scorer for an unsupported claim | 40.0% | 10.6% | 4.5% | 2.7% |
+| Structure within the limits | 90.8% | 98.5% | 97.0% | 97.3% |
+| With an em-dash | 47.7% | 15.2% | 27.3% | 0% |
+| Accepted without a correction | 93.9% | 36.4% | 51.5% | 61.5% |
+| Input of a targeting call, tokens | 9,237 | 6,653 | 6,791 | 6,923 |
+| Time, median and 95th percentile | 23.5 s, 35.5 s | 20.9 s, 42.0 s | 22.8 s, 41.5 s | 29.4 s, 53.1 s |
+| Cost of a brief | $0.030 | $0.029 | $0.028 | $0.035 |
+
+- **The scorer is not a reviewer.** It counts words that look like an unsupported claim: some flags are wrong, and it misses claims said in other words. The reviewed results are in the sections above.
+- **The two unusable briefs of the closing evaluation** are the lost connection described there.
+- **Fewer drafts pass first time** because the checks are stricter. "Before" had almost none.
+- **These figures are for `claude-sonnet-5`.** Since D21 the app writes with Sonnet 5.6 and Opus 5.6 reads the result, at about 7.2 cents a brief. That pair has been tried on 11 real products and 36 finished ads, not on these cases.
+
+##### The acceptance criteria
+
+| | Criterion | Result |
+|---|---|---|
+| 1 | Product identity | Met. Another workspace's product does not exist for the caller, and its brief's PDF is refused |
+| 2 | Evidence package | Met. All 24 products gave the same package twice, and all 12 stored packages are intact |
+| 3 | Every factual claim has evidence | **Partly met.** Every claim the rules recognise has evidence of an allowed kind. Claims made by suggestion can still get through (the missed targets) |
+| 4 | Provenance | Met. Nothing is called verified |
+| 5 | Category rules | **Partly met,** for the same reason: one ad in the closing evaluation suggested help with sleep |
+| 6 | No attestation or upload offered | Met |
+| 7 | Structure and counting | Met |
+| 8 | CTAs | Met |
+| 9 | Brand voice | Met. The four briefs with an em-dash were written before the brand voice existed |
+| 10 | Rendering and prompt size | Met in the preview and in a PDF made locally. **The download on staging fails** (above) |
+| 11 | No AI for deterministic work | Met |
+| 12 | Model configuration and records | Met |
+| 13 | Routing | **Changed by the product owner** (D19 to D21): the 30 paired cases were set aside, and a model now reads the finished ad. It points at lines, and code decides |
+| 14 | Bounded execution | Met |
+| 15 | Spend | $14.42 of $150, and at most $2.03 in one run. **The comparison with the bill is open** |
+| 16 | Containment | Met for the evaluation runs. The photo test of D23 ($0.21) used the spend guard but ran on the operator's machine, outside the container. No order or customer data was used |
+| 17 | Phase 4 and 5 invariants | Their tests pass. D22 changed on purpose which verdicts allow a brief |
+
+##### Spending
+
+`evals/brief/spend-ledger.json` holds the final amounts: 1,085 calls and $14.416856. The provider's bill should come to about **$14.86**, because it also has the app's own briefs on staging ($0.64) and should not have three calls that never connected ($0.20).
+
+| Day (UTC) | Model | Expected on the bill |
+|---|---|---|
+| 2026-12-04 | Sonnet 5 | $2.03 (confirmed on 2026-12-05) |
+| 2026-12-16 | Sonnet 5 | $0.15 |
+| 2026-12-27 | Sonnet 5 | $8.52 |
+| 2026-12-28 | Opus 5.6 | $2.56 |
+| 2026-12-28 | Sonnet 5 | $0.86 |
+| 2026-12-28 | Sonnet 5.6 | $0.74 |
+
+A gap above 10% stops further runs (D12). Only the product owner can read the bill.
+
 #### What is left before Phase 6 can close
 
-Done: migration 0073 and PR #137 on staging, the closing evaluation with its manual reading, and both human ratings (D19). Outstanding:
+Done: migration 0073 and PR #137 on staging, the closing evaluation with its manual reading, both human ratings (D19), and Task 12's checks. The first gated brief was written on 2026-12-28: one test credit on `omni-dev`, three model calls, $0.0599, 30.6 seconds. Migration 0072 can no longer be taken back. Its ad had one untrue sentence, and its readiness was too kind (D23).
 
-1. **The first gated brief on staging: done on 2026-12-28.** One test credit on `omni-dev`, three model calls, $0.0599, 30.6 seconds. Migration 0072 can no longer be taken back. Its ad had one untrue sentence, and its readiness was too kind (D23).
-2. **Task 12:** the brief journey in a browser, the reconciliation of spending with the provider's console, the deletion of the local evaluation data, and the completion report.
+Outstanding, all three with the product owner:
 
-The missed targets are recorded as they are, and the product owner decides whether Phase 6 closes with them as a known limit. D19 changed what the two human ratings are; nothing above is waived. No further tuning, evaluation or spending follows from these results without the product owner's approval.
+1. **The bill:** the provider's amounts for the days in "Spending", to compare with ours.
+2. **The PDF download:** approval to set `CHROMIUM_PACK_URL` on the staging project and deploy again.
+3. **The missed targets:** they are recorded as they are, and the product owner decides whether Phase 6 closes with them as a known limit. That decision cannot rest on a person reading every ad, because in production nobody does. What stands between a wrong line and the merchant is the claim rules, the final read (D21, D23) and the merchant's answer about the photo (D24). A line the reader only doubts for any other reason stays in the ad, and the merchant is not told. The closing evaluation ran before the final read existed, so how many wrong lines get through today has not been measured.
+
+One more brief on the current code is recommended, not required: it would show the photo and the merchant's answer working in the app. It needs its own approval (one test credit, about 7 cents).
+
+D19 changed what the two human ratings are; nothing above is waived. No further tuning, evaluation or spending follows from these results without the product owner's approval.
 
 ## Approval record
 
@@ -2596,6 +2680,8 @@ The missed targets are recorded as they are, and the product owner decides wheth
 - **2026-12-28, later:** the product owner asked for a model comparison on real products, after a quote of roughly $1.50 that was kept as its limit, and decided that the blind choices made in it by the product owner and the CEO count as the two human ratings (D19). Both sets came in the same day.
 - **2026-12-28, later still:** the product owner and the CEO chose accuracy first and Opus with its reasoning on (D20). The product owner then asked for the cost of a brief to come down.
 - **2026-12-28, after the test on 11 real products:** the product owner chose Sonnet 5.6 for writing and Opus 5.6 as the reader of every finished ad (D21). The reader's test on 36 finished ads cost $0.85.
+- **2026-12-29:** the product owner told Task 12 to proceed. Its checks ran without a model call, a credit or a change to staging's settings. Nothing in it closes the phase.
+- **2026-12-29:** the product owner pointed out that merchants see and can use an ad at once, so no person can read every ad first. The status of Task 6 and the release checklist no longer say so.
 - **The first approval (2026-12-03) covers Task 1, the audit and plan, only.** Implementation tasks 2–12 each need their own authorisation. The staging-only and production restrictions remain binding.
 
 ## Possible future extension: other model providers (not Phase 6)
@@ -2617,6 +2703,8 @@ The configuration module and the harness make such an evaluation possible withou
   - `0073_brand_voice` (Task 9): additive (one table, two functions, one trigger). Apply it **before** the code: the brief route and the settings page read the table, so without it every new brief fails with the generic 500, before any model call or charge. The code before it ignores the table. Its down migration deletes the saved settings and nothing else.
   - `0074_final_read_step` (D21): one more allowed step in the usage log. Apply it **before** the code.
   - `0075_recommendations_every_stage` (D22): replaces two checks on `product_assessments` with wider ones, and adds one optional merchant input (`price_tax_rate`). No row changes. Apply it **before** the code: without it, the assessment of a product with unknown costs, or with an expected loss, cannot be saved. The code before it works with it. Its down migration keeps the recorded assessments and deletes saved tax rates.
-- No new production environment variables, private storage prefix or malware scanner for Phase 6: those belonged to Task 8, which is deferred (D16).
+- **One environment variable that was never listed:** `CHROMIUM_PACK_URL`. Without it "Download PDF" fails. It predates Phase 6; Task 12 found it. No private storage prefix or malware scanner: those belonged to Task 8 (D18).
+- **The production Anthropic key** must have access to `claude-sonnet-5-6` and `claude-opus-5-6`. Opus 5.6 needs the account's 30-day data retention. Without either model every brief fails, uncharged.
+- **Task 6 is QUALITY NOT READY.** Merchant-facing use needs the product owner's decision on that first.
 - **The Meta eligibility gate must be in place before the production release.** The active ruleset expires on 7 March 2027.
 - Promptfoo and the evaluation containers are dev-only.
