@@ -4,11 +4,12 @@ import * as React from "react";
 import Link from "next/link";
 import { PageContainer } from "@/components/layout/page-container";
 import { BuyerField, Key, SaleBar } from "@/components/products/drawings";
+import { Shield } from "@/components/meta/shield";
 import { SavedAdCard } from "@/components/studio/review";
 import { usePageTour } from "@/components/tour/tour";
 import { Button } from "@/components/ui/button";
 import { HelpTip, type TipName } from "@/components/ui/help-tip";
-import { Glyph, Icon } from "@/components/ui/icon";
+import { Icon } from "@/components/ui/icon";
 import { Bone, Chip, linkClass, ProductPicture, TextLink } from "@/components/ui/page-parts";
 import type { CheckLook } from "@/lib/readiness-words";
 import { type FullBrief, fullBriefText, type Said, shopLines } from "@/lib/full-brief";
@@ -209,7 +210,7 @@ function Checks({ checks }: { checks: FullBrief["checks"] }) {
   return (
     <Section id="checks" title="Checks and limits">
       <ul className="grid gap-3 @4xl/article:grid-cols-2">{shopLines(checks.shop).map((line) => <li key={line.title} className={cn("flex items-start gap-3.5 rounded-2xl px-5 py-4", LOOKS[line.look].box)}><Icon name={LOOKS[line.look].icon} size={22} className={cn("mt-0.5 shrink-0", LOOKS[line.look].text)} /><div className="flex flex-col gap-0.5"><h3 className="type-tl">{line.title}</h3>{line.text && <p className="type-bl">{line.text}</p>}</div></li>)}</ul>
-      <div className="flex items-start gap-4 py-2"><Glyph name={checks.meta.look === "open" ? "gate/open" : checks.meta.look === "conditions" ? "gate/conditions" : "gate/unchecked"} size={44} /><div className="flex flex-col gap-0.5"><h3 className="type-tl">{checks.meta.title}</h3><p className="max-w-[46rem] type-bl text-slate">{checks.meta.text}</p></div></div>
+      <div className="flex items-start gap-4 py-2"><Shield state={checks.meta.look === "unknown" ? "unchecked" : checks.meta.look} className="size-11" /><div className="flex flex-col gap-0.5"><h3 className="type-tl">{checks.meta.title}</h3><p className="max-w-[46rem] type-bl text-slate">{checks.meta.text}</p></div></div>
       <Rows>
         {checks.points.length > 0 && <Row name="Points to look at"><Bullets items={checks.points} /></Row>}
         {checks.leftOut.length > 0 && <Row name="Left out of this ad"><Bullets items={checks.leftOut} /></Row>}

@@ -88,7 +88,7 @@ function Balance({ balance: { credits, isUnlimited, unlimitedUntil, isLoading, i
 
 const USES: Array<{ icon: IconName; title: string; cost: string; spends?: true }> = [
   { icon: "pen-line", title: "A brief, when it is saved", cost: "1 credit", spends: true }, { icon: "repeat", title: "Three more versions of it", cost: "Free" },
-  { icon: "gate", title: "Checking Meta’s rules", cost: "Free" }, { icon: "download", title: "Reading, copying, the PDF", cost: "Free" },
+  { icon: "shield", title: "Checking Meta’s rules", cost: "Free" }, { icon: "download", title: "Reading, copying, the PDF", cost: "Free" },
 ];
 const Uses = () => (
   <section data-tour="uses" className="flex flex-col gap-4">

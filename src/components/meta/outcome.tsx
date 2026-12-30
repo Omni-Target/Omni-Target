@@ -39,8 +39,8 @@ export function Conditions({ check }: { check: MetaEligibility }) {
   if (!check.required.length && !check.conditions.length && !check.unchecked.length && !check.pictures.length) return null;
   return (
     <div className="flex flex-col gap-5">
-      <Lines title="What Meta asks for" lines={check.required} icon="key" />
-      <Lines title="Conditions" lines={check.conditions} icon="users" />
+      <Lines title="What Meta asks for" lines={check.required} icon="text" />
+      <Lines title="Conditions" lines={check.conditions} icon="shield" />
       <Lines title="Check these yourself before you use the brief" lines={check.unchecked.map((rule) => rule.text)} icon="eye" />
       <Lines title="Your photo or video, which we don’t check" lines={check.pictures} icon="image" />
     </div>

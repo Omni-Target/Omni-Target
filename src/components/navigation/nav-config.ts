@@ -14,7 +14,7 @@ export interface Place {
 const PLACES: Place[] = [
   { label: "Home", short: "Home", href: "/dashboard", icon: "house" },
   { label: "Products", short: "Products", href: "/products", icon: "package" },
-  { label: "Meta rules", short: "Rules", href: "/meta-rules", icon: "gate", meta: true },
+  { label: "Meta rules", short: "Rules", href: "/meta-rules", icon: "shield", meta: true },
   { label: "Brief Studio", short: "Studio", href: "/campaigns", icon: "pen-line" },
   { label: "Saved briefs", short: "Saved", href: "/briefs", icon: "files" },
 ];

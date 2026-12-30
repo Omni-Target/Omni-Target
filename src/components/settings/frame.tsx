@@ -13,7 +13,7 @@ export const PARTS: Array<{ name: string; href: string; icon: IconName }> = [
   { name: "Costs", href: "/settings/costs", icon: "coins" },
   { name: "Advertising limits", href: "/settings/limits", icon: "target" },
   { name: "Brand voice", href: "/settings/voice", icon: "pencil" },
-  { name: "Customer data", href: "/settings/customer-data", icon: "shield" },
+  { name: "Customer data", href: "/settings/customer-data", icon: "lock" },
   { name: "Account", href: "/settings/account", icon: "user" },
 ];
 

@@ -35,7 +35,7 @@ export function CustomerDataPart({ requests }: { requests: CustomerDataRequest[]
   return (
     <div className="flex flex-col gap-6">
       <PartTitle title="Customer data requests" lead={`When a buyer asks your shop for their data, Shopify passes the request on to us.${requests.length ? " We keep the file for 30 days." : ""}`} />
-      {!requests.length ? <Empty icon="shield" title="No requests" text="You’ll find its file here when one arrives." /> : (
+      {!requests.length ? <Empty icon="lock" title="No requests" text="You’ll find its file here when one arrives." /> : (
         <ul className="flex flex-col divide-y divide-hair border-y border-hair">
           {requests.map((request) => {
             const status = STATUS[request.status];

@@ -4,7 +4,7 @@ import * as React from "react";
 import { CheckProblem, Findings } from "@/components/meta/findings";
 import { RuleLinks } from "@/components/meta/outcome";
 import { gateOf, type Step, stepsOf } from "@/components/meta/outcomes";
-import { GateScene } from "@/components/meta/scene";
+import { CheckedProduct } from "@/components/meta/scene";
 import { Freshness } from "@/components/shop-reading/freshness";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -35,7 +35,7 @@ export function MetaStage({ product, shop, onWrite, onAnother }: { product: Stor
   };
   return (
     <div className="flex flex-1 flex-col gap-7 @2xl/stage:flex-row @2xl/stage:items-start @2xl/stage:gap-8 @4xl/stage:gap-12">
-      <GateScene state={data ? gateOf(data) : "unavailable"} name={product.name} picture={product.image_url} className="h-[17rem] w-full max-w-[26rem] @2xl/stage:sticky @2xl/stage:top-0 @2xl/stage:h-80 @2xl/stage:w-[32%] @4xl/stage:h-[min(32rem,60dvh)] @4xl/stage:w-[42%] @4xl/stage:max-w-none" />
+      <CheckedProduct state={data ? gateOf(data) : "unavailable"} name={product.name} picture={product.image_url} className="h-[17rem] w-full max-w-[26rem] @2xl/stage:sticky @2xl/stage:top-0 @2xl/stage:h-80 @2xl/stage:w-[32%] @4xl/stage:h-[min(32rem,60dvh)] @4xl/stage:w-[42%] @4xl/stage:max-w-none" />
       <div aria-busy={check.busy} className="flex min-w-0 flex-1 flex-col gap-6">
         <Freshness fresh={fresh} quiet />
         <div className="flex flex-col gap-2">

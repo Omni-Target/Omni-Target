@@ -25,7 +25,7 @@ export const TOURS = {
   meta: { ask: "First time here?", lead: "You can check one product here, or your whole shop.", stops: [
     { title: "One product", text: "Pick a product and we’ll compare it with the Meta rules we know.", at: "one" },
     { title: "Your whole shop", text: "We’ll take the products that bring in new people and check them five at a time.", at: "shop" },
-    { title: "Read the barrier", text: "If the barrier is up, we found no rule against the product. If it’s down, Meta doesn’t allow it. This is our check, not Meta’s approval.", at: "outcomes" },
+    { title: "Read the shield", text: "A tick means we found no rule against the product. A cross means Meta doesn’t allow it. This is our check, not Meta’s approval.", at: "outcomes" },
   ] },
   studio: { ask: "First time in the studio?", lead: "You choose a product, check the facts, and watch us write the ad.", stops: [
     { title: "Your request, in one sentence", text: "Tap any underlined part to change it. The dashed parts are our suggestions.", at: "sentence" },

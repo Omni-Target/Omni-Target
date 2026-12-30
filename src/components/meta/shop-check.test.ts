@@ -62,7 +62,7 @@ describe("the rounds of a check", () => {
 });
 
 describe("the eleven outcomes", () => {
-  it("only the two that let a brief be written offer one, and only one of them opens the barrier fully", () => {
+  it("only the two that let a brief be written offer one, and only one of them has a tick", () => {
     expect(META_OUTCOMES.filter((outcome) => stepsOf({ outcome, detail: null }).includes("write"))).toEqual(["allowed", "allowed_with_limits"]);
     expect(META_OUTCOMES.filter((outcome) => gateOf({ outcome, detail: null }) === "open")).toEqual(["allowed"]);
   });

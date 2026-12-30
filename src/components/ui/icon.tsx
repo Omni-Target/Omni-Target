@@ -1,7 +1,8 @@
 import * as React from "react";
+import { SHIELD } from "@/lib/shield";
 
 /**
- * The approved Phase 7 drawings (Claude Design, file 00): 24 px line icons, 32 px glyphs for Meta's gate and a product's role, and
+ * The approved Phase 7 drawings (Claude Design, file 00): 24 px line icons, 32 px glyphs for a product's role, and
  * the goal and empty-shelf pictures. Icons take the colour of the text they stand in; the others carry the brand's own colours.
  * They are decoration unless a label is given: the words beside them say the same.
  */
@@ -64,9 +65,8 @@ const ICONS = {
   "tag": <><path d="M3.5 11.5v-7a1 1 0 0 1 1-1h7l9 9a1.5 1.5 0 0 1 0 2l-6 6a1.5 1.5 0 0 1-2 0z"/><path d="M8 8v.01"/></>,
   "target": <><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><path d="M12 12v.01"/></>,
   "bars": <><path d="M5 20v-8M12 20V5M19 20v-5"/></>,
-  "shield": <><path d="M12 3l7.5 2.8v5.7c0 4.6-3.2 7.6-7.5 9.5-4.3-1.9-7.5-4.9-7.5-9.5V5.8z"/></>,
+  "shield": <><path d={SHIELD} /></>,
   "arch": <><path d="M5.5 20.5V11a6.5 6.5 0 0 1 13 0v9.5M3 20.5h18"/><path d="M12 17v.01"/></>,
-  "gate": <><path d="M5 21V8M3 21h4M5 9l15-4.5M12 7v0"/><circle cx="5" cy="9" r="1.5"/></>,
   "sort": <><path d="M7 5v14M4 16l3 3 3-3M17 19V5M14 8l3-3 3 3"/></>,
   "book": <><path d="M12 6.5C10 5 7 4.5 3.5 5v13.5c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5V20"/></>,
   "shop": <><path d="M4 9.5V20h16V9.5M3 9.5L5 4h14l2 5.5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M10 20v-5h4v5"/></>,
@@ -85,12 +85,6 @@ export function Icon({ name, size = 20, strokeWidth = 2, className }: { name: Ic
 }
 
 const GLYPHS = {
-  "gate/open": <><path d="M7 28V13M3 28h8" stroke="#080A12" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><circle cx="7" cy="13" r="2.4" fill="#080A12"/><path d="M7 13L20 3.5M17 28h12" stroke="#080A12" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></>,
-  "gate/conditions": <><path d="M7 28V13M3 28h8" stroke="#080A12" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><circle cx="7" cy="13" r="2.4" fill="#080A12"/><path d="M7 13L25 5M19 8v5M17 28h12" stroke="#080A12" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><rect x="15.5" y="13" width="7" height="7" rx="1.5" stroke="#080A12" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></>,
-  "gate/question": <><path d="M7 28V13M3 28h8" stroke="#080A12" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><circle cx="7" cy="13" r="2.4" fill="#080A12"/><path d="M7 13h4M25 13h4M17 28h12" stroke="#080A12" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M15 10.2a3 3 0 1 1 4.3 2.7c-.9.5-1.3 1-1.3 2" stroke="#080A12" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><circle cx="18" cy="18.6" r="1.3" fill="#080A12"/></>,
-  "gate/closed": <><path d="M7 28V13M3 28h8" stroke="#080A12" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><circle cx="7" cy="13" r="2.4" fill="#080A12"/><path d="M7 13h22M29 13v15M25 28h4M13.5 10v6M18.5 10v6M23.5 10v6" stroke="#080A12" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></>,
-  "gate/unchecked": <><path d="M7 28V13M3 28h8" stroke="#080A12" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><circle cx="7" cy="13" r="2.4" fill="#080A12"/><path d="M12 13h2M17 13h2M22 13h2M27 13h1M17 28h12" stroke="#080A12" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></>,
-  "gate/unavailable": <><path d="M7 28V13M3 28h8" stroke="#080A12" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><circle cx="7" cy="13" r="2.4" fill="#080A12"/><path d="M7 13h5M24 13h5M15.5 10.5l5 5M20.5 10.5l-5 5M17 28h12" stroke="#080A12" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></>,
   "role/gateway": <><path d="M7 28V14a9 9 0 0 1 18 0v14M3 28h26" stroke="#080A12" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><circle cx="16" cy="22" r="3.2" fill="#080A12"/></>,
   "role/both": <><path d="M7 28V14a9 9 0 0 1 18 0v14M3 28h26" stroke="#080A12" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><circle cx="12.6" cy="22.5" r="2.5" fill="#080A12"/><circle cx="19.6" cy="22.5" r="2.5" fill="#080A12"/></>,
   "role/repeat": <><path d="M26.5 12A11 11 0 1 0 27 18.5M27 5v7h-7" stroke="#080A12" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><circle cx="16" cy="16" r="3.2" fill="#080A12"/></>,

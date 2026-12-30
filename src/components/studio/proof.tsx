@@ -4,7 +4,7 @@ import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { fetchMetaCheck, metaCheckKey, type MetaCheckResult } from "@/components/campaigns/use-meta-check";
 import { Part } from "@/components/briefs/parts";
-import { Gate, type GateState } from "@/components/meta/gate";
+import { type GateState, Shield } from "@/components/meta/shield";
 import { gateOf } from "@/components/meta/outcomes";
 import { BuyerField, CheckMarks, Key, partsOfSale } from "@/components/products/drawings";
 import { firstBuyersOf, roleWords } from "@/components/products/product-view";
@@ -23,7 +23,7 @@ export interface Answer {
   key: "buyers" | "earns" | "shop" | "meta";
   ask: string;
   tip: TipName;
-  mark: { icon: IconName; colour?: string } | { glyph: GlyphName };
+  mark: { icon: IconName; colour?: string } | { glyph: GlyphName } | { shield: GateState };
   /** For a strip or a row, where there is little room. */
   short: string;
   /** The answer in a sentence or two. */
@@ -90,14 +90,11 @@ function shopAnswer({ data, isLoading }: CheckQuery): Answer {
   };
 }
 
-const META: Record<GateState, { glyph: GlyphName; short: string }> = {
-  open: { glyph: "gate/open", short: "No rule found" }, conditions: { glyph: "gate/conditions", short: "With conditions" }, question: { glyph: "gate/question", short: "One question" },
-  closed: { glyph: "gate/closed", short: "Not allowed" }, unchecked: { glyph: "gate/unchecked", short: "Not checked yet" }, unavailable: { glyph: "gate/unavailable", short: "Can’t check now" },
-};
+const META: Record<GateState, string> = { open: "No rule found", conditions: "With conditions", question: "One question", closed: "Not allowed", unchecked: "Not checked yet", unavailable: "Can’t check now" };
 function metaAnswer(found: MetaCheckResult | undefined, checking: boolean): Answer {
-  const state = found ? gateOf(found) : "unchecked", { glyph, short } = META[state];
+  const state = found ? gateOf(found) : "unchecked", short = META[state];
   return {
-    key: "meta", ask: "Do Meta’s rules allow it?", tip: "meta", mark: { glyph }, short: checking ? "Checking now" : found ? short : "Not checked yet", drawing: <Gate state={state} className="w-32" />,
+    key: "meta", ask: "Do Meta’s rules allow it?", tip: "meta", mark: { shield: state }, short: checking ? "Checking now" : found ? short : "Not checked yet", drawing: <Shield state={state} className="size-16" />,
     text: checking ? "We’re checking it now." : found ? <><strong className="font-medium text-ink">{found.title}</strong> This is our check, not Meta’s approval.</> : <><strong className="font-medium text-ink">We haven’t checked this yet.</strong> We’ll do it when you ask for the ad.</>,
   };
 }
@@ -108,7 +105,7 @@ export function useProof(product: StoreProduct | null, orders: Orders, checking 
   return product ? [buyersAnswer(product, orders), earnsAnswer(check), shopAnswer(check), metaAnswer(found, checking)] : [];
 }
 
-const Mark = ({ mark, size }: { mark: Answer["mark"]; size: number }) => ("glyph" in mark ? <Glyph name={mark.glyph} size={size + 6} className="shrink-0" /> : <Icon name={mark.icon} size={size} className={cn("shrink-0", mark.colour)} />);
+const Mark = ({ mark, size }: { mark: Answer["mark"]; size: number }) => ("shield" in mark ? <Shield state={mark.shield} className={size > 22 ? "size-8" : "size-7"} /> : "glyph" in mark ? <Glyph name={mark.glyph} size={size + 6} className="shrink-0" /> : <Icon name={mark.icon} size={size} className={cn("shrink-0", mark.colour)} />);
 
 export function ProofColumn({ answers }: { answers: readonly Answer[] }) {
   return <div className="flex flex-col">{answers.map((one) => <Part key={one.key} title={one.ask} tip={one.tip}>{one.drawing}{one.text && <p className="type-bm text-slate">{one.text}</p>}</Part>)}</div>;

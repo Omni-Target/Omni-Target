@@ -28,7 +28,7 @@ export function Permissions({ check, productId }: { check: MetaEligibility; prod
     <section aria-label="Permissions you hold" className="flex flex-col gap-3">
       {mine.map((note) => (
         <div key={note.id} className="flex items-center gap-4 rounded-2xl bg-white px-4.5 py-4 border border-hair">
-          <Icon name="key" size={24} className="text-lagoon-600" />
+          <Icon name="text" size={24} className="text-lagoon-600" />
           <div className="min-w-0 flex-1"><p className="type-tl">{permissions.find((one) => keyOf(one) === keyOf(note))?.text.replace(/\.$/, "")}</p><p className="type-bm text-slate">Reference {note.reference}. {note.status === "expired" ? <span className="text-caution">It ran out{note.valid_until && ` on ${dayOf(note.valid_until)}`}.</span> : note.valid_until && `Valid until ${dayOf(note.valid_until)}.`}</p></div>
           <Button variant="secondary" onClick={() => setAsking(note)}>Remove</Button>
         </div>

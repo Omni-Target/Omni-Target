@@ -2,7 +2,7 @@
 
 import { AdCard, type LinePart, LiveWords, OpeningCard } from "@/components/briefs/ad-card";
 import { EditableLine, type LineResult } from "@/components/briefs/line-editor";
-import { GateScene } from "@/components/meta/scene";
+import { CheckedProduct } from "@/components/meta/scene";
 import { Icon, type IconName } from "@/components/ui/icon";
 import type { SectionId } from "@/lib/campaigns/generation-events";
 import type { LiveLine, Writing } from "@/lib/campaigns/generation-client";
@@ -84,11 +84,11 @@ export function LiveAd({ writing, brand, product, picture, domain, faded, label 
   );
 }
 
-/** The product in front of Meta's barrier: while we look, and when nothing stops it. */
+/** The product with the shield on it: while we look, and when nothing stops it. */
 export function GateStage({ state, name, picture, title, children }: { state: "unchecked" | "open"; name: string; picture: string | null; title: string; children: React.ReactNode }) {
   return (
     <div role="status" className="flex flex-1 flex-col items-center justify-center gap-7 text-center">
-      <GateScene working={state === "unchecked"} state={state} name={name} picture={picture} className="h-90 w-full max-w-[30rem] text-left @4xl/stage:h-[30rem] @4xl/stage:max-w-[40rem]" />
+      <CheckedProduct working={state === "unchecked"} state={state} name={name} picture={picture} className="h-90 w-full max-w-[30rem] text-left @4xl/stage:h-[30rem] @4xl/stage:max-w-[40rem]" />
       <StageHead title={title} className="max-w-[36rem] items-center">{children}</StageHead>
     </div>
   );

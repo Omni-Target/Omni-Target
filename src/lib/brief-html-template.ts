@@ -7,6 +7,7 @@ import type { BriefPDFParams } from "./brief-pdf-types";
 import { money as amountOf } from "./currency";
 import { type FullBrief, fullBriefOf, type Said, shopLines } from "./full-brief";
 import type { CheckLook } from "./readiness-words";
+import { SHIELD, SHIELDS } from "./shield";
 
 /**
  * The brief as pages to print (Claude Design, file 05 W1 to W4): the companion of the full brief in the app. Both draw lib/full-brief, so
@@ -112,12 +113,14 @@ function field(buyers: NonNullable<FullBrief["why"]["buyers"]>): string {
   return `<svg class="field" viewBox="0 0 ${columns * step} ${rows * step}" fill="none" style="max-width:${columns * 14}px" aria-hidden="true">${line(0, dots.back, "#06474d")}${line(dots.back, dots.first, "#3fa7ae")}${line(dots.first, dots.all, "#d8d7de")}</svg>`;
 }
 
-const GATE = '<path d="M7 28V13M3 28h8"/><circle cx="7" cy="13" r="2.4" fill="#080a12"/>';
-const GATES = { open: '<path d="M7 13L20 3.5M17 28h12"/>', conditions: '<path d="M7 13L25 5M19 8v5M17 28h12"/><rect x="15.5" y="13" width="7" height="7" rx="1.5"/>', unknown: '<path d="M12 13h2M17 13h2M22 13h2M27 13h1M17 28h12"/>' } as const;
+function shield(look: FullBrief["checks"]["meta"]["look"]): string {
+  const { line, colour, ground } = SHIELDS[look === "unknown" ? "unchecked" : look];
+  return `<svg width="50" height="50" viewBox="0 0 24 24" fill="none" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${SHIELD}" fill="${ground}"/><path d="${line}" stroke="${colour}"/></svg>`;
+}
 function around({ checks, why, after }: FullBrief): string {
   return `<section class="sheet"><h1>Before and after</h1><p class="lead">Here’s what we checked, and how to read the result.</p>
   <div class="cards">${shopLines(checks.shop).map((line) => `<div class="card ${LOOKS[line.look].ground}">${LOOKS[line.look].mark}<div><p class="strong">${esc(line.title)}</p>${line.text ? `<p>${esc(line.text)}</p>` : ""}</div></div>`).join("")}</div>
-  <div class="gate"><svg width="50" height="50" viewBox="0 0 32 32" fill="none" stroke="#080a12" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${GATE}${GATES[checks.meta.look]}</svg><div><p class="strong">${esc(checks.meta.title)}</p><p class="note">${esc(checks.meta.text)}</p></div></div>
+  <div class="gate">${shield(checks.meta.look)}<div><p class="strong">${esc(checks.meta.title)}</p><p class="note">${esc(checks.meta.text)}</p></div></div>
   <dl class="rows">${checks.points.length ? row("Points to look at", bullets(checks.points)) : ""}${checks.leftOut.length ? row("Left out of this ad", bullets(checks.leftOut)) : ""}${checks.more.length ? row("Good to know", bullets(checks.more)) : ""}</dl>
   ${part("Why this product", `<p>${esc(why.text)}</p>${why.buyers && why.buyers.first > 0 ? field(why.buyers) : ""}${why.note ? `<p class="note">${esc(why.note)}</p>` : ""}`)}
   ${part("After the test", `<dl class="rows">${after.map((one) => row(one.title, esc(one.text))).join("")}</dl>`, "Give Meta 48 to 72 hours before you change anything.", true)}</section>`;

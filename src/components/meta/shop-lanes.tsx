@@ -25,7 +25,7 @@ const ROUND = 5; // the server's own number of products for each request
 const STATIONS = ["Money", "Shop", "Meta"] as const;
 const MARKS: Record<Mark, { icon: IconName | null; look: string; said: string }> = {
   pass: { icon: "check", look: "rounded-full bg-pass-soft text-pass", said: "fine" }, look: { icon: "caution", look: "rounded-[10px] bg-caution-soft text-caution", said: "needs a look" },
-  ask: { icon: "info", look: "rounded-[10px] bg-caution-soft text-caution", said: "open question" }, stop: { icon: "x", look: "rounded-[10px] bg-stop-soft text-stop", said: "stopped here" },
+  ask: { icon: "question", look: "rounded-[10px] bg-caution-soft text-caution", said: "open question" }, stop: { icon: "x", look: "rounded-[10px] bg-stop-soft text-stop", said: "stopped here" },
   none: { icon: null, look: "rounded-full border-2 border-rest", said: "not checked" },
 };
 const said = (marks: readonly Mark[]) => marks.map((mark, i) => `${STATIONS[i]}: ${MARKS[mark].said}`).join(". ");

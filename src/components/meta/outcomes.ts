@@ -1,5 +1,5 @@
 import type { MetaEligibility, MetaOutcome } from "@/lib/meta-eligibility";
-import type { GateState } from "./gate";
+import type { GateState } from "./shield";
 
 /** How each of Meta's outcomes is drawn, and what can be done from there (Claude Design, file 04 R03 to R19). The words come from the server. */
 const GATES: Record<MetaOutcome, GateState> = {

@@ -7,8 +7,8 @@ import { useQuery } from "@tanstack/react-query";
 import type { Snapshot } from "@/components/home/home-view";
 import { fetchMetaCheck, metaCheckKey } from "@/components/campaigns/use-meta-check";
 import { PageContainer } from "@/components/layout/page-container";
-import { Gate } from "@/components/meta/gate";
 import { gateOf, metaRulesHref } from "@/components/meta/outcomes";
+import { Shield } from "@/components/meta/shield";
 import { Freshness } from "@/components/shop-reading/freshness";
 import { Refresh } from "@/components/shop-reading/refresh";
 import { ShopStopped } from "@/components/shop-reading/shop-stopped";
@@ -240,10 +240,10 @@ function MetaRules({ id }: { id: string }) {
   return (
     <Question n={4} ask="What do Meta’s rules say?" tip="meta" answer={data ? data.title : "We haven’t checked this yet"} text={data ? "This is our check, not Meta’s approval." : "It takes a few seconds and it’s free."}>
       <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:gap-7">
-        <Gate state={data ? gateOf(data) : "unchecked"} className="w-44 @wide/page:w-64" />
+        <Shield state={data ? gateOf(data) : "unchecked"} className="size-28 [stroke-width:1.25] @wide/page:size-40" />
         <div className="flex flex-1 flex-col items-start gap-3">
           <p className="max-w-[38rem] type-bl">{data ? data.message : "We’ll compare the product, its category and its words with Meta’s rules."}</p>
-          <Button variant={data ? "secondary" : "primary"} asChild><Link href={metaRulesHref(id)}><Icon name="gate" size={18} />{data ? "See what we found" : "Check Meta’s rules"}</Link></Button>
+          <Button variant={data ? "secondary" : "primary"} asChild><Link href={metaRulesHref(id)}><Icon name="shield" size={18} />{data ? "See what we found" : "Check Meta’s rules"}</Link></Button>
         </div>
       </div>
     </Question>
