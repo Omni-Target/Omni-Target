@@ -12,7 +12,8 @@ export const Key = ({ className, square, children }: { className: string; square
 );
 
 /** Everybody's first order, one dot each: those who came back, those who have not yet, and those who began with something else. */
-export function BuyerField({ buyers, label }: { buyers: FirstBuyers; label: string }) {
+export function BuyerField({ buyers, label, columns }: { buyers: FirstBuyers; label: string; /** For a narrow place: how many dots stand beside each other. */ columns?: number }) {
+  if (columns) return <div role="img" aria-label={label}><Dots buyers={buyers} columns={columns} className="" /></div>;
   return <div role="img" aria-label={label}><Dots buyers={buyers} columns={44} className="sm:hidden" /><Dots buyers={buyers} columns={100} className="hidden sm:block" /></div>;
 }
 function Dots({ buyers, columns: most, className }: { buyers: FirstBuyers; columns: number; className: string }) {
@@ -34,15 +35,20 @@ function Dots({ buyers, columns: most, className }: { buyers: FirstBuyers; colum
 }
 
 interface Segment { name: string; amount: number; colour: string; light?: boolean; shown?: string }
-/** What a buyer pays, cut into where it goes. With a cost missing, the last part is what stays at most; at a loss, it is what is lost. */
-export function SaleBar({ sale }: { sale: ProductMoney }) {
+/** Where the money of one sale goes, and what stays. With a cost missing, the last part is what stays at most; at a loss, it is what is lost. */
+export function partsOfSale(sale: ProductMoney): { all: Segment[]; last: Segment | null; total: number } {
   const { currency } = sale, spent: Segment[] = ([["Product cost", sale.product, "bg-[#D8D7DE]"], ["Delivery", sale.delivery, "bg-[#C3C2CC]"], ["Payment fees", sale.fees, "bg-[#A9A8B5]"], ["Discounts, refunds and tax", sale.given_back, "bg-[#BDB9C9]"]] as const)
     .filter(([name, amount]) => amount !== null && (amount > 0 || name !== "Discounts, refunds and tax")).map(([name, amount, colour]) => ({ name, amount: amount!, colour }));
   const last: Segment | null = sale.kept !== null
     ? sale.kept > 0 ? { name: "What you’d keep", amount: sale.kept, colour: sale.loses ? "bg-caution-mark" : "bg-lagoon-600", light: !sale.loses }
       : { name: "What you’d lose", amount: Math.abs(sale.kept), colour: "bg-caution-mark" }
     : sale.at_most !== null && sale.at_most > 0 ? { name: "Yours at most", amount: sale.at_most, colour: "bg-lagoon-200", shown: `under ${money(sale.at_most, currency)}` } : null;
-  const all = [...spent, ...(last ? [last] : [])], total = all.reduce((sum, part) => sum + part.amount, 0) || 1;
+  const all = [...spent, ...(last ? [last] : [])];
+  return { all, last, total: all.reduce((sum, part) => sum + part.amount, 0) || 1 };
+}
+/** What a buyer pays, cut into where it goes. */
+export function SaleBar({ sale }: { sale: ProductMoney }) {
+  const { all, last, total } = partsOfSale(sale), { currency } = sale;
   const words = (part: Segment) => part.shown ?? money(part.amount, currency);
   return (
     <div className="flex flex-col gap-3">
@@ -68,6 +74,16 @@ const MARK: Record<CheckLook, { icon: IconName | null; box: string; text: string
   fail: { icon: "x", box: "rounded-full bg-stop-soft text-stop", text: "text-stop", said: "Stops the ad" },
   unknown: { icon: null, box: "rounded-full border border-dashed border-steel", text: "text-slate", said: "Not known" },
 };
+/** The same checks as a row of marks, for a narrow place. What is open is said in words beside it. */
+export function CheckMarks({ checks }: { checks: CheckWords[] }) {
+  const passed = checks.filter((check) => check.look === "pass").length;
+  return (
+    <div role="img" aria-label={`${passed} of ${checks.length} checks look fine`} className="flex flex-wrap gap-1.5">
+      {checks.map((check) => <span key={check.key} className={cn("flex size-6.5 items-center justify-center", MARK[check.look].box)}>{MARK[check.look].icon && <Icon name={MARK[check.look].icon!} size={14} />}</span>)}
+    </div>
+  );
+}
+
 export function Checks({ checks, className }: { checks: CheckWords[]; className?: string }) {
   return (
     <ul className={cn("grid gap-x-6 sm:grid-cols-2 @4xl/page:grid-cols-3 @wide/page:gap-x-10", className)}>

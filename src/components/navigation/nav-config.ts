@@ -21,15 +21,16 @@ const PLACES: Place[] = [
 
 export const placesOf = (meta: boolean): Place[] => (meta ? PLACES : PLACES.filter((place) => !place.meta));
 
-/** A saved brief lives at /campaigns/[id], and belongs to Saved briefs; the studio itself is /campaigns. */
+/** The studio: a new brief at /campaigns, and a saved one that is being worked on at /campaigns/[id]/studio. */
+export const inStudio = (pathname: string | null) => pathname === "/campaigns" || /^\/campaigns\/[^/]+\/studio\/?$/.test(pathname ?? "");
+
+/** A saved brief is read at /campaigns/[id], and belongs to Saved briefs. */
 export function isHere(href: string, pathname: string | null): boolean {
   if (!pathname) return false;
-  if (href === "/campaigns") return pathname === "/campaigns";
-  if (href === "/briefs") return pathname.startsWith("/briefs") || pathname.startsWith("/campaigns/");
+  if (href === "/campaigns") return inStudio(pathname);
+  if (href === "/briefs") return pathname.startsWith("/briefs") || (pathname.startsWith("/campaigns/") && !inStudio(pathname));
   return pathname === href || pathname.startsWith(`${href}/`);
 }
-
-export const inStudio = (pathname: string | null) => pathname === "/campaigns";
 
 /** Whether the side navigation stands open. A cookie, so that the first page from the server already stands right. */
 export const NAV_COOKIE = "ot-nav";

@@ -27,6 +27,16 @@ export const TOURS = {
     { title: "Your whole shop", text: "We’ll take the products that bring in new people and check them five at a time.", at: "shop" },
     { title: "Read the barrier", text: "If the barrier is up, we found no rule against the product. If it’s down, Meta doesn’t allow it. This is our check, not Meta’s approval.", at: "outcomes" },
   ] },
+  studio: { ask: "First time in the studio?", lead: "You choose a product, check the facts, and watch us write the ad.", stops: [
+    { title: "Your request, in one sentence", text: "Tap any underlined part to change it. The dashed parts are our suggestions.", at: "sentence" },
+    { title: "Pick the product", text: "Start with the product you want to sell. You can switch to another one whenever you like.", at: "stage" },
+    { title: "What we know about it", text: "This is what your shop tells us about the product. Have a look before you spend a credit.", at: "facts" },
+  ] },
+  review: { ask: "Your ad is ready", lead: "We’ll show you what you can change, who it’s for and where the full brief is.", stops: [
+    { title: "The ad", text: "This is what people will see. You can pick another button, and if a line needs your answer we’ll mark it.", at: "ad" },
+    { title: "Who sees it", text: "This is the age range, place and interests we’d start with in Meta.", at: "who" },
+    { title: "The full brief", text: "You’ll find everything on one page here, from openings to film and your test budget to the steps in Meta and the PDF.", at: "full" },
+  ] },
 } as const satisfies Record<string, Tour>;
 
 export type TourName = keyof typeof TOURS;

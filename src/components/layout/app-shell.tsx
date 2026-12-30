@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { PhoneNav, PhoneTopBar } from "@/components/navigation/phone-bars";
 import { SideNav } from "@/components/navigation/side-nav";
 import { QueryProvider } from "@/components/providers/query-provider";
+import { useSavedRun } from "@/components/studio/use-saved-run";
 import { ReadingLine } from "@/components/shop-reading/reading-line";
 import { TourProvider, useTourStart } from "@/components/tour/tour";
 import { ToastProvider } from "@/components/ui/toast";
@@ -25,6 +26,7 @@ export function AppShell({ userId, navOpen, meta, children }: { userId: string; 
 function Frame({ userId, navOpen, meta, children }: { userId: string; navOpen: boolean; meta: boolean; children: React.ReactNode }) {
   const onTour = useTourStart();
   const pathname = usePathname();
+  useSavedRun();
   return (
     <div className="flex min-h-dvh w-full bg-white">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-200 focus:rounded-full focus:bg-ink focus:px-5 focus:py-3 focus:type-ll focus:text-white">Go to the page itself</a>

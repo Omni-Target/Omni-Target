@@ -1,0 +1,112 @@
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+const shop = vi.hoisted(() => ({ state: "home", snapshot: null as unknown, data: { snapshotAt: null } }));
+vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/campaigns" }));
+vi.mock("@/hooks/useShop", () => ({ useShop: () => shop }));
+vi.mock("@/hooks/useCredits", () => ({ CREDITS_QUERY_KEY: ["credits"], useCredits: () => ({ credits: 5, isUnlimited: false }) }));
+vi.mock("@/components/navigation/use-account", () => ({ useAccount: () => ({ userId: "u1" }) }));
+import { type Brief, briefFromRows } from "@/components/briefs/brief-model";
+import { ToastProvider } from "@/components/ui/toast";
+import { resetRun } from "./live-run";
+import { Studio } from "./studio";
+
+const NOTICE = "Advertising this product is likely to lose you money. You can still have the brief: the decision is yours. No credit was charged.";
+// A shop's first import: no order, no cost and no role is known yet.
+const SHOP = { store: { name: "Board Co", currency: "USD", domain: "board.example", total_products: 1 }, orders: { order_count: null }, products: [{ id: "42", name: "Freeride", price: 90, in_stock: null, unit_cost: null, description: "A board." }], data_quality: { confirmed: { products: true, stock: false, orders: false, customers: false } } };
+const SAVED = { campaignId: "c1", versionId: "v1", headline: "H", primaryText: "P", cta: "Shop Now", briefData: {} };
+type Answer = (body: Record<string, unknown>) => Response;
+
+describe("Brief Studio", () => {
+  let root: Root, host: HTMLElement, asked: Array<{ path: string; body: Record<string, unknown> }>, answers: Record<string, Answer>;
+  const settle = () => act(async () => { for (let i = 0; i < 4; i++) await new Promise((resolve) => setTimeout(resolve, 0)); });
+  const button = (name: string) => { const found = [...document.querySelectorAll("button")].find((one) => one.textContent?.includes(name) || one.getAttribute("aria-label") === name); if (!found) throw new Error(`no button: ${name}`); return found; };
+  const press = async (name: string) => { await act(async () => button(name).click()); await settle(); };
+  const sent = (path = "/api/campaigns/generate") => asked.filter((one) => one.path === path).map(({ body }) => body);
+  const show = async (meta: boolean, brief?: Brief) => {
+    await act(async () => root.render(<QueryClientProvider client={new QueryClient()}><ToastProvider><Studio meta={meta} brief={brief} /></ToastProvider></QueryClientProvider>));
+    await settle();
+  };
+  const draft = () => sessionStorage.setItem("campaign_draft", JSON.stringify({ product_id: "42", product_name: "Freeride", product_description: "A board." }));
+
+  beforeEach(() => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+    shop.state = "arriving"; shop.snapshot = SHOP;
+    asked = []; answers = {};
+    vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
+      const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : {};
+      asked.push({ path, body });
+      return answers[path]?.(body) ?? Response.json({ code: "feature_not_enabled" }, { status: 503 });
+    }));
+    host = document.createElement("div"); document.body.append(host); root = createRoot(host);
+  });
+  afterEach(async () => { await act(async () => root.unmount()); resetRun(); host.remove(); sessionStorage.clear(); vi.unstubAllGlobals(); vi.clearAllMocks(); });
+
+  it("writes during the first import, for a product whose orders and costs are not known yet, and opens the draft", async () => {
+    answers["/api/campaigns/generate"] = () => Response.json(SAVED);
+    draft();
+    await show(false);
+    expect(host.textContent).not.toMatch(/Gateway|0 first/);
+    await press("Write this ad");
+    expect(sent()).toEqual([expect.objectContaining({ productId: "42", brandName: "Board Co", merchantDescription: "A board.", campaignGoal: "Drive Website Sales" })]);
+    expect(router.replace).toHaveBeenCalledWith("/campaigns/c1/studio");
+  });
+
+  it("asks before an ad that is likely to lose money, and sends the same request with the merchant's word", async () => {
+    answers["/api/campaigns/generate"] = (body) => (body.expectedLossAccepted ? Response.json({ code: "model_timeout", error: "The AI did not respond in time.", charged: false }, { status: 503 }) : Response.json({ code: "expected_loss", message: NOTICE, charged: false }, { status: 409 }));
+    draft();
+    await show(false);
+    await press("Write this ad");
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain(NOTICE);
+    expect(sent()).toHaveLength(1);
+    await press("Write the brief anyway");
+    expect(sent()).toEqual([sent()[0], { ...sent()[0], expectedLossAccepted: true }]);
+    expect(host.textContent).toContain("The ad wasn’t written");
+  });
+
+  it("writes nothing when Meta's rules could not be checked", async () => {
+    answers["/api/policy/eligibility"] = () => Response.json({ code: "internal_error" }, { status: 500 });
+    draft();
+    await show(true);
+    await press("Write this ad");
+    expect(sent()).toEqual([]);
+    expect(host.textContent).toContain("Nothing was written and no credit was used.");
+  });
+
+  const campaign = { id: "c1", brand_name: "Board Co", product_name: "Freeride", campaign_goal: "Drive Website Sales", headline: null, primary_text: null, description: null, cta: null, copywriter_note: null, brief_data: null, status: "draft", created_at: "2026-12-01", updated_at: "2026-12-01" };
+  const saved = (data: Record<string, unknown> = {}) => briefFromRows(campaign, [{ id: "v1", attempt_number: 1, headline: "Ride on", primary_text: "Glides on ice.", description: "", cta: "Shop Now", copywriter_note: null, is_selected: false, brief_data: { aiInsights: { creative_hooks: [{ angle: "A", on_screen_text: "Go.", primary_text_hook: "Look.", visual_cue: "Snow." }] }, creativeRules: { eligibleCtas: ["Shop Now", "Learn More"] }, ...data } }]);
+
+  it("keeps an ad with an open question about its photo from being copied or finished, while the full brief can be read", async () => {
+    await show(false, saved({ corrections: { read: { version: 2, photo: true, removed: [], doubts: [{ line: "primaryText", quote: "Glides on ice", kind: "contradicts_photo", certain: "no", why: "It shows a skateboard." }] } } }));
+    expect(host.textContent).toContain("1 line needs your answer");
+    expect(host.textContent).toContain("It shows a skateboard.");
+    expect(() => button("Copy the ad text")).toThrow();
+    expect(() => button("Finish this brief")).toThrow();
+    expect(host.querySelector('a[href="/campaigns/c1/full"]')).not.toBeNull();
+  });
+
+  it("takes back a choice that could not be saved, and says so", async () => {
+    answers["/api/campaigns/c1"] = () => Response.json({ error: "x" }, { status: 500 });
+    await show(false, saved());
+    await press("Words on the button: Shop Now. Change");
+    await press("Learn More");
+    expect(sent("/api/campaigns/c1")).toHaveLength(1);
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("your brief is as it was");
+    expect(() => button("Words on the button: Shop Now. Change")).not.toThrow();
+  });
+
+  it("asks for another version of the same brief, and the server takes the product and the notes from it", async () => {
+    answers["/api/campaigns/generate"] = () => Response.json({ ...SAVED, versionId: "v2", headline: "Ride further" });
+    await show(false, saved());
+    await press("Write another version, free");
+    await press("Write this version");
+    expect(sent()).toEqual([expect.objectContaining({ campaignId: "c1", isRegeneration: true })]);
+    expect(sent()[0]).not.toHaveProperty("productId");
+    expect(host.textContent).toContain("Version 2 is ready");
+    expect(host.textContent).toContain("Ride further");
+  });
+});
