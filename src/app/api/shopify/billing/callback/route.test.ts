@@ -23,7 +23,7 @@ beforeEach(() => {
 describe("Shopify billing return", () => {
   it("credits through the purchase intent, with no session needed", async () => {
     const res = await call(`shop=${SHOP}&intent=${INTENT}&charge_id=123`);
-    expect(location(res)).toContain("billing=success&credits=3&plan=Starter");
+    expect(location(res)).toContain("/pricing?billing=success&credits=3");
     expect(h.settle).toHaveBeenCalledWith(SHOP, "123", INTENT);
     expect(h.auth).not.toHaveBeenCalled();
   });
@@ -47,12 +47,13 @@ describe("Shopify billing return", () => {
 
   it.each([
     [{ outcome: "duplicate", credits: 3, plan: { label: "Starter" } }, "billing=success"],
-    [{ outcome: "not_creditable", status: "PENDING" }, "Status: PENDING"],
-    [{ outcome: "not_creditable", status: "ACTIVE" }, "Test charges cannot be used"],
-    [{ outcome: "needs_review" }, "waiting for review"],
-    [{ outcome: "legacy_claimed" }, "already processed"],
-    [{ outcome: "plan_mismatch" }, "couldn't verify"],
-    [{ outcome: "shop_mismatch" }, "couldn't verify"],
+    [{ outcome: "not_creditable", status: "PENDING" }, "reason=waiting"],
+    [{ outcome: "not_creditable", status: "DECLINED" }, "reason=not_paid"],
+    [{ outcome: "not_creditable", status: "ACTIVE" }, "reason=test"],
+    [{ outcome: "needs_review" }, "reason=review"],
+    [{ outcome: "legacy_claimed" }, "reason=already_added"],
+    [{ outcome: "plan_mismatch" }, "reason=unverified"],
+    [{ outcome: "shop_mismatch" }, "reason=unverified"],
   ])("reports %o accurately", async (result, expected) => {
     h.settle.mockResolvedValue(result);
     expect(location(await call(`shop=${SHOP}&intent=${INTENT}&charge_id=123`))).toContain(expected);
@@ -60,12 +61,12 @@ describe("Shopify billing return", () => {
 
   it("reconciles a return without an intent only for the signed-in owner of that shop", async () => {
     h.settle.mockResolvedValue({ outcome: "no_intent" });
-    expect(location(await call(`shop=${SHOP}&charge_id=123`))).toContain("sign in");
+    expect(location(await call(`shop=${SHOP}&charge_id=123`))).toContain("reason=other_shop");
     expect(h.reconcile).not.toHaveBeenCalled();
 
     h.auth.mockResolvedValue({ userId: "user_1" });
     h.currentWorkspaceFor.mockResolvedValue({ workspace_id: "ws-1", status: "active", shop_domain: "other.myshopify.com" });
-    expect(location(await call(`shop=${SHOP}&charge_id=123`))).toContain("does not belong to your store");
+    expect(location(await call(`shop=${SHOP}&charge_id=123`))).toContain("reason=other_shop");
     expect(h.reconcile).not.toHaveBeenCalled();
 
     h.currentWorkspaceFor.mockResolvedValue({ workspace_id: "ws-1", status: "active", shop_domain: SHOP });
@@ -77,7 +78,7 @@ describe("Shopify billing return", () => {
   it("says a purchase is pending when reconciliation granted nothing", async () => {
     h.settle.mockResolvedValue({ outcome: "no_intent" });
     h.auth.mockResolvedValue({ userId: "user_1" });
-    expect(location(await call(`shop=${SHOP}&charge_id=123`))).toContain("Credits are added once Shopify confirms it");
+    expect(location(await call(`shop=${SHOP}&charge_id=123`))).toContain("reason=waiting");
   });
 
   it("fails visibly when settling throws", async () => {

@@ -181,7 +181,7 @@ function Money({ money, working }: { money: FullBrief["money"]; working: boolean
         {money.kind && <Row name="Why this advice" note={money.kind.text}><Strong>{money.kind.title}</Strong></Row>}
         {money.basedOn.length > 0 && <Row name="Based on"><Bullets items={money.basedOn} /></Row>}
         {money.notKnown.length > 0 && <Row name="Not known"><Bullets items={money.notKnown} /></Row>}
-        {money.improves.length > 0 && <Row name="What would help" note={<Link href="/settings#costs" className={linkClass}>Add your costs</Link>}><Bullets items={money.improves} /></Row>}
+        {money.improves.length > 0 && <Row name="What would help" note={<Link href="/settings/costs" className={linkClass}>Add your costs</Link>}><Bullets items={money.improves} /></Row>}
         <Row name="When to start" note={money.when.note}>{money.when.text}</Row>
       </Rows>
       {money.figures.length > 0 && <Rest label="Show all the figures"><dl className="grid gap-x-10 pb-2 @2xl/article:grid-cols-2">{money.figures.map(([name, value]) => <div key={name} className="flex items-baseline justify-between gap-4 border-b border-hair py-2.5"><dt className="type-bm text-slate">{name}</dt><dd className="type-tm tabular-nums">{value}</dd></div>)}</dl></Rest>}

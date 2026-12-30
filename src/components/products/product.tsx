@@ -159,7 +159,7 @@ function Earns({ query, product }: { query: CheckQuery; product: StoreProduct })
   return (
     <Question {...ask} answer={sale.at_most !== null && sale.at_most > 0 ? `You’d keep less than ${money(sale.at_most, sale.currency)} from each sale` : "We can’t say yet"} text={`${why}${about}`}>
       {sale.taken !== null && sale.product !== null && product.price > 0 ? <SaleBar sale={sale} /> : empty}
-      <Add href="/settings#costs">You can still write a brief. We’ll just leave out the budget advice.</Add>
+      <Add href="/settings/costs">You can still write a brief. We’ll just leave out the budget advice.</Add>
     </Question>
   );
 }
@@ -175,7 +175,7 @@ const Add = ({ href, outside, children }: { href: string; outside?: string; chil
 /** Where a fix is made. The shop's own admin opens beside this page, so nothing here is lost. */
 function fixHref(to: Exclude<FixPlace, "refresh">, shopifyUrl: string): string {
   const admin = shopifyUrl.replace(/\/products\/.*$/, "");
-  return { product: shopifyUrl, costs: "/settings#costs", meta: "https://business.facebook.com/events_manager2", password: `${admin}/online_store/preferences`, shipping: `${admin}/settings/shipping`, policies: `${admin}/settings/legal` }[to];
+  return { product: shopifyUrl, costs: "/settings/costs", meta: "https://business.facebook.com/events_manager2", password: `${admin}/online_store/preferences`, shipping: `${admin}/settings/shipping`, policies: `${admin}/settings/legal` }[to];
 }
 
 function FixRow({ fix, shopifyUrl }: { fix: CheckFix; shopifyUrl?: string }) {

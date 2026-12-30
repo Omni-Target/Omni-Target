@@ -47,7 +47,7 @@ const TONES = { yes: "text-pass", look: "text-caution", stop: "text-stop" };
 function Row({ rank, product, lane }: { rank: number; product?: StoreProduct; lane: Lane | null }) {
   const router = useRouter(), id = product ? String(product.id) : null, role = product ? roleWords(product) : null;
   const variant = lane?.tone === "yes" ? "primary" as const : "secondary" as const;
-  const href = !lane || !id ? null : lane.action.go === "product" ? productHref(id) : lane.action.go === "meta" ? metaRulesHref(id) : lane.action.go === "costs" ? "/settings#costs" : null;
+  const href = !lane || !id ? null : lane.action.go === "product" ? productHref(id) : lane.action.go === "meta" ? metaRulesHref(id) : lane.action.go === "costs" ? "/settings/costs" : null;
   return (
     <li className="flex flex-col gap-3 border-t border-hair py-4 @5xl/page:flex-row @5xl/page:items-center @5xl/page:gap-7 @wide/page:gap-10 @wide/page:py-5">
       <div className="flex min-w-0 items-center gap-3 @5xl/page:w-64 @5xl/page:gap-3.5 @wide/page:w-[24rem] @wide/page:gap-5">

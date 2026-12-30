@@ -51,6 +51,14 @@ export const TOURS = {
     { title: "Copy one part", text: "Each of these buttons copies just the text beside it.", at: "copy" },
     { title: "Take it with you", text: "The PDF has the same content as this page.", at: "take" },
   ] },
+  settings: { ask: "First time in Settings?", lead: "The more you tell us here, the better our advice about money gets.", stops: [
+    { title: "See what your numbers do", text: "This example changes with the costs you enter below.", at: "example" },
+    { title: "Fill in what you know", text: "You can leave the rest empty. We’ll say “not known” instead of guessing.", at: "fees" },
+  ] },
+  credits: { ask: "New to credits?", lead: "We’ll show you what you have and what uses it.", stops: [
+    { title: "One square, one brief", text: "Each square is a brief you can still write. We only use a credit once a brief is saved.", at: "balance" },
+    { title: "What is free", text: "You get three more versions of each brief for free, and Meta checks, reading, copying and the PDF don’t cost anything either.", at: "uses" },
+  ] },
 } as const satisfies Record<string, Tour>;
 
 export type TourName = keyof typeof TOURS;

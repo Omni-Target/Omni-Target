@@ -30,7 +30,7 @@ async function fetchCredits(): Promise<CreditsData> {
  * `refetchOnWindowFocus` and `refetchOnMount: "always"` ensure the balance stays synchronized across tabs.
  */
 export function useCredits() {
-  const { data, isLoading, isError, refetch } = useQuery({
+  const { data, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: CREDITS_QUERY_KEY,
     queryFn: fetchCredits,
     staleTime: 10_000,
@@ -46,6 +46,7 @@ export function useCredits() {
     unlimitedUntil: data?.unlimited_until ? new Date(data.unlimited_until) : null,
     isLoading,
     isError,
+    isFetching,
     refetch,
   };
 }
