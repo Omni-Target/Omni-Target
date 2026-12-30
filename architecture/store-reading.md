@@ -40,11 +40,12 @@ never stop it.
 
 ## Endpoints
 
-- `GET /api/store/import` → `{ connected, reading, snapshotAt, calculating }`. `reading` is `{ importId, first, phase, blocks,
-  startedAt, lastNewsAt, endedAt }`, with `phase` one of `none`, `reading`, `quiet`, `ended`. It never carries counts, percentages or error texts. When a part
+- `GET /api/store/import` → `{ connected, reading, snapshotAt, calculating }`. `reading` is `{ importId, first, opening, phase,
+  blocks, startedAt, lastNewsAt, endedAt }`, with `phase` one of `none`, `reading`, `quiet`, `ended`. `opening` marks the import that
+  opened the shop: only that one is announced when it finishes, a later repair is not news. It never carries counts, percentages or error texts. When a part
   has come in that the stored figures lack, it asks the worker for new ones, once for each step. A 503 says that the status could not be
   read, not that the import failed.
-- `POST /api/store/import/retry` with `{ block }` → 202 `requested` or `already_reading`, 200 `nothing_missing`, 409 `reconnect` or
+- `POST /api/store/import/retry` with `{ block }`, a part or `"missing"` for every missing part at once → 202 `requested` or `already_reading`, 200 `nothing_missing`, 409 `reconnect` or
   `not_connected`, 503 when nothing was requested. It reads the missing part and what cannot be right without it: orders bring missing
   returns; customers bring the orders if these were read while customers were closed. It never starts an import beside an open one.
 
@@ -53,3 +54,13 @@ never stop it.
 The Shopify callback requests only the parts that are missing. A permission given while an import runs is noticed when it ends, and
 the skipped part is read on its own. The whole shop is read again only when the app had been removed in between, since nothing was
 recorded then.
+
+## On the screens
+
+- `useStoreImport` follows the reading on every page for as long as the server says that it is going on: every 5 seconds in the first
+  two minutes, every 15 until ten minutes, then every 30, and not while the page is hidden. A request that fails leaves the last answer
+  in place and is told as "we can't check", not as a failed import.
+- `homeState` in `src/components/home/home-view.ts` decides what Home shows. Products appear as soon as they are confirmed. A reading
+  that has just finished is never called a failure while its figures are fetched.
+- `components/shop-reading/reading-line.tsx` is the notice on the other pages, one line at the top. It says that a reading finished once,
+  only to someone who saw it running or who opened the shop with it, and it can be closed.

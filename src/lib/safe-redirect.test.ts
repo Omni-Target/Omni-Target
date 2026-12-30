@@ -26,7 +26,8 @@ describe("safeInternalPath (SEC-03)", () => {
   it.each([
     ["/dashboard", "/dashboard"],
     ["/dashboard?plan=growth&shopify=reconnected", "/dashboard?plan=growth&shopify=reconnected"],
-    ["/onboarding/audit", "/onboarding/audit"],
+    ["/onboarding/connect-shopify?from=dashboard", "/onboarding/connect-shopify?from=dashboard"],
+    ["/meta-rules", "/meta-rules"],
     ["/campaigns/123e4567-e89b-12d3-a456-426614174000", "/campaigns/123e4567-e89b-12d3-a456-426614174000"],
     ["/dashboard/../dashboard", "/dashboard"],
   ])("allows %s", (input, expected) => {

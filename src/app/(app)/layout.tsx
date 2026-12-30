@@ -1,6 +1,8 @@
 import { auth } from "@clerk/nextjs/server";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/layout/app-shell";
+import { NAV_COOKIE } from "@/components/navigation/nav-config";
 import { StoreCacheOwner } from "@/components/providers/session-cache-guard";
 
 export default async function AppGroupLayout({
@@ -16,9 +18,10 @@ export default async function AppGroupLayout({
     redirect("/login");
   }
 
+  const navOpen = (await cookies()).get(NAV_COOKIE)?.value !== "closed";
   return (
     <StoreCacheOwner userId={userId}>
-      <AppShell>{children}</AppShell>
+      <AppShell userId={userId} navOpen={navOpen}>{children}</AppShell>
     </StoreCacheOwner>
   );
 }

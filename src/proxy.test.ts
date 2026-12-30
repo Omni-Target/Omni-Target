@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const auth = vi.hoisted(() => vi.fn());
 const clerkRan = vi.hoisted(() => vi.fn());
+const getUser = vi.hoisted(() => vi.fn());
 
 vi.mock("@clerk/nextjs/server", () => ({
   clerkMiddleware:
@@ -16,7 +17,7 @@ vi.mock("@clerk/nextjs/server", () => ({
     const compiled = patterns.map((p) => new RegExp(`^${p}$`));
     return (req: NextRequest) => compiled.some((re) => re.test(req.nextUrl.pathname));
   },
-  clerkClient: vi.fn(),
+  clerkClient: vi.fn(async () => ({ users: { getUser } })),
 }));
 
 import proxy from "./proxy";
@@ -102,5 +103,41 @@ describe("the public G2 review page", () => {
       const location = (await run(path))?.headers.get("location");
       expect(location && new URL(location).pathname, path).toBe("/login");
     }
+  });
+});
+
+describe("signing in and connecting a shop (Phase 7)", () => {
+  const signedIn = (userId: string, sessionClaims: Record<string, unknown> | null = null) => auth.mockResolvedValue({ userId, sessionClaims });
+  const goesTo = async (path: string) => (await run(path))?.headers.get("location")?.replace("https://app.test", "") ?? null;
+  beforeEach(() => { getUser.mockReset(); });
+
+  it("remembers the page a signed-out merchant asked for", async () => {
+    const login = new URL((await run("/campaigns/3f?tab=copy"))!.headers.get("location")!);
+    expect(login.pathname).toBe("/login");
+    expect(login.searchParams.get("next")).toBe("/campaigns/3f?tab=copy");
+  });
+
+  it("asks for a shop once, and lets everyone with one in: the older onboarding steps count as connected", async () => {
+    signedIn("u-none", { onboardingStep: "connect-shopify" });
+    getUser.mockResolvedValue({ publicMetadata: {} });
+    expect(await goesTo("/dashboard")).toBe("/onboarding/connect-shopify");
+    expect(await goesTo("/onboarding/connect-shopify")).toBeNull();
+    for (const step of ["audit", "connect-meta", "complete"]) {
+      signedIn(`u-${step}`, { onboardingStep: step });
+      expect(await goesTo("/dashboard"), step).toBeNull();
+      expect(await goesTo("/onboarding/connect-shopify"), step).toBe("/dashboard");
+      expect(await goesTo("/onboarding/connect-shopify?from=dashboard"), step).toBeNull();
+    }
+  });
+
+  it("lets the merchant in the moment the shop is connected, without waiting for an older answer to lapse", async () => {
+    signedIn("u-new");
+    getUser.mockResolvedValue({ publicMetadata: {} });
+    expect(await goesTo("/dashboard")).toBe("/onboarding/connect-shopify");
+    getUser.mockResolvedValue({ publicMetadata: { onboardingStep: "complete", shopifyStoreUrl: "s.myshopify.com" } });
+    expect(await goesTo("/dashboard")).toBeNull();
+    // The finished answer is kept.
+    expect(await goesTo("/products")).toBeNull();
+    expect(getUser).toHaveBeenCalledTimes(2);
   });
 });

@@ -46,27 +46,27 @@ describe("getOnboardingStep", () => {
     expect(step).toBe("complete");
   });
 
-  it("returns 'audit' if user already has shopifyStoreUrl in metadata", async () => {
+  it("returns 'complete' if user already has shopifyStoreUrl in metadata", async () => {
     mockGetUser.mockResolvedValue({
       id: "user_3",
       publicMetadata: { shopifyStoreUrl: "mystore.myshopify.com" },
     });
 
     const step = await getOnboardingStep("user_3");
-    expect(step).toBe("audit");
+    expect(step).toBe("complete");
   });
 
-  it("returns 'audit' if metadata has legacy connect-meta or audit step", async () => {
+  it("returns 'complete' if metadata has the older connect-meta or audit step", async () => {
     mockGetUser.mockResolvedValue({
       id: "user_4",
       publicMetadata: { onboardingStep: "audit" },
     });
 
     const step = await getOnboardingStep("user_4");
-    expect(step).toBe("audit");
+    expect(step).toBe("complete");
   });
 
-  it("returns 'audit' if store is found in database integration even if metadata was unset", async () => {
+  it("returns 'complete' if store is found in database integration even if metadata was unset", async () => {
     mockGetUser.mockResolvedValue({
       id: "user_5",
       publicMetadata: {},
@@ -77,6 +77,6 @@ describe("getOnboardingStep", () => {
     });
 
     const step = await getOnboardingStep("user_5");
-    expect(step).toBe("audit");
+    expect(step).toBe("complete");
   });
 });

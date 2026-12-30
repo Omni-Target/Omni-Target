@@ -34,8 +34,8 @@ export default function GlobalError({
           gap: "1.25rem",
           padding: "1.5rem",
           textAlign: "center",
-          background: "#fbfbfd",
-          color: "#0b0d12",
+          background: "#ffffff",
+          color: "#080a12",
           fontFamily:
             "ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif",
         }}
@@ -47,21 +47,21 @@ export default function GlobalError({
           style={{
             maxWidth: "26rem",
             fontSize: "0.875rem",
-            color: "#5b6472",
+            color: "#525665",
             margin: 0,
           }}
         >
-          The application failed to load. Please try again — if the problem
-          persists, contact support.
+          We couldn’t open Omnitarget. Try it again, and write to us if it keeps
+          happening.
         </p>
         <button
           type="button"
           onClick={() => unstable_retry()}
           style={{
             cursor: "pointer",
-            borderRadius: "0.5rem",
+            borderRadius: "999px",
             border: "none",
-            background: "#4f46e5",
+            background: "#080a12",
             color: "#fff",
             padding: "0.625rem 1.25rem",
             fontSize: "0.875rem",

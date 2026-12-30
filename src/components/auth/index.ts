@@ -1,3 +1,3 @@
-export { AuthShell } from "./auth-shell";
+export { Door, OrWithEmail, Swap } from "./door";
 export { authAppearance } from "./clerk-appearance";
-export { ShopifyLoginButton, ShopifyBagIcon } from "./shopify-login-button";
+export { ShopifyLoginButton } from "./shopify-login-button";

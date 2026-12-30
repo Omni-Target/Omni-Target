@@ -11,14 +11,14 @@ export const Label = React.forwardRef<HTMLLabelElement, LabelProps>(
     <label
       ref={ref}
       className={cn(
-        "flex items-center gap-1.5 text-sm font-medium text-foreground",
+        "flex items-center gap-1.5 type-tm text-ink",
         className,
       )}
       {...props}
     >
       {children}
       {optional && (
-        <span className="text-xs font-normal text-faint-foreground">
+        <span className="type-bs text-slate">
           Optional
         </span>
       )}

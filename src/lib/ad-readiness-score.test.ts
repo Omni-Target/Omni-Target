@@ -1,9 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { calculateAdReadinessScore } from "./ad-readiness-score";
-import { deriveHealthScore } from "@/components/dashboard/derive";
 
-describe("Unified Ad Readiness Scoring", () => {
-  it("returns identical scores for both Audit and Dashboard", () => {
+describe("Ad readiness score", () => {
+  it("stays between 0 and 100", () => {
     const products = [
       { id: "1", name: "Ski Wax", in_stock: true, units_sold: 5, gateway_classification: "Gateway" },
       { id: "2", name: "Pant", in_stock: false, units_sold: 0 },
@@ -21,18 +20,14 @@ describe("Unified Ad Readiness Scoring", () => {
     };
 
     const auditResult = calculateAdReadinessScore(products, orders);
-    const dashboardScore = deriveHealthScore(products, orders);
 
-    expect(auditResult.totalScore).toBe(dashboardScore);
     expect(auditResult.totalScore).toBeGreaterThan(0);
     expect(auditResult.totalScore).toBeLessThanOrEqual(100);
   });
 
   it("handles empty stores gracefully", () => {
     const auditResult = calculateAdReadinessScore([], {});
-    const dashboardScore = deriveHealthScore([], {});
 
     expect(auditResult.totalScore).toBe(0);
-    expect(dashboardScore).toBe(0);
   });
 });

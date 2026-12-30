@@ -79,6 +79,14 @@ describe("reading a part again", () => {
     expect(m.request).toHaveBeenCalledTimes(1);
   });
 
+  it("requests everything that is missing at once, and still not the parts that are in", async () => {
+    having(ended({ ...whole, orders: { status: "failed" }, customers: { status: "failed" } }));
+    expect(await readAgain("u", "missing")).toBe("requested");
+    expect(m.request.mock.calls[0]).toEqual([2, SHOP, expect.arrayContaining(["orders", "customers"])]);
+    expect(m.request.mock.calls[0]![2]).not.toContain("catalog");
+    expect(m.request.mock.calls[0]![2]).not.toContain("inventory");
+  });
+
   it("never starts a second import beside an open one, however slow or quiet it is", async () => {
     having(running({ catalog: { status: "failed" } }));
     expect(await readAgain("u", "products")).toBe("already_reading");

@@ -12,7 +12,6 @@ const m = vi.hoisted(() => ({
   getUserIdsLinkedToStore: vi.fn(),
   upsertUserIntegration: vi.fn(),
   updateUserIntegration: vi.fn(),
-  getUserIntegration: vi.fn(),
   grantFreeCredit: vi.fn(),
   fetchWithRetry: vi.fn(),
   sendEmail: vi.fn(),
@@ -62,7 +61,6 @@ vi.mock("@/lib/db", () => ({
   getUserIdsLinkedToStore: m.getUserIdsLinkedToStore,
   upsertUserIntegration: m.upsertUserIntegration,
   updateUserIntegration: m.updateUserIntegration,
-  getUserIntegration: m.getUserIntegration,
   disconnectShopInstallation: m.disconnectShopInstallation,
 }));
 vi.mock("@/modules/credits/ledger", () => ({ grantFreeCredit: m.grantFreeCredit }));
@@ -124,7 +122,6 @@ beforeEach(() => {
   m.auth.mockResolvedValue({ userId: null });
   m.getUserIdsLinkedToStore.mockResolvedValue([]);
   m.grantFreeCredit.mockResolvedValue("already_granted");
-  m.getUserIntegration.mockResolvedValue({ free_credit_used: true });
   m.getUser.mockResolvedValue({ publicMetadata: { onboardingStep: "complete" } });
   m.createSignInToken.mockResolvedValue({ token: "ticket-123" });
   m.getUserList.mockResolvedValue({ data: [{ id: "user_victim" }] });
@@ -210,6 +207,28 @@ describe("Shopify OAuth callback — legitimate flows", () => {
     expect(m.enqueueAccessCheck).toHaveBeenCalledWith(SHOP);
     // State cookie is single-use.
     expect(setCookies(res).some((c) => c.startsWith("shopify_oauth_state=;") && c.includes("Max-Age=0"))).toBe(true);
+  });
+
+  it("ends the onboarding with the connection: a new merchant goes straight to Home, where the first look is shown", async () => {
+    m.auth.mockResolvedValue({ userId: "user_a" });
+    m.getUser.mockResolvedValue({ publicMetadata: {} });
+    const { nonce, cookie } = stateCookie({ from: "onboarding", uid: "user_a" });
+    const res = await GET(signedCallback({ state: nonce, cookie }));
+    expect(res.headers.get("location")).toBe(`${APP}/dashboard`);
+    expect(m.updateUserMetadata).toHaveBeenCalledWith("user_a", { publicMetadata: expect.objectContaining({ onboardingStep: "complete", shopifyStoreUrl: SHOP }) });
+  });
+
+  it("explains a refused permission where the merchant started, not on the sign-up page", async () => {
+    m.auth.mockResolvedValue({ userId: "user_a" });
+    const { nonce, cookie } = stateCookie({ from: "dashboard", uid: "user_a" });
+    const url = new URL(signedCallback({ state: nonce, cookie }).url);
+    url.searchParams.delete("code");
+    const params = Object.fromEntries([...url.searchParams].filter(([key]) => key !== "hmac"));
+    const message = Object.keys(params).sort().map((key) => `${key}=${params[key]}`).join("&");
+    url.searchParams.set("hmac", createHmac("sha256", SECRET).update(message).digest("hex"));
+    const res = await GET(new Request(url, { headers: { cookie } }));
+    expect(res.headers.get("location")).toBe(`${APP}/onboarding/connect-shopify?error=missing&from=dashboard`);
+    expect(m.upsertUserIntegration).not.toHaveBeenCalled();
   });
 
   it("registers webhooks at the one public HTTPS endpoint, and none from a local environment (Phase 3, task 1)", async () => {
@@ -387,7 +406,6 @@ describe("Shopify OAuth callback — workspace ownership (Phase 1 task 3)", () =
 
   it("connecting a second store leaves the first store's workspace and credential alone (task 4)", async () => {
     m.auth.mockResolvedValue({ userId: "user_a" });
-    m.getUserIntegration.mockResolvedValue({ shopify_store_url: "old-store.myshopify.com", free_credit_used: true });
     const { nonce, cookie } = stateCookie({ from: "dashboard", uid: "user_a" });
     await GET(signedCallback({ state: nonce, cookie }));
     expect(m.commit).toHaveBeenCalledTimes(1);

@@ -13,6 +13,7 @@ const ALLOWED_PREFIXES = [
   "/dashboard",
   "/onboarding",
   "/products",
+  "/meta-rules",
   "/campaigns",
   "/briefs",
   "/pricing",
@@ -21,7 +22,7 @@ const ALLOWED_PREFIXES = [
 
 const PROBE_ORIGIN = "https://omnitarget.invalid";
 
-export const DEFAULT_POST_AUTH_PATH = "/onboarding/audit";
+export const DEFAULT_POST_AUTH_PATH = "/dashboard";
 
 export function safeInternalPath(input: unknown, fallback: string = DEFAULT_POST_AUTH_PATH): string {
   if (typeof input !== "string") return fallback;

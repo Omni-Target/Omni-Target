@@ -12,7 +12,7 @@ const log = createLogger({ module: "store-import" });
 const NO_STORE = { "Cache-Control": "private, no-store" };
 const answer = (body: unknown, status: number) => NextResponse.json(body, { status, headers: NO_STORE });
 
-/** "Read it again" (Phase 7): one missing part of the current workspace's shop. Never starts a second import beside an open one. */
+/** "Read it again" (Phase 7): one missing part of the current workspace's shop, or everything that is missing. Never starts a second import beside an open one. */
 export async function POST(request: Request) {
   const auth = await requireUser();
   if (!auth.ok) return auth.response;
@@ -21,13 +21,13 @@ export async function POST(request: Request) {
 
   const body: unknown = await request.json().catch(() => null);
   const block = body && typeof body === "object" && "block" in body ? body.block : null;
-  if (!BLOCKS.includes(block as Block)) return answer({ error: "Unknown part", code: "unknown_part" }, 400);
+  if (block !== "missing" && !BLOCKS.includes(block as Block)) return answer({ error: "Unknown part", code: "unknown_part" }, 400);
 
   try {
     const token = await getValidShopifyToken(auth.userId);
     if (token.status === "temporarily_unavailable") return answer({ error: "Shopify isn’t answering just now. Nothing has changed, so please try again in a minute.", code: "shopify_unavailable" }, 503);
     if (token.status !== "ok") return answer({ error: "Please reconnect your shop first.", code: "reconnect" }, 409);
-    const outcome = await readAgain(auth.userId, block as Block);
+    const outcome = await readAgain(auth.userId, block as Block | "missing");
     if (outcome === "not_connected") return answer({ error: "Please connect your shop first.", code: "not_connected" }, 409);
     return answer({ outcome }, outcome === "nothing_missing" ? 200 : 202);
   } catch (error) {

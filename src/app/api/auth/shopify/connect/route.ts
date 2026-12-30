@@ -4,6 +4,7 @@ import { SHOPIFY_SCOPE_PARAM } from "@/lib/shopify-config";
 import {
   OAUTH_STATE_COOKIE,
   OAUTH_STATE_TTL_SECONDS,
+  connectFailurePath,
   PENDING_INSTALL_COOKIE,
   clearCookie,
   createOAuthState,
@@ -57,7 +58,6 @@ export async function GET(request: Request) {
     clearPending = true;
   }
 
-  const returnTarget = from === "login" ? "login" : "signup";
   const planQuery = selectedPlan ? `&plan=${encodeURIComponent(selectedPlan)}` : "";
 
   if (!shop && userId) {
@@ -68,7 +68,7 @@ export async function GET(request: Request) {
 
   if (!shop) {
     if (!userId) {
-      return Response.redirect(`${appBaseUrl}/${returnTarget}?error=missing_shop${planQuery}`, 302);
+      return Response.redirect(`${appBaseUrl}${connectFailurePath(from, "missing_shop")}${planQuery}`, 302);
     }
     if (clearPending) {
       return Response.redirect(`${appBaseUrl}/onboarding/connect-shopify`, 302);
@@ -80,9 +80,7 @@ export async function GET(request: Request) {
   const validation = validateShopifyInput(shop);
   if (!validation.isValid) {
     return Response.redirect(
-      `${appBaseUrl}/${returnTarget}?error=invalid_domain&detail=${encodeURIComponent(
-        validation.error || "Please enter a valid domain (e.g. yourstore.com or store.myshopify.com)",
-      )}${planQuery}`,
+      `${appBaseUrl}${connectFailurePath(from, "invalid_domain", validation.error || "Please enter a valid domain (e.g. yourstore.com or store.myshopify.com)")}${planQuery}`,
       302,
     );
   }
@@ -97,19 +95,14 @@ export async function GET(request: Request) {
         shop = resolved.myshopifyDomain.trim().toLowerCase();
       } else {
         return Response.redirect(
-          `${appBaseUrl}/${returnTarget}?error=store_not_found&detail=${encodeURIComponent(
-            resolved.error ||
-              "We could not find a Shopify store at this domain. Please check the URL or use your store.myshopify.com domain.",
-          )}${planQuery}`,
+          `${appBaseUrl}${connectFailurePath(from, "store_not_found", resolved.error || "We could not find a Shopify store at this domain. Please check the URL or use your store.myshopify.com domain.")}${planQuery}`,
           302,
         );
       }
     } catch (resolveErr) {
       console.warn("Domain resolution error:", resolveErr instanceof Error ? resolveErr.message : resolveErr);
       return Response.redirect(
-        `${appBaseUrl}/${returnTarget}?error=store_resolution_failed&detail=${encodeURIComponent(
-          "We could not verify this Shopify store. Please check the domain or use your store.myshopify.com domain.",
-        )}${planQuery}`,
+        `${appBaseUrl}${connectFailurePath(from, "store_resolution_failed", "We could not verify this Shopify store. Please check the domain or use your store.myshopify.com domain.")}${planQuery}`,
         302,
       );
     }
@@ -119,9 +112,7 @@ export async function GET(request: Request) {
   // only ever built for a genuine *.myshopify.com shop.
   if (!isValidShopDomain(shop)) {
     return Response.redirect(
-      `${appBaseUrl}/${returnTarget}?error=store_not_found&detail=${encodeURIComponent(
-        "We could not verify this Shopify store. Please use your store.myshopify.com domain.",
-      )}${planQuery}`,
+      `${appBaseUrl}${connectFailurePath(from, "store_not_found", "We could not verify this Shopify store. Please use your store.myshopify.com domain.")}${planQuery}`,
       302,
     );
   }

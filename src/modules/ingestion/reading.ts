@@ -39,6 +39,8 @@ export interface ShopReading {
   importId: string | null;
   /** No import of this shop has ended with something in it yet. */
   first: boolean;
+  /** The latest import is the one that opened the shop: no other had brought anything in. A later repair is nothing to announce. */
+  opening: boolean;
   /** quiet: still open, but without a sign of life for as long as the server itself allows. */
   phase: "none" | "reading" | "quiet" | "ended";
   blocks: Record<Block, BlockState>;
@@ -122,9 +124,11 @@ export function shopReading(records: ImportRecord[], access: AccessRecord, conte
   else if (quiet) shop = "unknown";
   else if (latest && !active) shop = now - Date.parse(latest.finishedAt!) > QUIET_AFTER_MS ? "unread" : "reading";
 
+  const brought = ended.filter((record) => record.status === "succeeded" || record.status === "partial");
   return {
     importId: latest?.id ?? null,
-    first: !ended.some((record) => record.status === "succeeded" || record.status === "partial"),
+    first: brought.length === 0,
+    opening: brought.length === 0 || (brought.length === 1 && brought[0] === latest),
     phase: !latest ? "none" : active ? (quiet ? "quiet" : "reading") : "ended",
     blocks: { products: part("catalog"), stock: part("inventory"), orders, customers, shop },
     startedAt: latest?.requestedAt ?? null,

@@ -77,10 +77,11 @@ export async function canCalculate(shopKey: number): Promise<boolean> {
 export type ReadAgainOutcome = "requested" | "already_reading" | "nothing_missing" | "not_connected";
 
 /**
- * "Read it again": the one missing part, with what cannot be right without it, and never the parts that are in. While an import is
- * open nothing is requested: a slow import is not a failed one. A shop that was never read is read whole.
+ * "Read it again": the one missing part, or everything that is missing when several are, with what cannot be right without it, and
+ * never the parts that are in. While an import is open nothing is requested: a slow import is not a failed one. A shop that was never
+ * read is read whole.
  */
-export async function readAgain(userId: string, block: Block): Promise<ReadAgainOutcome> {
+export async function readAgain(userId: string, block: Block | "missing"): Promise<ReadAgainOutcome> {
   const shop = await currentShop(userId);
   if (!shop || shop.shopKey === null) return "not_connected";
   const records = await readingRecords(shop.shopKey);
@@ -88,13 +89,13 @@ export async function readAgain(userId: string, block: Block): Promise<ReadAgain
   const reading = readingOf(records);
   if (reading.phase === "reading" || reading.phase === "quiet") return "already_reading";
   if (reading.phase === "none") return asked(await requestShopImport(shop.shopKey, shop.shopDomain));
-  if (block === "shop") {
+  const parts = block === "shop" ? [] : partsToRead(records.imports, block === "missing" ? undefined : block);
+  if (block === "shop" || (block === "missing" && !parts.length)) {
     if (reading.blocks.shop === "done") return "nothing_missing";
     // The settings are read before the figures are worked out.
     await dispatchShopInsights(shop.shopDomain, insightsWindow("shop-settings", Date.now(), 60_000));
     return "requested";
   }
-  const parts = partsToRead(records.imports, block);
   return parts.length ? asked(await requestShopImport(shop.shopKey, shop.shopDomain, parts)) : "nothing_missing";
 }
 

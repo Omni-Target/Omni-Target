@@ -3,8 +3,8 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
-import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Icon } from "./icon";
 import { useMounted } from "./use-mounted";
 import { useFocusTrap } from "./use-focus-trap";
 
@@ -71,7 +71,7 @@ export function Dialog({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
-            className="absolute inset-0 bg-ink/40 backdrop-blur-sm"
+            className="absolute inset-0 bg-ink/40"
             onClick={() => onOpenChange(false)}
           />
           <motion.div
@@ -87,7 +87,7 @@ export function Dialog({
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
             className={cn(
               "outline-none",
-              "relative z-10 w-full overflow-hidden rounded-2xl border border-border bg-surface-overlay shadow-xl",
+              "relative z-10 flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-3xl bg-white shadow-high",
               sizeMap[size],
               className,
             )}
@@ -97,31 +97,31 @@ export function Dialog({
                 type="button"
                 onClick={() => onOpenChange(false)}
                 aria-label="Close"
-                className="absolute right-4 top-4 z-10 grid size-8 place-items-center rounded-lg text-subtle-foreground transition-colors hover:bg-surface-muted hover:text-foreground"
+                className="absolute right-3 top-3 z-10 grid size-11 place-items-center rounded-full transition-colors hover:bg-fog"
               >
-                <X className="size-4" />
+                <Icon name="x" size={20} />
               </button>
             )}
             {(title || description) && (
-              <div className="flex flex-col gap-1.5 px-6 pb-2 pt-6 pr-12">
+              <div className="flex flex-col gap-1.5 px-6 pb-2 pr-14 pt-6 sm:px-7 sm:pt-7">
                 {title && (
                   <h2
                     id={titleId}
-                    className="text-lg font-semibold tracking-[-0.01em] text-foreground"
+                    className="type-hl"
                   >
                     {title}
                   </h2>
                 )}
                 {description && (
-                  <p id={descriptionId} className="text-sm text-muted-foreground">
+                  <p id={descriptionId} className="type-bl text-slate">
                     {description}
                   </p>
                 )}
               </div>
             )}
-            {children && <div className="px-6 py-4">{children}</div>}
+            {children && <div className="min-h-0 overflow-y-auto px-6 py-4 sm:px-7">{children}</div>}
             {footer && (
-              <div className="flex items-center justify-end gap-3 border-t border-border-subtle bg-surface-subtle px-6 py-4">
+              <div className="flex flex-wrap items-center justify-end gap-2 px-6 pb-6 pt-2 sm:px-7 sm:pb-7">
                 {footer}
               </div>
             )}

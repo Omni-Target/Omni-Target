@@ -3,126 +3,143 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* =========================================================================
-   OMNI TARGET — Design System (light-first SaaS, deep-indigo brand)
-   Single source of truth. Prefer semantic tokens over arbitrary values.
+   OMNITARGET: the approved Phase 7 design system (Claude Design, file 00).
 
-   Brand language: deep indigo primary (#4f46e5 as the interactive
-   workhorse, #6366f1 as the bright accent), purple logo accent, and
-   sophisticated indigo-tinged dark "ink" surfaces for hero bands and
-   premium panels. Info tokens intentionally alias the indigo family so
-   no bright saturated blue competes with the brand.
+   Ink, white and one orange carry the brand; lagoon is the colour of data. Orange marks what is chosen or what spends a credit,
+   never a state. Pass, caution and stop are the only state colours, and always stand beside words.
    ========================================================================= */
 
 @theme inline {
   /* ---- Typography ---------------------------------------------------- */
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system,
     "Segoe UI", sans-serif;
+  --font-display: var(--font-outfit), "Avenir Next", "Century Gothic", sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, "SF Mono", "Menlo", monospace;
 
-  /* ---- Semantic surfaces (reference :root for future theming) -------- */
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-surface: var(--surface);
-  --color-surface-subtle: var(--surface-subtle);
-  --color-surface-muted: var(--surface-muted);
-  --color-surface-inset: var(--surface-inset);
-  --color-surface-raised: var(--surface-raised);
-  --color-surface-overlay: var(--surface-overlay);
+  /* ---- Brand --------------------------------------------------------- */
+  --color-ink: #080a12;
+  --color-ink-2: #171a27;
+  --color-ink-3: #2a2e3f;
+  --color-ink-line: #34363d;
+  --color-ink-foreground: #ffffff;
+  --color-ink-muted: #b9bcc8;
+  --color-orange: #ff6a00;
+  --color-orange-deep: #e05a00;
+  --color-orange-50: #fff4eb;
+  --color-orange-100: #ffe4cf;
+  --color-orange-text: #a84300;
 
-  --color-border: var(--border);
-  --color-border-subtle: var(--border-subtle);
-  --color-border-strong: var(--border-strong);
+  /* ---- Greys --------------------------------------------------------- */
+  --color-slate: #525665;
+  --color-steel: #6c707e;
+  --color-mist: #f5f4f6;
+  --color-fog: #ecebef;
+  --color-rest: #d8d7de;
+  --color-hair: #dddddf;
 
-  --color-muted-foreground: var(--muted-foreground);
-  --color-subtle-foreground: var(--subtle-foreground);
-  --color-faint-foreground: var(--faint-foreground);
+  /* ---- Lagoon: data, evidence, help ---------------------------------- */
+  --color-lagoon-50: #eef7f8;
+  --color-lagoon-100: #d8edef;
+  --color-lagoon-200: #b3dcde;
+  --color-lagoon-400: #3fa7ae;
+  --color-lagoon-600: #0b7a83;
+  --color-lagoon-800: #06474d;
 
-  /* Dark "ink" accent surfaces (hero bands, tooltips, premium panels).
-     Indigo-tinged so dark sections still read as on-brand. */
-  --color-ink: #0e0d1a;
-  --color-ink-700: #1b1936;
-  --color-ink-600: #262347;
-  --color-ink-foreground: #ededf2;
+  /* ---- States -------------------------------------------------------- */
+  --color-pass: #1e7b4a;
+  --color-pass-soft: #e7f4eb;
+  --color-caution: #775000;
+  --color-caution-soft: #fff6d9;
+  --color-caution-mark: #f2b705;
+  --color-stop: #b3261e;
+  --color-stop-soft: #fdedeb;
 
-  /* ---- Brand ramp (indigo; interactive primary = 600 #4f46e5) --------
-     50/100 tinted chips · 200/300 borders & accents on dark panels ·
-     400/500 bright accents · 600 primary CTA · 700 hover · 800/900 deep */
-  --color-brand-50: #eef2ff;
-  --color-brand-100: #e0e7ff;
-  --color-brand-200: #c7d2fe;
-  --color-brand-300: #a5b4fc;
-  --color-brand-400: #818cf8;
-  --color-brand-500: #6366f1;
-  --color-brand-600: #4f46e5; /* PRIMARY interactive (white text ≥ 5:1) */
-  --color-brand-700: #4338ca; /* hover */
-  --color-brand-800: #3730a3;
-  --color-brand-900: #312e81;
+  /* ---- Names the older components use, on the same palette ----------- */
+  --color-background: #ffffff;
+  --color-foreground: var(--color-ink);
+  --color-surface: #ffffff;
+  --color-surface-subtle: var(--color-mist);
+  --color-surface-muted: var(--color-fog);
+  --color-surface-inset: var(--color-mist);
+  --color-surface-raised: #ffffff;
+  --color-surface-overlay: #ffffff;
+  --color-border: var(--color-hair);
+  --color-border-subtle: var(--color-hair);
+  --color-border-strong: var(--color-steel);
+  --color-muted-foreground: var(--color-slate);
+  --color-subtle-foreground: var(--color-slate);
+  --color-faint-foreground: var(--color-steel);
+  --color-ink-700: var(--color-ink-2);
+  --color-ink-600: var(--color-ink-3);
 
-  /* Logo / premium purple accent */
-  --color-accent-50: #faf5ff;
-  --color-accent-100: #f3e8ff;
-  --color-accent-400: #c084fc;
-  --color-accent-500: #a855f7;
-  --color-accent-600: #9333ea;
-  --color-accent-700: #7c3aed;
+  --color-brand-50: var(--color-lagoon-50);
+  --color-brand-100: var(--color-lagoon-100);
+  --color-brand-200: var(--color-lagoon-200);
+  --color-brand-300: var(--color-lagoon-200);
+  --color-brand-400: var(--color-lagoon-400);
+  --color-brand-500: var(--color-lagoon-600);
+  --color-brand-600: var(--color-lagoon-600);
+  --color-brand-700: var(--color-lagoon-800);
+  --color-brand-800: var(--color-lagoon-800);
+  --color-brand-900: var(--color-lagoon-800);
+  --color-accent-50: var(--color-orange-50);
+  --color-accent-100: var(--color-orange-100);
+  --color-accent-400: var(--color-orange);
+  --color-accent-500: var(--color-orange);
+  --color-accent-600: var(--color-orange-text);
+  --color-accent-700: var(--color-orange-text);
+  --color-info-50: var(--color-lagoon-50);
+  --color-info-100: var(--color-lagoon-100);
+  --color-info-300: var(--color-lagoon-200);
+  --color-info-400: var(--color-lagoon-400);
+  --color-info-500: var(--color-lagoon-600);
+  --color-info-600: var(--color-lagoon-600);
+  --color-success-50: var(--color-pass-soft);
+  --color-success-100: var(--color-pass-soft);
+  --color-success-300: #8cc9a4;
+  --color-success-400: #4fa676;
+  --color-success-500: var(--color-pass);
+  --color-success-600: var(--color-pass);
+  --color-success-700: var(--color-pass);
+  --color-danger-50: var(--color-stop-soft);
+  --color-danger-100: var(--color-stop-soft);
+  --color-danger-300: #f3b9b4;
+  --color-danger-400: #dc6a62;
+  --color-danger-500: var(--color-stop);
+  --color-danger-600: var(--color-stop);
+  --color-danger-700: var(--color-stop);
+  --color-warning-50: var(--color-caution-soft);
+  --color-warning-100: var(--color-caution-soft);
+  --color-warning-300: var(--color-caution-mark);
+  --color-warning-400: var(--color-caution-mark);
+  --color-warning-500: var(--color-caution-mark);
+  --color-warning-600: var(--color-caution);
+  --color-warning-700: var(--color-caution);
 
-  /* ---- Status ramps (tuned for light backgrounds; 300/400 steps are
-     for accents on dark ink panels) --------------------------------- */
-  --color-success-50: #ecfdf5;
-  --color-success-100: #d1fae5;
-  --color-success-300: #6ee7b7;
-  --color-success-400: #34d399;
-  --color-success-500: #10b981;
-  --color-success-600: #059669;
-  --color-success-700: #047857;
-
-  --color-danger-50: #fef2f2;
-  --color-danger-100: #fee2e2;
-  --color-danger-300: #fca5a5;
-  --color-danger-400: #f87171;
-  --color-danger-500: #ef4444;
-  --color-danger-600: #dc2626;
-  --color-danger-700: #b91c1c;
-
-  --color-warning-50: #fffbeb;
-  --color-warning-100: #fef3c7;
-  --color-warning-300: #fcd34d;
-  --color-warning-400: #fbbf24;
-  --color-warning-500: #f59e0b;
-  --color-warning-600: #d97706;
-  --color-warning-700: #b45309;
-
-  /* Info aliases the indigo family — no competing bright blue. */
-  --color-info-50: #eef2ff;
-  --color-info-100: #e0e7ff;
-  --color-info-300: #a5b4fc;
-  --color-info-400: #818cf8;
-  --color-info-500: #6366f1;
-  --color-info-600: #4f46e5;
-
-  /* ---- Radius (tightened, Vercel-like — less rounded, not square) ---- */
+  /* ---- Radius -------------------------------------------------------- */
   --radius-xs: 0.25rem; /* 4px */
   --radius-sm: 0.375rem; /* 6px */
   --radius-md: 0.5rem; /* 8px */
-  --radius-lg: 0.625rem; /* 10px */
-  --radius-xl: 0.75rem; /* 12px */
-  --radius-2xl: 0.875rem; /* 14px */
-  --radius-3xl: 1.25rem; /* 20px */
+  --radius-lg: 0.75rem; /* 12px */
+  --radius-xl: 0.875rem; /* 14px */
+  --radius-2xl: 1.25rem; /* 20px */
+  --radius-3xl: 1.75rem; /* 28px */
 
-  /* ---- Elevation (soft, light-theme; brand glow is indigo) ----------- */
-  --shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.05);
-  --shadow-sm: 0 1px 3px rgba(16, 24, 40, 0.07), 0 1px 2px rgba(16, 24, 40, 0.04);
-  --shadow-md: 0 4px 14px -3px rgba(16, 24, 40, 0.09),
-    0 2px 6px -2px rgba(16, 24, 40, 0.05);
-  --shadow-lg: 0 14px 32px -8px rgba(16, 24, 40, 0.14),
-    0 5px 12px -6px rgba(16, 24, 40, 0.07);
-  --shadow-xl: 0 28px 60px -14px rgba(16, 24, 40, 0.2),
-    0 10px 24px -10px rgba(16, 24, 40, 0.1);
-  --shadow-brand: 0 10px 30px -8px rgba(79, 70, 229, 0.35);
-  --shadow-focus: 0 0 0 4px rgba(79, 70, 229, 0.16);
+  /* ---- Elevation: two heights, and the focus ring -------------------- */
+  --shadow-low: 0 1px 2px rgba(8, 10, 18, 0.06), 0 6px 18px rgba(8, 10, 18, 0.07);
+  --shadow-high: 0 2px 6px rgba(8, 10, 18, 0.05), 0 24px 56px rgba(8, 10, 18, 0.14);
+  --shadow-help: 0 2px 6px rgba(6, 71, 77, 0.1), 0 22px 56px rgba(6, 71, 77, 0.24);
+  --shadow-focus: 0 0 0 2px #ffffff, 0 0 0 4px #080a12;
+  --shadow-xs: none;
+  --shadow-sm: none;
+  --shadow-md: var(--shadow-low);
+  --shadow-lg: var(--shadow-low);
+  --shadow-xl: var(--shadow-high);
+  --shadow-brand: none;
 
   /* ---- Motion -------------------------------------------------------- */
-  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
   --ease-spring: cubic-bezier(0.34, 1.4, 0.5, 1);
   --ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
 
@@ -138,48 +155,37 @@
   --animate-spin-slow: spin 2.4s linear infinite;
 }
 
-/* ---- Theme values (light) ------------------------------------------- */
-:root {
-  --background: #fbfbfd;
-  --foreground: #0b0d12;
-  --surface: #ffffff;
-  --surface-subtle: #f6f7f9;
-  --surface-muted: #eef0f4;
-  --surface-inset: #f8f9fb;
-  --surface-raised: #ffffff;
-  --surface-overlay: #ffffff;
-
-  --border: #e7e8ec;
-  --border-subtle: #eef0f3;
-  --border-strong: #d6d9e0;
-
-  --muted-foreground: #5b6472;
-  --subtle-foreground: #8a93a2;
-  --faint-foreground: #aeb6c2;
-
-  /* Primary premium gradient (use selectively: heroes, AI callouts,
-     progress fills — not button fills; white text fails on the light end) */
-  --gradient-brand: linear-gradient(
-    135deg,
-    #6366f1 0%,
-    #818cf8 50%,
-    #c7d2fe 100%
-  );
-  /* Deep indigo → purple; dark enough for gradient text on white */
-  --gradient-brand-vivid: linear-gradient(
-    120deg,
-    #4f46e5 0%,
-    #6366f1 45%,
-    #9333ea 100%
-  );
-  /* Premium dark band: deep indigo, not generic black */
-  --gradient-ink: linear-gradient(
-    160deg,
-    #1e1b4b 0%,
-    #161433 48%,
-    #0b0a14 100%
-  );
-  --color-scheme: light;
+/* ---- Type: one name for each approved style ------------------------- */
+@utility type-dxl { font-family: var(--font-display); font-size: 3.5rem; line-height: 3.625rem; letter-spacing: -0.04em; font-weight: 600; text-wrap: balance; }
+@utility type-dl { font-family: var(--font-display); font-size: 2.5rem; line-height: 2.875rem; letter-spacing: -0.032em; font-weight: 600; text-wrap: balance; }
+@utility type-sl { font-family: var(--font-display); font-size: 1.75rem; line-height: 2.3125rem; letter-spacing: -0.026em; font-weight: 600; }
+@utility type-sm { font-family: var(--font-display); font-size: 1.375rem; line-height: 1.875rem; letter-spacing: -0.02em; font-weight: 600; }
+@utility type-hl { font-family: var(--font-display); font-size: 1.625rem; line-height: 2rem; letter-spacing: -0.022em; font-weight: 600; text-wrap: balance; }
+@utility type-hm { font-family: var(--font-display); font-size: 1.25rem; line-height: 1.625rem; letter-spacing: -0.016em; font-weight: 600; text-wrap: balance; }
+@utility type-hs { font-family: var(--font-display); font-size: 1rem; line-height: 1.375rem; letter-spacing: -0.01em; font-weight: 600; text-wrap: balance; }
+@utility type-fl { font-family: var(--font-display); font-size: 2rem; line-height: 2.25rem; letter-spacing: -0.02em; font-weight: 600; }
+@utility type-fm { font-family: var(--font-display); font-size: 1.25rem; line-height: 1.5rem; letter-spacing: -0.01em; font-weight: 600; }
+@utility type-bl { font-family: var(--font-sans); font-size: 1rem; line-height: 1.5625rem; font-weight: 400; text-wrap: pretty; }
+@utility type-bm { font-family: var(--font-sans); font-size: 0.875rem; line-height: 1.3125rem; font-weight: 400; text-wrap: pretty; }
+@utility type-bs { font-family: var(--font-sans); font-size: 0.8125rem; line-height: 1.1875rem; font-weight: 400; text-wrap: pretty; }
+@utility type-tl { font-family: var(--font-sans); font-size: 1rem; line-height: 1.5rem; font-weight: 600; }
+@utility type-tm { font-family: var(--font-sans); font-size: 0.875rem; line-height: 1.3125rem; font-weight: 500; }
+@utility type-ts { font-family: var(--font-sans); font-size: 0.8125rem; line-height: 1.125rem; font-weight: 500; }
+@utility type-ll { font-family: var(--font-sans); font-size: 0.9375rem; line-height: 1.25rem; font-weight: 600; }
+@utility type-ls { font-family: var(--font-sans); font-size: 0.8125rem; line-height: 1.125rem; font-weight: 600; }
+@utility type-at { font-family: var(--font-sans); font-size: 0.9375rem; line-height: 1.375rem; font-weight: 400; }
+@utility type-ah { font-family: var(--font-sans); font-size: 1rem; line-height: 1.3125rem; font-weight: 600; }
+/* A page's own heading, and the heading of a part of it: phone, tablet, desktop. */
+@utility type-title {
+  font-family: var(--font-display); font-weight: 600; letter-spacing: -0.032em; text-wrap: balance;
+  font-size: 1.75rem; line-height: 2.125rem;
+  @variant md { font-size: 2.125rem; line-height: 2.5rem; }
+  @variant xl { font-size: 2.5rem; line-height: 2.875rem; }
+}
+@utility type-section {
+  font-family: var(--font-display); font-weight: 600; letter-spacing: -0.022em; text-wrap: balance;
+  font-size: 1.25rem; line-height: 1.625rem;
+  @variant md { font-size: 1.5rem; line-height: 1.875rem; }
 }
 
 /* =========================================================================
@@ -200,23 +206,30 @@
   }
 
   body {
-    background: var(--background);
-    color: var(--foreground);
+    background: var(--color-background);
+    color: var(--color-ink);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    font-feature-settings: "cv11", "ss01";
-    font-variation-settings: normal;
   }
 
   ::selection {
-    background: rgba(79, 70, 229, 0.16);
-    color: var(--foreground);
+    background: var(--color-orange-100);
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-brand-600);
+    outline: 2px solid var(--color-ink);
     outline-offset: 2px;
+  }
+  .bg-ink :focus-visible,
+  .bg-ink:focus-visible {
+    outline-color: #ffffff;
+  }
+
+  /* Pressable things say so; Tailwind 4 leaves buttons with the arrow. */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
   }
 
   /* Subtle, modern scrollbars */
@@ -345,10 +358,10 @@
 @keyframes glow-pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(79, 70, 229, 0.2);
+    box-shadow: 0 0 0 0 rgba(11, 122, 131, 0.2);
   }
   50% {
-    box-shadow: 0 0 0 8px rgba(79, 70, 229, 0);
+    box-shadow: 0 0 0 8px rgba(11, 122, 131, 0);
   }
 }
 
@@ -390,7 +403,7 @@
 
 /* Brand gradient text */
 .text-gradient {
-  background: var(--gradient-brand-vivid);
+  background: var(--color-ink);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -398,13 +411,13 @@
 }
 
 .bg-gradient-brand {
-  background-image: var(--gradient-brand);
+  background-color: var(--color-lagoon-600);
 }
 .bg-gradient-brand-vivid {
-  background-image: var(--gradient-brand-vivid);
+  background-color: var(--color-lagoon-600);
 }
 .bg-gradient-ink {
-  background-image: var(--gradient-ink);
+  background-color: var(--color-ink);
 }
 
 /* Light frosted glass */
@@ -422,15 +435,15 @@
   box-shadow: var(--shadow-lg);
 }
 
-/* Ambient backdrops (indigo-tinted) */
+/* Ambient backdrops */
 .ambient-glow {
   position: absolute;
   pointer-events: none;
   z-index: 0;
   background: radial-gradient(
     circle at center,
-    rgba(99, 102, 241, 0.1) 0%,
-    rgba(99, 102, 241, 0.05) 35%,
+    rgba(11, 122, 131, 0.06) 0%,
+    rgba(11, 122, 131, 0.03) 35%,
     transparent 70%
   );
   filter: blur(40px);
@@ -442,7 +455,7 @@
   height: 40vw;
   background: radial-gradient(
     circle,
-    rgba(99, 102, 241, 0.09) 0%,
+    rgba(11, 122, 131, 0.05) 0%,
     transparent 70%
   );
   filter: blur(90px);
@@ -453,21 +466,48 @@
 .grid-background {
   background-image: linear-gradient(
       to right,
-      rgba(49, 46, 129, 0.05) 1px,
+      rgba(8, 10, 18, 0.04) 1px,
       transparent 1px
     ),
-    linear-gradient(to bottom, rgba(49, 46, 129, 0.05) 1px, transparent 1px);
+    linear-gradient(to bottom, rgba(8, 10, 18, 0.04) 1px, transparent 1px);
   background-size: 44px 44px;
   mask-image: radial-gradient(ellipse at center, black, transparent 78%);
 }
 
 .dot-background {
   background-image: radial-gradient(
-    rgba(49, 46, 129, 0.08) 1px,
+    rgba(8, 10, 18, 0.06) 1px,
     transparent 1px
   );
   background-size: 22px 22px;
 }
+
+/* A word's explanation, a small wait, a new line arriving. */
+@keyframes lift {
+  from { transform: translateY(110%); }
+}
+@keyframes land {
+  0% { opacity: 0; transform: translateY(-90px); }
+  60% { opacity: 1; transform: translateY(0); }
+  78% { transform: translateY(-7px); }
+  100% { transform: none; }
+}
+@keyframes blink {
+  50% { opacity: 0; }
+}
+.lift { display: block; overflow: hidden; padding-bottom: 6px; margin-bottom: -6px; }
+.lift > span { display: block; animation: lift 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.lift.lift-2 > span { animation-delay: 0.09s; }
+.arrive { animation: fade-in-up 0.3s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.land { animation: land 0.54s cubic-bezier(0.45, 0, 0.55, 1) backwards; }
+/* The big wheel of the engine: it can be turned by hand. */
+.spin { pointer-events: auto; cursor: grab; outline: none; touch-action: none; }
+.spin:active { cursor: grabbing; }
+.spin .halo { opacity: 0; }
+.spin:focus-visible .halo { opacity: 1; }
+.spin .knob { transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1); }
+.spin:hover .knob { transform: scale(1.14); }
+.caret { animation: blink 1.1s steps(1) infinite; }
 
 /* Skeleton shimmer (light) */
 .skeleton {

@@ -75,6 +75,14 @@ describe("what a first import has confirmed", () => {
     expect(read([record("failed")])).toMatchObject({ first: true, phase: "ended", blocks: { products: "unread", stock: "unread", orders: "unread", customers: "unread" } });
     expect(read([])).toMatchObject({ importId: null, phase: "none", first: true, blocks: { products: "waiting" } });
   });
+
+  it("knows the import that opened the shop from every later one, so that a repair is not announced as a first look", () => {
+    const first = record("succeeded", ALL, { facts: true }), repair = record("succeeded", { orders: ok }, { id: "i2", scope: ["orders"] });
+    expect(read([first]).opening).toBe(true);
+    expect(read([first, record("failed", {}, { id: "i0" })]).opening).toBe(true);
+    expect(read([repair, first]).opening).toBe(false);
+    expect(read([record("running", {}, { id: "i2", scope: ["orders"] }), first]).opening).toBe(false);
+  });
 });
 
 describe("later imports", () => {

@@ -7,13 +7,12 @@ import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server
 import { isSignedShopifyAppEntry } from "@/lib/shopify-oauth";
 import { REVIEW_PATH } from "@/modules/g2-review/path";
 
-// Map old step values to new ones
-const STEP_MAP: Record<string, string> = {
-  "connect-shopify": "connect-shopify",
-  "connect-meta": "audit", // legacy → new
-  audit: "audit",
-  complete: "complete",
-};
+/**
+ * Onboarding ends when the shop is connected (Phase 7): the first look at it happens on Home, inside the app, and nothing is locked
+ * while it goes on. The older steps after connecting ("audit", "connect-meta") therefore count as complete.
+ */
+const isConnected = (step: string | undefined, shopifyStoreUrl: string | undefined) =>
+  step === "complete" || step === "audit" || step === "connect-meta" || (!step && Boolean(shopifyStoreUrl));
 
 const isPublicRoute = createRouteMatcher([
   "/login(.*)",
@@ -57,7 +56,7 @@ interface CachedUserMetadata {
   expiresAt: number;
 }
 const userMetadataCache = new Map<string, CachedUserMetadata>();
-const METADATA_CACHE_TTL_MS = 5 * 60_000; // 5 minutes
+const METADATA_CACHE_TTL_MS = 10 * 60_000;
 
 const appProxy = clerkMiddleware(async (auth, request) => {
   const nextUrl = request.nextUrl;
@@ -129,6 +128,8 @@ const appProxy = clerkMiddleware(async (auth, request) => {
       nextUrl.searchParams.forEach((val, key) => {
         loginUrl.searchParams.set(key, val);
       });
+      // Where the merchant was going, to go on there after signing in. The sign-in page only takes the app's own pages (safeInternalPath).
+      if (!nextUrl.pathname.startsWith("/api/")) loginUrl.searchParams.set("next", `${nextUrl.pathname}${nextUrl.search}`);
       const res = NextResponse.redirect(loginUrl);
       if (hasValidPlan) {
         res.cookies.set("selected_plan", planParam, { path: "/", maxAge: 3600, sameSite: "lax" });
@@ -161,8 +162,8 @@ const appProxy = clerkMiddleware(async (auth, request) => {
       let shopifyStoreUrl =
         claims?.shopifyStoreUrl ?? claims?.metadata?.shopifyStoreUrl;
 
-      // If the JWT claim does not say 'complete', check memory cache before calling Clerk API
-      if (!rawStep || rawStep !== "complete") {
+      // If the claim does not say so, look in memory and then ask Clerk.
+      if (!isConnected(rawStep, shopifyStoreUrl)) {
         const cached = userMetadataCache.get(userId);
         if (cached && Date.now() < cached.expiresAt) {
           rawStep = cached.rawStep;
@@ -177,54 +178,23 @@ const appProxy = clerkMiddleware(async (auth, request) => {
             };
             rawStep = metadata?.onboardingStep;
             shopifyStoreUrl = metadata?.shopifyStoreUrl;
-            // Cache longer (10 mins) if onboarding is already complete
-            const ttl = rawStep === "complete" ? 10 * 60_000 : METADATA_CACHE_TTL_MS;
-            userMetadataCache.set(userId, {
-              rawStep,
-              shopifyStoreUrl,
-              expiresAt: Date.now() + ttl,
-            });
+            // An unfinished answer is not kept: it changes the moment the shop is connected, and the merchant is sent on right then.
+            if (isConnected(rawStep, shopifyStoreUrl)) {
+              userMetadataCache.set(userId, { rawStep, shopifyStoreUrl, expiresAt: Date.now() + METADATA_CACHE_TTL_MS });
+            }
           } catch (err) {
             console.error("Clerk metadata fetch in proxy error:", err);
           }
         }
       }
 
-      // If merchant has already connected their Shopify store, the connect-shopify step
-      // is already satisfied! Resolve step to "audit" (or "complete"), never "connect-shopify".
-      let resolvedStep = rawStep;
-      if (!resolvedStep && shopifyStoreUrl) {
-        resolvedStep = "audit";
-      }
-
-      const currentStep = STEP_MAP[resolvedStep || "connect-shopify"] || "connect-shopify";
-      const pathname = request.nextUrl.pathname;
       const fromParam = request.nextUrl.searchParams.get("from");
+      // Connecting another shop, or the same one again, from Home, Settings or Credits.
       const isExplicitSettingsAction = fromParam === "dashboard" || fromParam === "pricing";
-
-      if (currentStep !== "complete") {
-        // If the merchant already has Shopify connected, they must NEVER be forced or allowed
-        // into /onboarding/connect-shopify unless explicitly reconnecting from Settings or Pricing.
-        if (
-          pathname.startsWith("/onboarding/connect-shopify") &&
-          shopifyStoreUrl &&
-          !isExplicitSettingsAction
-        ) {
-          return NextResponse.redirect(new URL("/onboarding/audit", request.url));
-        }
-
-        const expectedRoute = `/onboarding/${currentStep}`;
-
-        // If user is outside the onboarding flow, redirect them in
-        if (!isOnboardingRoute(request)) {
-          return NextResponse.redirect(new URL(expectedRoute, request.url));
-        }
-      } else {
-        // Step is complete. If they try to access onboarding, send to dashboard
-        // EXCEPT if they explicitly came from settings or pricing to connect a different store.
-        if (isOnboardingRoute(request) && !isExplicitSettingsAction) {
-          return NextResponse.redirect(new URL("/dashboard", request.url));
-        }
+      if (!isConnected(rawStep, shopifyStoreUrl)) {
+        if (!isOnboardingRoute(request)) return NextResponse.redirect(new URL("/onboarding/connect-shopify", request.url));
+      } else if (isOnboardingRoute(request) && !isExplicitSettingsAction) {
+        return NextResponse.redirect(new URL("/dashboard", request.url));
       }
     }
   }
