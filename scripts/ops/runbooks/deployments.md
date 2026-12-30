@@ -42,13 +42,17 @@ plan named `app.staging.omnitarget.co`; that host is not used.)
   `shop/redact`) are app-level, set in `shopify.app.toml`, and always go to
   production. Staging cannot receive them without a separate staging app;
   changing the toml would change production, so it is not done.
-- Background jobs for staging run in the local Trigger.dev dev worker
-  (`pnpm dev:trigger`), not in a hosted environment. While this machine is off,
-  webhooks still reach the staging deployment and wait in the inbox; scheduled
-  runs are missed, not replayed, and the next sweep, reconcile, summary and
-  insights runs after a restart pick up what accumulated (all are idempotent
-  over their windows). A hosted Trigger.dev Production deployment is a release
-  requirement (`release-checklist.md`), not a development step.
+- Background jobs for staging run in a hosted worker in Trigger.dev's **staging** environment (decided by the owner 2026-12-30), so that a
+  shop's figures are rebuilt, and imports and syncs run, without anyone's machine being on. The local dev worker (`pnpm dev:trigger`) is
+  still there for work on the tasks themselves.
+  - One-time: the Trigger.dev project needs a **Staging** environment (dashboard). The staging site's `TRIGGER_SECRET_KEY` (Vercel project
+    `omni-target-staging`) must be that environment's key (`tr_stg_…`), never the production key, and the site is redeployed after the change.
+  - Deploy: `pnpm deploy:trigger:staging`, from an isolated worktree of `staging` with the staging `.env.local`. It uses
+    `trigger.staging.config.ts`, which refuses any environment but `staging`, refuses an env file that does not point at the staging
+    database, and syncs only the variables the tasks use (no AI, email or Meta keys). Never `--env prod` (`release-checklist.md`).
+  - The tasks' schedules run in staging too, so a shop with an import still queued (`requested`) starts it with the first
+    `import-reconcile` run (every 10 minutes).
+  - A hosted Trigger.dev **Production** deployment stays a release requirement (`release-checklist.md`), not a development step.
 
 ## Production
 
