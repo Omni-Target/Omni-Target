@@ -255,16 +255,17 @@ function LatestBriefs() {
   );
 }
 
-function Updated({ data, going, failed }: { data: StoreDataResponse; going: boolean; failed: boolean }) {
+/** How old the numbers are. `quiet`: a reading is open and nobody has heard from it, so it is not said to be going, and the merchant may ask again. */
+export function Updated({ data, going, quiet = false, failed }: { data: StoreDataResponse; going: boolean; quiet?: boolean; failed: boolean }) {
   const now = useNow();
   const since = sinceWords(data.snapshotAt, now), busy = Boolean(data.refreshing);
   return (
     <div className="flex items-center gap-3">
       <p className="flex flex-col md:items-end">
-        {busy || going ? <><span className="type-tm">{going ? "Reading your shop again" : "Working out new numbers"}</span>{since && <span className="type-bs text-slate">These numbers are from {since}</span>}</>
+        {busy || going ? <><span className="type-tm">{going ? (quiet ? "We can’t see if the reading is still going" : "Reading your shop again") : "Working out new numbers"}</span>{since && <span className="type-bs text-slate">These numbers are from {since}</span>}</>
           : <span className="type-bm text-slate">{since ? `Updated ${since}` : "We don’t know when these numbers were updated"}{failed && ". We couldn’t check for newer ones"}</span>}
       </p>
-      <Refresh busy={busy} />
+      <Refresh busy={busy && !(going && quiet)} />
     </div>
   );
 }
@@ -287,7 +288,7 @@ function Welcome({ userId, follow, model }: { userId: string; follow: ReturnType
 function FullHome({ userId, data, model, snapshot, follow, refreshFailed }: { userId: string; data: StoreDataResponse; model: HomeModel; snapshot: Snapshot; follow: ReturnType<typeof useStoreImport>; refreshFailed: boolean }) {
   const { story, shelf, orders } = model, currency = snapshot.store.currency;
   const reading = follow.reading, blocked = reading ? BLOCKS.some((block) => reading.blocks[block] === "needs_permission") : false;
-  const updated = <Updated data={data} going={follow.going && reading?.phase !== "ended"} failed={refreshFailed} />;
+  const updated = <Updated data={data} going={follow.going && reading?.phase !== "ended"} quiet={reading?.phase === "quiet"} failed={refreshFailed} />;
   const why = reading?.blocks.customers === "withheld" ? "Shopify doesn’t tell us who your customers are, so we can’t count who came back." : undefined;
   return (
     <div className="flex animate-[fade-in_.35s_both] flex-col gap-7 md:gap-8">

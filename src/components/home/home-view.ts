@@ -123,7 +123,7 @@ export function homeModel(snapshot: Snapshot, options: { trackingConfirmed: bool
     best: gateway ? { product: gateway.product, count: firstBuyers(gateway.product), most: firstBuyers(gateway.product) >= tallest && tallest > 0, check: gateway.readiness !== "planning_candidate" } : null,
     products: { known: parts.products, total, looked: products.length, soldOut, inStock: soldOut === null ? null : products.length - soldOut },
     average: parts.orders && count && orders.average_order_value ? {
-      value: orders.average_order_value, orders30, few: (orders30 || count) < 10,
+      value: orders.average_order_value, orders30, few: orders30 < 10, // with none in 30 days the server uses its latest ones, and does not say how many
       prices: [...new Set(products.map((product) => product.price).filter((price) => price > 0))].sort((a, b) => a - b),
     } : null,
     returning: customers.total_count && customers.returning_count !== null ? {
