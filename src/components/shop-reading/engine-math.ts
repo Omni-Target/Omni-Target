@@ -27,6 +27,7 @@ export interface Geometry {
 }
 
 export const GEOMETRY = {
+  wide: { w: 1500, up: 430, room: 288, x0: 28, bw: 180, g: 16, B: 270, r: 54, L: 140, wr: 66, cy: 204, fx: 1330, R: 264, rc: 32, tall: 262, cr: 96, z: 1.08, wz: 1.08, kr: 28, ko: 26, dz: 14, fs: 20, bl: 968, rad: 28 },
   desk: { w: 1108, up: 404, room: 276, x0: 28, bw: 128, g: 12, B: 252, r: 50, L: 132, wr: 60, cy: 194, fx: 968, R: 242, rc: 30, tall: 197, cr: 96, z: 1, wz: 1, kr: 26, ko: 24, dz: 13, fs: 18, bl: 692, rad: 28 },
   tab: { w: 676, up: 290, room: 184, x0: 20, bw: 80, g: 8, B: 176, r: 33, L: 88, wr: 39, cy: 130, fx: 600, R: 136, rc: 20, tall: 150, cr: 96, z: 0.64, wz: 0.6, kr: 21, ko: 19, dz: 11, fs: 14, bl: 436, rad: 28 },
   phone: { w: 358, up: 204, room: 134, x0: 14, bw: 44, g: 7, B: 134, r: 18, L: 50, wr: 21, cy: 76, fx: 350, R: 86, rc: 10, tall: 120, cr: 96, z: 0.4, wz: 0.42, kr: 17, ko: 16, dz: 8, fs: null, bl: 248, rad: 24 },
@@ -38,10 +39,13 @@ export const BLOCK_COUNT = 5;
 
 /** Which drawing fits a page this wide, and how much to scale it. On a desk the words stand beside the blocks and need the room. */
 export function fit(width: number): { size: Exclude<Size, "mini">; scale: number } {
-  const size = width >= 940 ? "desk" : width >= 560 ? "tab" : "phone";
-  const most = { desk: 1.1, tab: 1.25, phone: 1.4 }[size];
+  const size = width >= 1230 ? "wide" : width >= 940 ? "desk" : width >= 560 ? "tab" : "phone";
+  const most = { wide: 1.5, desk: 1.1, tab: 1.25, phone: 1.4 }[size];
   return { size, scale: Math.min(most, width / GEOMETRY[size].w) };
 }
+
+/** Where the words stand beside the blocks, on the drawings that have room for them: from the left, the top, and how wide. */
+export const WORDS: Partial<Record<Size, { x: number; y: number; w: number }>> = { wide: { x: 1056, y: 32, w: 412 }, desk: { x: 772, y: 29, w: 308 } };
 
 /** A block that stands still: the server said how that part ended. */
 export const atRest = (state: Drawn) => state !== "busy" && state !== "unknown";

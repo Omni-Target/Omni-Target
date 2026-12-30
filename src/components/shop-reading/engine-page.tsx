@@ -5,7 +5,7 @@ import { Icon } from "@/components/ui/icon";
 import { linkClass } from "@/components/ui/page-parts";
 import { cn } from "@/lib/utils";
 import { Engine, type Landed } from "./engine";
-import { type Drawn, fit, nextAtWork } from "./engine-math";
+import { type Drawn, fit, nextAtWork, WORDS } from "./engine-math";
 import type { EngineJob } from "./jobs";
 
 export interface EnginePageProps {
@@ -46,13 +46,13 @@ export function EnginePage({ title, over, jobs, states, words, idle, idleFirst, 
   }, []);
 
   const drawing = width === null ? null : fit(width);
-  const desk = drawing?.size === "desk";
+  const beside = drawing ? WORDS[drawing.size] : undefined, desk = Boolean(beside);
   const speaking = held !== null && states[held] === "busy" ? held : job;
   const [first, second] = words?.(speaking) ?? jobs[speaking].lines;
   const pressed = held === null ? null : heldWords?.(held) ?? { title: jobs[held].name, text: jobs[held].what };
 
   const panel = (
-    <div className={cn("flex flex-col", desk && "absolute", landing && "invisible")} style={desk ? { left: `${(772 / 1108) * 100}%`, top: 29 * drawing.scale, width: `${(308 / 1108) * 100}%` } : undefined}>
+    <div className={cn("flex flex-col", desk && "absolute", landing && "invisible")} style={beside ? { left: beside.x * drawing!.scale, top: beside.y * drawing!.scale, width: beside.w * drawing!.scale } : undefined}>
       {pressed ? (
         <div key={held} className="arrive flex flex-col items-start gap-2">
           <h2 className="type-hm md:type-hl">{pressed.title}</h2>

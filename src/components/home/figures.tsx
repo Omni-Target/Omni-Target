@@ -10,7 +10,7 @@ function Figure({ name, value, drawing, note, tip, tag }: { name: string; value:
     <div className="flex min-w-0 flex-1 flex-col gap-2 border-hair py-4 max-md:border-t md:gap-3 md:py-0">
       <div className="flex items-center justify-between gap-3 md:flex-col md:items-start md:gap-3">
         <div className="flex w-full items-center justify-between gap-2 max-md:w-auto md:min-h-7"><h3 className="flex items-center gap-0.5 type-tm">{name}{tip && <HelpTip term={tip} side="top" />}</h3>{tag && <span className="max-md:hidden">{tag}</span>}</div>
-        <p className="type-fl whitespace-nowrap max-md:text-[1.75rem] xl:text-[2.5rem] xl:leading-11">{value}</p>
+        <p className="type-fl whitespace-nowrap max-md:text-[1.75rem] xl:text-[2.5rem] xl:leading-11 @wide/page:text-[3.25rem] @wide/page:leading-14">{value}</p>
       </div>
       {drawing && <div className="flex items-center md:h-11">{drawing}</div>}
       <p className="type-bm text-slate">{note}</p>

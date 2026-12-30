@@ -71,6 +71,12 @@ export function shelfOf(snapshot: Snapshot, parts: StoreConfirmedParts, most = 5
   return items.length ? { items, buyers: decided ?? snapshot.customers.total_count ?? null } : null;
 }
 
+/** The few products a page shows large: what can be bought and has a picture comes first, otherwise in the shop's own order. */
+export function shownFirst(products: readonly StoreProduct[], most: number): StoreProduct[] {
+  const later = (product: StoreProduct) => (product.in_stock === false ? 2 : 0) + (product.image_url ? 0 : 1);
+  return [...products].sort((a, b) => later(a) - later(b)).slice(0, most);
+}
+
 /** Fewer orders than this, and nothing is said about what works. The same number the buying days need. */
 export const ENOUGH_ORDERS = 20;
 

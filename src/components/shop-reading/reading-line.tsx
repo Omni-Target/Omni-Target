@@ -39,7 +39,7 @@ export function ReadingLine({ userId, onHome }: { userId: string; onHome: boolea
   const { blocks } = status.reading;
   return (
     <div role="status" className="px-4 pt-4 md:px-8 md:pt-5 xl:px-12">
-      <div className="mx-auto flex max-w-[76rem] flex-wrap items-center gap-x-4 gap-y-1 rounded-[18px] bg-lagoon-50 py-2 pl-4.5 pr-2 sm:flex-nowrap sm:py-1.5">
+      <div className="mx-auto flex max-w-[142rem] flex-wrap items-center gap-x-4 gap-y-1 rounded-[18px] bg-lagoon-50 py-2 pl-4.5 pr-2 sm:flex-nowrap sm:py-1.5">
         <span aria-hidden="true" className="flex h-6.5 shrink-0 items-end gap-[3px] border-b-2 border-ink">
           {BLOCKS.map((block) => <span key={block} className={cn("w-2 rounded-t-[2px]", BLOCK[blocks[block]] ?? "h-[13px] bg-caution-mark")} />)}
         </span>

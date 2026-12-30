@@ -167,10 +167,12 @@ export function Engine({ size, scale = 1, jobs, states, job, onJob, held, onHold
   const landed = landing !== null;
   const over = held !== null && states[held] === "busy" ? held : job;
   const rise = Math.round(G.R - G.cy + 30);
+  // On a wide page Home's chart stands lower than the engine's floor, always 568 px under the headline: the blocks come down to it.
+  const drop = landed && size === "wide" ? Math.max(0, Math.round(568 - G.up * scale)) : 0;
 
   return (
     <div className="relative shrink-0 overflow-hidden bg-mist" style={{ width: G.w * scale, height: (G.up + G.room) * scale, borderRadius: G.rad * Math.min(1, scale) }}>
-      <div ref={root} className="absolute left-0 top-0 origin-top-left" style={{ width: G.w, height: G.up + G.room, transform: scale === 1 ? undefined : `scale(${scale})` }}>
+      <div ref={root} className={cn("absolute left-0 top-0 origin-top-left", landed && "transition-transform duration-650 ease-[cubic-bezier(.65,0,.2,1)] motion-reduce:transition-none")} style={{ width: G.w, height: G.up + G.room, transform: scale === 1 && !drop ? undefined : `translateY(${drop}px) scale(${scale})` }}>
         <div className="absolute left-0 top-0 overflow-hidden" style={{ width: G.w, height: G.up }}>
           {Array.from({ length: DROPS }, (_, i) => <span key={i} data-drop={i} aria-hidden="true" className="absolute left-0 top-0 rounded-full opacity-0" style={{ width: G.dz, height: G.dz, background: DROP_COLOURS[i % 4] }} />)}
           {jobs.map((one, i) => {
@@ -297,7 +299,7 @@ function Flywheel({ G, turn, ...spin }: { G: Geometry; turn: number } & React.SV
 export function FiveBlocks({ jobs, states, say }: { jobs: readonly Job[]; states: readonly Drawn[]; say: string }) {
   const heights: Record<Drawn, number> = { busy: 0.72, unknown: 0.72, done: 1, unread: 0.54, permission: 0.54, withheld: 0.72 };
   return (
-    <div role="img" aria-label={say} className="flex w-full max-w-[28.75rem] shrink-0 flex-col">
+    <div role="img" aria-label={say} className="flex w-full max-w-[28.75rem] shrink-0 flex-col @wide/page:max-w-[38rem]">
       <div className="flex h-42 items-end gap-2 border-b-2 border-ink sm:gap-2.5">
         {states.map((state, i) => <span key={i} className={cn("flex min-w-0 flex-1 justify-center rounded-t-[6px] border-2 border-b-0 pt-3", LOOK[state])} style={{ height: `${heights[state] * 100}%` }}>{state === "busy" ? <Icon name={jobs[i].icon} size={26} /> : <Mark state={state} size={28} />}</span>)}
       </div>

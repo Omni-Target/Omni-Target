@@ -3,7 +3,7 @@ import type { StoreConfirmedParts, StoreData, StoreProduct } from "@/lib/store-d
 import { withoutUnconfirmed } from "@/lib/store-confirmed";
 import type { StoreImportStatus } from "@/modules/insights/import-status";
 import type { BlockState, ShopReading } from "@/modules/ingestion/reading";
-import { homeModel, homeState, shortName, type Snapshot } from "./home-view";
+import { homeModel, homeState, shortName, shownFirst, type Snapshot } from "./home-view";
 
 const ALL: StoreConfirmedParts = { products: true, stock: true, orders: true, customers: true };
 const NONE: StoreConfirmedParts = { products: false, stock: false, orders: false, customers: false };
@@ -154,5 +154,11 @@ describe("what Home may say", () => {
   it("keeps a heading readable when a title is very long", () => {
     expect(shortName("Candle")).toBe("Candle");
     expect(shortName("Hand poured fig and cedar soy wax candle in an amber glass jar, 220 g")).toBe("Hand poured fig and cedar soy wax candle in an…");
+  });
+
+  it("shows a few products large: what can be bought and has a picture comes first", () => {
+    const list = [product("1", "Sold out", { in_stock: false }), product("2", "No picture", { image_url: "" }), product("3", "Candle"), product("4", "Stock not read", { in_stock: null }), product("5", "Mug")];
+    expect(shownFirst(list, 4).map((p) => p.name)).toEqual(["Candle", "Stock not read", "Mug", "No picture"]);
+    expect(shownFirst(list.slice(0, 2), 4)).toHaveLength(2);
   });
 });

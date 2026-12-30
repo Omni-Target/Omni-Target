@@ -10,8 +10,8 @@ export function PageHead({ title, lead, over, actions, className }: { title: Rea
     <div className={cn("flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between lg:gap-6", className)}>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         {over && <div className="type-tm text-slate">{over}</div>}
-        <h1 className="type-title max-w-[760px]">{title}</h1>
-        {lead && <p className="type-bl max-w-[680px] text-slate">{lead}</p>}
+        <h1 className="type-title max-w-[760px] @max-[68rem]/page:xl:text-[2.125rem] @max-[68rem]/page:xl:leading-[2.5rem] @wide/page:max-w-[1080px] @wide/page:text-[3rem] @wide/page:leading-[3.375rem]">{title}</h1>
+        {lead && <p className="type-bl max-w-[680px] text-pretty text-slate @wide/page:max-w-[860px]">{lead}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -25,7 +25,7 @@ export function PartHead({ title, lead, action, help, id }: { title: React.React
         <div className="flex items-center gap-1"><h2 id={id} className="type-section">{title}</h2>{help}</div>
         {lead && <p className="type-bm max-w-[620px] text-slate">{lead}</p>}
       </div>
-      {action}
+      {action && <div className="shrink-0">{action}</div>}
     </div>
   );
 }
@@ -130,11 +130,23 @@ export function Bone({ className }: { className?: string }) {
   return <div aria-hidden="true" className={cn("animate-pulse rounded-md bg-fog motion-reduce:animate-none", className)} />;
 }
 
-/** A product's own picture; a dashed box when the shop has none. */
-export function ProductPicture({ src, size, className }: { src?: string | null; size: number; className?: string }) {
+/** Shopify's CDN sends a picture in the width it is asked for: twice what is drawn, for sharp screens, and never the full original. */
+export function pictureUrl(src: string, width: number): string {
+  if (!src.startsWith("https://cdn.shopify.com/")) return src;
+  const url = new URL(src);
+  url.searchParams.set("width", String(Math.round(width * 2)));
+  return url.href;
+}
+
+/**
+ * A product's own picture; a dashed box when the shop has none. `size` is how large it is drawn; with `fluid` that is only the most it
+ * will be, and the class says how it fills its place.
+ */
+export function ProductPicture({ src, size, fluid, className }: { src?: string | null; size: number; fluid?: boolean; className?: string }) {
+  const box = fluid ? undefined : { width: size, height: size };
   if (!src) return (
-    <span aria-hidden="true" style={{ width: size, height: size }} className={cn("flex shrink-0 items-center justify-center rounded-lg border border-dashed border-steel text-steel", className)}><Icon name="package" size={Math.round(size * 0.34)} /></span>
+    <span aria-hidden="true" style={box} className={cn("flex shrink-0 items-center justify-center rounded-lg border border-dashed border-steel text-steel", className)}><Icon name="package" size={Math.round(Math.min(size, 160) * 0.34)} /></span>
   );
   // eslint-disable-next-line @next/next/no-img-element -- merchants' pictures come from Shopify's own CDN, already sized
-  return <img src={src} alt="" width={size} height={size} loading="lazy" decoding="async" style={{ width: size, height: size }} className={cn("shrink-0 rounded-lg bg-mist object-cover", className)} />;
+  return <img src={pictureUrl(src, size)} alt="" width={size} height={size} loading="lazy" decoding="async" style={box} className={cn("shrink-0 rounded-lg bg-mist object-cover", className)} />;
 }

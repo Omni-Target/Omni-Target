@@ -64,7 +64,7 @@ export function Home({ userId }: { userId: string }) {
     }
     switch (state) {
       case "home": return <FullHome userId={userId} data={data!} model={model!} snapshot={snapshot!} follow={follow} refreshFailed={store.isError} />;
-      case "arriving": return <Arriving products={snapshot!.products} total={model!.products.total} reading={reading!} outOfSight={follow.outOfSight} onWatch={() => setWatching(true)} />;
+      case "arriving": return <Arriving products={snapshot!.products} total={model!.products.total} currency={snapshot!.store.currency} reading={reading!} outOfSight={follow.outOfSight} onWatch={() => setWatching(true)} />;
       case "partial": return <PartialHome snapshot={snapshot!} model={model!} reading={reading} />;
       case "not-read": return <NotRead reading={reading!} />;
       case "no-products": return <Stopped icon="package" title="There are no products in your shop yet" text="Add one in Shopify and refresh this page. Then you can write an ad for it."><Refresh big /></Stopped>;
@@ -215,7 +215,7 @@ function PartialHome({ snapshot, model, reading }: { snapshot: Snapshot; model: 
     <div className="flex flex-col gap-7 md:gap-8">
       <MissingPart reading={reading} />
       <PageHead over={model.shop} title="Your products are here. We don’t have your orders." lead="You can look around and write a brief. Until your orders are in, we won’t guess what people buy first or who comes back." actions={<StartABrief />} />
-      <ProductsIn products={snapshot.products} total={model.products.total} note={model.products.soldOut === null ? "We don’t know how many of them are in stock." : model.products.soldOut ? `${model.products.inStock!.toLocaleString("en")} are in stock, and ${model.products.soldOut.toLocaleString("en")} sold out.` : "All of them are in stock."} />
+      <ProductsIn products={snapshot.products} total={model.products.total} currency={snapshot.store.currency} note={model.products.soldOut === null ? "We don’t know how many of them are in stock." : model.products.soldOut ? `${model.products.inStock!.toLocaleString("en")} are in stock, and ${model.products.soldOut.toLocaleString("en")} sold out.` : "All of them are in stock."} />
       <Todos model={model} />
       <GoodToDo title="Good to do in the meantime" />
     </div>
@@ -237,7 +237,7 @@ function NextStep({ model }: { model: HomeModel }) {
   const router = useRouter();
   const { best } = model;
   if (!best) return (
-    <Pane tone="ink" data-tour="best" className="justify-between gap-7 xl:w-84">
+    <Pane tone="ink" data-tour="best" className="justify-between gap-7 xl:w-84 @wide/page:w-104 @wide/page:shrink-0">
       <div className="flex flex-col gap-2.5"><p className="type-tm text-ink-muted">What you can do now</p><h2 className="type-hl">Pick a product you want more people to meet</h2><p className="type-bl text-ink-muted">You can write a brief for any product. {model.products.inStock === null ? "We don’t know what’s in stock right now, so check that before you advertise one." : model.story.early || !model.shelf ? "We just can’t tell you yet which one sells best to new people." : "Nothing stands out enough for us to name one."}</p></div>
       <Button variant="spend" size="lg" className="w-full" asChild><Link href="/campaigns"><Icon name="package" size={20} />Choose a product</Link></Button>
     </Pane>
@@ -245,7 +245,8 @@ function NextStep({ model }: { model: HomeModel }) {
   const within = model.products.total > model.products.looked ? model.products.looked : null; // a very large shop: said of those we ranked
   const { product, count, most, check } = best, people = `${count.toLocaleString("en")} ${count === 1 ? "person" : "people"}`;
   return (
-    <Pane tone="ink" data-tour="best" className="justify-between gap-7 xl:w-84">
+    <Pane tone="ink" data-tour="best" className="justify-between gap-7 xl:w-84 @wide/page:w-104 @wide/page:shrink-0">
+      {product.image_url && <ProductPicture src={product.image_url} size={360} fluid className="hidden h-52 w-full rounded-2xl bg-white object-contain @wide/page:block" />}
       <div className="flex flex-col gap-2.5">
         <p className="type-tm text-ink-muted">Next best step</p>
         <h2 className="type-hl line-clamp-5">Write an ad for {product.name}</h2>
@@ -267,7 +268,7 @@ function LatestBriefs() {
     return (
       <li key={brief.id}>
         <Link href={`/campaigns/${brief.id}`} className="-mx-3 flex items-center gap-3.5 rounded-xl px-3 py-2.5 transition-colors hover:bg-fog">
-          <ProductPicture src={brief.media_url} size={48} />
+          <ProductPicture src={brief.media_url} size={56} />
           <span className="flex min-w-0 flex-1 flex-col gap-px"><span className="truncate type-tl">{brief.headline ? `“${brief.headline}”` : brief.product_name ?? "Brief"}</span><span className="truncate type-bm text-slate">{[brief.headline ? brief.product_name : null, day(brief.created_at)].filter(Boolean).join(", ")}</span></span>
           <span className={done ? "type-bm text-pass" : "type-bm text-slate"}>{done ? "Finished" : "Draft"}</span>
           <Icon name="chevron-right" size={18} className="text-slate" />
@@ -276,7 +277,7 @@ function LatestBriefs() {
     );
   };
   return (
-    <section className="flex w-full flex-col gap-2 xl:w-[28.75rem] xl:shrink-0">
+    <section className="flex w-full flex-col gap-2 xl:w-[28.75rem] xl:shrink-0 @wide/page:w-[40%]">
       <PartHead title="Latest briefs" action={data?.length ? <TextLink href="/briefs" className="-my-2">All briefs</TextLink> : undefined} />
       {isPending ? <div className="flex flex-col gap-3 pt-2">{[0, 1, 2].map((i) => <Bone key={i} className="h-12 w-full" />)}</div>
         : isError && !data ? <p className="flex flex-wrap items-center gap-x-3 type-bm text-slate">We couldn’t load your briefs just now.<button type="button" className={linkClass} onClick={() => void refetch()}>Try again</button></p>
@@ -328,7 +329,7 @@ function FullHome({ userId, data, model, snapshot, follow, refreshFailed }: { us
       <Welcome userId={userId} follow={follow} model={model} />
       <PageHead className="lg:items-start" over={model.shop} title={story.lines.map((line, i) => <React.Fragment key={line}>{i > 0 && <> <br className="max-md:hidden" /></>}{line}</React.Fragment>)} lead={story.lead} actions={<div className="max-md:hidden">{updated}</div>} />
       <div className="flex flex-col gap-6 xl:flex-row xl:items-stretch">
-        {shelf ? <Shelf items={shelf.items} buyers={shelf.buyers} since={model.since} early={story.early} /> : <ProductsIn products={snapshot.products} total={model.products.total} note={orders === 0 ? "Nobody has bought one yet." : "We can’t tell yet which one people buy first."} />}
+        {shelf ? <Shelf items={shelf.items} buyers={shelf.buyers} since={model.since} early={story.early} /> : <ProductsIn products={snapshot.products} total={model.products.total} currency={currency} note={orders === 0 ? "Nobody has bought one yet." : "We can’t tell yet which one people buy first."} />}
         <NextStep model={model} />
       </div>
       <div className="flex flex-col md:flex-row md:gap-8 md:py-2 xl:gap-10">

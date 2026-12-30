@@ -25,22 +25,22 @@ export function Shelf({ items, buyers, since, early }: { items: ShelfItem[]; buy
         </div>
         <TextLink href="/products" className="-mt-1.5 max-md:hidden">All products</TextLink>
       </div>
-      <div role="group" tabIndex={0} aria-label={`What people buy first, ${items.length} products${items.length > 3 ? ". Scrolls sideways on a small screen" : ""}`} className="-mx-4 overflow-x-auto px-4 pt-1 [--tall:158px] md:mx-0 md:overflow-visible md:px-0 md:[--tall:196px]">
-        <ol className={cn("flex w-max gap-2.5 md:w-full md:gap-3", items.length > 3 && "md:max-w-[44rem]")}>
+      <div role="group" tabIndex={0} aria-label={`What people buy first, ${items.length} products${items.length > 3 ? ". Scrolls sideways on a small screen" : ""}`} className={cn("-mx-4 overflow-x-auto px-4 pt-1 [--pic:88px] [--tall:158px] md:mx-0 md:overflow-visible md:px-0 md:[--pic:100px] md:[--tall:196px] @wide/page:[--tall:270px]", items.length > 3 ? "@wide/page:[--pic:152px] @grand/page:[--pic:188px]" : "@wide/page:[--pic:208px]")}>
+        <ol className={cn("flex w-max gap-2.5 [--gap:10px] md:w-full md:gap-3 md:[--gap:12px] @wide/page:gap-6 @wide/page:[--gap:24px]", items.length > 3 && "md:max-w-[44rem] @wide/page:max-w-none")}>
           {items.map((item, i) => {
             const inside = heights[i] / 100 >= ROOM_FOR_NUMBER;
             const orders = `${item.count.toLocaleString("en")} first ${item.count === 1 ? "order" : "orders"}`;
             return (
-              <li key={item.id} className="flex w-26 flex-col md:w-auto md:min-w-0 md:max-w-32 md:flex-1">
+              <li key={item.id} className="flex w-26 flex-col md:w-auto md:min-w-0 md:max-w-32 md:flex-1 @wide/page:max-w-72">
                 <Link href={productHref(item.id)} aria-label={`${item.name}, ${orders}`} className="group flex flex-1 flex-col rounded-lg">
                   {/* The floor runs on under the gaps, so the blocks stand on one line. */}
-                  <span className={cn("relative flex h-[calc(var(--tall)+100px)] flex-col items-center justify-end after:absolute after:bottom-0 after:left-0 after:h-0.5 after:bg-ink", i < items.length - 1 ? "after:-right-3" : "after:right-0")}>
-                    <ProductPicture src={item.picture} size={88} className="mb-1.5 transition-transform duration-200 ease-out-quart group-hover:-translate-y-1 motion-reduce:transition-none" />
+                  <span className={cn("relative flex h-[calc(var(--tall)+var(--pic)+12px)] flex-col items-center justify-end after:absolute after:bottom-0 after:left-0 after:h-0.5 after:bg-ink", i < items.length - 1 ? "after:-right-(--gap)" : "after:right-0")}>
+                    <ProductPicture src={item.picture} size={200} fluid className="mb-1.5 size-(--pic) transition-transform duration-200 ease-out-quart group-hover:-translate-y-1 motion-reduce:transition-none" />
                     <span className={cn("flex w-full justify-center rounded-t-[4px] pt-2.5", i === 0 && !early ? "bg-orange text-ink" : "bg-lagoon-600 text-white")} style={{ height: `calc(var(--tall) * ${heights[i] / 100})` }}>
-                      {inside && <span className="type-fm tabular-nums">{item.count.toLocaleString("en")}</span>}
+                      {inside && <span className="type-fm tabular-nums @wide/page:text-[1.75rem] @wide/page:leading-8">{item.count.toLocaleString("en")}</span>}
                     </span>
                   </span>
-                  <span className="flex flex-col gap-px pt-2.5 text-center"><span className="type-ts line-clamp-3 text-balance group-hover:underline">{shortName(item.name, 60)}</span>{!inside && <span className="type-bs text-slate">{orders}</span>}</span>
+                  <span className="flex flex-col gap-px pt-2.5 text-center"><span className="type-ts line-clamp-3 text-balance group-hover:underline @wide/page:text-[0.9375rem] @wide/page:leading-[1.375rem]">{shortName(item.name, 60)}</span>{!inside && <span className="type-bs text-slate">{orders}</span>}</span>
                 </Link>
               </li>
             );
