@@ -27,9 +27,9 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
   if (context && (typeof context !== "object" || Array.isArray(context))) {
     return NextResponse.json({ error: "Invalid brief context" }, { status: 400 });
   }
-  // The policy record, hooks written later (0072), the merchant's answers about the photo (D24) and the lines they changed are saved by the
+  // The policy record, hooks written later (0072), the merchant's answers about the photo (D24), the lines they changed and how often the writer was asked are saved by the
   // server alone: a browser's copy of them is never stored. Nor are the hooks of a brief where either can have changed one.
-  for (const key of ["policy", "recovered_creative_hooks", "recovered_hooks_evidence", "photo_review", "line_edits", "figures_saved_at", ...(hasPhotoFindings(version.brief_data) || lineEditsIn(version.brief_data).length ? ["creative_hooks"] : [])]) if (context) delete context[key];
+  for (const key of ["policy", "recovered_creative_hooks", "recovered_hooks_evidence", "photo_review", "line_edits", "line_rewrites", "figures_saved_at", ...(hasPhotoFindings(version.brief_data) || lineEditsIn(version.brief_data).length ? ["creative_hooks"] : [])]) if (context) delete context[key];
   // A brief with a rule of Meta's that no computer checked is not finished until its creator confirms it (RA-5).
   if (body.status === "complete" && needsConfirmation(version)) return NextResponse.json({ error: CONFIRM_FIRST, code: "policy_confirmation_needed" }, { status: 409 });
   for (const key of ["selectedDuration", "selectedIntlDuration"]) {

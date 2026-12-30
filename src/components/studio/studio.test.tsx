@@ -185,6 +185,30 @@ describe("Brief Studio", () => {
     expect(() => button("Ride on. Change the headline")).not.toThrow();
   });
 
+  it("puts the writer's words in the editor, counts them for the brief, and saves nothing until the merchant does", async () => {
+    let asks = 0;
+    answers["/api/campaigns/c1/lines/rewrite"] = () => (++asks === 2 ? Response.json({ code: "nothing_fits", error: "The writer found nothing better." }, { status: 422 }) : Response.json({ ok: true, text: "Ride", line_rewrites: { version: 1, asked: Array.from({ length: asks === 1 ? 2 : 3 }, () => ({})) } }));
+    answers["/api/campaigns/c1/lines"] = () => line("Ride");
+    await show(saved());
+    await press("Ride on. Change the headline");
+    expect(host.textContent).toContain("3 free rewrites left for this brief");
+    await pressOnly("Shorter");
+    expect(sent("/api/campaigns/c1/lines/rewrite")).toEqual([{ versionId: "v1", field: "headline", before: "Ride on", text: "Ride on", how: "shorter" }]);
+    expect(host.querySelector("textarea")?.value).toBe("Ride");
+    expect(host.textContent).toContain("1 free rewrite left for this brief");
+    expect(sent("/api/campaigns/c1/lines")).toEqual([]);
+    await pressOnly("Undo");
+    expect(host.querySelector("textarea")?.value).toBe("Ride on");
+    await pressOnly("Warmer");
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("nothing better");
+    expect([host.querySelector("textarea")?.value, host.textContent?.includes("1 free rewrite left")]).toEqual(["Ride on", true]);
+    await pressOnly("Another try");
+    expect(host.textContent).toContain("You’ve used the free rewrites for this brief. Your own words are always free.");
+    expect(() => button("Warmer")).toThrow();
+    await pressOnly("Save");
+    expect(sent("/api/campaigns/c1/lines")).toEqual([{ versionId: "v1", field: "headline", before: "Ride on", text: "Ride" }]);
+  });
+
   it("lets a line be changed while the ad is still being written, and saves it as soon as there is an ad", async () => {
     let feed!: ReadableStreamDefaultController<Uint8Array>;
     const tell = (event: unknown) => act(async () => { feed.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`)); await new Promise((resolve) => setTimeout(resolve, 0)); });

@@ -20,14 +20,18 @@ import type {
   AdvantagePlusGuidance,
 } from "./brief-pdf-types";
 import { type TargetProductContext, type CatalogItem, siblingTitlesIn, withoutSiblingTitles } from "./validate-brief";
-import { CORRECTIONS_CONTRACT, HOOKS_CONTRACT, TARGETING_CONTRACT, type HookOutput } from "@/modules/creative/output-schema";
+import { CORRECTIONS_CONTRACT, HOOKS_CONTRACT, LINE_CONTRACT, TARGETING_CONTRACT, type HookOutput } from "@/modules/creative/output-schema";
 import { TEXT_LIMITS } from "@/modules/creative/structure";
 import { CLAIM_GUIDANCE } from "@/modules/creative/claim-rules";
 import type { ClaimEvidence } from "@/modules/creative/claims";
-import { FINAL_READ_CONTRACT, FINAL_READ_SYSTEM, FINAL_READ_VERSION, finalReadRequest, flaggedBy, PHOTO_READ_CONTRACT, PHOTO_READ_SYSTEM, type FinalRead } from "@/modules/creative/final-read";
-import { applyCorrections, applyRead, correctionRequest, openDraft, pruneBrief, reviewBrief, reviewOutcome, textsOf, type BriefDraft, type BriefRules, type Omission, type PrunedBrief } from "./campaigns/brief-repair";
-import { DEFAULT_BRAND_VOICE, renderBrandVoice } from "@/modules/creative/brand-voice";
+import { FINAL_READ_CONTRACT, FINAL_READ_SYSTEM, FINAL_READ_VERSION, finalReadRequest, flaggedBy, isFlagged, PHOTO_READ_CONTRACT, PHOTO_READ_SYSTEM, type FinalRead } from "@/modules/creative/final-read";
+import { applyCorrections, applyRead, askedFor, correctionRequest, openDraft, pruneBrief, reviewBrief, reviewEdit, reviewOutcome, textsOf, type BriefDraft, type BriefRules, type FieldProblem, type Omission, type PrunedBrief } from "./campaigns/brief-repair";
+import { DEFAULT_BRAND_VOICE, renderBrandVoice, withoutDashes } from "@/modules/creative/brand-voice";
 import { pricePosition, renderCampaign, renderDecisions, renderMetaRules, renderNameRule, renderProductFacts, statableOffers, type BriefContext } from "./campaigns/brief-context";
+import { normalizeCopyPunctuation } from "./campaigns/validate-copy";
+import { applyLineEdit } from "./line-edit";
+import type { RewriteKind } from "./line-rewrite";
+import type { SavedAd } from "./photo-review";
 
 // Model access goes through @/platform/ai/gateway (Phase 6, task 3). Every step here answers in structured JSON, checked by
 // the gateway against the contracts in modules/creative (task 5).
@@ -403,6 +407,18 @@ export interface FinishedBrief {
   read: FinalRead;
 }
 
+/** What the reader says about an ad: one call of the stronger model. */
+async function readAd(draft: Pick<BriefDraft, "copy" | "hooks">, rules: BriefRules, run: GenerationRun, photo: ModelContentBlockParam | null = null) {
+  const lines = textsOf(draft);
+  const text = finalReadRequest(renderProductFacts(rules.evidence), rules.evidence, lines, [renderNameRule(rules.evidence), renderMetaRules(rules.meta), renderBrandVoice(rules.voice ?? DEFAULT_BRAND_VOICE)]);
+  const { output } = await callModel("final_read", {
+    system: photo ? PHOTO_READ_SYSTEM : FINAL_READ_SYSTEM,
+    messages: [{ role: "user", content: photo ? [photo, { type: "text", text }] : text }],
+    output: photo ? PHOTO_READ_CONTRACT : FINAL_READ_CONTRACT,
+  }, run);
+  return { lines, answer: output };
+}
+
 /**
  * The final read of a brief that already keeps every rule (owner decisions D21 and D25): one call, always. The reader reports
  * what is wrong and writes those lines again, and `applyRead` decides what becomes of each. When it cannot be had the brief
@@ -410,14 +426,8 @@ export interface FinishedBrief {
  * reader has the text alone.
  */
 export async function finalRead(draft: BriefDraft, rules: BriefRules, run: GenerationRun, photo: ModelContentBlockParam | null = null): Promise<{ result: PrunedBrief; read: FinalRead }> {
-  const lines = textsOf(draft);
-  const text = finalReadRequest(renderProductFacts(rules.evidence), rules.evidence, lines, [renderNameRule(rules.evidence), renderMetaRules(rules.meta), renderBrandVoice(rules.voice ?? DEFAULT_BRAND_VOICE)]);
-  const call = await callModel("final_read", {
-    system: photo ? PHOTO_READ_SYSTEM : FINAL_READ_SYSTEM,
-    messages: [{ role: "user", content: photo ? [photo, { type: "text", text }] : text }],
-    output: photo ? PHOTO_READ_CONTRACT : FINAL_READ_CONTRACT,
-  }, run);
-  const { result, read } = applyRead(draft, flaggedBy(call.output.findings, lines, rules.evidence), call.output.rewrites, rules);
+  const { lines, answer } = await readAd(draft, rules, run, photo);
+  const { result, read } = applyRead(draft, flaggedBy(answer.findings, lines, rules.evidence), answer.rewrites, rules);
   const named = (found: ReadonlyArray<{ field: string }>) => found.map(({ field }) => field);
   if (read.rewritten.length || read.removed.length) console.warn("[Final read] Lines rewritten and left out:", { rewritten: named(read.rewritten), removed: named(read.removed) });
   return { result, read: { version: FINAL_READ_VERSION, photo: photo !== null, ...read } };
@@ -475,6 +485,69 @@ export async function generateTargetingProfile(
 ): Promise<TargetingProfile> {
   return groundTargetingProfile(await generateRawTargetingProfile(...args), args[0]);
 }
+
+const LINE_SYSTEM = `You rewrite one line of a Meta ad that is otherwise finished, because the merchant asked for it. Give three different versions of the line, the best first. Each one has to stand in the ad as it is, in the place of the current line.
+Say only what the merchant says about the product, or write about the moment of using it. Never add a detail, a benefit or a promise that is not there.
+Write calm, specific English. No exclamation marks, urgency, clichés, prices, stock counts, reviews or names of other products.
+
+${CLAIM_GUIDANCE}`;
+const WANTED: Readonly<Record<RewriteKind, string>> = {
+  shorter: "Say the same in clearly fewer words. Keep the one thing that matters most in it.",
+  warmer: "Say the same the way a friendly shop owner would say it to one person, about as long as it is now. Warm, never gushing.",
+  another: "Do the same job in the ad in another way: start from another detail that the merchant gives, or from another moment. Do not reuse its opening.",
+};
+
+/** One line of a saved ad, and what the merchant wants of it. `before` is the line as it is saved, `text` the words to start from. */
+export interface LineToRewrite { brief: { ad: SavedAd; data: unknown }; field: string; before: string; text: string; how: RewriteKind; campaign: BriefContext["campaign"] }
+
+/**
+ * The line put another way (Phase 7), or null when nothing the writer gave can stand. Two calls: the writer gives a few versions and code
+ * takes the first that keeps every rule; the reader then reads the ad with it, as it reads every ad (D21). What the reader finds in this
+ * line and does not put right itself is never offered. What it says about the other lines is not asked here.
+ */
+export async function rewriteLine({ brief, field, before, text, how, campaign }: LineToRewrite, rules: BriefRules, run: GenerationRun): Promise<string | null> {
+  const names = [rules.evidence.title, rules.evidence.brand ?? ""], plain = (words: string) => words.normalize("NFC").replace(/\s+/g, " ").trim().toLowerCase();
+  const tidy = (words: string) => { const calm = normalizeCopyPunctuation({ headline: words.replace(/\s+/g, " ").trim() }).headline; return rules.voice?.emDashesAllowed ? calm : withoutDashes(calm, names); };
+  const lines = textsOf(adDraft(brief.ad)), whole = lines.find((one) => one.field === field)?.text ?? "", part = field === "primaryText" && plain(whole) !== plain(before);
+  const taken = new Set([before, text, ...lines.flatMap((one) => [one.text, ...one.text.split("\n")])].map(plain));
+  const problems: FieldProblem[] = [];
+  /** The ad with these words in the line's place, when they keep every rule. */
+  const placed = (words: string): SavedAd | null => {
+    if (!words || taken.has(plain(words)) || (how === "shorter" && words.length >= text.trim().length)) return null;
+    const applied = applyLineEdit(brief, { field, before, text: words }, { by: "", at: "" });
+    if (!applied.ok) return null;
+    const { change, ad } = applied.result, found = reviewEdit(field, change.before, change.after, rules).problems;
+    problems.push(...found);
+    return found.length ? null : ad;
+  };
+
+  const angle = /^hook_(\d)/.exec(field), rest = lines.filter((one) => one.text.trim() && one.field !== field).map((one) => `${one.field}: ${JSON.stringify(one.text)}`);
+  if (part) rest.unshift(...whole.split("\n").filter((one) => one.trim() && plain(one) !== plain(before)).map((one) => `primaryText, another paragraph: ${JSON.stringify(one)}`));
+  const call = await callModel("copy_retry", {
+    system: LINE_SYSTEM,
+    messages: [{ role: "user", content: [
+      renderProductFacts(rules.evidence), renderNameRule(rules.evidence), renderMetaRules(rules.meta), renderBrandVoice(rules.voice ?? DEFAULT_BRAND_VOICE), renderCampaign(campaign),
+      `The line is ${askedFor(field, part)}.${angle ? ` Hook angle: "${brief.ad.hooks[Number(angle[1]) - 1]?.angle}".` : ""}\nCurrent text: ${JSON.stringify(text.trim())}\nWhat the merchant wants: ${WANTED[how]}`,
+      `The rest of the ad stays as it is. Do not repeat or contradict it:\n${rest.join("\n")}`,
+    ].filter(Boolean).join("\n\n") }],
+    output: LINE_CONTRACT,
+  }, run);
+  const chosen = call.output.versions.map(tidy).find((words) => placed(words));
+  if (!chosen) {
+    const found = reviewOutcome(problems);
+    await settleModelAttempt(run, call, found?.outcome ?? "style_rules_failed", found?.ruleIds ?? ["line_not_changed"]);
+    return null;
+  }
+
+  const { lines: read, answer } = await readAd(adDraft(placed(chosen)!), rules, run);
+  const wrong = flaggedBy(answer.findings.filter(({ line }) => line === field), read, rules.evidence).flagged.filter((one) => isFlagged(one, chosen));
+  if (!wrong.length) return chosen;
+  // The reader's own words are used where they stand for this line alone. It writes a field as a whole, so not for one paragraph of several.
+  const better = part ? "" : tidy(answer.rewrites.find(({ line }) => line === field)?.text ?? "");
+  return placed(better) && !wrong.some((one) => isFlagged(one, better)) ? better : null;
+}
+/** A saved ad as the rules and the reader take it. Its button and its angle are no line of it. */
+const adDraft = ({ hooks, ...copy }: SavedAd): BriefDraft => ({ copy: { ...copy, cta: "Shop Now", angleUsed: "" }, hooks: hooks as HookOutput[] });
 
 /** The merchant's credit-free retry for a saved brief's hooks: one call, and at most one correction. With what was left out. */
 export async function generateCreativeHooksOnly(

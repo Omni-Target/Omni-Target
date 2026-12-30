@@ -90,6 +90,9 @@ const ASKED_FOR: Readonly<Record<FieldKind, string>> = {
   visual_cue: `the visual direction for the film or photo: action, light and framing, at most ${TEXT_LIMITS.visualDirectionCharacters} characters`,
 };
 
+/** What a line of a field is asked to be. A long primary text is changed one paragraph at a time. */
+export const askedFor = (field: string, part = false): string => (part ? "one paragraph of the primary text: 1 or 2 short sentences" : ASKED_FOR[kindOf(field)]);
+
 const kindOf = (field: string) => field.split(".").at(-1) as FieldKind;
 const isInternal = (kind: FieldKind) => kind === "visual_cue" || kind === "copywriterNote";
 const hookField = (index: number, name: (typeof HOOK_FIELDS)[number]) => `hook_${index + 1}.${name}`;

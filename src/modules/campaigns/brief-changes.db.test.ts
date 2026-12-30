@@ -15,19 +15,25 @@ const url = process.env.TEST_DATABASE_URL;
 if (!url) throw new Error("TEST_DATABASE_URL is required. Provision a throwaway database with supabase/provision.mjs first.");
 if (!/@(127\.0\.0\.1|localhost)[:/]/.test(url)) throw new Error("Database tests run only against a local or CI database.");
 
-const m = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn(), economics: vi.fn(), assessment: vi.fn(), user: { id: "" } }));
+const m = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn(), economics: vi.fn(), assessment: vi.fn(), rewrite: vi.fn(), user: { id: "" } }));
 vi.mock("@/platform/supabase", () => ({ supabaseAdmin: { from: m.from, rpc: m.rpc } }));
 vi.mock("@/lib/api/require-user", () => ({ requireUser: async () => ({ ok: true, userId: m.user.id }) }));
 vi.mock("@/lib/api/rate-limit", () => ({ enforceRateLimit: async () => ({ ok: true }) }));
 
 vi.mock("@/modules/economics/brief-run", () => ({ economicsForBrief: m.economics }));
 vi.mock("@/modules/intelligence/assessment-service", () => ({ assessmentForBrief: m.assessment }));
+// Asking the writer: what is tested here is the count in the database. The gate and the writer have their own tests (lines/rewrite/route.test.ts).
+vi.mock("@/platform/ai/gateway", async (original) => ({ ...await original<object>(), modelAccessConfigured: () => true }));
+vi.mock("@/modules/meta-gate/gate", async (original) => ({ ...await original<object>(), passMetaGateForVersion: async () => ({ ok: true, pass: {} }), adRules: () => ({ textRules: [], minimumAge: null }) }));
+vi.mock("@/lib/insights-engine", async (original) => ({ ...await original<object>(), rewriteLine: m.rewrite }));
 
 import { POST as acknowledge } from "@/app/api/campaigns/[id]/acknowledge/route";
 import { POST as changeLine } from "@/app/api/campaigns/[id]/lines/route";
+import { POST as askWriter } from "@/app/api/campaigns/[id]/lines/rewrite/route";
 import { PUT as save } from "@/app/api/campaigns/[id]/route";
 import { POST as exportPdf } from "@/app/api/campaigns/pdf/route";
 import { lineEditsIn } from "@/lib/line-edit";
+import { rewritesIn } from "@/lib/line-rewrite";
 import { savedBrief } from "@/lib/photo-review";
 import { captureEvidencePackage } from "@/modules/briefs/evidence-package/capture";
 import { finalizeBriefVersion, getBriefVersions, getCampaign, tenantFor } from "./repository";
@@ -213,6 +219,28 @@ describe("one line in the merchant's own words", () => {
     expect((await change(brief, HEADLINE)).status).toBe(404);
     m.user.id = brief.actor;
     expect((await read(brief)).ad.headline).toBe(TSHIRT_COPY.headline);
+  });
+});
+
+describe("asking the writer for a line", () => {
+  const ask = async ({ campaignId, versionId }: Saved) => (await askWriter(new Request("http://localhost/", { method: "POST", body: JSON.stringify({ versionId, field: "headline", before: TSHIRT_COPY.headline, text: TSHIRT_COPY.headline, how: "warmer" }) }), { params: Promise.resolve({ id: campaignId }) })).status;
+
+  it("is counted three times at most, when tapped together too, without a credit or a change of the ad", async () => {
+    const brief = await saved(), before = await balance(brief);
+    m.rewrite.mockResolvedValue("New words");
+    expect((await Promise.all([ask(brief), ask(brief), ask(brief), ask(brief)])).sort()).toEqual([200, 200, 200, 409]);
+    const { ad, data } = await read(brief);
+    expect([rewritesIn(data).length, ad.headline, await balance(brief)]).toEqual([3, TSHIRT_COPY.headline, before]);
+  });
+
+  it("is given back when it gave nothing, and a browser can neither clear the count nor lose it by saving", async () => {
+    const brief = await saved();
+    m.rewrite.mockResolvedValueOnce(null).mockRejectedValueOnce(new Error("broken")).mockResolvedValue("New words");
+    expect([await ask(brief), await ask(brief), await ask(brief)]).toEqual([422, 503, 200]);
+    m.economics.mockResolvedValue({ run_id: "x" }); m.assessment.mockResolvedValue({ made: "x" });
+    expect((await put(brief, { selectedDuration: 7, line_rewrites: { asked: [] } })).status).toBe(200);
+    expect((await change(brief, HEADLINE)).status).toBe(200);
+    expect(rewritesIn((await read(brief)).data)).toHaveLength(1);
   });
 });
 
