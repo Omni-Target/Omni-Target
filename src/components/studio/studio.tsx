@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { audienceOf, type Brief, conditionsOf, dayOf, domainOf, heldBack, photoOf, versionFromAnswer, versionsLeft } from "@/components/briefs/brief-model";
+import { audienceOf, type Brief, conditionsOf, dayOf, domainOf, fullHref, heldBack, photoOf, versionFromAnswer, versionsLeft } from "@/components/briefs/brief-model";
 import { audienceLine, ConditionList, CopyButton, Part, PhotoQuestions } from "@/components/briefs/parts";
 import { useBrief } from "@/components/briefs/use-brief";
 import { fetchMetaCheck, metaCheckKey, type MetaCheckResult } from "@/components/campaigns/use-meta-check";
@@ -27,7 +27,7 @@ import { type Answers, answersFromDraft, askedFor, GOALS, goalFor, inShort, keep
 import { Clock, Frame, Next, PhoneRow, Sentence, type Status, StudioBar } from "./frame";
 import { MetaStage } from "./meta-stage";
 import { type Orders, ProofColumn, ProofRows, ProofStrip, useProof } from "./proof";
-import { copyAd, FinishedAside, fullHref, ReviewAside, ReviewStage, Versions } from "./review";
+import { copyAd, FinishedAside, ReviewAside, ReviewStage, Versions } from "./review";
 import { type Asked, clearRun, letGo, lookAgain, resume, type Run, stopWriting, useRun, write } from "./live-run";
 import { Choose, FactsEditor, GoalTiles, PicturePicker, ShopFacts, StageFoot, StageHead, useOwnFile, VoiceRows } from "./stages";
 import { anyWords, GateStage, LiveAd, WritingSteps } from "./writing";
@@ -282,7 +282,7 @@ function Review({ first, run, busyElsewhere, userId }: { first: Brief; run: Run;
   const held = heldBack(version), open = photoOf(version).open, points = conditionsOf(version), stopped = here && !settled ? endWords(here.ending) : null, another = left > 0 && !busyElsewhere && version.id !== null ? () => setAsking("version") : null;
   const again = (tone: Voice) => { setAsking(null); if (here) clearRun(); setNoMemory(!write({ brandName: brief.brand || "Your shop", merchantDescription: "", campaignGoal: brief.goal, tonePreference: VOICES[tone].value, imageUrl: brief.picture, campaignId: brief.id, isRegeneration: true }, userId)); };
   const finish = async () => { setAsking(null); if (await desk.finish()) { setOpening(null); setSheet(null); setFinished(true); } };
-  const full = (size: "md" | "lg" = "md", className = "w-full", main = false) => <Button size={size} variant={main ? "primary" : "secondary"} className={className} asChild><Link data-tour="full" href={fullHref(brief.id)}><Icon name="text" size={18} />View full brief</Link></Button>;
+  const full = (size: "md" | "lg" = "md", className = "w-full", main = false) => <Button size={size} variant={main ? "primary" : "secondary"} className={className} asChild><Link data-tour="full" href={fullHref({ id: brief.id, version })}><Icon name="text" size={18} />View full brief</Link></Button>;
   const copy = (className = "w-full") => <CopyButton variant="secondary" className={className} disabled={held !== null} text={copyAd(version)}>Copy the ad text</CopyButton>;
   const free = left ? `You get ${left} more ${left === 1 ? "version" : "versions"} for free.` : "You’ve used all your free versions.";
   const status: Status = finished ? { icon: "circle-check", text: "Finished", look: "good" } : held?.why === "photo" ? { icon: "question", text: held.questions === 1 ? "1 question" : `${held.questions} questions`, look: "ask" } : held ? { icon: "eye", text: held.points === 1 ? "1 condition" : `${held.points} conditions`, look: "ask" } : { icon: brief.finished ? "circle-check" : "files", text: brief.finished ? "Finished" : "Draft saved", look: "good" };
@@ -300,9 +300,9 @@ function Review({ first, run, busyElsewhere, userId }: { first: Brief; run: Run;
         stage={<ReviewStage desk={desk} picture={brief.picture} shop={shop.snapshot?.store.domain ?? null} opening={opening} onOpening={(index) => { setOpening(index); if (index !== null && window.matchMedia("(max-width: 79.99rem)").matches) setSheet("about"); }} onAnother={another} finished={finished} />}
         strip={<button type="button" onClick={() => setSheet("about")} className="flex min-h-14 w-full items-center gap-3 border-t border-hair pt-3 text-left"><Icon name="sliders" size={22} /><span className="flex flex-1 flex-col"><span className="type-tl">{held ? "Answer what’s open" : "About this ad"}</span><span className="type-bs text-slate">{finished ? "What to film, your test and what to look at before you publish" : "Why it’s written this way, what we left out, and your test"}</span></span><Icon name="chevron-right" size={18} /></button>}
         aside={aside}
-        row={<>{row(finished ? "This brief is finished" : held?.why === "photo" ? "Saved as a draft, one answer needed" : `${brief.finished ? "Finished" : "Saved as a draft"}, version ${brief.chosen + 1}`)}<Link href={fullHref(brief.id, "who")} className="flex min-h-12 items-center gap-3 border-t border-hair px-4 type-tm"><Icon name="users" size={18} /><span className="flex-1 truncate">{audienceLine(audienceOf(version))}</span><Icon name="chevron-right" size={18} /></Link></>}
+        row={<>{row(finished ? "This brief is finished" : held?.why === "photo" ? "Saved as a draft, one answer needed" : `${brief.finished ? "Finished" : "Saved as a draft"}, version ${brief.chosen + 1}`)}<Link href={fullHref({ id: brief.id, version }, "who")} className="flex min-h-12 items-center gap-3 border-t border-hair px-4 type-tm"><Icon name="users" size={18} /><span className="flex-1 truncate">{audienceLine(audienceOf(version))}</span><Icon name="chevron-right" size={18} /></Link></>}
         thumb={held ? <Button size="lg" className="w-full" onClick={() => setSheet(held.why === "photo" ? "photo" : "conditions")}>{held.why === "photo" ? "Answer the question" : "Check the conditions"}</Button>
-          : <div className="flex items-center gap-2"><CopyButton size="icon" variant="secondary" className="size-14 shrink-0" text={copyAd(version)}>Copy the ad text</CopyButton>{finished ? full("lg", "flex-1", true) : <><Button size="icon" variant="secondary" className="size-14 shrink-0" asChild><Link data-tour="full" href={fullHref(brief.id)} aria-label="View full brief"><Icon name="text" size={20} /></Link></Button><div className="min-w-0 flex-1">{main}</div></>}</div>} />
+          : <div className="flex items-center gap-2"><CopyButton size="icon" variant="secondary" className="size-14 shrink-0" text={copyAd(version)}>Copy the ad text</CopyButton>{finished ? full("lg", "flex-1", true) : <><Button size="icon" variant="secondary" className="size-14 shrink-0" asChild><Link data-tour="full" href={fullHref({ id: brief.id, version })} aria-label="View full brief"><Icon name="text" size={20} /></Link></Button><div className="min-w-0 flex-1">{main}</div></>}</div>} />
       <Sheet open={sheet === "about"} onClose={() => { setSheet(null); setOpening(null); }} title={opening !== null ? "This opening" : "About this ad"}>{!finished && opening === null && <Versions desk={desk} onAnother={another ? () => { setSheet(null); setAsking("version"); } : null} className="pb-5 md:hidden" />}{aside}</Sheet>
       <Sheet open={sheet === "photo" && open.length > 0} onClose={() => setSheet(null)} title="Check this against your photo"><PhotoQuestions desk={desk} open={open} picture={brief.picture} name={brief.productName} /></Sheet>
       <Sheet open={sheet === "conditions" && points.length > 0 && !version.confirmed} onClose={() => setSheet(null)} title="Check these before you use the ad"><ConditionList desk={desk} points={points} waiting={open.length > 0} /></Sheet>

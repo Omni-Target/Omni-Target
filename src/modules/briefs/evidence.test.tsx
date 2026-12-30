@@ -132,7 +132,7 @@ describe("bounded brief evidence (task 9)", () => {
       expect(b.html).toBe(a.html);
       expect(b.text).toBe(a.text);
       expect(b.plan).toEqual(a.plan);
-      expect(b.markup).toBe(a.markup);
+      expect(b.full).toEqual(a.full);
     }
   });
 

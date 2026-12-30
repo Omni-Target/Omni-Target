@@ -4,9 +4,10 @@ import { type BriefEconomics, parseBriefEconomics } from "@/lib/brief-economics"
 import { omissionLines } from "@/lib/brief-omissions";
 import type { BriefPDFParams } from "@/lib/brief-pdf-types";
 import { computeBudgetPlan, normalizeTestDuration, savedMaxTestBudget } from "@/lib/budget-plan";
-import { buildBriefPdfPayload, buildBriefText } from "@/lib/campaigns/brief";
+import { buildBriefPdfPayload } from "@/lib/campaigns/brief";
 import type { SavedAnswer } from "@/lib/campaigns/generation-client";
 import { confirmationLines, merchantChecks } from "@/lib/meta-confirmation";
+import { type FullBrief, fullBriefOf, savedPolicy } from "@/lib/full-brief";
 import { savedOfferValidUntil } from "@/lib/offer-validity";
 import { photoReview, type PhotoReview, type SavedAd, savedBrief, type SavedPhotoDecision } from "@/lib/photo-review";
 
@@ -181,6 +182,20 @@ export function domainOf(brief: Brief, version: Version, shop?: string | null): 
 /** The lines of the main text, one under the other as the ad shows them. */
 export const linesOf = (text: string): string[] => text.split(/\n+/).map((line) => line.trim()).filter(Boolean);
 
+// ── Where it is ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+type At = { id: string; version?: Version };
+const asking = ({ version }: At) => (version?.id ? `?version=${version.id}` : "");
+/** A brief's own pages. The version goes along, so the page that opens shows the one the merchant was looking at. */
+export const briefHref = (at: At) => `/campaigns/${at.id}${asking(at)}`;
+export const studioHref = (at: At) => `/campaigns/${at.id}/studio${asking(at)}`;
+export const fullHref = (at: At, part?: string) => `/campaigns/${at.id}/full${asking(at)}${part ? `#${part}` : ""}`;
+/** The brief open at the version its address names; at the chosen one when it names none, or one this brief doesn't have. */
+export function openAt(brief: Brief, versionId: unknown): Brief {
+  const index = brief.versions.findIndex((version) => version.id !== null && version.id === versionId);
+  return index < 0 ? brief : { ...brief, chosen: index };
+}
+
 // ── Taking it along ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Why this version may not be copied, printed or downloaded yet. The server refuses the PDF for the same reasons. */
@@ -202,11 +217,12 @@ const wholeOf = (brief: Brief, version: Version) => {
     offerValidUntil: savedOfferValidUntil(version.data), leftOut: leftOutOf(version, brief.productName), metaChecks: confirmationLines(conditionsOf(version), version.confirmed),
   };
 };
-export const briefText = (brief: Brief, version: Version): string => buildBriefText(wholeOf(brief, version));
-export const briefPdf = (brief: Brief, version: Version): BriefPDFParams => buildBriefPdfPayload({
+export const briefPdf = (brief: Brief, version: Version): BriefPDFParams => ({ ...buildBriefPdfPayload({
   ...wholeOf(brief, version), generatedAt: word(version.data.generatedAt) ?? brief.made ?? undefined, brandName: brief.brand, productName: brief.productName, productPrice: count(version.data.productPrice) ?? undefined,
   isNewLaunch: version.data.isNewLaunch === true,
-});
+}), ageSuggested: audienceOf(version).age !== null, allowedButtons: buttonsOf(version), policy: savedPolicy(version.data) });
+
+export const fullBrief = (brief: Brief, version: Version): FullBrief => fullBriefOf(briefPdf(brief, version));
 
 const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long" }), YEAR = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" });
 export function dayOf(iso: string | null, now = new Date()): string | null {

@@ -86,7 +86,7 @@ describe("Brief Studio", () => {
     expect(host.textContent).toContain("It shows a skateboard.");
     expect(() => button("Copy the ad text")).toThrow();
     expect(() => button("Finish this brief")).toThrow();
-    expect(host.querySelector('a[href="/campaigns/c1/full"]')).not.toBeNull();
+    expect(host.querySelector('a[href^="/campaigns/c1/full?version=v1"]')).not.toBeNull();
   });
 
   it("takes back a choice that could not be saved, and says so", async () => {

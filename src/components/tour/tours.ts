@@ -37,6 +37,20 @@ export const TOURS = {
     { title: "Who sees it", text: "This is the age range, place and interests we’d start with in Meta.", at: "who" },
     { title: "The full brief", text: "You’ll find everything on one page here, from openings to film and your test budget to the steps in Meta and the PDF.", at: "full" },
   ] },
+  saved: { ask: "First time on Saved briefs?", lead: "This is where all your ads live.", stops: [
+    { title: "Find a brief", text: "Search by product or headline, or just look at your drafts.", at: "find" },
+    { title: "Open one", text: "You can read it, copy it or change it. Opening a brief never uses a credit.", at: "briefs" },
+  ] },
+  brief: { ask: "New to saved briefs?", lead: "We’ll show you what’s here and where the rest is.", stops: [
+    { title: "The ad", text: "This is what people will see. You can copy the text, or change the ad in the studio.", at: "ad" },
+    { title: "The short version", text: "Here’s who it’s for, what your test may cost and which version you’re looking at.", at: "facts" },
+    { title: "The full brief", text: "You’ll find everything here, from the openings to the steps in Meta and the PDF.", at: "full" },
+  ] },
+  full: { ask: "New to the full brief?", lead: "You can read it here, copy a part or take the PDF with you.", stops: [
+    { title: "Jump to a part", text: "There are eight parts, from the ad itself to what to do after the test.", at: "parts" },
+    { title: "Copy one part", text: "Each of these buttons copies just the text beside it.", at: "copy" },
+    { title: "Take it with you", text: "The PDF has the same content as this page.", at: "take" },
+  ] },
 } as const satisfies Record<string, Tour>;
 
 export type TourName = keyof typeof TOURS;

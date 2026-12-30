@@ -45,7 +45,7 @@ describe.skipIf(!enabled)("saved briefs render identically once trimmed (release
     for (const row of rows) {
       const trimmed = trimStoredBrief("brief", row.brief_data, row.product_name);
       const [before, after] = await Promise.all([renderSavedBrief(row.brief_data, row), renderSavedBrief(trimmed!, row)]);
-      for (const part of ["payload", "html", "text", "plan", "markup"] as const) {
+      for (const part of ["payload", "html", "text", "plan", "full"] as const) {
         if (JSON.stringify(before[part]) !== JSON.stringify(after[part])) differences.push(`${row.kind} ${row.id}: ${part}`);
       }
     }

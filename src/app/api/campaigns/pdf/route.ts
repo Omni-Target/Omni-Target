@@ -4,6 +4,7 @@ import { enforceRateLimit } from "@/lib/api/rate-limit";
 import { pdfFileName } from "@/lib/brief-pdf-types";
 import { MAX_PDF_BODY_BYTES, parseBriefPdfParams } from "@/lib/brief-pdf-schema";
 import { buildBriefHTML } from "@/lib/brief-html-template";
+import { savedPolicy } from "@/lib/full-brief";
 import { savedOfferValidUntil } from "@/lib/offer-validity";
 import { copyOf, PHOTO_REVIEW_FIRST, photoReview, savedBrief } from "@/lib/photo-review";
 import { uuidOrNull } from "@/lib/shopify-oauth";
@@ -70,20 +71,20 @@ export async function POST(request: Request) {
     ...validated.params,
     copy: { ...validated.params.copy, ...copyOf(brief.ad) },
     offerValidUntil: savedOfferValidUntil(brief.data),
+    policy: savedPolicy(brief.data),
+    adPicture: brief.picture,
     // Hooks the page does not show, such as an old brief's placeholders, are not added.
     creative_hooks: validated.params.creative_hooks?.length ? [...brief.ad.hooks] : [],
   };
 
   const searchParams = new URL(request.url).searchParams;
   // `format=pdf` → render a real, downloadable PDF via headless Chromium.
-  // `embed=1`    → HTML with no toolbar/auto-print, for the in-app modal preview.
-  // (none)       → HTML with the toolbar + auto-print, for the standalone tab.
+  // Anything else → the same document as HTML, for the preview in the app.
   const wantsPdf = searchParams.get("format") === "pdf";
-  const embed = wantsPdf || searchParams.get("embed") === "1";
 
   try {
     // The same HTML document powers the preview and the download, so they match.
-    const html = await buildBriefHTML(params, { embed });
+    const html = await buildBriefHTML(params);
 
     if (wantsPdf) {
       // Render with the real browser engine so the file is a faithful, vector
@@ -122,9 +123,9 @@ async function exportedBrief(userId: string, { campaignId, versionId }: { campai
   if (!tenant || !id || !campaign) return null;
   if (named) {
     const version = await getBriefVersion(tenant, id, named);
-    return version && savedBrief(campaign, version);
+    return version && { ...savedBrief(campaign, version), picture: campaign.media_url };
   }
   const versions = await getBriefVersions(tenant, id);
   const chosen = versions.find((version) => version.is_selected) ?? null;
-  return versions.length && !chosen ? null : savedBrief(campaign, chosen);
+  return versions.length && !chosen ? null : { ...savedBrief(campaign, chosen), picture: campaign.media_url };
 }

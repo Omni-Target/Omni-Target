@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { describeBriefEconomics, formatAmount, parseBriefEconomics } from "@/lib/brief-economics";
-import { budgetPlanTextLines } from "@/lib/campaigns/brief";
-import { computeBudgetPlan } from "@/lib/budget-plan";
 import { recommendProduct, type AcquisitionEvidence } from "./recommend";
 import { toBriefEconomics, unavailableEconomics } from "./snapshot";
 import { buildScenario, HEALTHY_80, type Scenario } from "./__fixtures__/scenario";
@@ -59,12 +57,6 @@ describe("the only wording for a brief's budget", () => {
     const noLimit = describeBriefEconomics(snapshot(HEALTHY_80, null, {}));
     expect(noLimit).toMatchObject({ heading: "Set your spending limit to get a budget", daily: "Not set" });
     expect(describeBriefEconomics(unavailableEconomics("product_not_identified"))).toMatchObject({ daily: "Not available", verdict: null });
-  });
-
-  it("writes the same figures into the plain-text export", () => {
-    const lines = budgetPlanTextLines(computeBudgetPlan({ currency: "USD" }), snapshot(HEALTHY_80, proven));
-    expect(lines).toEqual(expect.arrayContaining(["Verdict: GO: a controlled test is justified", "Break-even cost per sale: $30",
-      "Daily budget: Up to $30/day", "Test budget: $420 maximum over 14 days"]));
   });
 
   it("shows money in the currency's own minor unit and never rounds a limit up", () => {

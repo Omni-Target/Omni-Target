@@ -5,7 +5,7 @@ import { useUser } from "@clerk/nextjs";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { BRIEFS_QUERY_KEY, type BriefListItem, fetchBriefHistory } from "@/components/campaigns/brief-history";
+import { BRIEFS_QUERY_KEY, type BriefListItem, fetchBriefHistory } from "@/components/briefs/list-query";
 import { PageContainer } from "@/components/layout/page-container";
 import type { Landed } from "@/components/shop-reading/engine";
 import { DRAWN, type Drawn } from "@/components/shop-reading/engine-math";

@@ -6,7 +6,6 @@
  */
 export const MAX_MERCHANT_CHECKS = 10;
 export const MAX_MERCHANT_CHECK = 300;
-export const META_CHECKS_HEADING = "Meta's rules that no computer checked";
 export const CONFIRM_FIRST = "Please confirm the points our computer check can't read before you use this brief.";
 
 type Fields = Record<string, unknown>;

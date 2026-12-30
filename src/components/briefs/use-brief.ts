@@ -2,9 +2,8 @@
 
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BRIEFS_QUERY_KEY } from "@/components/campaigns/brief-history";
-import { useMetaConfirmation } from "@/components/campaigns/meta-confirmation";
-import { usePhotoDecision } from "@/components/campaigns/photo-review";
+import { BRIEFS_QUERY_KEY } from "./list-query";
+import { useMetaConfirmation, usePhotoDecision } from "./use-decisions";
 import type { CreativeHook } from "@/lib/brief-pdf-types";
 import type { PhotoDecisionRequest } from "@/lib/photo-review";
 import { type Brief, type Choice, testOf, type Version, withChoice, withDecision } from "./brief-model";

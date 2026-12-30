@@ -3,7 +3,6 @@ import { renderSavedBrief } from "@/modules/briefs/brief-renderings";
 import { CLAIM_CATEGORIES } from "@/modules/creative/claim-rules";
 import { parseBriefPdfParams } from "./brief-pdf-schema";
 import { MAX_OMISSION_LINES, omissionLines, OMISSIONS_HEADING, wordingRefusal } from "./brief-omissions";
-import { META_CHECKS_HEADING } from "./meta-confirmation";
 
 /** What the merchant reads when a brief leaves something out (Phase 6, task 6; owner decision 2026-12-27). */
 const HOOKS = [{ angle: "Problem / Friction" }, { angle: "Identity / Status" }];
@@ -86,7 +85,7 @@ describe("what a brief left out, in the merchant's words", () => {
   });
 });
 
-describe("the brief page, the copied text and the PDF show the same notice", () => {
+describe("the brief page, the copied text and the PDF say the same", () => {
   const brief = (corrections: unknown) => ({
     productName: "Organic Cotton Tee", brandName: "Kasa", goal: "Drive Website Sales", corrections,
     generatedCopy: { headline: "Cotton Tee", primaryText: "A soft tee. Cut wide.", description: "", cta: "SHOP_NOW", copywriterNote: null },
@@ -100,34 +99,32 @@ describe("the brief page, the copied text and the PDF show the same notice", () 
     ] };
     const expected = omissionLines({ corrections }, "Organic Cotton Tee", brief(corrections).aiInsights.creative_hooks);
     expect(expected).toHaveLength(3);
-    const { markup, html, text, payload } = await renderSavedBrief(brief(corrections), {});
+    const { full, html, text, payload } = await renderSavedBrief(brief(corrections), {});
     expect(payload.leftOut).toEqual(expected);
-    expect(markup).toContain(OMISSIONS_HEADING);
+    expect(full.checks.leftOut).toEqual(expected);
     expect(html).toContain(OMISSIONS_HEADING);
-    expect(text).toContain(`${OMISSIONS_HEADING.toUpperCase()}:\n- ${expected.join("\n- ")}`);
     for (const line of expected) {
-      expect(decoded(markup)).toContain(line);
+      expect(text).toContain(`${OMISSIONS_HEADING}: ${line}`);
       expect(decoded(html)).toContain(line);
     }
     // What the model wrote is text, never markup.
-    expect(markup + html).not.toContain("<b>best</b>");
+    expect(html).not.toContain("<b>best</b>");
   });
 
   it("names the points of Meta's rules that no computer checked, as not confirmed for a stored brief (RA-5)", async () => {
     const check = "Nothing in the ad makes people feel bad about their body, looks or hygiene.";
-    const { html, text, payload } = await renderSavedBrief({ ...brief(undefined), policy: { merchant_checks: [{ rule: "no_inferiority_statements", text: check }] } }, {});
+    const { full, html, text, payload } = await renderSavedBrief({ ...brief(undefined), policy: { merchant_checks: [{ rule: "no_inferiority_statements", text: check }] } }, {});
     expect(payload.metaChecks).toEqual([check, "Not confirmed yet."]);
-    expect(decoded(html)).toContain(META_CHECKS_HEADING);
-    expect(html).toContain(check);
-    expect(text).toContain(`${META_CHECKS_HEADING.toUpperCase()}:\n- ${check}\n- Not confirmed yet.`);
+    expect(full.checks.points).toEqual([check, "Not confirmed yet."]);
+    for (const shown of [html, text]) for (const words of [check, "Not confirmed yet."]) expect(shown).toContain(words);
     expect(parseBriefPdfParams({ brandName: "K", productName: "T", campaignGoal: "G", copy: { headline: "", primaryText: "", description: "", cta: "", copywriterNote: null }, budget: {}, timing: {}, warnings: [], generatedAt: "", metaChecks: payload.metaChecks })).toMatchObject({ ok: true });
-    expect((await renderSavedBrief(brief(undefined), {})).text).not.toContain(META_CHECKS_HEADING.toUpperCase());
+    expect((await renderSavedBrief(brief(undefined), {})).full.checks.points).toEqual([]);
   });
 
   it("shows nothing when nothing was left out", async () => {
     for (const corrections of [undefined, { corrected: [{ field: "headline", ruleIds: ["claim_price"] }], omitted: [], titleWords: [] }]) {
-      const { markup, html, text } = await renderSavedBrief(brief(corrections), {});
-      for (const shown of [markup, html, text]) expect(shown.toLowerCase()).not.toContain(OMISSIONS_HEADING.toLowerCase());
+      const { html, text } = await renderSavedBrief(brief(corrections), {});
+      for (const shown of [html, text]) expect(shown.toLowerCase()).not.toContain(OMISSIONS_HEADING.toLowerCase());
     }
   });
 });

@@ -89,6 +89,10 @@ const briefPdfParamsSchema = z.looseObject({
   offerValidUntil: z.string().max(40).nullish(),
   leftOut: z.array(text(MAX_OMISSION_LINE)).max(MAX_OMISSION_LINES).optional(),
   metaChecks: z.array(text(MAX_MERCHANT_CHECK)).max(MAX_MERCHANT_CHECKS + 1).optional(),
+  ageSuggested: z.boolean().optional(),
+  allowedButtons: z.array(text(100)).max(30).optional(),
+  adPicture: httpUrl.nullish(),
+  policy: z.object({ decision: z.enum(["allow", "allow_with_constraints"]), assessed_at: z.string().max(64).nullable() }).nullish(),
   copy: z.looseObject({
     headline: text(1000),
     primaryText: text(10_000),

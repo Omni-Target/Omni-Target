@@ -81,6 +81,14 @@ export interface BriefPDFParams {
   leftOut?: string[];
   /** The points of Meta's rules that no computer checked, and whether the merchant confirmed them (RA-5). */
   metaChecks?: string[];
+  /** Phase 7: false when the brief holds no age range, and the one in `advantage_plus_guidance` is only a place to start. */
+  ageSuggested?: boolean;
+  /** Phase 7: the buttons this product qualified for when the brief was written. */
+  allowedButtons?: string[];
+  /** Phase 7: the picture or video of the ad itself, set by the server from the saved brief. Absent: the product's own picture stands in. */
+  adPicture?: string | null;
+  /** Phase 7: what the check against Meta's rules found. The server takes it from the saved brief, never from the browser. */
+  policy?: { decision: "allow" | "allow_with_constraints"; assessed_at: string | null } | null;
   copy: {
     headline: string;
     primaryText: string;

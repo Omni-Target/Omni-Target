@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { AdCard, Line, OpeningCard } from "@/components/briefs/ad-card";
-import { adText, assessmentOf, audienceOf, buttonsOf, conditionsOf, dayOf, domainOf, leftOutOf, linesOf, openingText, photoOf, testOf, type Version, versionsLeft } from "@/components/briefs/brief-model";
+import { adText, assessmentOf, audienceOf, buttonsOf, conditionsOf, dayOf, domainOf, fullHref, leftOutOf, linesOf, openingText, photoOf, testOf, type Version, versionsLeft } from "@/components/briefs/brief-model";
 import { AudienceRows, ButtonWords, ConditionList, CopyButton, evidenceOf, Fact, Part, PhotoQuestions, Rest, TestChoice, testWords } from "@/components/briefs/parts";
 import type { BriefDesk } from "@/components/briefs/use-brief";
 import { Button } from "@/components/ui/button";
@@ -44,8 +44,6 @@ export function Versions({ desk, onAnother, className }: { desk: BriefDesk; onAn
   );
 }
 
-const fullHref = (id: string, part?: string) => `/campaigns/${id}/full${part ? `#${part}` : ""}`;
-
 export function ReviewStage({ desk, picture, shop, opening, onOpening, onAnother, finished }: { desk: BriefDesk; picture: string | null; shop: string | null; opening: number | null; onOpening: (index: number | null) => void; onAnother: (() => void) | null; finished: boolean }) {
   const { brief, version } = desk, who = audienceOf(version), domain = domainOf(brief, version, shop), { hooks } = version.ad;
   return (
@@ -59,7 +57,7 @@ export function ReviewStage({ desk, picture, shop, opening, onOpening, onAnother
         </div>
         <div className={cn("hidden w-34 shrink-0 flex-col gap-7 md:flex @4xl/stage:w-56", finished && "self-center")}>
           {!finished && <Versions desk={desk} onAnother={onAnother} />}
-          <div data-tour="who" className="flex flex-col gap-3 border-t border-rest pt-4"><div className="flex items-center gap-1"><h2 className="type-tm">Who sees it</h2><HelpTip term="audience" /></div><AudienceRows who={who} /><Link href={fullHref(brief.id, "who")} className={cn(linkClass, "min-h-9 type-ls")}>Why these?</Link></div>
+          <div data-tour="who" className="flex flex-col gap-3 border-t border-rest pt-4"><div className="flex items-center gap-1"><h2 className="type-tm">Who sees it</h2><HelpTip term="audience" /></div><AudienceRows who={who} /><Link href={fullHref({ id: brief.id, version }, "who")} className={cn(linkClass, "min-h-9 type-ls")}>Why these?</Link></div>
         </div>
       </div>
       {!finished && (hooks.length ? (
@@ -116,4 +114,3 @@ export function FinishedAside({ desk }: { desk: BriefDesk }) {
 }
 
 export const copyAd = (version: Version) => () => adText(version);
-export { fullHref };

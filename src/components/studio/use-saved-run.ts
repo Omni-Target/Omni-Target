@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { BRIEFS_QUERY_KEY } from "@/components/campaigns/brief-history";
+import { BRIEFS_QUERY_KEY } from "@/components/briefs/list-query";
 import { CREDITS_QUERY_KEY, type CreditsData } from "@/hooks/useCredits";
 import { useRun } from "./live-run";
 
