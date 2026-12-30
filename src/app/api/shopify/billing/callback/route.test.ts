@@ -61,7 +61,7 @@ describe("Shopify billing return", () => {
 
   it("reconciles a return without an intent only for the signed-in owner of that shop", async () => {
     h.settle.mockResolvedValue({ outcome: "no_intent" });
-    expect(location(await call(`shop=${SHOP}&charge_id=123`))).toContain("reason=other_shop");
+    expect(location(await call(`shop=${SHOP}&charge_id=123`))).toContain("reason=signed_out");
     expect(h.reconcile).not.toHaveBeenCalled();
 
     h.auth.mockResolvedValue({ userId: "user_1" });

@@ -110,6 +110,7 @@ const NOT_ADDED: Record<NoCredits, { icon: IconName; title: string; text: string
   review: { icon: "clock", title: "We’re looking at your purchase", text: "We’ve recorded it, so you don’t have to pay again. If your credits don’t show up, write to us and we’ll put it right." },
   already_added: { icon: "info", title: "We’ve handled this purchase before", text: "Nothing was added a second time." },
   test: { icon: "info", title: "That was a test payment", text: "Test payments don’t add credits here, and you weren’t charged.", again: true },
+  signed_out: { icon: "user", title: "You were signed out when you came back", text: "We checked for your purchase again just now. If the credits aren’t there yet, please don’t pay again. Come back in a few minutes, or write to us." },
   other_shop: { icon: "store", title: "This purchase belongs to another shop", text: "Sign in with the account of the shop that paid, and open this page there." },
   unverified: { icon: "refresh", title: "We couldn’t check your purchase with Shopify", text: "If Shopify charged you, please don’t pay again. We check for new purchases when you open this page, and you can write to us if the credits don’t show up." },
 };
@@ -133,7 +134,7 @@ function Returned({ back, credits, onDone }: { back: Return; credits: number | n
     <Pane role="status" className="min-h-[24rem] items-start justify-center gap-5 px-6 md:px-12 md:py-12">
       <span className="flex size-15 items-center justify-center rounded-[1.125rem] bg-white"><Icon name={icon} size={28} /></span>
       <div className="flex flex-col gap-2"><h2 className="type-title max-w-[48rem]">{title}</h2><p className="type-bl max-w-[38rem] text-slate">{text}{has}</p></div>
-      <div className="flex flex-wrap gap-2 pt-1"><Button size="lg" onClick={onDone}>{again ? "Try again" : "Back to Credits"}</Button>{["review", "unverified"].includes(back.why) ? <Button size="lg" variant="secondary" asChild><a href={WRITE_TO_US}><Icon name="mail" size={20} />Write to us</a></Button> : <Button size="lg" variant="secondary" asChild><Link href="/dashboard">Go to Home</Link></Button>}</div>
+      <div className="flex flex-wrap gap-2 pt-1"><Button size="lg" onClick={onDone}>{again ? "Try again" : "Back to Credits"}</Button>{["review", "signed_out", "unverified"].includes(back.why) ? <Button size="lg" variant="secondary" asChild><a href={WRITE_TO_US}><Icon name="mail" size={20} />Write to us</a></Button> : <Button size="lg" variant="secondary" asChild><Link href="/dashboard">Go to Home</Link></Button>}</div>
     </Pane>
   );
 }

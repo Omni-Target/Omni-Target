@@ -65,7 +65,7 @@ async function reconcileForSignedInOwner(
   success: (credits: number) => Response,
 ): Promise<Response> {
   const { userId } = await auth().catch(() => ({ userId: null as string | null }));
-  if (!userId) return fail("other_shop");
+  if (!userId) return fail("signed_out");
   const workspace = await currentWorkspaceFor(userId);
   if (!workspace || workspace.shop_domain !== shop) return fail("other_shop");
   const summary = await reconcileShopBilling(userId, workspace.workspace_id);
