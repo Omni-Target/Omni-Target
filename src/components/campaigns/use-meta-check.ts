@@ -6,6 +6,9 @@ import type { MetaEligibility, MetaQuestion } from "@/lib/meta-eligibility";
 /** Null: the check is not offered on this deployment (POLICY_OWNER_API_ENABLED is off), so there is nothing to show. */
 export type MetaCheckResult = MetaEligibility | null;
 
+/** Where a finished check is kept while the page is open, so a product's page can show what was found. */
+export const metaCheckKey = (productId: string | number) => ["meta-check", String(productId)] as const;
+
 async function post(path: string, body: unknown): Promise<{ status: number; data: Record<string, unknown> }> {
   const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   return { status: response.status, data: await response.json().catch(() => ({})) };

@@ -19,6 +19,8 @@ export const TIPS = {
   average: ["Average order", "This is what one order is worth, based on the last 30 days. If you had no orders in that time, we use the most recent ones we can read."],
   returning: ["Returning buyers", "These are buyers who’ve ordered more than once. We can’t always recognise people who check out as guests, so a few may be missing."],
   left: ["What you’d keep", "This is what you keep from a sale after product cost, delivery and fees. If your orders show discounts, refunds or taxes, we take those off too. Your ads are paid from what’s left."],
+  afterCost: ["After product cost", "This is the price less what the product costs you. Open a product to see what’s left after delivery and fees too."],
+  inShopify: ["What Shopify shows", "Here we look at its stock, picture, description and price. Open a product to see all nine checks."],
   shop: ["Our shop checks", "We look at the page, stock, delivery, pictures, description, price, refunds and tracking, and at whether a sale leaves you money."],
   meta: ["Our check, not Meta’s", "We compare the product with the Meta rules we know for your country. Meta still reviews every ad itself."],
   steps: ["What the writer uses", "We use your answers, your Shopify page and your orders. Dashed words are our suggestions, so tap one to change it."],
