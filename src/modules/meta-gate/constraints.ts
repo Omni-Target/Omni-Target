@@ -46,13 +46,15 @@ const LOCATION_LISTS = ["locations", "domestic_locations", "international_locati
 const countryOf = (entry: unknown): string | null => iso(entry && typeof entry === "object" ? (entry as { country?: unknown }).country : entry);
 
 /** The countries the saved objects target: the target market and every place still named. Null when one is not known. */
-function targetedCountries(targetCountry: string | null, targeting: Targeting, assessment: BriefAssessment | null): string[] | null {
+function targetedCountries(constraints: readonly PolicyConstraint[], targetCountry: string | null, targeting: Targeting, assessment: BriefAssessment | null): string[] | null {
   const geography = assessment?.guidance?.geography;
   const named = [
     ...LOCATION_LISTS.flatMap((list) => (targeting[list] ?? []) as unknown[]).map(countryOf),
     ...[...(geography?.regions ?? []), ...(geography?.cities ?? []), ...(geography?.cross_border ?? [])].map((place) => iso(place.country)),
   ];
-  const countries = [iso(targetCountry), ...named];
+  const target = iso(targetCountry);
+  // A market the limits rule out is not where the ad runs: the merchant shows it in the permitted countries.
+  const countries = [target !== null && targetingFor(constraints, target).excluded ? null : target, ...named];
   return countries.every((country): country is string => country !== null) ? countries : null;
 }
 
@@ -113,7 +115,7 @@ export function applyPolicyConstraints(input: {
     assessment = assessment && constrainAssessment(assessment, constraints, keep);
   }
 
-  const minimum = minimumAge(constraints, targetedCountries(input.targetCountry, targeting, assessment));
+  const minimum = minimumAge(constraints, targetedCountries(constraints, input.targetCountry, targeting, assessment));
   const guidance = input.recommendations.advantage_plus_guidance;
   let seed = guidance?.seed_audience_suggestions;
   let raised = false;
@@ -174,7 +176,7 @@ export function validatePolicyConstraints(input: {
   const seed = saved.aiInsights.advantage_plus_guidance?.seed_audience_suggestions;
   const originalSeed = original.advantage_plus_guidance?.seed_audience_suggestions;
 
-  const minimum = minimumAge(constraints, targetedCountries(input.targetCountry, targeting, saved.assessment));
+  const minimum = minimumAge(constraints, targetedCountries(constraints, input.targetCountry, targeting, saved.assessment));
   for (const [name, now, before] of [["targeting", targeting, original.targeting], ["seed audience", seed, originalSeed]] as const) {
     if (!now) continue;
     if (minimum && !(now.age_min >= minimum.age)) problems.push(`${name}: age_min is below ${minimum.age}`);

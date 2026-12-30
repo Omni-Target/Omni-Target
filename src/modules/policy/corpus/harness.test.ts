@@ -12,7 +12,7 @@ import { evaluateCorpus, registryAt, type CorpusFile } from "./harness";
  * changed by this test: every mismatch is listed with its case, the expected and actual fields and the area outcomes.
  * Only committed files are read: no staging data, network or clock.
  */
-describe.each([1, 2, 3] as const)("meta v%i", (VERSION) => {
+describe.each([1, 2, 3, 4] as const)("meta v%i", (VERSION) => {
   const root = process.cwd();
   const POLICY = "src/modules/policy";
   const read = (path: string): unknown => JSON.parse(readFileSync(join(root, POLICY, path), "utf8"));
@@ -23,13 +23,14 @@ describe.each([1, 2, 3] as const)("meta v%i", (VERSION) => {
   if (state.kind !== "ready") throw new Error(`ruleset did not load: ${JSON.stringify(state)}`);
   const files = readdirSync(join(root, POLICY, `corpus/meta-v${VERSION}`)).filter((name) => name.endsWith(".json"))
     .map((name) => ({ name, content: read(`corpus/meta-v${VERSION}/${name}`) as CorpusFile }));
-  /** The labelled decisions: 682 cases for v1, 744 for v2, 862 for v3. */
+  /** The labelled decisions: 682 cases for v1, 744 for v2, 862 for v3, 892 for v4. */
   const TOTALS = {
     1: { allow: 178, allow_with_constraints: 105, withhold: 399 },
     2: { allow: 208, allow_with_constraints: 111, withhold: 425 },
     3: { allow: 263, allow_with_constraints: 118, withhold: 481 },
+    4: { allow: 334, allow_with_constraints: 131, withhold: 427 },
   }[VERSION];
-  const FILES = VERSION === 3 ? 17 : 16;
+  const FILES = VERSION >= 3 ? 17 : 16;
   const report = evaluateCorpus(state.ruleset, { registry, ruleset: state }, files);
 
   describe("reference corpus", () => {

@@ -50,15 +50,27 @@ export interface MetaQuestion {
   note: string | null;
   /** The earlier answer's values, when it still counts. */
   current: string[];
+  /** What was chosen before the product changed: shown as chosen, and saved only when the merchant says it still holds. */
+  earlier: string[];
   /** The facts the owner was shown: an answer repeats it. */
   fact_fingerprint: string;
 }
 
+/** What the merchant calls a product that Shopify has no category for. It is kept, and decides nothing. */
+export interface MetaCategoryName {
+  question_id: string;
+  question_version: number;
+  text: string;
+  fact_fingerprint: string;
+  current: string | null;
+}
+
 /**
  * What tells apart outcomes that share a name: a word in the listing points to a rule (unclear); the shop's country could not be read, or
- * Meta's conditions are ones we cannot apply (market_not_allowed). Null: the outcome says it all.
+ * Meta's conditions are ones we cannot apply, or the merchant cannot keep to (market_not_allowed); the merchant was not sure and can come back
+ * (needs_answer). Null: the outcome says it all.
  */
-export type MetaDetail = "word_in_listing" | "country_unknown" | "conditions_unsupported";
+export type MetaDetail = "word_in_listing" | "country_unknown" | "conditions_unsupported" | "limits_declined" | "on_hold";
 
 /** A permission or certificate Meta asks for, as the merchant can note it down (POST /api/policy/authorisations). A note never unlocks a brief. */
 export interface MetaPermission {
@@ -91,6 +103,8 @@ export interface MetaEligibility {
   /** What the photo or video must keep to. Omnitarget does not check either. */
   pictures: string[];
   questions: MetaQuestion[];
+  /** Asked for once a product without a category may go ahead; null otherwise. */
+  category_name: MetaCategoryName | null;
   /** The answers on record, so that each can be seen and withdrawn. */
   answers: MetaAnswer[];
   /** The stored evidence the answers are given against; null when nothing was assessed. */

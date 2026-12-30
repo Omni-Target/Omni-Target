@@ -47,7 +47,7 @@ function told(product: CaseProduct, answers: Record<string, string | string[]> =
     return record ? { id, status: "active", question_version: record.question_version, values: [...record.answer], answered_at: record.answered_at, valid_until: record.valid_until, valid: use?.valid ?? false, reason: use?.reason ?? null } : null;
   };
   const questions: OwnerQuestions = {
-    product_id: 1, channel: "meta", ruleset: { version: 3, sha256: "b".repeat(64) }, evidence_package_sha256: PACKAGE, category: "resolved" as OwnerQuestions["category"], not_asked: [],
+    product_id: 1, channel: "meta", ruleset: { version: 3, sha256: "b".repeat(64) }, evidence_package_sha256: PACKAGE, category: "resolved" as OwnerQuestions["category"], not_asked: [], requirements: null, category_name: null,
     questions: ids.map((id) => {
       const question = ruleset.questions.get(id)!;
       const shown = (content.questions as Json[]).find((q) => q.id === id)!;

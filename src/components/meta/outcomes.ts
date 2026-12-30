@@ -16,11 +16,12 @@ export function gateOf({ outcome, detail }: Pick<MetaEligibility, "outcome" | "d
 /** `another`: choose another product. `shopify`, `category`, `settings`: the place in Shopify where it is put right. */
 export type Step = "write" | "another" | "again" | "shopify" | "category" | "settings" | "product";
 /** The main thing to do comes first. An answer that is asked for has its own button. */
-export function stepsOf({ outcome, detail }: Pick<MetaEligibility, "outcome" | "detail">): Step[] {
+export function stepsOf({ outcome, detail, category_name }: Pick<MetaEligibility, "outcome" | "detail"> & Partial<Pick<MetaEligibility, "category_name">>): Step[] {
+  if (detail === "on_hold") return ["shopify"];
   if (detail === "word_in_listing") return ["again", "shopify"];
   if (detail === "country_unknown") return ["settings", "again"];
   switch (outcome) {
-    case "allowed": case "allowed_with_limits": return ["write", "another"];
+    case "allowed": case "allowed_with_limits": return category_name ? ["write", "category", "another"] : ["write", "another"];
     case "needs_answer": return [];
     case "missing_category": return ["category", "again"];
     case "category_not_covered": case "prohibited": return ["another", "shopify"];

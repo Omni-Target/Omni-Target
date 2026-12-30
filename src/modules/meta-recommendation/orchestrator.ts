@@ -200,7 +200,7 @@ export function metaStateOf(result: AssessedPolicy, targetCountry: string | null
   };
   if (decision === "allow") return { state: "recommendable", ...recorded };
   if (decision === "allow_with_constraints") {
-    const support = limitsSupport(assessment.constraints, targetCountry);
+    const support = limitsSupport(assessment, targetCountry);
     return support.ok ? { state: "recommendable_with_limits", ...recorded } : { state: "limits_not_supported", reason: support.reason, ...recorded };
   }
   const state = WITHHELD[primary_reason];

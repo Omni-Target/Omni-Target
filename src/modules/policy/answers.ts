@@ -27,9 +27,13 @@ export function addMonthsUtc(instant: number, months: number): number {
   return date.getTime();
 }
 
-/** Option values only: non-empty, no repeats, exactly one for a single-select question, and 'none' alone. */
+/** The longest text answer: one short name of a kind of product. */
+export const MAX_TEXT_ANSWER = 60;
+
+/** Option values only: non-empty, no repeats, exactly one for a single-select question, and 'none' alone. A text question takes one short line. */
 export function wellFormedAnswer(question: QuestionDef, answer: readonly string[]): boolean {
   if (answer.length === 0 || new Set(answer).size !== answer.length) return false;
+  if (question.kind === "text") return answer.length === 1 && answer[0].trim().length >= 2 && answer[0].length <= MAX_TEXT_ANSWER && !/\p{Cc}/u.test(answer[0]);
   if (!answer.every((value) => question.options.has(value))) return false;
   if (question.kind === "single_select" && answer.length !== 1) return false;
   return !(answer.includes("none") && answer.length > 1);

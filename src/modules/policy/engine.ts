@@ -5,7 +5,7 @@ import type {
   RecordedConstraint,
 } from "./contract";
 import { factFingerprint, KNOWN_FACT_KEYS } from "./facts";
-import { isKnownConstraintType, type PreparedRuleset, type ResolutionDef, type RuleDef } from "./ruleset";
+import { isKnownConstraintType, type PreparedRuleset, type ResolutionDef, type RestrictedListDef, type RuleDef } from "./ruleset";
 import { signalHits, signalTexts } from "./signals";
 
 /**
@@ -32,6 +32,14 @@ import { signalHits, signalTexts } from "./signals";
  *    read, or an answer given before, valid or not (an answer that expired must not clear anything). Otherwise it adds nothing and its questions are not asked.
  *    One listed under `requirements_on_signal` (ruleset v3) is the same, except that a missing description is no reason
  *    to ask: the category itself says the area does not apply, and only the listing's own words can suggest otherwise.
+ *  - A ruleset with a `restricted_list` (v4, owner decision 2026-12-30): the map is the list of what Meta prohibits or
+ *    restricts. An area no entry names does not apply, and a category is never held for being unfamiliar. The list's
+ *    general question ("is it any of these?") is asked where the category cannot say: there is none, it is newer than the
+ *    snapshot (its nearest known parent's entries still apply), it is so broad that a listed kind lies below it, the product is a bundle or a combined listing, an entry
+ *    asks for it, Meta's own term is undefined, or a word in the listing contradicts a clearance no answer has settled.
+ *    Its answer is complete: a kind the merchant names applies whatever the category, and one they do not name is not it.
+ *    It never clears a prohibition or a restriction of the category's own. Where a product ends with an age or a country
+ *    limit and nothing else, the merchant confirms that they will keep to it.
  *  - Known restrictions are kept: every applied restricted rule's constraints are recorded whatever the area's final
  *    outcome, and every special ad category candidate is recorded as a reason whatever the decision.
  */
@@ -44,6 +52,8 @@ interface Component {
   outcome: AreaOutcome;
   evidence: EvidenceStatus;
   rules: string[];
+  /** Unresolved because Meta's own words are unclear, not because an answer is missing. */
+  unclear?: boolean;
 }
 
 export interface EngineInput {
@@ -87,10 +97,10 @@ function evaluateRequirement(ruleset: PreparedRuleset, requirementId: string, ar
   for (const entry of requirement.outcomes) {
     if (!entry.areas.includes(area) || !applies(entry.when)) continue;
     const outcome = entry.rule !== null ? rule(ruleset, entry.rule).outcome : (entry.outcome as AreaOutcome);
-    components.push({ outcome, evidence: entry.evidence ?? defaultEvidence(outcome), rules: entry.rule !== null ? [entry.rule] : [] });
+    components.push({ outcome, evidence: entry.evidence ?? defaultEvidence(outcome), rules: entry.rule !== null ? [entry.rule] : [], unclear: entry.rule !== null && outcome === "unresolved" });
   }
   if (components.length === 0) return { outcome: "does_not_apply", evidence: "sufficient", rules: [] };
-  return { ...mostRestrictive(components), rules: components.flatMap((c) => c.rules) };
+  return { ...mostRestrictive(components), rules: components.flatMap((c) => c.rules), unclear: components.every((c) => c.outcome !== "unresolved" || c.unclear) };
 }
 
 type ReasonToAsk = (area: string, resolution: ResolutionDef, requirementId: string) => boolean;
@@ -124,15 +134,21 @@ function reasonToAsk(ruleset: PreparedRuleset, evidence: PolicyProductEvidence, 
   return { signalled, described: evidence.description_excerpt?.trim() ? signalled : () => true };
 }
 
-function evaluateResolution(ruleset: PreparedRuleset, resolution: ResolutionDef, area: string, answers: AnswerSnapshot, ask: ReturnType<typeof reasonToAsk>): Component {
+/** The components of a resolution, with those of the given requirements. */
+function componentsOf(ruleset: PreparedRuleset, resolution: ResolutionDef, area: string, answers: AnswerSnapshot, asked: readonly string[]): Component[] {
   const components: Component[] = [];
   if (resolution.excluded) components.push({ outcome: "does_not_apply", evidence: "sufficient", rules: [] });
-  if (resolution.grey_zone !== null) components.push({ outcome: "unresolved", evidence: "undefined_term", rules: [] });
+  if (resolution.grey_zone !== null) components.push({ outcome: "unresolved", evidence: "undefined_term", rules: [], unclear: true });
   if (resolution.match !== null) {
     const matched = rule(ruleset, resolution.match);
-    components.push({ outcome: matched.outcome, evidence: defaultEvidence(matched.outcome), rules: [matched.id] });
+    components.push({ outcome: matched.outcome, evidence: defaultEvidence(matched.outcome), rules: [matched.id], unclear: matched.outcome === "unresolved" });
   }
-  for (const requirementId of requirementsToAsk(resolution, area, ask)) components.push(evaluateRequirement(ruleset, requirementId, area, answers));
+  for (const requirementId of asked) components.push(evaluateRequirement(ruleset, requirementId, area, answers));
+  return components;
+}
+
+function evaluateResolution(ruleset: PreparedRuleset, resolution: ResolutionDef, area: string, answers: AnswerSnapshot, ask: ReturnType<typeof reasonToAsk>): Component {
+  const components = componentsOf(ruleset, resolution, area, answers, requirementsToAsk(resolution, area, ask));
   // Nothing to ask and nothing matched: no reason to think the area applies.
   if (components.length === 0) components.push({ outcome: "does_not_apply", evidence: "sufficient", rules: [] });
   return { ...mostRestrictive(components), rules: [...new Set(components.flatMap((c) => c.rules))] };
@@ -155,6 +171,121 @@ function categoryPath(ruleset: PreparedRuleset, categoryId: string | null): { ca
 }
 
 const sorted = (values: Iterable<string>) => [...new Set(values)].sort();
+
+/** An area no entry of the restricted list names. */
+const NOT_LISTED: ResolutionDef = Object.freeze({ excluded: true, grey_zone: null, match: null, requirements: [], requirements_when_signalled: [], requirements_on_signal: [] });
+
+interface ListedAreas {
+  areas: Map<string, AreaAssessment>;
+  reasons: string[];
+  /** The requirements whose questions are open now: the category's own first, the general one once those are answered. */
+  open: { own: Set<string>; general: boolean };
+}
+
+/** Whether the product is a flagged bundle or a combined-listing parent: what it contains is not in its own category. */
+function compositionReasons(evidence: PolicyProductEvidence): string[] {
+  const reasons: string[] = [];
+  if (evidence.is_bundle || evidence.variants.some((variant) => variant.requires_components)) reasons.push("bundle_contents_unverifiable");
+  if (evidence.combined_listing_role === "parent") reasons.push("combined_listing_composition_unverifiable");
+  return reasons;
+}
+
+/** The path of the category, or of its nearest known parent (a Shopify ID holds its ancestors' numbers). */
+function listedPath(ruleset: PreparedRuleset, categoryId: string | null): { category: PolicyAssessment["category"]; path: readonly string[] } {
+  const found = categoryPath(ruleset, categoryId);
+  if (found.path) return { category: found.category, path: found.path };
+  for (let id = categoryId ?? ""; id !== ""; id = id.includes("-") ? id.slice(0, id.lastIndexOf("-")) : "") {
+    const path = ruleset.taxonomy.path(id);
+    if (path) return { category: found.category, path };
+  }
+  return { category: found.category, path: [] };
+}
+
+function listedAreas(ruleset: PreparedRuleset, list: RestrictedListDef, { evidence, answers }: Pick<EngineInput, "evidence" | "answers">): ListedAreas {
+  const { category, path } = listedPath(ruleset, evidence.category_id);
+  const reasons = compositionReasons(evidence);
+  const ask = reasonToAsk(ruleset, evidence, answers.uses);
+  const hits = signalHits(ruleset.signals, signalTexts(evidence));
+  const settled = (requirementId: string) => {
+    const answer = answers.values.get(ruleset.requirements.get(requirementId)?.primary ?? "");
+    return answer !== undefined && !answer.includes("unsure");
+  };
+  const found = ruleset.areas.map((area) => ({ area: area.id, ...(resolve(ruleset, path, area.id) ?? { node: "not_listed", resolution: NOT_LISTED }) }));
+  const everyArea = category !== "in_snapshot" || reasons.length > 0
+    || found.some(({ area, resolution }) => resolution.requirements.includes(list.requirement) || (resolution === NOT_LISTED && list.broad.get(path[0])?.has(area)));
+
+  const areas = new Map<string, AreaAssessment>();
+  const open: ListedAreas["open"] = { own: new Set(), general: false };
+  for (const { area, node, resolution } of found) {
+    const own = requirementsToAsk(resolution, area, ask).filter((id) => id !== list.requirement);
+    const all = componentsOf(ruleset, resolution, area, answers, own);
+    // What Meta leaves unclear is settled by the general question; every other component stands.
+    const unclear = all.filter((c) => c.outcome === "unresolved" && c.unclear), components = all.filter((c) => !unclear.includes(c));
+    if (components.length === 0) components.push({ outcome: "does_not_apply", evidence: "sufficient", rules: [] });
+    const waiting = own.filter((id) => { const c = evaluateRequirement(ruleset, id, area, answers); return c.outcome === "unresolved" && !c.unclear; });
+    waiting.forEach((id) => open.own.add(id));
+
+    const signals = sorted(hits.get(area) ?? []);
+    const cleared = mostRestrictive(components);
+    const expected = new Set(components.flatMap((c) => c.rules).map((id) => rule(ruleset, id)).filter((r) => r.outcome === "does_not_apply").flatMap((r) => r.consistent_signals));
+    const named = (term: string) => path.some((id) => list.expected_words.get(id)?.get(area)?.has(term));
+    const contradicted = cleared.outcome === "does_not_apply" && !own.some((id) => !list.partial.has(id) && settled(id)) && signals.some((term) => !expected.has(term) && !named(term));
+
+    if (everyArea || unclear.length > 0 || contradicted || settled(list.requirement)) {
+      const general = evaluateRequirement(ruleset, list.requirement, area, answers);
+      const evidenceStatus: EvidenceStatus = contradicted ? "contradictory" : unclear.length > 0 ? "undefined_term" : general.evidence;
+      components.push(general.outcome === "unresolved" ? { ...general, evidence: evidenceStatus } : general);
+      if (general.outcome === "unresolved") open.general = true;
+    }
+    const result = mostRestrictive(components);
+    areas.set(area, {
+      outcome: result.outcome, evidence: result.evidence, resolved_at: node, rules: sorted([...components, ...unclear].flatMap((c) => c.rules)),
+      grey_zone: resolution.grey_zone, signals,
+    });
+  }
+  return { areas, reasons, open };
+}
+
+/**
+ * The age and country limits the merchant has not confirmed yet, once nothing else holds the product: a product that is
+ * prohibited, open or waiting for a permission is not asked whether it could be shown to adults.
+ */
+function limitQuestions(list: RestrictedListDef, assessment: Pick<PolicyAssessment, "areas" | "requirements" | "constraints">, answers: AnswerSnapshot) {
+  const outcomes = Object.values(assessment.areas).map((area) => area.outcome);
+  if (assessment.requirements.length > 0 || outcomes.some((outcome) => outcome === "prohibited" || outcome === "unresolved")) return [];
+  const limits = [
+    { limit: "age", question: list.limit_questions.age, types: ["min_age"] },
+    { limit: "countries", question: list.limit_questions.countries, types: ["excluded_countries", "allowed_countries_only"] },
+  ] as const;
+  return limits.flatMap(({ limit, question, types }) => {
+    const areas = [...new Set(assessment.constraints.filter((c) => (types as readonly string[]).includes(c.constraint.type)).map((c) => c.area))];
+    if (areas.length === 0) return [];
+    const answer = answers.values.get(question)?.[0];
+    return [{ limit, question, areas, state: answer === "yes" ? "confirmed" as const : answer === "no" ? "declined" as const : "unconfirmed" as const }];
+  });
+}
+
+/** Recorded when the merchant will show the ad only where Meta allows it: the shop's own country no longer decides (meta-gate/limits.ts). */
+export const COUNTRIES_CONFIRMED = "audience_countries_confirmed";
+
+export interface OpenQuestions {
+  /** Question IDs, sorted: those a requirement asks, or the limits to confirm. */
+  readonly questions: readonly string[];
+  /** The requirements they belong to. Two requirements can share a question, and only an open one says when it is asked. */
+  readonly requirements: readonly string[];
+}
+
+/** What to ask the merchant now, under a restricted list (v4). The category's own questions come first, then the general one, then the limits. */
+export function openQuestions(ruleset: PreparedRuleset, input: EngineInput): OpenQuestions {
+  const list = ruleset.restricted_list;
+  if (!list) throw new Error("the ruleset has no restricted list");
+  const { open } = listedAreas(ruleset, list, input);
+  const requirements = open.own.size > 0 ? sorted(open.own) : open.general ? [list.requirement] : [];
+  if (requirements.length > 0) return { requirements, questions: sorted(requirements.flatMap((id) => ruleset.requirements.get(id)?.questions ?? [])) };
+  const reasons = evaluatePolicy(ruleset, input).reasons;
+  const waiting = (["age", "countries"] as const).filter((limit) => reasons.some((r) => r === `audience_${limit}_unconfirmed` || r === `audience_${limit}_declined`));
+  return { requirements: [], questions: sorted(waiting.map((limit) => list.limit_questions[limit])) };
+}
 
 export interface ApplicableQuestions {
   readonly category: PolicyAssessment["category"];
@@ -232,13 +363,12 @@ export function categoryCoverage(ruleset: PreparedRuleset, categoryId: string | 
       }
     }
   }
-  return { category, coverage: category === "in_snapshot" && unmapped.length === 0 ? "covered" : "not_covered", unmapped_areas: unmapped, engaged_areas: engaged };
+  return { category, coverage: ruleset.restricted_list || (category === "in_snapshot" && unmapped.length === 0) ? "covered" : "not_covered", unmapped_areas: unmapped, engaged_areas: engaged };
 }
 
-export function evaluatePolicy(ruleset: PreparedRuleset, input: EngineInput): PolicyAssessment {
-  const { evidence, answers } = input;
-  const { category, path } = categoryPath(ruleset, evidence.category_id);
-
+/** Areas by a map that has to cover every one of them (v1 to v3): an area no entry names leaves the product not_covered. */
+function mappedAreas(ruleset: PreparedRuleset, { evidence, answers }: EngineInput): { areas: Map<string, AreaAssessment>; unmapped: string[]; reasons: string[] } {
+  const { path } = categoryPath(ruleset, evidence.category_id);
   const areas = new Map<string, AreaAssessment>();
   const unmapped: string[] = [];
   const ask = reasonToAsk(ruleset, evidence, answers.uses);
@@ -276,12 +406,8 @@ export function evaluatePolicy(ruleset: PreparedRuleset, input: EngineInput): Po
   }
 
   // Bundles and combined-listing parents: their contents or composition cannot be verified in V1.
-  const reasons: string[] = [];
-  const bundle = evidence.is_bundle || evidence.variants.some((variant) => variant.requires_components);
-  const parent = evidence.combined_listing_role === "parent";
-  if (bundle) reasons.push("bundle_contents_unverifiable");
-  if (parent) reasons.push("combined_listing_composition_unverifiable");
-  if (bundle || parent) {
+  const reasons = compositionReasons(evidence);
+  if (reasons.length > 0) {
     for (const area of ruleset.areas) {
       const assessment = areas.get(area.id);
       if (assessment && COVERED_CLASSES.has(area.class) && assessment.outcome !== "prohibited") {
@@ -290,6 +416,14 @@ export function evaluatePolicy(ruleset: PreparedRuleset, input: EngineInput): Po
       }
     }
   }
+  return { areas, unmapped, reasons };
+}
+
+export function evaluatePolicy(ruleset: PreparedRuleset, input: EngineInput): PolicyAssessment {
+  const { evidence, answers } = input;
+  const list = ruleset.restricted_list;
+  const { category } = categoryPath(ruleset, evidence.category_id);
+  const { areas, reasons, unmapped } = list ? { ...listedAreas(ruleset, list, input), unmapped: [] } : mappedAreas(ruleset, input);
 
   // Known restrictions, requirements and special ad category candidates of every applied rule.
   const applied = sorted([...areas.values()].flatMap((a) => a.rules)).map((id) => rule(ruleset, id));
@@ -317,8 +451,16 @@ export function evaluatePolicy(ruleset: PreparedRuleset, input: EngineInput): Po
   }
   for (const r of applied) for (const c of r.constraints) if (c.type === "sac_candidate") reasons.push(String(c.reason));
 
+  // An age or country limit holds the product until the merchant says they will keep to it.
+  if (list) {
+    for (const { limit, state, areas: limited } of limitQuestions(list, { areas: Object.fromEntries(areas), constraints, requirements }, answers)) {
+      reasons.push(`audience_${limit}_${state}`);
+      if (state !== "confirmed") for (const id of limited) Object.assign(areas.get(id)!, { outcome: "unresolved", evidence: "missing" });
+    }
+  }
+
   return {
-    coverage: category === "in_snapshot" && unmapped.length === 0 ? "covered" : "not_covered",
+    coverage: list || (category === "in_snapshot" && unmapped.length === 0) ? "covered" : "not_covered",
     category,
     unmapped_areas: unmapped,
     areas: Object.fromEntries(areas),
