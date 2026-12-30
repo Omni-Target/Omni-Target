@@ -19,7 +19,7 @@ const STAGING_APP = "https://staging.app.omnitarget.co";
 const SECRETS = ["SUPABASE_SERVICE_ROLE_KEY", "APP_ENCRYPTION_KEY", "APP_ENCRYPTION_PREVIOUS_KEYS", "SHOPIFY_CLIENT_SECRET", "SHOPIFY_WEBHOOK_SECRET", "REDACTION_SUPPRESSION_KEY"];
 const PLAIN = ["NEXT_PUBLIC_SUPABASE_URL", "APP_ENCRYPTION_KEY_VERSION", "SHOPIFY_CLIENT_ID"];
 
-export default {
+const stagingConfig = {
   ...base,
   build: {
     ...base.build,
@@ -38,3 +38,5 @@ export default {
     ],
   },
 };
+
+export default stagingConfig;

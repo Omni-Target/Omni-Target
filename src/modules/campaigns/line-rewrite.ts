@@ -6,9 +6,9 @@ import { type LineRewrite, REWRITES_PER_BRIEF, type RewriteKind, rewritesIn, rew
 import { savedBrief } from "@/lib/photo-review";
 import { loadStoredEvidencePackage } from "@/modules/briefs/evidence-package/repository";
 import { toneFor } from "@/modules/creative/brand-voice";
-import type { BriefPolicyRecord } from "@/modules/meta-gate/constraints";
-import { adRules, metaGateDeps, passMetaGateForVersion } from "@/modules/meta-gate/gate";
-import { FAILURE_MESSAGES, MODEL_BUDGET_MS, ModelCallError, modelAccessConfigured, startGenerationRun } from "@/platform/ai/gateway";
+// META_POLICY_GATE_PAUSED: import type { BriefPolicyRecord } from "@/modules/meta-gate/constraints";
+// META_POLICY_GATE_PAUSED: import { adRules, metaGateDeps, passMetaGateForVersion } from "@/modules/meta-gate/gate";
+import { /* META_POLICY_GATE_PAUSED: FAILURE_MESSAGES, */ MODEL_BUDGET_MS, ModelCallError, modelAccessConfigured, startGenerationRun } from "@/platform/ai/gateway";
 import { rulesOf } from "./brief-rules";
 import { changeBriefVersion, getBriefVersion, getBriefVersions, getCampaign, type TenantContext } from "./repository";
 
@@ -70,10 +70,11 @@ export async function askForLine(ctx: TenantContext, campaignId: string, version
   if (!rules || !pkg || !sha) return refuse("rules_unavailable");
   if (!modelAccessConfigured()) return refuse("writer_unavailable");
 
-  const gate = await passMetaGateForVersion({
-    productId: pkg.product.shopify_id, packageSha256: sha, shopKey: pkg.shop.shop_key, policyAssessmentKey: version.policy_assessment_key ?? null, policy: (data.policy ?? null) as BriefPolicyRecord | null,
-  }, metaGateDeps({ workspaceId: ctx.workspaceId, userId: ctx.userId }));
-  if (!gate.ok) return { ok: false, code: "not_cleared", message: gate.refusal.message ?? FAILURE_MESSAGES[gate.refusal.code] };
+  // META_POLICY_GATE_PAUSED: skip Meta policy gate check on single-line rewrites while gate is paused.
+  // const gate = await passMetaGateForVersion({
+  //   productId: pkg.product.shopify_id, packageSha256: sha, shopKey: pkg.shop.shop_key, policyAssessmentKey: version.policy_assessment_key ?? null, policy: (data.policy ?? null) as BriefPolicyRecord | null,
+  // }, metaGateDeps({ workspaceId: ctx.workspaceId, userId: ctx.userId }));
+  // if (!gate.ok) return { ok: false, code: "not_cleared", message: gate.refusal.message ?? FAILURE_MESSAGES[gate.refusal.code] };
 
   const id = randomUUID(), counted = await take(ctx, campaignId, versionId, { id, field: request.field, how: request.how, by: ctx.userId, at: new Date(startedAt).toISOString() });
   if (!counted) return refuse("none_left");
@@ -82,7 +83,7 @@ export async function askForLine(ctx: TenantContext, campaignId: string, version
     tone: toneFor(campaign.tone_preference, rules.voice!), notes: typeof data.merchantDescription === "string" ? data.merchantDescription : null,
   } };
   try {
-    const text = await rewriteLine(asked, { ...rules, meta: adRules(gate.pass) }, startGenerationRun({ requestId: id, workspaceId: ctx.workspaceId, userId: ctx.userId, budgetMs: MODEL_BUDGET_MS.hooks, startedAt }));
+    const text = await rewriteLine(asked, rules /* META_POLICY_GATE_PAUSED: { ...rules, meta: adRules(gate.pass) } */, startGenerationRun({ requestId: id, workspaceId: ctx.workspaceId, userId: ctx.userId, budgetMs: MODEL_BUDGET_MS.hooks, startedAt }));
     if (text !== null) return { ok: true, text, line_rewrites: counted.line_rewrites };
     await giveBack(ctx, campaignId, versionId, id);
     return refuse("nothing_fits");

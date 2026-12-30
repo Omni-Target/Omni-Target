@@ -116,6 +116,20 @@ describe("the commit", () => {
     await q("update public.campaigns set product_description = 'd', campaign_goal = 'sales', product_price = '5.00' where id = $1", [campaign]);
     await expect(run(commit(s, { campaign }))).rejects.toMatchObject({ message: "regeneration_product_changed" });
   });
+
+  // META_POLICY_GATE_PAUSED (0076): explicit {"paused": true} sentinel saves a brief with its package and null policy columns, and allows hook recovery.
+  it("saves a brief and recovered hooks without an assessment when given the explicit paused sentinel (0076)", async () => {
+    const s = await shop();
+    const before = await saved(s);
+    const brief = await run(commit(s, { policy: { paused: true }, context: { schemaVersion: 2 } }));
+    expect(await version(brief.versionId)).toEqual({
+      policy_assessment_id: null, policy_assessment_key: null, policy_decision: null, policy_acknowledgement: null,
+      evidence_package_sha256: s.evidence.sha256, brief_data: { schemaVersion: 2 },
+    });
+    expect(await saved(s)).toEqual({ balance: before.balance - 1, campaigns: before.campaigns + 1, versions: before.versions + 1, receipts: before.receipts + 1 });
+    await run(["save_recovered_hooks", s.workspace, s.actor, brief.campaignId, brief.versionId, json([{ angle: "a", hook: "h" }]), json({ omitted: [] }), json({ paused: true })]);
+    expect((await version(brief.versionId)).brief_data.recovered_creative_hooks).toEqual([{ angle: "a", hook: "h" }]);
+  });
 });
 
 describe("the version's policy record", () => {

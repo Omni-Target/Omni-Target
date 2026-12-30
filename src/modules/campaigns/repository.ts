@@ -169,7 +169,8 @@ export async function finalizeBriefVersion(ctx: TenantContext, campaignId: strin
  * policy assessment (save_recovered_hooks, 0072). The generation's own evidence is not rewritten. A refusal's code is the
  * error's message.
  */
-export async function saveRecoveredCreativeHooks(ctx: TenantContext, campaignId: string, versionId: string, hooks: CreativeHook[], evidence: Record<string, unknown>, policy: CommitPolicy) {
+// META_POLICY_GATE_PAUSED (0076): accepts `{ paused: true }` while the brief-generation Meta policy gate is paused.
+export async function saveRecoveredCreativeHooks(ctx: TenantContext, campaignId: string, versionId: string, hooks: CreativeHook[], evidence: Record<string, unknown>, policy: CommitPolicy | { readonly paused: true }) {
   const { error } = await supabaseAdmin.rpc("save_recovered_hooks", {
     p_workspace: ctx.workspaceId, p_user_id: ctx.userId, p_campaign_id: campaignId, p_version_id: versionId, p_hooks: hooks, p_evidence: evidence, p_policy: policy,
   });

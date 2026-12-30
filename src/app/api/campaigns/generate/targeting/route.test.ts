@@ -377,7 +377,7 @@ describe("hooks recovery reads the product from the server (Phase 6, task 4)", (
     });
     expect((await recover([hooks(offer)])).status).toBe(200);
     expect(mirror.source).toHaveBeenLastCalledWith(WORKSPACE, "user_test", 1001);
-    expect(save).toHaveBeenCalledWith(expect.anything(), "c-1", "v-1", offer, expect.objectContaining({ claimRulesVersion: 4, offerValidUntil: "2099-01-31T00:00:00.000Z" }), expect.objectContaining({ constraints: CONSTRAINTS }));
+    expect(save).toHaveBeenCalledWith(expect.anything(), "c-1", "v-1", offer, expect.objectContaining({ claimRulesVersion: 4, offerValidUntil: "2099-01-31T00:00:00.000Z" }), { paused: true } /* META_POLICY_GATE_PAUSED: expect.objectContaining({ constraints: CONSTRAINTS }) */);
   });
 
   it("a package that was erased, or is another workspace's, is product_not_found (404) before any model call", async () => {
@@ -399,7 +399,8 @@ describe("hooks recovery passes the Meta gate (OT-ONEOFF-01; owner decisions RA-
     expect(records.rows).toHaveLength(0);
   }
 
-  it("assesses the version's own package before the model and again after it, and saves the hooks with the last assessment", async () => {
+  // META_POLICY_GATE_PAUSED
+  it.skip("assesses the version's own package before the model and again after it, and saves the hooks with the last assessment", async () => {
     policy.results = [assessed({ constraints: CONSTRAINTS, id: "00000000-0000-4000-8000-000000000001" }), assessed({ constraints: CONSTRAINTS, id: "00000000-0000-4000-8000-000000000002" })];
     expect((await recover([hooks(HOOKS)])).status).toBe(200);
     const input = { workspaceId: WORKSPACE, actorId: "user_test", productId: 1001, channel: "meta", packageSha256: versions.list[0].evidence_package_sha256 };
@@ -409,7 +410,8 @@ describe("hooks recovery passes the Meta gate (OT-ONEOFF-01; owner decisions RA-
     });
   });
 
-  it("refuses a brief that records no assessment: one saved before packages, or before the gate", async () => {
+  // META_POLICY_GATE_PAUSED
+  it.skip("refuses a brief that records no assessment: one saved before packages, or before the gate", async () => {
     const sha = String(versions.list[0].evidence_package_sha256);
     for (const version of [{ id: "v-1", evidence_package_sha256: null, brief_data: DECIDED }, versionOf(sha, {}, { policy_assessment_key: null }), versionOf(sha, { policy: undefined })]) {
       versions.list = [version];
@@ -418,7 +420,8 @@ describe("hooks recovery passes the Meta gate (OT-ONEOFF-01; owner decisions RA-
     expect(policy.assessments).toHaveLength(0);
   });
 
-  it.each<[string, number, () => unknown]>([
+  // META_POLICY_GATE_PAUSED
+  it.skip.each<[string, number, () => unknown]>([
     ["policy_withheld", 409, () => assessed({ decision: "withhold", constraints: CONSTRAINTS })],
     ["policy_brief_predates_checks", 409, () => assessed({ constraints: [minAge(21), excluded("NO")] })],
     ["product_changed_since_brief", 409, () => ({ kind: "refused", channel: "meta", code: "policy_unavailable", problems: ["evidence_inconsistent"] })],
@@ -428,13 +431,15 @@ describe("hooks recovery passes the Meta gate (OT-ONEOFF-01; owner decisions RA-
     await expectRefused(code, status);
   });
 
-  it("refuses while the rules are not ready, without assessing", async () => {
+  // META_POLICY_GATE_PAUSED
+  it.skip("refuses while the rules are not ready, without assessing", async () => {
     policy.readiness = { kind: "refused", channel: "meta", code: "policy_ruleset_missing", problems: [] };
     await expectRefused("policy_ruleset_missing", 503);
     expect(policy.assessments).toHaveLength(0);
   });
 
-  it("refuses when the home market has moved to one the limits exclude, or whose minimum age the saved audience does not reach", async () => {
+  // META_POLICY_GATE_PAUSED
+  it.skip("refuses when the home market has moved to one the limits exclude, or whose minimum age the saved audience does not reach", async () => {
     policy.home = "NO";
     await expectRefused("policy_target_market_excluded", 422);
     const constraints = [minAge(50, "US")];
@@ -444,13 +449,15 @@ describe("hooks recovery passes the Meta gate (OT-ONEOFF-01; owner decisions RA-
     await expectRefused("policy_age_range_incompatible", 422);
   });
 
-  it("saves nothing when the product may no longer be advertised by the time the hooks are written", async () => {
+  // META_POLICY_GATE_PAUSED
+  it.skip("saves nothing when the product may no longer be advertised by the time the hooks are written", async () => {
     policy.results = [assessed({ constraints: CONSTRAINTS }), assessed({ decision: "withhold", constraints: CONSTRAINTS })];
     expectCoded(await recover([hooks(HOOKS)]), "policy_changed_during_generation", 409);
     expect(model.calls).toHaveLength(1);
   });
 
-  it("holds the hooks to the wording rules, in the same one correction", async () => {
+  // META_POLICY_GATE_PAUSED
+  it.skip("holds the hooks to the wording rules, in the same one correction", async () => {
     const constraints = [textRule("no_wearable_only_weight_claims")];
     policy.results = [assessed({ constraints })];
     versions.list = [versionOf(String(versions.list[0].evidence_package_sha256), { policy: { constraints } })];

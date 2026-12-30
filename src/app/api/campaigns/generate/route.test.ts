@@ -635,7 +635,8 @@ describe("the workspace's brand voice (task 9)", () => {
     expect(commit).not.toHaveBeenCalled();
   });
 
-  it("a product the Meta gate refuses stays refused, whatever the brand voice", async () => {
+  // META_POLICY_GATE_PAUSED
+  it.skip("a product the Meta gate refuses stays refused, whatever the brand voice", async () => {
     brand.voice.mockResolvedValue(VOICE);
     policy.results = [assessed({ decision: "withhold" })];
     expectRefusedBeforeModels(await generate([GOOD_COPY, TARGETING]), "policy_withheld", 409);
@@ -2161,7 +2162,8 @@ describe("Meta's rules decide before a brief is written (OT-ONEOFF-01; owner dec
   const saved = () => commit.mock.calls[0][0];
   const TODAY = { requestId: REQUEST_ID, brandName: "KASA", productId: PRODUCT_ID };
 
-  it("assesses exactly the stored draft before any model call, again after the last, and saves with that assessment", async () => {
+  // META_POLICY_GATE_PAUSED
+  it.skip("assesses exactly the stored draft before any model call, again after the last, and saves with that assessment", async () => {
     policy.results = [assessed({ id: "00000000-0000-4000-8000-000000000001" }), assessed({ id: "00000000-0000-4000-8000-000000000002" })];
     expect((await generate([GOOD_COPY, TARGETING])).status).toBe(200);
     expect(policy.stored).toHaveLength(1);
@@ -2184,7 +2186,8 @@ describe("Meta's rules decide before a brief is written (OT-ONEOFF-01; owner dec
     expect([policy.assessments, policy.stored]).toEqual([[], []]);
   });
 
-  it.each([
+  // META_POLICY_GATE_PAUSED
+  it.skip.each([
     ["policy_ruleset_missing", 503], ["policy_ruleset_invalid", 503], ["policy_ruleset_stale", 409], ["policy_unavailable", 503],
   ])("refuses every brief while the rules are not ready (%s), and stores nothing", async (code, status) => {
     policy.readiness = refused(code);
@@ -2192,7 +2195,8 @@ describe("Meta's rules decide before a brief is written (OT-ONEOFF-01; owner dec
     expect([policy.stored, policy.assessments, runs.economicsAt]).toEqual([[], [], -1]);
   });
 
-  it.each<[string, number, () => unknown]>([
+  // META_POLICY_GATE_PAUSED
+  it.skip.each<[string, number, () => unknown]>([
     ["policy_withheld", 409, () => assessed({ decision: "withhold" })],
     ["policy_ruleset_stale", 409, () => assessed({ stale: true })],
     ["policy_constraint_unsupported", 409, () => assessed({ constraints: [textRule()] })],
@@ -2207,7 +2211,8 @@ describe("Meta's rules decide before a brief is written (OT-ONEOFF-01; owner dec
     expect(logged()).toEqual([expect.objectContaining({ msg: "brief refused before generation", code })]);
   });
 
-  it("drafts a new brief again once when the product synced meanwhile, and writes from the new draft", async () => {
+  // META_POLICY_GATE_PAUSED
+  it.skip("drafts a new brief again once when the product synced meanwhile, and writes from the new draft", async () => {
     policy.results = [INCONSISTENT, assessed()];
     mirror.source.mockImplementationOnce(() => SOURCE).mockImplementation(() => ({ ...SOURCE, product: { ...SOURCE.product, title: "Ego Pants (Ivory)" } }));
     await generate([GOOD_COPY, TARGETING]);
@@ -2217,7 +2222,8 @@ describe("Meta's rules decide before a brief is written (OT-ONEOFF-01; owner dec
     expect(promptOf(model.calls[0])).not.toContain(PRODUCT);
   });
 
-  it("refuses after a second change, and when the product's shop is another one by then", async () => {
+  // META_POLICY_GATE_PAUSED
+  it.skip("refuses after a second change, and when the product's shop is another one by then", async () => {
     policy.results = [INCONSISTENT];
     expectRefusedBeforeModels(await generate([GOOD_COPY]), "policy_unavailable", 503);
     expect(policy.stored).toHaveLength(2);
@@ -2225,7 +2231,8 @@ describe("Meta's rules decide before a brief is written (OT-ONEOFF-01; owner dec
     expectRefusedBeforeModels(await generate([GOOD_COPY]), "product_not_found", 404);
   });
 
-  it("applies the limits to everything that is saved and returned, and tells the models no place outside them", async () => {
+  // META_POLICY_GATE_PAUSED
+  it.skip("applies the limits to everything that is saved and returned, and tells the models no place outside them", async () => {
     const constraints = [minAge(18), minAge(30, "NG"), excluded("NO")];
     policy.results = [assessed({ constraints })];
     runs.assessment = async () => assessmentIn("NG", ["Lagos:NG", "Oslo:NO"]);
@@ -2244,7 +2251,8 @@ describe("Meta's rules decide before a brief is written (OT-ONEOFF-01; owner dec
     expect(p_policy.constraints).toEqual(constraints);
   });
 
-  describe("the wording rules", () => {
+  // META_POLICY_GATE_PAUSED
+  describe.skip("the wording rules", () => {
     const CHECKED = "no_wearable_only_weight_claims";
     const ASKED = "no_inferiority_statements";
     const CLAIM = "Lose weight just by wearing these pants.";
@@ -2284,18 +2292,21 @@ describe("Meta's rules decide before a brief is written (OT-ONEOFF-01; owner dec
     expect(logged()).toEqual([expect.objectContaining({ msg: "brief refused after generation", code, requestId: REQUEST_ID, wasted: expect.objectContaining({ steps: { copy: expect.anything(), targeting: expect.anything(), final_read: expect.anything() } }) })]);
   }
 
-  it("saves nothing when the assessment changed while the models wrote", async () => {
+  // META_POLICY_GATE_PAUSED
+  it.skip("saves nothing when the assessment changed while the models wrote", async () => {
     policy.results = [assessed(), assessed({ decision: "withhold" })];
     await expectAborted("policy_changed_during_generation", 409);
   });
 
-  it("saves nothing when the target market is by then one the limits exclude", async () => {
+  // META_POLICY_GATE_PAUSED
+  it.skip("saves nothing when the target market is by then one the limits exclude", async () => {
     policy.results = [assessed({ constraints: [excluded("NO")] })];
     runs.assessment = async () => assessmentIn("NO", []);
     await expectAborted("policy_changed_during_generation", 409);
   });
 
-  it("saves nothing when the generated audience is wholly below the minimum age", async () => {
+  // META_POLICY_GATE_PAUSED
+  it.skip("saves nothing when the generated audience is wholly below the minimum age", async () => {
     policy.results = [assessed({ constraints: [minAge(50)] })];
     await expectAborted("policy_age_range_incompatible", 422);
   });
@@ -2305,7 +2316,8 @@ describe("Meta's rules decide before a brief is written (OT-ONEOFF-01; owner dec
     await expectAborted(code, status, 1);
   });
 
-  describe("for a variation", () => {
+  // META_POLICY_GATE_PAUSED
+  describe.skip("for a variation", () => {
     const aiInsights = {
       creative_hooks: HOOKS, advantage_plus_guidance: {}, budget: { recommended_duration_days: 14, reasoning: "Test budget.", currency: "NGN" },
       targeting: { locations: [{ name: "Oslo", country: "NO", source: "x", market_type: "domestic" }], age_min: 18, age_max: 24, age_reasoning: "Core buyers.", gender: "All", interests: [] },

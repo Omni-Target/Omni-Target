@@ -558,8 +558,8 @@ export async function commitBriefGeneration(params: {
   p_context: Record<string, unknown>; p_response: Record<string, unknown>;
   /** The sealed evidence package (Phase 6, task 4; migration 0066). */
   p_evidence: { sha256: string; canonical: string };
-  /** The policy assessment the brief was generated under (OT-ONEOFF-01): checked again under the commit's locks (0071, 0072). */
-  p_policy: CommitPolicy;
+  /** The policy assessment the brief was generated under (OT-ONEOFF-01), or `{ paused: true }` while META_POLICY_GATE_PAUSED (0076). */
+  p_policy: CommitPolicy | { readonly paused: true };
 }) {
   const { data, error } = await supabaseAdmin.rpc("commit_brief_generation", params);
   if (!error && data && typeof data === "object" && "campaignId" in data && "versionId" in data) {

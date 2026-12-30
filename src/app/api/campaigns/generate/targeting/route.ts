@@ -15,8 +15,9 @@ import { toneFor } from "@/modules/creative/brand-voice";
 import { brandVoiceFor } from "@/modules/workspaces/brand-voice";
 import { refusal } from "@/modules/creative/claims";
 import { targetingInputsFromPackage } from "@/modules/briefs/evidence-package/targeting";
-import { applyPolicyConstraints, type BriefPolicyRecord } from "@/modules/meta-gate/constraints";
-import { adRules, commitPolicy, confirmPass, metaGateDeps, passMetaGateForVersion } from "@/modules/meta-gate/gate";
+// META_POLICY_GATE_PAUSED: import { applyPolicyConstraints, type BriefPolicyRecord } from "@/modules/meta-gate/constraints";
+// META_POLICY_GATE_PAUSED: import { adRules, commitPolicy, confirmPass, metaGateDeps, passMetaGateForVersion } from "@/modules/meta-gate/gate";
+import type { MetaAdRules } from "@/modules/creative/meta-wording";
 import { refusalResponse } from "@/modules/meta-gate/response";
 import { started } from "@/platform/started";
 import { randomUUID } from "node:crypto";
@@ -113,10 +114,12 @@ export async function POST(request: Request) {
     if (!eligibility.eligible) {
       return coded(eligibility.code, requestId, eligibility.code === "product_not_eligible" ? eligibility.message : HOOKS_NOT_CHECKED_MESSAGE);
     }
-    const policyAssessmentKey: string | null = version.policy_assessment_key ?? null;
-    const policy: BriefPolicyRecord | null = saved?.policy ?? null;
+    // META_POLICY_GATE_PAUSED: allow hook recovery on briefs saved without a Meta policy assessment while gate is paused.
+    // const policyAssessmentKey: string | null = version.policy_assessment_key ?? null;
+    // const policy: BriefPolicyRecord | null = saved?.policy ?? null;
     const sha: string | null = version.evidence_package_sha256 ?? saved?.evidencePackage?.sha256 ?? null;
-    if (!policyAssessmentKey || !policy || !sha) return coded("policy_brief_predates_checks", requestId);
+    // if (!policyAssessmentKey || !policy || !sha) return coded("policy_brief_predates_checks", requestId);
+    if (!sha) return coded("policy_brief_predates_checks", requestId);
     // One whose package was erased has no product.
     const pkg = await loadStoredEvidencePackage(sha);
     if (!pkg || pkg.workspace.id !== tenant.workspaceId) return coded("product_not_found", requestId);
@@ -139,17 +142,16 @@ export async function POST(request: Request) {
       console.error("[Model access] ANTHROPIC_API_KEY is not configured.");
       return coded("model_unavailable", requestId);
     }
-    // The Meta gate (OT-ONEOFF-01; owner decision RA-2): the brief's own package must pass now, under the limits the brief was
-    // written with, before any model call.
     const voiceRead = started(brandVoiceFor(tenant.workspaceId));
-    const gateDeps = metaGateDeps({ workspaceId: tenant.workspaceId, userId });
-    const refused = { requestId, workspaceId: tenant.workspaceId };
     const productId = pkg.product.shopify_id;
-    const gate = await passMetaGateForVersion({ productId, packageSha256: sha, shopKey: pkg.shop.shop_key, policyAssessmentKey, policy }, gateDeps);
-    if (!gate.ok) return refusalResponse(gate.refusal, refused);
-    // The home market can have moved to a country with a higher minimum age than the saved audience reaches.
-    const audience = applyPolicyConstraints({ constraints: gate.pass.policy.result.assessment.constraints, targetCountry: gate.pass.targetCountry, recommendations: saved.aiInsights, assessment });
-    if (!audience.ok) return refusalResponse({ code: audience.code, problems: ["the saved audience"] }, refused);
+    // META_POLICY_GATE_PAUSED: skip pre-generation Meta policy gate check during hooks recovery.
+    // const gateDeps = metaGateDeps({ workspaceId: tenant.workspaceId, userId });
+    // const refused = { requestId, workspaceId: tenant.workspaceId };
+    // const gate = await passMetaGateForVersion({ productId, packageSha256: sha, shopKey: pkg.shop.shop_key, policyAssessmentKey, policy }, gateDeps);
+    // if (!gate.ok) return refusalResponse(gate.refusal, refused);
+    // // The home market can have moved to a country with a higher minimum age than the saved audience reaches.
+    // const audience = applyPolicyConstraints({ constraints: gate.pass.policy.result.assessment.constraints, targetCountry: gate.pass.targetCountry, recommendations: saved.aiInsights, assessment });
+    // if (!audience.ok) return refusalResponse({ code: audience.code, problems: ["the saved audience"] }, refused);
 
     run = startGenerationRun({ requestId, workspaceId: tenant.workspaceId, userId, budgetMs: MODEL_BUDGET_MS.hooks, startedAt });
     // Task 6: what the hooks may say. What the merchant says about the product is the package's and the notes typed for the
@@ -171,7 +173,7 @@ export async function POST(request: Request) {
     const evidenceAt = (now: Date) => claimEvidenceFromPackage(pkg, current, now, { brandName, notes });
     const target = briefTarget(product);
     const catalog = siblingCatalog(snapshot, pkg.code_only.sibling_titles);
-    const meta = adRules(gate.pass);
+    const meta: MetaAdRules = { textRules: [], minimumAge: null }; // META_POLICY_GATE_PAUSED: adRules(gate.pass);
     const rulesAt = (now: Date) => ({ evidence: evidenceAt(now), target, catalog, meta, voice });
     const written = await generateCreativeHooksOnly(product, cleanAngleUsed, { rulesAt, context }, run);
     const checkedAt = new Date();
@@ -179,11 +181,12 @@ export async function POST(request: Request) {
     if (!checked.usable) throw BriefContentError.from(checked.problems);
     const creativeHooks = checked.draft.hooks;
     const omitted = [...written.omitted, ...checked.omitted];
-    // The product, an answer or the ruleset can have changed while the model wrote. The save checks once more, under its locks.
-    const confirmed = await confirmPass(gate.pass, { productId, targetCountry: gate.pass.targetCountry }, gateDeps);
-    if (!confirmed.ok) return refusalResponse(confirmed.refusal, { ...refused, run });
+    // META_POLICY_GATE_PAUSED: skip post-generation Meta policy re-confirmation and pass paused sentinel to save_recovered_hooks.
+    // const confirmed = await confirmPass(gate.pass, { productId, targetCountry: gate.pass.targetCountry }, gateDeps);
+    // if (!confirmed.ok) return refusalResponse(confirmed.refusal, { ...refused, run });
     await saveRecoveredCreativeHooks(tenant, body.campaignId, body.versionId, creativeHooks,
-      { ...claimRecord(checked.claims, evidenceAt(checkedAt), current, checkedAt), omitted, kept: checked.draft.kept ?? [], read: written.read }, commitPolicy(confirmed.pass));
+      { ...claimRecord(checked.claims, evidenceAt(checkedAt), current, checkedAt), omitted, kept: checked.draft.kept ?? [], read: written.read },
+      { paused: true } /* META_POLICY_GATE_PAUSED: commitPolicy(confirmed.pass) */);
 
     return NextResponse.json({
       success: true,

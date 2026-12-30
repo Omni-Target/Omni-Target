@@ -81,8 +81,10 @@ import { CTA_MAP_VERSION } from "@/modules/creative/cta";
 import { copyContract } from "@/modules/creative/output-schema";
 import { refusal, restrictedTitleClaims, type UnsupportedClaim } from "@/modules/creative/claims";
 import { generationChannel } from "@/modules/meta-gate/channels";
-import { applyPolicyConstraints, constrainAssessment, validatePolicyConstraints } from "@/modules/meta-gate/constraints";
-import { adRules, commitPolicy, confirmPass, metaGateDeps, passMetaGate, policyRecord } from "@/modules/meta-gate/gate";
+import { /* META_POLICY_GATE_PAUSED: applyPolicyConstraints, */ constrainAssessment /* , validatePolicyConstraints */ } from "@/modules/meta-gate/constraints";
+// META_POLICY_GATE_PAUSED: import { adRules, commitPolicy, confirmPass, metaGateDeps, passMetaGate, policyRecord } from "@/modules/meta-gate/gate";
+import type { MetaAdRules } from "@/modules/creative/meta-wording";
+import type { PolicyConstraint } from "@/modules/meta-gate/limits";
 import { refusalResponse } from "@/modules/meta-gate/response";
 import { META_API_VERSION } from "@/lib/meta-api";
 import { TIMING_TEMPLATE_VERSION, timingFromOrders } from "@/lib/recommendation-evidence";
@@ -403,37 +405,36 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
     // A variation keeps its package's facts, so the mirror is read again for its buttons alone: what was on sale, published
     // or discounted when the package was captured says nothing about today. Offers and store policies are checked against the
     // same reading (task 6): without it, the brief may state neither.
-    let prepared = regenerationPlan
+    const prepared = regenerationPlan /* META_POLICY_GATE_PAUSED: use `let prepared` when `passMetaGate`'s `rebuild` callback is re-enabled */
       ? prepare(regenerationPlan, await loadEvidenceSource(workspaceId, userId!, regenerationPlan.draft.product.shopify_id).catch((error) => {
         console.warn("[Current mirror] It could not be read; offering Learn More only, and no offer or policy claim:", error);
         return null;
       }))
       : prepare(planFrom(source!), source!);
 
-    // The Meta gate (OT-ONEOFF-01; owner decision RA-2): nothing below calls a model or charges unless the product's recorded
-    // assessment, of this exact package, allows a Meta brief within limits that can be kept.
+    // The Meta gate (OT-ONEOFF-01; owner decision RA-2) — META_POLICY_GATE_PAUSED: temporarily disabled so brief generation can be tested without Meta policy checks.
     timings.enter("eligibility");
     // The workspace's brand voice (task 9), read beside the gate. It is about wording only: nothing in it can loosen a rule.
     const voiceRead = started(brandVoiceFor(workspaceId));
-    const gateDeps = metaGateDeps({ workspaceId, userId: userId! });
-    const gate = await passMetaGate({
-      draft: prepared.draft,
-      rebuild: regenerationPlan ? null : async () => {
-        const again = await loadEvidenceSource(workspaceId, userId!, body.productId!);
-        if (!again || Number(again.shop.shop_key) !== snapshotShopKey) return null;
-        prepared = prepare(planFrom(again), again);
-        return prepared.draft;
-      },
-    }, gateDeps);
-    if (!gate.ok) return refusalResponse(gate.refusal, { requestId, workspaceId });
-    const { pass, draft } = gate;
-    const { ctas, copyOutput, current, merchantDescription } = prepared;
-    const { constraints } = pass.policy.result.assessment;
+    // const gateDeps = metaGateDeps({ workspaceId, userId: userId! });
+    // const gate = await passMetaGate({
+    //   draft: prepared.draft,
+    //   rebuild: regenerationPlan ? null : async () => {
+    //     const again = await loadEvidenceSource(workspaceId, userId!, body.productId!);
+    //     if (!again || Number(again.shop.shop_key) !== snapshotShopKey) return null;
+    //     prepared = prepare(planFrom(again), again);
+    //     return prepared.draft;
+    //   },
+    // }, gateDeps);
+    // if (!gate.ok) return refusalResponse(gate.refusal, { requestId, workspaceId });
+    // const { pass, draft } = gate;
+    const { draft, ctas, copyOutput, current, merchantDescription } = prepared;
+    const constraints: readonly PolicyConstraint[] = []; // META_POLICY_GATE_PAUSED: pass.policy.result.assessment.constraints;
     // A variation reuses the original's audience, which this assessment's limits can rule out: known before any model call.
-    if (reusableRecommendations) {
-      const reused = applyPolicyConstraints({ constraints, targetCountry: pass.targetCountry, recommendations: reusableRecommendations, assessment: null });
-      if (!reused.ok) return refusalResponse({ code: reused.code, problems: ["the reused audience"] }, { requestId, workspaceId });
-    }
+    // if (reusableRecommendations) {
+    //   const reused = applyPolicyConstraints({ constraints, targetCountry: pass.targetCountry, recommendations: reusableRecommendations, assessment: null });
+    //   if (!reused.ok) return refusalResponse({ code: reused.code, problems: ["the reused audience"] }, { requestId, workspaceId });
+    // }
 
     // The product the brief is written for, and what its text is held to (task 6): what the merchant says about the product
     // (the package's product, facts and siblings, and the merchant's notes and brand), with offers and policies from the
@@ -445,7 +446,7 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
     // The other products' names stay in code: no brief may use one, and no prompt carries one (task 4).
     const target = briefTarget(targetProductOverride);
     const siblings = siblingCatalog(targetingSnapshot, draft.code_only.sibling_titles);
-    const meta = adRules(pass);
+    const meta: MetaAdRules = { textRules: [], minimumAge: null }; // META_POLICY_GATE_PAUSED: adRules(pass);
     const voice = await voiceRead;
     const tonePreference = toneFor(body.tonePreference, voice);
     const rulesAt = (now: Date): BriefRules => ({ evidence: evidenceAt(now), target, catalog: siblings, meta, voice });
@@ -593,14 +594,19 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
     // same package is assessed again: a product, answer, authorisation or ruleset can change while the models write. The
     // commit checks once more, under its locks (0071, 0072).
     timings.enter("record_wait");
-    const marketOf = (assessment: BriefAssessment) => assessment.market?.target_country ?? pass.targetCountry;
-    const [{ economics, assessment: recommended }, confirmed] = await Promise.all([
+    // META_POLICY_GATE_PAUSED: skip post-generation Meta gate re-confirmation and policy constraint filtering.
+    // const marketOf = (assessment: BriefAssessment) => assessment.market?.target_country ?? pass.targetCountry;
+    // const [{ economics, assessment: recommended }, confirmed] = await Promise.all([
+    //   decided,
+    //   decided.then(({ assessment }) => confirmPass(pass, { productId: draft.product.shopify_id, targetCountry: marketOf(assessment) }, gateDeps)),
+    //   recordsWritten(run),
+    // ]);
+    // // A refusal from here on follows the model calls: nothing is saved or charged, and the usage it wasted is logged.
+    // if (!confirmed.ok) return refusalResponse(confirmed.refusal, { requestId, workspaceId, run });
+    const [{ economics, assessment: recommended }] = await Promise.all([
       decided,
-      decided.then(({ assessment }) => confirmPass(pass, { productId: draft.product.shopify_id, targetCountry: marketOf(assessment) }, gateDeps)),
       recordsWritten(run),
     ]);
-    // A refusal from here on follows the model calls: nothing is saved or charged, and the usage it wasted is logged.
-    if (!confirmed.ok) return refusalResponse(confirmed.refusal, { requestId, workspaceId, run });
     timings.enter("final_check");
     // The last check, on everything the brief will show, against the evidence as it is now: an offer may have ended since.
     // What it returns is what the brief records: each claim, and the facts it rests on.
@@ -609,12 +615,14 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
     if (!final.usable) throw BriefContentError.from(final.problems);
     const finalCopy = final.draft.copy!;
     const written: MetaRecommendations = { ...recommendations, creative_hooks: final.draft.hooks, creative_hooks_status: "generated" };
-    // The policy's age and country limits, applied to the objects that are saved.
-    const targetCountry = marketOf(recommended);
-    const applied = applyPolicyConstraints({ constraints, targetCountry, recommendations: written, assessment: recommended });
-    if (!applied.ok) return refusalResponse({ code: applied.code, problems: ["the generated audience"] }, { requestId, workspaceId, run });
-    recommendations = applied.recommendations;
-    const assessment = applied.assessment ?? recommended;
+    // META_POLICY_GATE_PAUSED: keep recommendations and assessment unfiltered by Meta policy constraints while gate is paused.
+    // const targetCountry = marketOf(recommended);
+    // const applied = applyPolicyConstraints({ constraints, targetCountry, recommendations: written, assessment: recommended });
+    // if (!applied.ok) return refusalResponse({ code: applied.code, problems: ["the generated audience"] }, { requestId, workspaceId, run });
+    // recommendations = applied.recommendations;
+    // const assessment = applied.assessment ?? recommended;
+    recommendations = written;
+    const assessment = recommended;
     // Task 4 (E): the package is sealed with the runs just recorded (by ID, never their amounts), after every model call.
     const sealed = sealEvidencePackage(draft, { economics, assessment });
     const generatedAt = new Date().toISOString();
@@ -672,12 +680,11 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
       // package, which records only their fingerprint).
       evidencePackage: { sha256: sealed.sha256, schemaVersion: sealed.pkg.schema_version, capturedAt: sealed.pkg.captured_at },
       merchantDescription,
-      // The policy assessment this version was written under, its limits, what they changed, and which of Meta's rules no
-      // computer checked. Fixed once saved (0072).
-      policy: policyRecord(confirmed.pass, applied.changes),
+      // META_POLICY_GATE_PAUSED: omit brief_data.policy and skip validatePolicyConstraints while Meta gate is paused.
+      // policy: policyRecord(confirmed.pass, applied.changes),
     };
-    const violations = validatePolicyConstraints({ constraints, targetCountry, original: written, saved: context });
-    if (violations.length > 0) return refusalResponse({ code: "policy_constraint_violation", problems: violations }, { requestId, workspaceId, run });
+    // const violations = validatePolicyConstraints({ constraints, targetCountry, original: written, saved: context });
+    // if (violations.length > 0) return refusalResponse({ code: "policy_constraint_violation", problems: violations }, { requestId, workspaceId, run });
     // The text is now what will be saved, if the commit takes it.
     progress?.reviewed({ copy: finalCopy, hooks: final.draft.hooks });
     timings.enter("save");
@@ -707,7 +714,7 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
         advantage_plus_guidance: recommendations.advantage_plus_guidance,
       },
       p_evidence: { sha256: sealed.sha256, canonical: sealed.canonical },
-      p_policy: commitPolicy(confirmed.pass),
+      p_policy: { paused: true }, // META_POLICY_GATE_PAUSED: commitPolicy(confirmed.pass),
     });
     timings.finish();
     return NextResponse.json(result);

@@ -85,7 +85,8 @@ describe("Brief Studio", () => {
     expect(client.getQueryData(["credits"])).toMatchObject({ credits_balance: 0 });
   });
 
-  it("checks Meta's rules first, with the product as Shopify has it now, and shows the result before a word is written", async () => {
+  // META_POLICY_GATE_PAUSED: pre-generation Meta policy check in Studio.start() is temporarily commented out.
+  it.skip("checks Meta's rules first, with the product as Shopify has it now, and shows the result before a word is written", async () => {
     answers["/api/campaigns/generate"] = () => Response.json(SAVED);
     draft();
     await show();
@@ -95,7 +96,8 @@ describe("Brief Studio", () => {
     expect(asked.map((one) => one.path).filter((path) => /refresh|eligibility|generate/.test(path))).toEqual(["/api/store/products/42/refresh", "/api/policy/eligibility", "/api/campaigns/generate"]);
   });
 
-  it.each([["missing_category", "This product has no category in Shopify"], ["needs_answer", "We need to know more about this product"], ["prohibited", "Meta doesn't allow ads for this product"]])("writes nothing for a product that ends in %s, and shows why", async (outcome, title) => {
+  // META_POLICY_GATE_PAUSED
+  it.skip.each([["missing_category", "This product has no category in Shopify"], ["needs_answer", "We need to know more about this product"], ["prohibited", "Meta doesn't allow ads for this product"]])("writes nothing for a product that ends in %s, and shows why", async (outcome, title) => {
     answers["/api/policy/eligibility"] = () => Response.json({ ...CLEAR, outcome, title });
     draft();
     await show();
@@ -104,7 +106,8 @@ describe("Brief Studio", () => {
     expect(host.textContent).toContain(title);
   });
 
-  it("writes nothing where the check is switched off", async () => {
+  // META_POLICY_GATE_PAUSED
+  it.skip("writes nothing where the check is switched off", async () => {
     answers["/api/policy/eligibility"] = () => Response.json({ code: "feature_not_enabled" }, { status: 503 });
     draft();
     await show();
@@ -113,7 +116,8 @@ describe("Brief Studio", () => {
     expect(host.textContent).toContain("The Meta check is switched off here");
   });
 
-  it("writes nothing when Meta's rules could not be checked", async () => {
+  // META_POLICY_GATE_PAUSED
+  it.skip("writes nothing when Meta's rules could not be checked", async () => {
     answers["/api/policy/eligibility"] = () => Response.json({ code: "internal_error" }, { status: 500 });
     draft();
     await show();

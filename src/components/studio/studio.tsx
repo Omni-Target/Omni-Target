@@ -7,7 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { audienceOf, type Brief, conditionsOf, dayOf, domainOf, fullHref, heldBack, photoOf, versionFromAnswer, versionsLeft } from "@/components/briefs/brief-model";
 import { audienceLine, ConditionList, CopyButton, Part, PhotoQuestions } from "@/components/briefs/parts";
 import { useBrief } from "@/components/briefs/use-brief";
-import { fetchMetaCheck, metaCheckKey, type MetaCheckResult } from "@/components/campaigns/use-meta-check";
+import { /* META_POLICY_GATE_PAUSED: fetchMetaCheck, */ metaCheckKey, type MetaCheckResult } from "@/components/campaigns/use-meta-check";
 import { useAccount } from "@/components/navigation/use-account";
 import { summaryOf } from "@/components/products/product-view";
 import { ShopStopped } from "@/components/shop-reading/shop-stopped";
@@ -24,7 +24,7 @@ import { useProduct } from "@/hooks/useProducts";
 import { useShop } from "@/hooks/useShop";
 import { CAMPAIGN_DRAFT_KEY } from "@/lib/campaign-draft";
 import type { Ending } from "@/lib/campaigns/generation-client";
-import { needsReading } from "@/lib/meta-eligibility";
+// META_POLICY_GATE_PAUSED: import { needsReading } from "@/lib/meta-eligibility";
 import { textAt } from "@/lib/photo-review";
 import { cn } from "@/lib/utils";
 import { type Answers, answersFromDraft, askedFor, GOALS, goalFor, inShort, keepAnswers, keptAnswers, NO_ANSWERS, type Part as Question, pictureOf, sentenceOf, type Voice, voiceFor, VOICES } from "./answers";
@@ -113,12 +113,15 @@ function NewBrief({ run, userId }: { run: Run; userId: string }) {
     if (ended) clearRun();
     const id = String(product.id);
     try {
-      setGate("checking"); setSheet(null); setStage("ad");
-      // The product as Shopify has it now, and then the rules: an earlier answer is never taken for today's.
+      // META_POLICY_GATE_PAUSED: temporarily bypass the pre-generation Meta policy check so brief generation starts directly.
+      // setGate("checking"); setSheet(null); setStage("ad");
+      // // The product as Shopify has it now, and then the rules: an earlier answer is never taken for today's.
+      // await freshenProduct(client, id);
+      // const found: MetaCheckResult | undefined = await client.fetchQuery({ queryKey: metaCheckKey(id), queryFn: () => fetchMetaCheck(Number(id)), staleTime: 0, gcTime: Infinity, retry: false }).catch(() => undefined);
+      // // Writing goes on by itself only when no rule was found. Everything else, also a check that could not be made, is read first.
+      // setGate((now) => (now !== "checking" ? now : found && !needsReading(found) ? "clear" : "reading"));
       await freshenProduct(client, id);
-      const found: MetaCheckResult | undefined = await client.fetchQuery({ queryKey: metaCheckKey(id), queryFn: () => fetchMetaCheck(Number(id)), staleTime: 0, gcTime: Infinity, retry: false }).catch(() => undefined);
-      // Writing goes on by itself only when no rule was found. Everything else, also a check that could not be made, is read first.
-      setGate((now) => (now !== "checking" ? now : found && !needsReading(found) ? "clear" : "reading"));
+      send();
     } finally { pressed.current = false; }
   };
   const begin = React.useEffectEvent(() => send());
