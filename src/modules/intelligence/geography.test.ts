@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GEOGRAPHY_RULES, normaliseGeographyEvidence, productGeography, type GeoScopeEvidence, type GeographyEvidence } from "./geography";
+import { GEOGRAPHY_RULES, geographyWithoutOrders, normaliseGeographyEvidence, productGeography, type GeoScopeEvidence, type GeographyEvidence } from "./geography";
 import type { ShopMarketContext } from "./serviceability";
 
 /** Phase 5, task 4: product geography from paid orders' shipping destinations. ILLUSTRATIVE counts. */
@@ -24,6 +24,12 @@ describe("product geography", () => {
     expect(g.cities.map((c) => c.name)).toEqual(["Lagos"]);
     expect(g.cross_border).toEqual([{ country: "GB", orders: 10, share: 0.25, serviceability: "serviced", recommended: true }]);
     expect(g.explanation).toMatch(/From 40 of the product's own paid orders.*Lagos \(18\).*Measured demand abroad: GB \(10 orders\)/);
+  });
+
+  it("says nothing from orders that are not all read, and why (Phase 7)", () => {
+    const g = productGeography(geographyWithoutOrders(evidence(scope(40, [["NG", 40]], [], [["NG", "Lagos", 40]]))), 1, "NG", CONTEXT);
+    expect(g).toMatchObject({ scope: "none", scope_orders: 0, regions: [], cities: [], cross_border: [] });
+    expect(g.explanation).toBe("Your shop's orders are not all read yet, so we can't say where your buyers are.");
   });
 
   it("falls back to the category, then the store, and says so", () => {

@@ -1,16 +1,16 @@
 export interface StoreProductScoreInput {
-  in_stock: boolean;
-  units_sold?: number;
+  in_stock: boolean | null;
+  units_sold?: number | null;
   order_count?: number;
   gateway_classification?: string;
   name?: string;
 }
 
 export interface StoreOrdersScoreInput {
-  orders_last_30_days?: number;
-  repeat_customer_rate?: number;
-  revenue_last_30_days?: number;
-  average_order_value?: number;
+  orders_last_30_days?: number | null;
+  repeat_customer_rate?: number | null;
+  revenue_last_30_days?: number | null;
+  average_order_value?: number | null;
 }
 
 export interface AdReadinessBreakdown {

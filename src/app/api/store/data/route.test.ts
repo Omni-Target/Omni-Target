@@ -6,9 +6,11 @@ const m = vi.hoisted(() => ({
   dispatchShopInsights: vi.fn(),
   getValidShopifyToken: vi.fn(),
   after: vi.fn(),
+  canCalculate: vi.fn(),
 }));
 vi.mock("next/server", () => ({ after: m.after }));
 vi.mock("@clerk/nextjs/server", () => ({ auth: m.auth }));
+vi.mock("@/modules/insights/import-status", () => ({ canCalculate: m.canCalculate }));
 vi.mock("@/modules/insights/read", () => ({ loadStoreInsights: m.loadStoreInsights }));
 vi.mock("@/modules/jobs/trigger", () => ({ dispatchShopInsights: m.dispatchShopInsights, insightsWindow: (kind: string) => `${kind}-window` }));
 vi.mock("@/lib/shopify-token", () => ({ getValidShopifyToken: m.getValidShopifyToken }));
@@ -32,6 +34,7 @@ beforeEach(() => {
   m.loadStoreInsights.mockResolvedValue(stored("current"));
   m.getValidShopifyToken.mockResolvedValue({ status: "ok", accessToken: "t", shopUrl: "s.myshopify.com" });
   m.dispatchShopInsights.mockResolvedValue("run_1");
+  m.canCalculate.mockResolvedValue(true);
 });
 
 describe("the store snapshot is read, never synced, in the request (task 11)", () => {
@@ -57,6 +60,17 @@ describe("the store snapshot is read, never synced, in the request (task 11)", (
     m.loadStoreInsights.mockResolvedValueOnce({ connected: false, shopDomain: null, shopKey: null, data: null, computedAt: null, grantedScopes: [] });
     expect(await (await call(false)).json()).toMatchObject({ connected: false });
     expect(await dispatched()).toEqual([]);
+  });
+
+  it("asks for no figures while the first import has brought in nothing to work them out from (Phase 7)", async () => {
+    m.loadStoreInsights.mockResolvedValue({ ...stored("none"), data: null, computedAt: null });
+    m.canCalculate.mockResolvedValue(false);
+    expect(await (await call(false)).json()).toMatchObject({ connected: true, data: null, refreshing: false });
+    expect(await (await call(true)).json()).toMatchObject({ connected: true, data: null, refreshing: false });
+    expect(await dispatched()).toEqual([]);
+    // A dead session is still said.
+    m.getValidShopifyToken.mockResolvedValueOnce({ status: "reauth_required", shopUrl: "s" });
+    expect(await (await call(false)).json()).toMatchObject({ connected: false, reauthRequired: true });
   });
 
   it("never answers an older snapshot shape as the current one: a schema 9 snapshot is rebuilt (OT-ONEOFF-01 PR A, R-OT1)", async () => {

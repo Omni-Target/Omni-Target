@@ -35,6 +35,8 @@ export interface EvidenceInventory {
 }
 
 export interface EvidenceSales {
+  /** False: the shop's orders are not all read, so every figure here is unknown, not zero (Phase 7). Absent when they are. */
+  read?: false;
   orders_created: number;
   orders: number;
   orders_unpaid: number;
@@ -121,6 +123,21 @@ export interface EconomicsEvidence {
   freshness: Partial<Record<"catalog" | "orders" | "inventory" | "returns" | "customers", string | null>>;
   store: StoreEvidence;
   products: ProductEvidence[];
+}
+
+/**
+ * The evidence of a shop whose orders are not all read (Phase 7). What had arrived is taken out, because a rate or a sales figure
+ * from some of the orders is wrong, and the sales say that they are unknown. The product, its stock and its costs stay.
+ */
+export function withoutUnreadOrders(evidence: EconomicsEvidence): EconomicsEvidence {
+  const zero = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === "number" ? 0 : null])) as T;
+  return {
+    ...evidence,
+    store: zero(evidence.store),
+    products: evidence.products.map((p) => ({
+      ...p, sales: { ...zero(p.sales), read: false }, matured: zero(p.matured), variants: p.variants.map((v) => ({ ...v, units: 0, orders: 0 })),
+    })),
+  };
 }
 
 /** jsonb numerics may arrive as strings from some drivers: normalise every numeric field to a number (null stays null). */

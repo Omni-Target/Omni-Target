@@ -39,6 +39,7 @@ export const REASONS = {
   // Evidence notes.
   INSUFFICIENT_CONVERSION_EVIDENCE: { category: "evidence", text: "Advertising has not yet produced enough matured sales to prove an acquisition cost." },
   NO_SALES_HISTORY: { category: "evidence", text: "The product has no sales in the last year." },
+  ORDERS_NOT_READ: { category: "evidence", text: "Your shop's orders are not all read yet, so nothing here says how this product sells." },
   SALES_SAMPLE_SMALL: { category: "evidence", text: "Few orders in the last year, so the product's own rates are uncertain." },
   ATTRIBUTION_OVER_COUNT: { category: "evidence", text: "Meta reports more purchases than Shopify recorded for the advertised product over the same period, so the results cannot justify more spend until they are reconciled or reviewed." },
   ATTRIBUTION_EVIDENCE_STALE: { category: "evidence", text: "Meta's purchase count cannot be checked against Shopify because the order data or the campaign's results are out of date." },

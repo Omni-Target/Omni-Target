@@ -89,16 +89,59 @@ export async function requestShopImport(
   return { importId: requested.import_id, runId, outcome: requested.outcome };
 }
 
-/** For callers holding only the shop's domain (the OAuth callback). Never throws. */
+/**
+ * After a connection (the OAuth callback, which holds only the shop's domain). The whole shop is read the first time, and again
+ * when the app had been removed in between, because nothing was recorded then. Otherwise only the parts that are missing, such
+ * as one the merchant has just allowed; the daily reconcile repairs what changed since (Phase 7, owner decision 2026-12-30).
+ * With nothing missing, what the shop now grants is recorded, and nothing is read again. Never throws.
+ */
 export async function requestShopImportForDomain(shopDomain: string): Promise<{ importId: string | null; runId: string | null; outcome: string }> {
   try {
     const { shopKeyFor } = await import("@/modules/ingestion/repository");
+    const { readingRecords, removedSince } = await import("@/modules/ingestion/reading-repository");
+    const { partsToRead } = await import("@/modules/ingestion/reading");
     const shopKey = await shopKeyFor(shopDomain);
     if (shopKey === null) return { importId: null, runId: null, outcome: "unknown_shop" };
-    return await requestShopImport(shopKey, shopDomain);
+    const records = await readingRecords(shopKey);
+    const last = records?.imports.find((record) => record.status === "succeeded" || record.status === "partial");
+    if (!records || !last || await removedSince(records.shopId, last.finishedAt!)) return await requestShopImport(shopKey, shopDomain);
+    const missing = partsToRead(records.imports);
+    if (missing.length) return await requestShopImport(shopKey, shopDomain, missing);
+    const runId = await enqueueShopAccessCheck({ shopDomain, reason: "reconnect" });
+    return { importId: null, runId, outcome: "nothing_missing" };
   } catch (error) {
     log.warn("Shop import not requested", { shop: shopDomain }, error);
     return { importId: null, runId: null, outcome: "error" };
+  }
+}
+
+/**
+ * A yes that came while an import was running (Phase 7): the parts it had to skip, and that Shopify has opened since, are read
+ * once it has ended. The running import keeps its own plan, and nothing it read is read again. Never throws.
+ */
+export async function requestPartsOpenedSince(shopDomain: string, coverage: Record<string, unknown> | undefined): Promise<{ outcome: string; domains: ImportDomain[] }> {
+  try {
+    const { openedSince } = await import("@/modules/ingestion/reading");
+    const skipped = openedSince(coverage ?? null, { catalog: {}, inventory: {}, customers: {}, orders: {}, returns: {} });
+    if (!skipped.length) return { outcome: "nothing_skipped", domains: [] };
+    const { checkShopAccess } = await import("@/modules/ingestion/access-check");
+    const access = await checkShopAccess(shopDomain);
+    if (access.outcome !== "checked") return { outcome: access.outcome, domains: [] };
+    const opened = openedSince(coverage ?? null, access.report.domains);
+    if (!opened.length) return { outcome: "still_closed", domains: [] };
+    const { shopKeyFor } = await import("@/modules/ingestion/repository");
+    const { readingRecords } = await import("@/modules/ingestion/reading-repository");
+    const { partsToRead } = await import("@/modules/ingestion/reading");
+    const shopKey = await shopKeyFor(shopDomain);
+    if (shopKey === null) return { outcome: "unknown_shop", domains: [] };
+    // Together with what cannot be right without them, such as the orders read while customers were closed.
+    const missing = partsToRead((await readingRecords(shopKey))?.imports ?? []);
+    const domains = missing.filter((domain) => opened.includes(domain) || (domain === "orders" && opened.includes("customers")));
+    if (!domains.length) return { outcome: "nothing_missing", domains: [] };
+    return { outcome: (await requestShopImport(shopKey, shopDomain, domains)).outcome, domains };
+  } catch (error) {
+    log.warn("Parts opened during the import not requested", { shop: shopDomain }, error);
+    return { outcome: "error", domains: [] };
   }
 }
 

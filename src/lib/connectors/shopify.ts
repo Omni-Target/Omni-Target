@@ -906,8 +906,8 @@ export async function computeStoreData(input: StoreComputeInput, deps: StoreComp
   // so high-volume catalogs always retain every order-backed and in-stock candidate within the snapshot cap.
   products.sort(
     (a, b) =>
-      b.revenue - a.revenue ||
-      b.units_sold - a.units_sold ||
+      (b.revenue ?? 0) - (a.revenue ?? 0) ||
+      (b.units_sold ?? 0) - (a.units_sold ?? 0) ||
       (b.order_count || 0) - (a.order_count || 0) ||
       (b.in_stock ? 1 : 0) - (a.in_stock ? 1 : 0)
   );

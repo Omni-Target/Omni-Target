@@ -4,6 +4,7 @@ import { STORE_SNAPSHOT_SCHEMA_VERSION, type StoreData } from "@/lib/store-data"
 import type { CanonicalInputsReport, CanonicalMetaobject, CanonicalOrder, CanonicalProduct, MirrorReturnEvidence, MirrorReturnSignal } from "./canonical";
 import type { StoredShopContext } from "./context";
 import type { ProductQualityFacts } from "@/modules/quality/rules";
+import { withoutUnconfirmed } from "@/lib/store-confirmed";
 import { GEOGRAPHY_RULES } from "@/modules/intelligence/geography";
 
 /** The mirror reads and the stored snapshot of the read path (migration 0043). */
@@ -74,36 +75,16 @@ export interface StoredInsights {
  * applied here, where every page and brief reads the snapshot, so a snapshot stored before the rule follows it too.
  */
 export function withKnownBuyingDays(data: StoreData): StoreData {
-  if (!data?.orders?.peak_days?.length || data.orders.order_count >= GEOGRAPHY_RULES.storeMinOrders) return data;
+  if (!data?.orders?.peak_days?.length || (data.orders.order_count ?? 0) >= GEOGRAPHY_RULES.storeMinOrders) return data;
   return { ...data, orders: { ...data.orders, peak_days: [] } };
 }
 
 export async function readShopInsights(shopKey: number): Promise<StoredInsights | null> {
   const { data, error } = await supabaseAdmin.from("shop_insights").select("data, computed_at, schema_version").eq("shop_key", shopKey).maybeSingle();
   if (error) throw new Error(`shop_insights read failed: ${error.message}`);
-  return data ? { data: withKnownBuyingDays(data.data as StoreData), computedAt: String(data.computed_at), schemaVersion: Number(data.schema_version) } : null;
+  // Snapshots stored before Phase 7 could hold figures from half-read orders: what was not confirmed is taken out here.
+  return data ? { data: withoutUnconfirmed(withKnownBuyingDays(data.data as StoreData)), computedAt: String(data.computed_at), schemaVersion: Number(data.schema_version) } : null;
 }
 
 export const shopsInsightsDue = (maxAgeSeconds: number, limit: number) =>
   rpc<Array<{ shop_domain: string; computed_at: string | null }>>("shops_insights_due", { p_max_age_seconds: maxAgeSeconds, p_limit: limit });
-
-/**
- * Whether the shop's orders and catalog were each completed by the last finished import that covered
- * them: a scoped import (0039) covers some domains, and leaves the others as an earlier import left them.
- */
-export async function importComplete(shopId: string, domains: string[] = ["orders", "catalog"]): Promise<boolean> {
-  const { data, error } = await supabaseAdmin.from("shop_imports").select("coverage").eq("shop_id", shopId)
-    .in("status", ["succeeded", "partial"]).order("finished_at", { ascending: false }).limit(50);
-  if (error) throw new Error(`shop_imports read failed: ${error.message}`);
-  return importsComplete((data ?? []).map((row) => row.coverage), domains);
-}
-
-/** Pure: newest first, the first coverage that imported each domain decides it (a scoped import records the rest as skipped). */
-export function importsComplete(coverages: unknown[], domains: string[]): boolean {
-  return domains.every((domain) => {
-    const latest = coverages
-      .map((c) => (c as { domains?: Record<string, { status?: string }> } | null)?.domains?.[domain])
-      .find((entry) => entry && entry.status !== "skipped");
-    return latest?.status === "succeeded";
-  });
-}

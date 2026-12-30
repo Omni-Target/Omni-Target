@@ -1,11 +1,12 @@
 import "server-only";
 import { getMetaAccessForShop } from "@/modules/credentials/meta";
+import { ordersRead } from "@/modules/ingestion/reading-repository";
 import { insightShopContext } from "@/modules/insights/repository";
 import { createLogger } from "@/platform/logger";
 import { supabaseAdmin } from "@/platform/supabase";
 import { recordedRecommendationFrom, type AssessmentInputs, type ProductAssessment, type RecordedRecommendation } from "./assessment";
-import { normaliseChannelEvidence, type ChannelEvidence } from "./channels";
-import { normaliseGeographyEvidence, type GeographyEvidence } from "./geography";
+import { channelsWithoutOrders, normaliseChannelEvidence, type ChannelEvidence } from "./channels";
+import { geographyWithoutOrders, normaliseGeographyEvidence, type GeographyEvidence } from "./geography";
 import type { InterestResearchPorts, InterestSearchToken, NewInterestResearch } from "./interest-research";
 import { normaliseInterestEvidence, normaliseStoredResearch, type InterestEvidence, type StoredInterestResearch } from "./interests";
 import { toShopMarketContext, type ShopMarketContext } from "./serviceability";
@@ -86,18 +87,20 @@ export async function storedProductAssessment(shopKey: number, id: string): Prom
 
 /** Where at most 200 products' buyers are, at product, category and store scope (product_geography_evidence, 0061). */
 export async function productGeographyEvidence(shopKey: number, productIds: number[], asOf: Date, windowDays = 365): Promise<GeographyEvidence> {
-  const { data, error } = await supabaseAdmin.rpc("product_geography_evidence",
-    { p_shop_key: shopKey, p_product_ids: productIds.slice(0, 200), p_as_of: asOf.toISOString(), p_window_days: windowDays });
+  const [{ data, error }, complete] = await Promise.all([supabaseAdmin.rpc("product_geography_evidence",
+    { p_shop_key: shopKey, p_product_ids: productIds.slice(0, 200), p_as_of: asOf.toISOString(), p_window_days: windowDays }), ordersRead(shopKey)]);
   if (error) throw new Error(`product_geography_evidence failed: ${error.message}`);
-  return normaliseGeographyEvidence(data);
+  const evidence = normaliseGeographyEvidence(data);
+  return complete ? evidence : geographyWithoutOrders(evidence);
 }
 
 /** Where at most 200 products' buyers came from, for the product and the store (product_channel_evidence, 0062). */
 export async function productChannelEvidence(shopKey: number, productIds: number[], asOf: Date, windowDays = 365): Promise<ChannelEvidence> {
-  const { data, error } = await supabaseAdmin.rpc("product_channel_evidence",
-    { p_shop_key: shopKey, p_product_ids: productIds.slice(0, 200), p_as_of: asOf.toISOString(), p_window_days: windowDays });
+  const [{ data, error }, complete] = await Promise.all([supabaseAdmin.rpc("product_channel_evidence",
+    { p_shop_key: shopKey, p_product_ids: productIds.slice(0, 200), p_as_of: asOf.toISOString(), p_window_days: windowDays }), ordersRead(shopKey)]);
   if (error) throw new Error(`product_channel_evidence failed: ${error.message}`);
-  return normaliseChannelEvidence(data);
+  const evidence = normaliseChannelEvidence(data);
+  return complete ? evidence : channelsWithoutOrders(evidence);
 }
 
 /** What at most 200 products' interest seeds come from, and the shop's median price (product_interest_evidence, 0063). */

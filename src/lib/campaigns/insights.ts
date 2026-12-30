@@ -38,7 +38,8 @@ export function buildGenerationContext(
 
   if (storeInsights?.products) {
     const products = storeInsights.products;
-    const bestseller = [...products].sort(
+    // A bestseller needs known sales: without the shop's orders there is none, not the first product in the list.
+    const bestseller = products.filter((p) => typeof p.revenue === "number").sort(
       (a, b) => (b.revenue ?? 0) - (a.revenue ?? 0),
     )[0];
     const gatewayProducts = products.filter(
@@ -68,7 +69,7 @@ export function buildGenerationContext(
       currentProductImage: currentProduct?.image_url,
       bestsellerName: bestseller?.name,
       topGatewayName: topGateway?.name,
-      isBestsellerGateway: bestseller?.id === topGateway?.id,
+      isBestsellerGateway: bestseller !== undefined && bestseller.id === topGateway?.id,
       currentProductVelocity: currentProduct?.order_velocity,
       currentProductRepeatRate: currentProduct?.repeat_purchase_rate,
       storeAov: storeInsights.orders?.average_order_value,
@@ -84,7 +85,8 @@ export function buildGenerationContext(
       revenue: currentProduct?.revenue,
     } as BriefPDFParams["gatewayInsight"];
 
-    storeDataForApi = {
+    const recentOrders = storeInsights.orders?.orders_last_30_days;
+    if (recentOrders !== null) storeDataForApi = {
       orderVolumeTier:
         (storeInsights.orders?.orders_last_30_days ?? 0) > 200
           ? "High"

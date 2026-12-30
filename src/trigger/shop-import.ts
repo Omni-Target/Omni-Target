@@ -1,7 +1,7 @@
 import { logger, schemaTask, wait } from "@trigger.dev/sdk";
 import { shopImportPayload } from "@/modules/jobs/payloads";
 import { runShopImport } from "@/modules/ingestion/workflow";
-import { dispatchShopInsights } from "@/modules/jobs/trigger";
+import { dispatchShopInsights, requestPartsOpenedSince } from "@/modules/jobs/trigger";
 import { syncShopContext } from "@/modules/insights/context-sync";
 
 /**
@@ -29,6 +29,8 @@ export const shopImport = schemaTask({
       const context = await syncShopContext(shopDomain).catch((error) => ({ outcome: "failed", error: error instanceof Error ? error.message.slice(0, 200) : "unknown" }));
       logger.log("Shop context after import", { shop: shopDomain, ...context });
       await dispatchShopInsights(shopDomain, `import-${importId}`);
+      // What the merchant allowed while it ran is read next, on its own (Phase 7).
+      logger.log("Parts allowed during the import", { shop: shopDomain, ...(await requestPartsOpenedSince(shopDomain, report.coverage)) });
     }
     return report;
   },

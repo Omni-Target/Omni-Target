@@ -815,16 +815,16 @@ function computeProductElectionScore(params: {
  */
 export function compareProductsForTest(
   a: {
-    in_stock?: boolean;
+    in_stock?: boolean | null;
     gateway_classification?: string;
     product_decision?: ProductDecisionEvidence;
-    revenue?: number;
+    revenue?: number | null;
   },
   b: {
-    in_stock?: boolean;
+    in_stock?: boolean | null;
     gateway_classification?: string;
     product_decision?: ProductDecisionEvidence;
-    revenue?: number;
+    revenue?: number | null;
   },
 ): number {
   const operationalTier = (product: typeof a) => {
@@ -923,8 +923,8 @@ export interface GatewayCandidateInput {
   id?: string | number | null;
   gateway_classification?: string;
   product_decision?: ProductDecisionEvidence;
-  in_stock?: boolean;
-  revenue?: number;
+  in_stock?: boolean | null;
+  revenue?: number | null;
 }
 
 export interface GatewayTestCandidate<T> {

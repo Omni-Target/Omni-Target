@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { recommendProduct, type AcquisitionEvidence, type RecommendArgs } from "./recommend";
+import { withoutUnreadOrders } from "./evidence";
 import { buildScenario, COMPLETE_COSTS, HEALTHY_80, type Scenario } from "./__fixtures__/scenario";
 
 /**
@@ -65,6 +66,19 @@ describe("the required scenarios", () => {
     // Policy pilot 10 × $21 = $210; merchant $150 binds; $150 ÷ 14 days = $10.71 a day.
     expect(r.budget).toMatchObject({ kind: "pilot", test_budget: 150, daily_budget: 10.71, test_days: 14, binding: "merchant", max_experimental_loss: 150 });
     expect(r.notes).toEqual(expect.arrayContaining(["DISCOUNT_RATE_MERCHANT_ESTIMATE", "RETURN_RATE_MERCHANT_ESTIMATE", "MERCHANT_LIMIT_BINDING"]));
+  });
+
+  it("E2: orders that are not all read are unknown, never a product without sales (Phase 7)", () => {
+    const built = buildScenario({ ...HEALTHY_80, inputs: { ...AUTHORITY, ...COMPLETE_COSTS, expected_discount_rate: { estimate: 0.05 }, expected_refund_rate: { estimate: 4 / 76 }, expected_return_rate: { estimate: 0.05 } } });
+    const evidence = withoutUnreadOrders(built.evidence);
+    expect(evidence.products[0].sales).toMatchObject({ read: false, orders: 0, units: 0 });
+    expect(evidence.store.orders).toBe(0);
+    // The product itself, its price and its cost stay.
+    expect(evidence.products[0].variants[0]).toMatchObject({ price: 80, unit_cost: 30, units: 0 });
+    const r = recommendProduct({ ...built, evidence, product: evidence.products[0], store: evidence.store, asOf: "2026-11-24T00:00:00Z", freshness: evidence.freshness } as RecommendArgs);
+    expect(r.verdict).toBe("PILOT");
+    expect(r.reasons).toEqual(["INSUFFICIENT_CONVERSION_EVIDENCE", "ORDERS_NOT_READ"]);
+    expect([...r.reasons, ...r.notes]).not.toContain("NO_SALES_HISTORY");
   });
 
   it("F: a measured CPA between target and break-even gives a limited pilot, not scaling", () => {

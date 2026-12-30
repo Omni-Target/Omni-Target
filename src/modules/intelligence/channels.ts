@@ -42,7 +42,8 @@ export const CHANNEL_LABELS: Record<Channel, string> = {
 export interface ChannelGroup { referrer_host: string | null; utm_source: string | null; utm_medium: string | null; visit_source: string | null;
   source_name: string | null; journey_known: boolean; orders: number; first_orders: number }
 export interface ChannelScopeEvidence { orders: number; journey_known: number; groups: ChannelGroup[] }
-export interface ChannelEvidence { as_of: string; window_days: number; store: ChannelScopeEvidence; products: Array<{ product_id: number; channels: ChannelScopeEvidence | null }> }
+/** `orders_read` false: the shop's orders are not all read, so where buyers come from is unknown (Phase 7). Absent when they are. */
+export interface ChannelEvidence { as_of: string; window_days: number; orders_read?: false; store: ChannelScopeEvidence; products: Array<{ product_id: number; channels: ChannelScopeEvidence | null }> }
 
 export interface ChannelShare { channel: Channel; label: string; orders: number; share: number; first_order_share: number; status: "supported" | "present" }
 export interface ChannelFit {
@@ -95,7 +96,7 @@ export function channelFit(evidence: ChannelEvidence, productId: number): Channe
   const coverage = s.orders > 0 ? round(s.journey_known / s.orders) : 0;
   if (scope === "none") {
     return { ...base, scope, status: "unknown", orders: s.orders, attributed: s.journey_known, coverage, channels: [], meta: { status: "unknown", share: null },
-      explanation: `Where buyers come from is not known: ${s.journey_known} of ${s.orders} paid orders carry a recorded visit `
+      explanation: evidence.orders_read === false ? "Your shop's orders are not all read yet, so we can't say what brings your buyers." : `Where buyers come from is not known: ${s.journey_known} of ${s.orders} paid orders carry a recorded visit `
         + `(channel fit needs ${CHANNEL_RULES.minAttributedOrders} and ${CHANNEL_RULES.minCoverage * 100}% of orders). Orders created through the API carry none.` };
   }
   const totals = new Map<Channel, { orders: number; first: number }>();
@@ -132,6 +133,10 @@ const scopeOf = (raw: unknown): ChannelScopeEvidence | null => {
       utm_medium: str(g.utm_medium), visit_source: str(g.visit_source), source_name: str(g.source_name), journey_known: g.journey_known === true,
       orders: n(g.orders), first_orders: n(g.first_orders) })) };
 };
+/** Without the visits of the orders that had arrived: some of the orders do not say what brings a shop's buyers. */
+export const channelsWithoutOrders = (evidence: ChannelEvidence): ChannelEvidence => ({
+  ...evidence, orders_read: false, store: { orders: 0, journey_known: 0, groups: [] }, products: evidence.products.map((p) => ({ ...p, channels: null })),
+});
 /** product_channel_evidence's JSON (0062) as typed evidence. */
 export function normaliseChannelEvidence(raw: unknown): ChannelEvidence {
   const r = (raw ?? {}) as Record<string, unknown>;

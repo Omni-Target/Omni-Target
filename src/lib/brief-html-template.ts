@@ -373,10 +373,14 @@ export async function buildBriefHTML(
     );
     const isNew =
       params.isNewLaunch ||
-      (!hasSalesData &&
+      // Sales that were not read are not a lack of sales, so they never make a product new.
+      (gi.unitsSold !== null && gi.unitsSold !== undefined && !hasSalesData &&
         (gi.currentProductClassification === "Insufficient Data" ||
           gi.currentProductClassification === "Unknown" ||
           !gi.currentProductClassification));
+
+    // Neither new nor placed: the brief was written without the shop's order history.
+    const roleUnknown = !isNew && !gi.productDecision && (!gi.currentProductClassification || gi.currentProductClassification === "Unknown") && !hasSalesData;
 
     const isGateway = gi.currentProductClassification === "Gateway";
     const isConsideration = gi.currentProductClassification === "Consideration";
@@ -389,6 +393,8 @@ export async function buildBriefHTML(
       ? decision ? "Later-Order Signal" : "Repeat Favorite"
       : isNew
       ? "New Arrival"
+      : roleUnknown
+      ? "Order history not available"
       : "All-Round Seller";
 
     const formatPrescription = isGateway
@@ -403,6 +409,8 @@ export async function buildBriefHTML(
     } else if (params.isNewLaunch || isNew) {
       insightText =
         "New product launch — great for testing customer interest with Meta's audience discovery.";
+    } else if (roleUnknown) {
+      insightText = "This brief was written without your shop's order history, so it says nothing about how this product sells or who buys it.";
     } else if (
       gi.currentProductName === gi.topGatewayName &&
       gi.currentProductName === gi.bestsellerName

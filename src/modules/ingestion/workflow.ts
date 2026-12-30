@@ -11,6 +11,7 @@ import { resumableCheckpoint } from "./checkpoint";
 import type { DataDomain } from "./access";
 import { bulkPhase, getBulkOperation, openBulkResult, pollDelayMs, ResultUnavailableError, startBulkQuery, type Gql } from "./bulk";
 import { withOrderDigests } from "./digests";
+import { confirmedBefore } from "./reading";
 import * as imports from "./imports";
 import type { JsonlUnit } from "./jsonl";
 import { mapCustomerUnit, mapInventoryUnit, mapOrderUnit, mapProductUnit, mapReturnsUnit } from "./mappers";
@@ -39,6 +40,8 @@ const refundLineWrites: RefundLineWrites = { refundLinesDue, writeRefundLines };
 /** Units per write batch; a unit is a record with its children. */
 const BATCH_ROWS = 1_000;
 const HEARTBEAT_EVERY = 10;
+/** The last steps have no batches to count: they give a sign of life at least this often, well inside the 15 minutes after which an import counts as dead. */
+const HEARTBEAT_MS = 60_000;
 const MAX_RERUNS = 2;
 
 export class ImportStopped extends Error {
@@ -79,10 +82,12 @@ interface Context {
   reservationId: string | null;
   rowsWritten: number;
   batches: number;
+  lastBeat: number;
   coverage: Record<string, unknown>;
 }
 
 async function keepAlive(ctx: Context): Promise<void> {
+  ctx.lastBeat = Date.now();
   const beat = await imports.importHeartbeat(ctx.importId, ctx.runId, ctx.coverage);
   if (beat.outcome === "lost") throw new ImportStopped("lost");
   if (ctx.reservationId) {
@@ -90,6 +95,8 @@ async function keepAlive(ctx: Context): Promise<void> {
     if (renewed.overLimit) throw new ImportStopped("capacity");
   }
 }
+
+const keepAliveIfDue = async (ctx: Context) => { if (Date.now() - ctx.lastBeat >= HEARTBEAT_MS) await keepAlive(ctx); };
 
 /** Runs one bulk query to completion and streams it through `write`, resuming or re-running as needed. */
 async function importBulk(
@@ -236,7 +243,8 @@ export async function runShopImport(importId: string, runId: string, sleep: (ms:
   const ctx: Context = {
     importId, runId, shopKey: claim.shop_key, shopDomain: claim.shop_domain, shopifyShopId: Number(claim.shopify_shop_id),
     windowStart: new Date(claim.window_start), startedAt: await imports.importStartedAt(importId), scope: claim.domains?.length ? new Set(claim.domains) : null, gql: deps.gql(claim.shop_domain, access.accessToken), sleep,
-    reservationId: null, rowsWritten: 0, batches: 0, coverage: { started_at: new Date().toISOString() },
+    reservationId: null, rowsWritten: 0, batches: 0, lastBeat: Date.now(),
+    coverage: { started_at: new Date().toISOString(), confirmed: confirmedBefore(claim.coverage as Parameters<typeof confirmedBefore>[0]) },
   };
 
   try {
@@ -272,9 +280,11 @@ export async function runShopImport(importId: string, runId: string, sleep: (ms:
     const results: Record<string, DomainCoverage> = {};
     const inScope = (name: string) => !ctx.scope || ctx.scope.has((name === "history" ? "orders" : name) as ImportDomain);
     ctx.coverage.scope = ctx.scope ? [...ctx.scope] : "all";
+    // Saved with every sign of life, so a part that is in, or closed, shows as soon as that is known.
+    ctx.coverage.domains = results;
     const run = async (name: string, accessible: boolean, step: () => Promise<DomainCoverage>) => {
       if (!inScope(name)) { results[name] = { status: "skipped", reason: "not_in_scope" }; return; }
-      if (!accessible) { results[name] = { status: "skipped", reason: "inaccessible" }; return; }
+      if (!accessible) { results[name] = { status: "skipped", reason: "inaccessible" }; await keepAlive(ctx); return; }
       try {
         results[name] = await step();
       } catch (error) {
@@ -282,7 +292,6 @@ export async function runShopImport(importId: string, runId: string, sleep: (ms:
         results[name] = { status: "failed", reason: error instanceof Error ? error.message.slice(0, 300) : "unknown" };
         log.warn("Import domain failed", { shop: ctx.shopDomain, domain: name, reason: results[name].reason });
       }
-      ctx.coverage.domains = results;
       await keepAlive(ctx);
     };
 
@@ -342,7 +351,10 @@ export async function runShopImport(importId: string, runId: string, sleep: (ms:
         // Statistics that know this import's staged rows, so each month is planned for its size (0045).
         ctx.coverage.history_statistics = await refreshMirrorStatistics(["history_stage_orders", "history_stage_lines"]);
         const summarised: Stats = {};
-        for (const { month } of await imports.historyMonths(ctx.importId)) add(summarised, await imports.summariseHistoryMonth(ctx.importId, ctx.runId, month));
+        for (const { month } of await imports.historyMonths(ctx.importId)) {
+          add(summarised, await imports.summariseHistoryMonth(ctx.importId, ctx.runId, month));
+          await keepAliveIfDue(ctx);
+        }
         const discarded = await imports.discardHistory(ctx.importId, ctx.runId);
         return { ...staged, written: { ...(staged.written ?? {}), ...summarised, discarded } };
       });
@@ -379,17 +391,18 @@ export async function runShopImport(importId: string, runId: string, sleep: (ms:
       add(facts, { updated: step.updated });
       if (step.next_after === null) break;
       after = step.next_after;
+      await keepAliveIfDue(ctx);
     }
     // Only from complete orders: a month summarised from a partial import would become final with gaps.
     const summaries: Stats = {};
     if (results.orders?.status === "succeeded") {
       for (let month = firstOfMonth(ctx.windowStart); month <= new Date(); month = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + 1, 1))) {
         add(summaries, await refreshSummaryMonth(ctx.shopKey, isoDate(month)));
+        await keepAliveIfDue(ctx);
       }
     }
     ctx.coverage.customer_facts = facts;
     ctx.coverage.window_summaries = results.orders?.status === "succeeded" ? summaries : { skipped: "orders_incomplete" };
-    ctx.coverage.domains = results;
     ctx.coverage.rows_written = ctx.rowsWritten;
     ctx.coverage.finished_at = new Date().toISOString();
 

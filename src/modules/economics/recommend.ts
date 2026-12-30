@@ -114,7 +114,8 @@ export function recommendProduct(args: RecommendArgs): ProductRecommendation {
   if (economics.contribution !== null) {
     if (product.sales.orders < policy.medium_confidence_orders) {
       economicsConfidence = "low";
-      why.push(`${product.sales.orders} product orders in ${policy.sales_window_days} days (medium needs ${policy.medium_confidence_orders})`);
+      why.push(product.sales.read === false ? "the shop's orders are not all read yet"
+        : `${product.sales.orders} product orders in ${policy.sales_window_days} days (medium needs ${policy.medium_confidence_orders})`);
     } else {
       const downgrades = DOWNGRADING_NOTES.filter((n) => notes.has(n));
       if (product.sales.orders < policy.high_confidence_orders) why.push(`${product.sales.orders} product orders (high needs ${policy.high_confidence_orders})`);
@@ -163,7 +164,7 @@ export function recommendProduct(args: RecommendArgs): ProductRecommendation {
     verdict = "PILOT";
     if (acquisition && acquisition.cpa !== null && target !== null && acquisition.cpa > target) reasons.push("CPA_ABOVE_TARGET");
     else reasons.push("INSUFFICIENT_CONVERSION_EVIDENCE");
-    if (product.sales.orders === 0) reasons.push("NO_SALES_HISTORY");
+    if (product.sales.orders === 0) reasons.push(product.sales.read === false ? "ORDERS_NOT_READ" : "NO_SALES_HISTORY");
     if (acquisition && acquisition.immature_days > 0) notes.add("ATTRIBUTION_IMMATURE");
   }
 

@@ -113,7 +113,7 @@ describe("live read path equivalence", () => {
     });
     const coverage = (products: typeof rest.products) => Object.fromEntries(["complete", "partial", "missing"].map((c) => [c, products.filter((p) => p.unit_cost_coverage === c).length]));
     const figures = (s: typeof rest) => ({
-      orders: s.orders.order_count, revenue: Math.round(s.orders.total_revenue), revenue30d: Math.round(s.orders.revenue_last_30_days),
+      orders: s.orders.order_count, revenue: Math.round(s.orders.total_revenue ?? 0), revenue30d: Math.round(s.orders.revenue_last_30_days ?? 0),
       orders30d: s.orders.orders_last_30_days, aov: s.orders.average_order_value, repeatRate: s.orders.repeat_customer_rate,
       oldest: s.orders.oldest_order_date?.slice(0, 10), customers: s.customers, topCountries: (s.orders.top_order_countries ?? []).slice(0, 3),
       topCities: s.orders.top_locations.slice(0, 3).map((l) => `${l.city}, ${l.country} ${l.percentage}%`), products: s.products.length,
