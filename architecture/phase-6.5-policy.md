@@ -2586,7 +2586,7 @@ Turning on either API family, applying 0070 to 0072 and merging PR #113 are sepa
 
 **Freshness.** The sources are due for review on 2027-02-05, and their hard limit is 2027-03-07. After it the service refuses the channel until the oldest sources (Shopify's and the Graph API changelog, read 2026-12-07) are read again. A freshness review of an active ruleset still needs a second person's signature (`source_reviewer`); a new version with sources read again does not.
 
-#### API exposure: both families stay off (owner, 2026-12-26)
+#### API exposure: off by default, both on for staging (owner, 2026-12-26 to 2026-12-30)
 
 Runtime readiness is not API exposure. The runtime being able to use v3 does not mean a merchant should be able to reach it, so the owner deferred both API families. Each has its own server-side flag (`src/lib/api/feature-gate.ts`), and neither flag opens the other family.
 
@@ -2595,7 +2595,7 @@ Runtime readiness is not API exposure. The runtime being able to use v3 does not
 | Owner policy | `POLICY_OWNER_API_ENABLED` | `GET /api/policy/questions`, `POST /api/policy/answers`, `POST /api/policy/answers/revoke`, `GET` and `POST /api/policy/authorisations`, `POST /api/policy/authorisations/revoke`, `POST /api/policy/eligibility` (added 2026-12-27) |
 | Meta recommendation | `META_RECOMMENDATION_ENABLED` | `POST /api/meta/recommendation` |
 
-- **Off unless the value is exactly `true`.** Unset, empty, `1`, `TRUE` or anything else is off. The owner-policy flag is on for staging only, since 2026-12-27. The recommendation flag is not set. Turning one on is a deployment configuration change.
+- **Off unless the value is exactly `true`.** Unset, empty, `1`, `TRUE` or anything else is off. The owner-policy flag is on for staging only, since 2026-12-27. The recommendation flag is on for staging only, since 2026-12-30. Turning one on is a deployment configuration change.
 - **While off,** every endpoint answers a signed-in user 503 `feature_not_enabled`. The check is the first thing a handler does: before its own sign-in check, the rate limit, any database call and any module. A signed-out request never gets that far: the app's proxy sends it to `/login`, as it does for every private page and API. A test fails if a handler is added under `/api/policy` without it.
 
 **The recommendation also checks its own prerequisite.** A product with no usable stored evidence package needs capture, which is migration 0070. Capture comes last, after an economics run and a Phase 5 assessment have been recorded, and Meta interest research may have run. Without 0070 the request would end in a 503 with that work already recorded. So a final 503 never proved that nothing had happened.
@@ -2616,9 +2616,9 @@ The questions and answers need no migration beyond 0069. The merchant's Meta che
 
 1. The owner decides when 0070 may be applied. Decided on 2026-12-27 (OA-6).
 2. 0070 is applied to staging. Done on 2026-12-27, with 0070a and 0071.
-3. The check above answers yes there.
-4. The merchant's screens for it are ready. A product that needs information is finished through the owner endpoints, so those come first or with it.
-5. The owner approves it, including the economics runs, assessments and Meta interest research that each request records, and `META_RECOMMENDATION_ENABLED=true` is set for that deployment.
+3. The check above answers yes there. It did on 2026-12-30.
+4. The merchant's screens for it are ready. A product that needs information is finished through the owner endpoints, so those come first or with it. **Not done:** the owner turned the flag on ahead of them, so no page calls the endpoint yet. The screens are drawn in the Phase 7 design.
+5. The owner approves it, including the economics runs, assessments and Meta interest research that each request records, and `META_RECOMMENDATION_ENABLED=true` is set for that deployment. Done for staging on 2026-12-30.
 
 #### The merchant's Meta check (owner decision OA-5, 2026-12-27; no migration of its own)
 

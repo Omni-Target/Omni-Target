@@ -25,6 +25,10 @@ production will need.
   Merchants see and can use an ad as soon as it is saved, so nobody reads it for them first. The production release does
   not start until the product owner has accepted the checks that stand in for that reading
   (`architecture/phase-6-ai-reliability.md`, D26 and "How Phase 6 closed").
+- **How long credits last (product owner, 2026-12-30: look at this again before the release).** The credit packs
+  (`src/lib/credit-packs.ts`) and both credit emails (`src/emails/credit-low.tsx`, `src/emails/credit-exhausted.tsx`)
+  say that credits are valid for 12 months. Nothing in the code ends them: a bought credit does not expire. Decide which
+  is right, then change either the words or the code, so that merchants are told what really happens.
 - **Not needed for the release (product owner, 2026-12-27):** the attestation and invitation system (Phase 6, Task 7,
   removed) and supporting documents (Task 8, not built). They add no migration, storage or malware scanner to this
   checklist (`architecture/phase-6-ai-reliability.md`, D15 and D18).
@@ -47,7 +51,7 @@ copy of staging's.
 | `PAYMENTS_STRIPE_ENABLED` | S2 (SEC-08) | Stripe checkout initiation | Leave unset (off) unless decided otherwise |
 | `PAYMENTS_PAYSTACK_ENABLED` | S2 (SEC-08) | Paystack initiation | Leave unset (off) unless decided otherwise |
 | `POLICY_OWNER_API_ENABLED` | Phase 6.5 close-out | The `/api/policy` owner endpoints and the brief page's Meta check | Leave unset (off) until the owner approves it for this deployment. OA-5 allows staging only |
-| `META_RECOMMENDATION_ENABLED` | Phase 6.5 close-out | `POST /api/meta/recommendation` | Leave unset (off) until migration 0070 and its prerequisites are in place and the owner approves |
+| `META_RECOMMENDATION_ENABLED` | Phase 6.5 close-out | `POST /api/meta/recommendation` | Leave unset (off) until migration 0070 and its prerequisites are in place and the owner approves it for production. On for staging only since 2026-12-30 |
 | `SHOPIFY_TOKEN_REFRESH_DISABLED` | S1 | Stops token refresh on an environment sharing tokens | Unset in production |
 | `SHOPIFY_TEST_BILLING` | S0 (SEC-12) | Allows Shopify test charges to grant credits | Unset in production |
 | `CHROMIUM_PACK_URL` | Before the modernisation; found missing on staging in Phase 6 task 12 | Where the server gets Chromium to make a brief's PDF. Without it, "Download PDF" answers 500 and the page opens the print window instead | The address in `.env.example`; its version must match `@sparticuz/chromium-min` in `package.json`. Then download one brief as a PDF |
