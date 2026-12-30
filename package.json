@@ -15,7 +15,8 @@
     "migrate:create": "node supabase/migrate.mjs create",
     "shopify:dev": "shopify app dev",
     "test:db": "vitest run --config vitest.db.config.mjs",
-    "dev:trigger": "trigger dev --profile omnitarget --env-file .env.local"
+    "dev:trigger": "trigger dev --profile omnitarget --env-file .env.local",
+    "deploy:trigger:staging": "trigger deploy --profile default --env prod --config trigger.staging.config.ts --env-file .env.local"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.80.0",

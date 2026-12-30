@@ -42,13 +42,18 @@ plan named `app.staging.omnitarget.co`; that host is not used.)
   `shop/redact`) are app-level, set in `shopify.app.toml`, and always go to
   production. Staging cannot receive them without a separate staging app;
   changing the toml would change production, so it is not done.
-- Background jobs for staging run in the local Trigger.dev dev worker
-  (`pnpm dev:trigger`), not in a hosted environment. While this machine is off,
-  webhooks still reach the staging deployment and wait in the inbox; scheduled
-  runs are missed, not replayed, and the next sweep, reconcile, summary and
-  insights runs after a restart pick up what accumulated (all are idempotent
-  over their windows). A hosted Trigger.dev Production deployment is a release
-  requirement (`release-checklist.md`), not a development step.
+- Background jobs for staging run in a hosted worker (owner decision 2026-12-30). The Trigger.dev project has no staging environment and the
+  plan cannot add one, so **until the release the staging site uses Trigger.dev's `prod` environment**, and the worker lives there with
+  STAGING's values only (staging database, keys and URLs). The local dev worker (`pnpm dev:trigger`) is for work on the tasks themselves.
+  - The staging Vercel project's `TRIGGER_SECRET_KEY` is that environment's key.
+  - Deploy: `pnpm deploy:trigger:staging`, from an isolated worktree of `staging` with the staging `.env.local`. It uses
+    `trigger.staging.config.ts`, which accepts only the `prod` (until the release) and `staging` environments, refuses an env file that does
+    not point at the staging database, and syncs only the variables the tasks use (no AI, email or Meta keys).
+  - The tasks' schedules run too, so a shop with an import still queued (`requested`) starts it with the first `import-reconcile` run
+    (every 10 minutes).
+  - **At the release** the environment gets production's own values (database, keys, URLs) and the staging site gets its own worker
+    (`release-checklist.md`). Until then nothing production-owned may use this environment.
+  - Trigger.dev asks for a card on file before it deploys on the free tier (a verification check, no charge).
 
 ## Production
 
