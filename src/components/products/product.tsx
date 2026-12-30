@@ -16,7 +16,7 @@ import { usePageTour } from "@/components/tour/tour";
 import { Button } from "@/components/ui/button";
 import { HelpTip, type TipName } from "@/components/ui/help-tip";
 import { Glyph, Icon } from "@/components/ui/icon";
-import { Bone, Chip, Notice, ProductPicture, Stopped } from "@/components/ui/page-parts";
+import { Bone, Chip, Notice, Stopped } from "@/components/ui/page-parts";
 import { SpendButton } from "@/components/ui/spend-button";
 import { useProductCheck } from "@/hooks/useProductCheck";
 import { useFreshProduct } from "@/hooks/useFreshProduct";
@@ -29,6 +29,7 @@ import { type CheckFix, type FixPlace, shopWords } from "@/lib/readiness-words";
 import type { StoreProduct } from "@/lib/store-data";
 import { cn } from "@/lib/utils";
 import { BuyerField, Checks, Key, SaleBar } from "./drawings";
+import { Floor, Hung, Lamp } from "./gallery";
 import { dotsOf, firstBuyersOf, heroSentence, roleWords, summaryOf } from "./product-view";
 
 const Back = () => <Link href="/products" className="-my-2 inline-flex min-h-11 items-center gap-2 self-start type-tm text-slate underline decoration-1 underline-offset-[3px] hover:text-ink"><Icon name="arrow-left" size={18} />Products</Link>;
@@ -56,7 +57,7 @@ function Answers({ product, snapshot, orders, meta }: { product: StoreProduct; s
   const { most, total, stored } = React.useMemo(() => summaryOf(snapshot), [snapshot]), fresh = useFreshProduct(String(product.id));
   const currency = snapshot.store.currency, role = roleWords(product), out = product.in_stock === false, loses = Boolean(check?.money?.loses);
   const sentence = heroSentence(product, { most, orders, money: check?.money ?? null, whole: total <= stored });
-  const ground = loses ? "bg-caution-soft" : role?.glyph === "role/gateway" && !out ? "bg-orange-50" : "bg-mist", block = loses ? "bg-caution-mark" : role?.glyph === "role/gateway" && !out ? "bg-orange" : "bg-lagoon-600";
+  const lit = role?.glyph === "role/gateway" && !out && !loses;
   const start = () => { handOver(product); router.push("/campaigns"); };
   usePageTour("product", !query.isLoading);
 
@@ -65,9 +66,10 @@ function Answers({ product, snapshot, orders, meta }: { product: StoreProduct; s
   return (
     <>
       <div className="flex flex-col gap-6 md:flex-row md:items-center md:gap-9 @wide/page:gap-14">
-        <div className={cn("flex shrink-0 flex-col items-center overflow-hidden rounded-3xl pt-6 md:w-70 @5xl/page:w-100 @wide/page:w-[34rem] @wide/page:pt-10", ground)}>
-          <ProductPicture src={product.image_url} size={440} fluid className="h-56 w-[78%] rounded-t-xl rounded-b-none bg-white object-cover md:h-52 @5xl/page:h-76 @wide/page:h-[25rem]" />
-          <span aria-hidden="true" className={cn("h-6 w-[88%] rounded-t-[4px] @wide/page:h-9", block)} />
+        {/* A gateway product stands in the light here too, as it does in the gallery. */}
+        <div className={cn("relative isolate flex shrink-0 items-end justify-center overflow-hidden rounded-3xl px-6 pb-9 pt-10 [--h:15rem] [--w:16rem] md:w-80 @5xl/page:w-[27rem] @5xl/page:[--h:21rem] @5xl/page:[--w:20rem] @wide/page:w-[38rem] @wide/page:pb-12 @wide/page:pt-14 @wide/page:[--h:29rem] @wide/page:[--w:28rem]", lit ? "bg-ink" : loses ? "bg-caution-soft" : "bg-mist")}>
+          <Lamp tone={lit ? "ink" : "mist"} /><Floor tone={lit ? "ink" : "mist"} />
+          <Hung src={product.image_url || null} size={480} eager className={lit ? "shadow-[0_30px_80px_-12px_rgb(255_226_196_/_0.3)]" : "shadow-high"} />
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-3.5">
           {role && <p className="flex items-center gap-2.5 type-tl text-lagoon-600"><Glyph name={role.glyph} size={30} /><span>{role.name}</span><HelpTip term={role.tip} /></p>}

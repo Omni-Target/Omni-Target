@@ -7,14 +7,14 @@ export interface Tour { ask: string; lead: string; stops: TourStop[] }
 
 export const TOURS = {
   home: { ask: "First time here?", lead: "We’ll show you what sells first, what to do next and what to fix.", stops: [
-    { title: "What people buy first", text: "The taller the block, the more people bought that product first. The orange one is where most new people start.", at: "shelf" },
-    { title: "One next step", text: "We pick this from your orders. We only use a credit once your brief is saved.", at: "best" },
+    { title: "What people buy first", text: "These are the products new people start with. Press one to bring it into the light.", at: "shelf" },
+    { title: "One next step", text: "Write an ad for the product in the light. We only use a credit once your brief is saved.", at: "best" },
     { title: "What to fix", text: "These are things in your shop that could waste ad money. Tap one and we’ll take you to where you can fix it.", at: "look" },
   ] },
-  products: { ask: "First time here?", lead: "We’ll show you how to find a product and read its line.", stops: [
+  products: { ask: "First time here?", lead: "We’ll show you how to find a product and what brings new people in.", stops: [
     { title: "Find a product", text: "Search by name, or just look at what’s in stock, sold out or missing a cost.", at: "find" },
-    { title: "Who it brings in", text: "Here you’ll see how many people bought it first, and whether it brings in new people, brings them back, or both.", at: "brings" },
-    { title: "What it leaves, what to fix", text: "This is what’s left of the price after the product’s own cost. Beside it, you’ll see if anything is missing in Shopify.", at: "leaves" },
+    { title: "Who brings people in", text: "New people tend to start with these. Press one to bring it into the light.", at: "light" },
+    { title: "Open any picture", text: "You’ll see who buys it, what a sale leaves you and what to fix.", at: "wall" },
   ] },
   product: { ask: "New to product pages?", lead: "We answer four questions about each product. Here’s how to read them.", stops: [
     { title: "Every dot is a buyer", text: "The coloured dots are people who bought this product first. The darkest ones came back for more.", at: "q1" },

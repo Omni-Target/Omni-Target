@@ -3,11 +3,13 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { Snapshot } from "@/components/home/home-view";
+import { shortName, type Snapshot } from "@/components/home/home-view";
+import { Gallery, Lit } from "@/components/products/gallery";
 import { roleWords, summaryOf } from "@/components/products/product-view";
 import { Button } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { Notice, PageHead, ProductPicture, Stopped, Sweep } from "@/components/ui/page-parts";
+import { SpendButton } from "@/components/ui/spend-button";
 import { useProductsById } from "@/hooks/useProducts";
 import type { useShopCheck } from "@/hooks/useShopCheck";
 import { handOver } from "@/lib/campaign-draft";
@@ -93,6 +95,7 @@ export function ShopLanes({ check, snapshot }: { check: ReturnType<typeof useSho
   const lanes = (found?.products ?? []).map((one) => ({ id: one.product_id, rank: one.rank, lane: laneOf(one, { recommended: found!.recommended.includes(one.product_id), product: products.get(one.product_id) }) }));
   const done = lanes.length, total = found?.total ?? queue.length, waiting = checking ? queue.slice(done, done + ROUND) : [], left = Math.min(ROUND, total - done);
   const others = found?.others ?? Math.max(0, inShop - total), yes = found?.recommended.length ?? 0;
+  const router = useRouter(), passed = lanes.flatMap(({ id, lane }) => { const product = lane.tone === "yes" ? products.get(id) : undefined; return product ? [{ id, name: product.name, picture: product.image_url || null, product, lane }] : []; });
   const before = React.useRef(done);
   React.useEffect(() => { if (done > before.current) heading.current?.focus({ preventScroll: true }); before.current = done; }, [done]);
 
@@ -115,6 +118,11 @@ export function ShopLanes({ check, snapshot }: { check: ReturnType<typeof useSho
       <p role="status" className="sr-only">{checking ? "Checking" : `${done} of ${total} products checked. ${yes} recommended.`}</p>
       <Cover done={done} total={total} others={others} busy={checking} />
       {checking && <Sweep />}
+      {!checking && passed.length > 0 && (
+        <Gallery items={passed} label="Products we recommend" onOpen={(item) => router.push(productHref(item.id))} openWords="Look at this product">
+          {({ name, product, lane }) => <><Lit name={shortName(name, 80)}><span>{lane.text}</span></Lit><SpendButton size="lg" onClick={() => { handOver(product); router.push("/campaigns"); }}>Start a brief</SpendButton></>}
+        </Gallery>
+      )}
       <div>
         <div aria-hidden="true" className="hidden gap-7 pb-1 @5xl/page:flex @wide/page:gap-10"><span className="w-64 shrink-0 @wide/page:w-[24rem]" /><span className="flex w-75 shrink-0 @wide/page:w-[27rem]">{STATIONS.map((name) => <span key={name} className="flex-1 text-right type-ts text-slate @wide/page:type-tm">{name}</span>)}</span></div>
         <ul>

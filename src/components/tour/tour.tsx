@@ -82,7 +82,7 @@ export function TourProvider({ userId, children }: { userId: string; children: R
   );
 }
 
-const partOf = (name: string) => Array.from(document.querySelectorAll<HTMLElement>(`[data-tour="${name}"]`)).find((el) => el.offsetParent !== null || getComputedStyle(el).position === "fixed") ?? null;
+const partOf = (name: string) => Array.from(document.querySelectorAll<HTMLElement>(`[data-tour="${name}"]`)).find((el) => getComputedStyle(el).visibility !== "hidden" && (el.offsetParent !== null || getComputedStyle(el).position === "fixed")) ?? null;
 const visible = (name: string) => partOf(name) !== null;
 
 /** The small corner that points from the card to the part. */

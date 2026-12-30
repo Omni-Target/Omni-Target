@@ -1,53 +1,70 @@
-import Link from "next/link";
-import { chartHeights } from "@/components/shop-reading/engine-math";
-import { HelpTip } from "@/components/ui/help-tip";
-import { Pane, ProductPicture, TextLink } from "@/components/ui/page-parts";
-import { productHref } from "@/lib/product-link";
-import { cn } from "@/lib/utils";
-import { shortName, type ShelfItem } from "./home-view";
+"use client";
 
-/** Below this height a number no longer fits inside its block, so it stands under the product's name. */
-const ROOM_FOR_NUMBER = 0.2;
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { Gallery, Lit, litLink } from "@/components/products/gallery";
+import { HelpTip } from "@/components/ui/help-tip";
+import { SpendButton } from "@/components/ui/spend-button";
+import { money } from "@/lib/currency";
+import { handOver } from "@/lib/campaign-draft";
+import { productHref } from "@/lib/product-link";
+import type { StoreProduct } from "@/lib/store-data";
+import { type HomeModel, shortName, type ShelfItem, shownFirst } from "./home-view";
+
+type Shown = ShelfItem & { product: StoreProduct };
+
+const Head = ({ title, tip, text }: { title: string; tip?: boolean; text: string }) => (
+  <div className="flex items-start justify-between gap-4">
+    <div className="flex flex-1 flex-col gap-1"><div className="flex items-center gap-1"><h2 className="type-section">{title}</h2>{tip && <HelpTip term="gateway" on="dark" />}</div><p className="type-bm text-ink-muted">{text}</p></div>
+    <Link href="/products" className={`${litLink} -mt-2 shrink-0 max-md:hidden`}>All products</Link>
+  </div>
+);
+
+function Actions({ product, tour }: { product: StoreProduct; tour?: string }) {
+  const router = useRouter();
+  return (
+    <div data-tour={tour} className="flex flex-col items-center gap-1 sm:flex-row sm:gap-4">
+      <SpendButton size="lg" onClick={() => { handOver(product); router.push("/campaigns"); }}>Start a brief</SpendButton>
+      <Link href={productHref(product.id)} className={litLink}>Look at it first</Link>
+    </div>
+  );
+}
 
 /**
- * What people bought first (Claude Design, file 02 H01): the shop's own products standing on blocks, drawn to scale. The first one is
- * marked, unless there are too few orders to single one out (`early`).
+ * What people bought first: the shop's own products in the gallery, and the one we would advertise next in the light. That one is named
+ * only when there is one (`model.best`); it joins the row when it is not among the products bought first most often.
  */
-export function Shelf({ items, buyers, since, early }: { items: ShelfItem[]; buyers: number | null; since: string | null; early: boolean }) {
-  const heights = chartHeights(items.map((item) => item.count), 100, 3);
-  const who = buyers ? `${buyers.toLocaleString("en")} new ${buyers === 1 ? "customer" : "customers"}` : "new customers";
+export function Shelf({ model, products }: { model: HomeModel; products: readonly StoreProduct[] }) {
+  const router = useRouter(), { best, since } = model, { items, buyers } = model.shelf!;
+  const row = best && !items.some((item) => item.id === best.product.id) ? [...items, { id: best.product.id, name: best.product.name, picture: best.product.image_url || null, count: best.count }] : items;
+  const shown = row.flatMap((item): Shown[] => { const product = item.id === best?.product.id ? best.product : products.find((one) => one.id === item.id); return product ? [{ ...item, product }] : []; });
+  const who = buyers ? `${buyers.toLocaleString("en")} new ${buyers === 1 ? "customer" : "customers"}` : "new customers", within = model.products.total > model.products.looked ? model.products.looked : null; // a very large shop: said of those we ranked
   return (
-    <Pane data-tour="shelf" className="min-w-0 flex-1 gap-5 max-md:px-4">
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex flex-1 flex-col gap-1">
-          <div className="flex items-center gap-1"><h2 className="type-section">What people buy first</h2><HelpTip term="gateway" /></div>
-          <p className="type-bm text-slate">This is what {who} bought first{since ? ` since ${since}` : ""}.{items.length > 3 && <span className="md:hidden"> Swipe for more.</span>}</p>
-        </div>
-        <TextLink href="/products" className="-mt-1.5 max-md:hidden">All products</TextLink>
-      </div>
-      <div role="group" tabIndex={0} aria-label={`What people buy first, ${items.length} products${items.length > 3 ? ". Scrolls sideways on a small screen" : ""}`} className={cn("-mx-4 overflow-x-auto px-4 pt-1 [--pic:88px] [--tall:158px] md:mx-0 md:overflow-visible md:px-0 md:[--pic:100px] md:[--tall:196px] @wide/page:[--tall:270px]", items.length > 3 ? "@wide/page:[--pic:152px] @grand/page:[--pic:188px]" : "@wide/page:[--pic:208px]")}>
-        <ol className={cn("flex w-max gap-2.5 [--gap:10px] md:w-full md:gap-3 md:[--gap:12px] @wide/page:gap-6 @wide/page:[--gap:24px]", items.length > 3 && "md:max-w-[44rem] @wide/page:max-w-none")}>
-          {items.map((item, i) => {
-            const inside = heights[i] / 100 >= ROOM_FOR_NUMBER;
-            const orders = `${item.count.toLocaleString("en")} first ${item.count === 1 ? "order" : "orders"}`;
-            return (
-              <li key={item.id} className="flex w-26 flex-col md:w-auto md:min-w-0 md:max-w-32 md:flex-1 @wide/page:max-w-72">
-                <Link href={productHref(item.id)} aria-label={`${item.name}, ${orders}`} className="group flex flex-1 flex-col rounded-lg">
-                  {/* The floor runs on under the gaps, so the blocks stand on one line. */}
-                  <span className={cn("relative flex h-[calc(var(--tall)+var(--pic)+12px)] flex-col items-center justify-end after:absolute after:bottom-0 after:left-0 after:h-0.5 after:bg-ink", i < items.length - 1 ? "after:-right-(--gap)" : "after:right-0")}>
-                    <ProductPicture src={item.picture} size={200} fluid className="mb-1.5 size-(--pic) transition-transform duration-200 ease-out-quart group-hover:-translate-y-1 motion-reduce:transition-none" />
-                    <span className={cn("flex w-full justify-center rounded-t-[4px] pt-2.5", i === 0 && !early ? "bg-orange text-ink" : "bg-lagoon-600 text-white")} style={{ height: `calc(var(--tall) * ${heights[i] / 100})` }}>
-                      {inside && <span className="type-fm tabular-nums @wide/page:text-[1.75rem] @wide/page:leading-8">{item.count.toLocaleString("en")}</span>}
-                    </span>
-                  </span>
-                  <span className="flex flex-col gap-px pt-2.5 text-center"><span className="type-ts line-clamp-3 text-balance group-hover:underline @wide/page:text-[0.9375rem] @wide/page:leading-[1.375rem]">{shortName(item.name, 60)}</span>{!inside && <span className="type-bs text-slate">{orders}</span>}</span>
-                </Link>
-              </li>
-            );
-          })}
-        </ol>
-      </div>
-      <TextLink href="/products" className="-my-2 self-end md:hidden">All products</TextLink>
-    </Pane>
+    <Gallery items={shown} first={best?.product.id} label="What people buy first" tour="shelf" onOpen={(item) => router.push(productHref(item.id))} openWords="Look at this product"
+      head={<Head title="What people buy first" tip text={`This is what ${who} bought first${since ? ` since ${since}` : ""}.`} />}>
+      {({ product, name, count }) => {
+        const pick = product.id === best?.product.id, people = `${count.toLocaleString("en")} ${count === 1 ? "person" : "people"}`;
+        return <>
+          <Lit name={shortName(name, 80)}>
+            {count > 0 ? <span>{people} bought it first{pick && best.most ? (within ? `, the most of the ${within.toLocaleString("en")} products we compared` : ", more than anything else you sell") : ""}.</span> : <span>It shows up more and more in first orders.</span>}
+            {product.in_stock === false ? <span className="text-white">It’s sold out right now.</span> : pick && <span className="text-white">We’d advertise this one next.{best.check && " Have a look at it first."}</span>}
+          </Lit>
+          <Actions product={product} tour="best" />
+        </>;
+      }}
+    </Gallery>
+  );
+}
+
+/** The products that are in, and nothing said about them that rests on orders (Claude Design, file 06 A31). */
+export function ProductsIn({ products, total, currency, note = "Ready to look at" }: { products: StoreProduct[]; total: number; currency: string; note?: string }) {
+  const router = useRouter(), shown = shownFirst(products, 6).map((product) => ({ id: product.id, name: product.name, picture: product.image_url || null, product }));
+  return (
+    <Gallery items={shown} label="Your products" onOpen={(item) => router.push(productHref(item.id))} openWords="Look at this product" head={<Head title={`${total.toLocaleString("en")} ${total === 1 ? "product" : "products"}`} text={note} />}>
+      {({ product, name }) => <>
+        <Lit name={shortName(name, 80)}>{product.price > 0 && <span className="tabular-nums">{money(product.price, currency)}</span>}{product.in_stock !== null && <span>{product.in_stock ? "In stock" : "Sold out"}</span>}</Lit>
+        <Actions product={product} tour="best" />
+      </>}
+    </Gallery>
   );
 }

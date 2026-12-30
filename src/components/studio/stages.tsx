@@ -5,14 +5,14 @@ import { type Snapshot, shelfOf, shortName, shownFirst } from "@/components/home
 import { Fact } from "@/components/briefs/parts";
 import { AdPicture } from "@/components/briefs/ad-card";
 import { useMediaUpload } from "@/components/campaigns/use-media-upload";
+import { Gallery, Lit, OnWall } from "@/components/products/gallery";
 import { firstOrders, type ListedProduct, roleWords, summaryOf } from "@/components/products/product-view";
 import { useProductsPage } from "@/hooks/useProducts";
 import { useLeftOut } from "@/hooks/useLeftOut";
 import { useSettled } from "@/hooks/useSettled";
-import { chartHeights } from "@/components/shop-reading/engine-math";
 import { Button } from "@/components/ui/button";
-import { Glyph, GoalArt, Icon } from "@/components/ui/icon";
-import { Bone, linkClass, Notice, ProductPicture } from "@/components/ui/page-parts";
+import { GoalArt, Icon } from "@/components/ui/icon";
+import { Bone, linkClass, Notice } from "@/components/ui/page-parts";
 import { confirmedParts } from "@/lib/store-confirmed";
 import { money } from "@/lib/currency";
 import type { StoreProduct } from "@/lib/store-data";
@@ -39,35 +39,37 @@ const NONE_KNOWN: Record<Orders, string> = {
   coming: "Your orders are still arriving, but you can already choose one.",
   unknown: "Pick the one you want to sell.",
 };
-const FOUND = 12, OTHERS = 5;
+const FOUND = 12;
 
-/** The product the ad sells. One that is chosen stands large and by itself, and the others wait in a small row under it. */
+/** The product the ad sells: the shop's products in the gallery, and the one that is chosen in the light. A search shows what fits as pictures. */
 export function Choose({ snapshot, orders, product, looking, onPick, onOwnPicture }: { snapshot: Snapshot; orders: Orders; product: StoreProduct | null; /** The chosen product is being read. */ looking: boolean; onPick: (id: string) => void; onOwnPicture: () => void }) {
   const [search, setSearch] = React.useState(""), words = useSettled(search.trim());
   const { products, store: { currency } } = snapshot, { total } = summaryOf(snapshot);
   const shelf = React.useMemo(() => { const items = shelfOf(snapshot, confirmedParts(snapshot), 6)?.items ?? []; return items.length < 3 ? null : items; }, [snapshot]);
-  const few = React.useMemo(() => shownFirst(products, 6), [products]);
-  const others = React.useMemo(() => { const first = shelf?.map((item) => products.find((one) => one.id === item.id)!) ?? [], more = few.filter((one) => !first.includes(one)); return [...first, ...more].filter((one) => one.id !== product?.id).slice(0, OTHERS); }, [shelf, few, products, product]);
+  const row = React.useMemo(() => {
+    const own = shelf ? shelf.map((item) => products.find((one) => one.id === item.id)!) : shownFirst(products, 6);
+    return (product && !own.some((one) => one.id === product.id) ? [product, ...own] : own).map((one) => ({ id: one.id, name: one.name, picture: one.image_url || null, product: one }));
+  }, [shelf, products, product]);
   const { data: found, isPlaceholderData } = useProductsPage({ search: words, show: "all", sort: "best" }, { page: 1, size: FOUND, enabled: words !== "" });
   const pick = (id: string) => { onPick(id); setSearch(""); };
   const chosen = product || looking;
   return (
     <>
-      <StageHead title={words ? "Choose a product" : chosen ? "This is the product your ad will sell" : "Which product should the ad sell?"}>{words || chosen ? null : shelf ? "The taller the block, the more people bought it first." : NONE_KNOWN[orders]}</StageHead>
+      <StageHead title={words ? "Choose a product" : chosen ? "This is the product your ad will sell" : "Which product should the ad sell?"}>{words || chosen ? null : shelf ? "These are the ones people buy first." : NONE_KNOWN[orders]}</StageHead>
       {words ? (!found || isPlaceholderData ? <div role="status" aria-label="Looking" className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">{Array.from({ length: 4 }, (_, i) => <Bone key={i} className="aspect-[3/4] rounded-2xl bg-white" />)}</div>
-        : found.rows.length ? <><Pictures products={found.rows.map((row) => row.product)} chosen={product} currency={currency} onPick={pick} />{found.matches > FOUND && <p className="pt-4 type-bm text-slate">{(found.matches - FOUND).toLocaleString("en")} more match. Add a word to narrow it down.</p>}</>
+        : found.rows.length ? <><Pictures products={found.rows.map((one) => one.product)} chosen={product} currency={currency} onPick={pick} />{found.matches > FOUND && <p className="pt-4 type-bm text-slate">{(found.matches - FOUND).toLocaleString("en")} more match. Add a word to narrow it down.</p>}</>
           : <p role="status" className="py-10 type-bl">We couldn’t find a product called “{words}”.</p>)
-        : chosen ? <>
-          {product ? <Chosen product={product} currency={currency} /> : <Bone className="mt-6 h-72 rounded-3xl bg-white" />}
-          {others.length > 0 && <section aria-label="Other products" className="pt-6"><h2 className="type-tm text-slate">Or sell another one</h2><ul className="-mx-4 mt-3 flex gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-3 md:px-0 @4xl/stage:grid-cols-5">
-            {others.map((one) => (
-              <li key={one.id} className="w-28 shrink-0 md:w-auto md:min-w-0 md:nth-[n+4]:hidden @4xl/stage:nth-[n+4]:block"><button type="button" onClick={() => pick(one.id)} className="group flex w-full flex-col gap-2 rounded-xl text-left @2xl/stage:flex-row @2xl/stage:items-center">
-                <ProductPicture src={one.image_url} size={180} fluid className="aspect-square h-auto w-full rounded-xl bg-white object-contain opacity-80 @2xl/stage:w-14 @2xl/stage:shrink-0 transition group-hover:-translate-y-0.5 group-hover:opacity-100 motion-reduce:transition-none" /><span className="line-clamp-2 type-bs text-slate group-hover:text-ink">{one.name}</span>
-              </button></li>
-            ))}
-          </ul></section>}
-        </>
-          : shelf ? <Blocks items={shelf.slice(0, 5)} chosen={null} onPick={pick} /> : <Pictures products={few} chosen={null} currency={currency} onPick={pick} large />}
+        : looking && !product ? <Bone className="mt-6 min-h-96 flex-1 rounded-3xl bg-white" />
+          : <Gallery items={row} first={product?.id} size="small" label="Products to choose from" className="mt-6 flex-1" onOpen={(item) => pick(item.id)} openWords="Choose this product">
+            {({ id, name, product: one }) => {
+              const role = roleWords(one), first = firstOrders(one), on = id === product?.id;
+              return <>
+                <Lit name={shortName(name, 80)}>{role?.glyph === "role/gateway" && <span className="text-white">Gateway Product</span>}{Boolean(first) && <span>{first!.toLocaleString("en")} first {first === 1 ? "order" : "orders"}</span>}{one.in_stock === false ? <span className="text-white">Sold out</span> : one.price > 0 && <span className="tabular-nums">{money(one.price, currency)}</span>}</Lit>
+                {on ? <p className="flex h-12 items-center gap-2 type-tl"><span className="flex size-7 items-center justify-center rounded-full bg-orange text-ink"><Icon name="check" size={18} /></span>Chosen</p>
+                  : <Button size="lg" variant="secondary" className="h-12 border-white" onClick={() => pick(id)}>{product ? "Choose this one instead" : "Choose this product"}</Button>}
+              </>;
+            }}
+          </Gallery>}
       <StageFoot>
         <label className="flex h-12 min-w-0 flex-1 items-center gap-2.5 rounded-full border border-line bg-white px-4 focus-within:border-focus focus-within:shadow-focus">
           <Icon name="search" size={18} className="shrink-0" /><span className="sr-only">Search your products</span>
@@ -79,60 +81,17 @@ export function Choose({ snapshot, orders, product, looking, onPick, onOwnPictur
   );
 }
 
-function Chosen({ product, currency }: { product: StoreProduct; currency: string }) {
-  const role = roleWords(product), first = firstOrders(product);
+/** What a search found, as pictures. */
+function Pictures({ products, chosen, currency, onPick }: { products: readonly ListedProduct[]; chosen: StoreProduct | null; currency: string; onPick: (id: string) => void }) {
   return (
-    <div className="mt-6 flex flex-col overflow-hidden rounded-3xl bg-white @2xl/stage:flex-row @2xl/stage:items-stretch">
-      <div className="flex flex-col items-center bg-orange-50 px-6 pt-6 @2xl/stage:w-[52%] @2xl/stage:justify-end @2xl/stage:pt-8">
-        <ProductPicture src={product.image_url} size={560} fluid className="aspect-square h-auto w-full max-w-[min(17rem,30dvh)] rounded-b-none rounded-t-2xl bg-white object-contain @2xl/stage:max-w-[min(24rem,34dvh)]" />
-        <span aria-hidden="true" className="h-5 w-[calc(100%+0.75rem)] max-w-[calc(min(17rem,30dvh)+1rem)] rounded-t-[4px] bg-orange @2xl/stage:max-w-[calc(min(24rem,34dvh)+1rem)]" />
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col justify-center gap-3 p-6 @2xl/stage:p-8">
-        {role && <p className="flex items-center gap-2 type-tm text-lagoon-600"><Glyph name={role.glyph} size={26} />{role.short}</p>}
-        <h2 className="type-hl line-clamp-4 @4xl/stage:text-[2rem] @4xl/stage:leading-[2.375rem]">{product.name}</h2>
-        <p className="flex flex-wrap gap-x-4 gap-y-1 type-bl text-slate">{product.price > 0 && <span className="tabular-nums text-ink">{money(product.price, currency)}</span>}{product.in_stock === false ? <span className="text-stop">Sold out</span> : product.in_stock ? <span>In stock</span> : null}{Boolean(first) && <span>{first!.toLocaleString("en")} first {first === 1 ? "order" : "orders"}</span>}</p>
-      </div>
-    </div>
-  );
-}
-
-function Blocks({ items, chosen, onPick }: { items: ReadonlyArray<{ id: string; name: string; picture: string | null; count: number }>; chosen: string | null; onPick: (id: string) => void }) {
-  const heights = chartHeights(items.map((item) => item.count), 100, 3);
-  return (
-    <div role="group" tabIndex={0} aria-label={`What people buy first, ${items.length} products. Choose one`} className="-mx-4 mt-6 flex flex-1 overflow-x-auto px-4 pt-1 [--pic:88px] md:mx-0 md:overflow-visible md:px-0 md:[--pic:112px] @min-[100rem]/page:[--pic:clamp(9rem,11cqw,13rem)]">
-      <ul className="grid w-max flex-1 auto-cols-[6.75rem] grid-flow-col grid-rows-[minmax(0,1fr)_auto] gap-x-3 [--gap:12px] md:auto-cols-fr @min-[100rem]/page:gap-x-6 @min-[100rem]/page:[--gap:24px]">
-        {items.map((item, i) => {
-          const on = item.id === chosen;
-          return (
-            <li key={item.id} className="row-span-2 grid min-w-0 grid-rows-subgrid">
-              <button type="button" aria-pressed={on} aria-label={`${item.name}, ${item.count.toLocaleString("en")} first ${item.count === 1 ? "order" : "orders"}`} onClick={() => onPick(item.id)} className="group row-span-2 grid grid-rows-subgrid rounded-xl text-left">
-                <span className={cn("relative block min-h-[17rem] w-full flex-1 pt-[calc(var(--pic)+10px)] after:absolute after:bottom-0 after:left-0 after:h-0.5 after:bg-ink md:min-h-[21rem] @min-[100rem]/page:min-h-[27rem]", i < items.length - 1 ? "after:-right-(--gap)" : "after:right-0")}>
-                  <span className="relative block h-full">
-                    <span className={cn("absolute inset-x-0 bottom-0 rounded-t-[4px] transition-colors", on ? "bg-orange" : "bg-lagoon-600 group-hover:bg-lagoon-800")} style={{ height: `${heights[i]}%` }} />
-                    <span className="absolute inset-x-0 flex justify-center pb-1.5" style={{ bottom: `${heights[i]}%` }}><ProductPicture src={item.picture} size={210} fluid className="aspect-square h-auto w-(--pic) max-w-full bg-white object-contain transition-transform duration-200 ease-out-quart group-hover:-translate-y-1 motion-reduce:transition-none" /></span>
-                  </span>
-                </span>
-                <span className="flex min-h-24 flex-col gap-0.5 pt-3 text-center"><span className="type-fm tabular-nums @min-[100rem]/page:text-[1.625rem] @min-[100rem]/page:leading-8">{item.count.toLocaleString("en")}</span><span className={cn("line-clamp-3 text-balance @min-[100rem]/page:text-[0.9375rem] @min-[100rem]/page:leading-[1.375rem]", on ? "type-ls" : "type-ts")}>{shortName(item.name, 60)}</span></span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-}
-
-function Pictures({ products, chosen, currency, onPick, large }: { products: readonly ListedProduct[]; chosen: StoreProduct | null; currency: string; onPick: (id: string) => void; large?: boolean }) {
-  return (
-    <ul className={cn("mt-6 grid grid-cols-2 gap-3 md:gap-4", large ? cn("md:grid-cols-3", products.length === 4 ? "@min-[100rem]/page:grid-cols-4" : products.length < 3 && "md:grid-cols-2") : "md:grid-cols-4 @min-[100rem]/page:grid-cols-6")}>
+    <ul className="hang mt-6 grid grid-cols-2 gap-x-3 gap-y-6 md:grid-cols-3 md:gap-x-4 @4xl/stage:grid-cols-4 @min-[100rem]/page:grid-cols-6">
       {products.map((one) => {
         const on = one.id === chosen?.id;
         return (
-          <li key={one.id} className={cn(on && "mb-1.5")}>
-            <button type="button" aria-pressed={on} onClick={() => onPick(one.id)} className={cn("group relative flex h-full w-full flex-col gap-3 bg-white p-2.5 pb-3.5 text-left transition-shadow", on ? "rounded-t-2xl" : "rounded-2xl hover:shadow-low")}>
-              <ProductPicture src={one.image_url} size={360} fluid className={cn("w-full rounded-xl bg-mist object-contain", large ? "aspect-[4/3]" : "aspect-square")} />
-              <span className="flex flex-col gap-0.5 px-1"><span className={cn("line-clamp-2", large ? "type-tl" : "type-tm")}>{one.name}</span><span className="type-bs text-slate">{one.in_stock === false ? "Sold out" : one.price > 0 ? money(one.price, currency) : "No price yet"}</span></span>
-              {on && <Under />}
+          <li key={one.id} className="min-w-0">
+            <button type="button" aria-pressed={on} onClick={() => onPick(one.id)} className="group flex w-full flex-col gap-2.5 rounded-2xl text-left outline-offset-4">
+              <span className="relative block w-full"><OnWall src={one.image_url || null} size={360} className="bg-white" />{on && <span className="absolute right-2.5 top-2.5 flex size-8 items-center justify-center rounded-full bg-orange text-ink"><Icon name="check" size={18} /></span>}</span>
+              <span className="flex flex-col gap-0.5"><span className="line-clamp-2 type-tm">{one.name}</span><span className="type-bs text-slate">{one.in_stock === false ? "Sold out" : one.price > 0 ? money(one.price, currency) : "No price yet"}</span></span>
             </button>
           </li>
         );

@@ -577,3 +577,8 @@ div:has(> a[href*="clerk.dev"]),
   }
 }
 
+/* A wall of pictures: the one that is pointed at, or reached with the keyboard, keeps its light, and the others step back. */
+.hang > li { transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+.hang:has(> li > :focus-visible) > li:not(:focus-within) { opacity: 0.45; }
+@media (hover: hover) { .hang:has(> li > :hover) > li:not(:hover, :focus-within) { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .hang > li { transition: none; } }

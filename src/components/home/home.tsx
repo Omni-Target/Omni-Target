@@ -3,7 +3,6 @@
 import * as React from "react";
 import { useUser } from "@clerk/nextjs";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { BRIEFS_QUERY_KEY, type BriefListItem, fetchBriefHistory } from "@/components/briefs/list-query";
 import { PageContainer } from "@/components/layout/page-container";
@@ -21,18 +20,15 @@ import { usePageTour } from "@/components/tour/tour";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Bone, GoRow, linkClass, Notice, PageHead, Pane, PartHead, ProductPicture, Rule, ShareRows, TextLink } from "@/components/ui/page-parts";
-import { SpendButton } from "@/components/ui/spend-button";
 import { useToast } from "@/components/ui/toast";
 import { useShop } from "@/hooks/useShop";
 import type { StoreDataResponse } from "@/hooks/useStoreData";
 import { ReadAgainError, useReadAgain, type useStoreImport } from "@/hooks/useStoreImport";
-import { handOver } from "@/lib/campaign-draft";
-import { productHref } from "@/lib/product-link";
 import { BLOCKS, type ShopReading } from "@/modules/ingestion/reading";
-import { Arriving, GoodToDo, ProductsIn, StartABrief } from "./arriving";
+import { Arriving, GoodToDo, StartABrief } from "./arriving";
 import { AverageFigure, ProductsFigure, ReturningFigure } from "./figures";
 import { type HomeModel, homeModel, type HomeState, type Snapshot } from "./home-view";
-import { Shelf } from "./shelf";
+import { ProductsIn, Shelf } from "./shelf";
 
 /** How long the drawing takes to turn into the page (Claude Design, file 02 H12). */
 const LANDING_MS = 1_050, WORTH_LANDING_MS = 1_200;
@@ -201,33 +197,6 @@ function Todos({ model }: { model: HomeModel }) {
   );
 }
 
-function NextStep({ model }: { model: HomeModel }) {
-  const router = useRouter();
-  const { best } = model;
-  if (!best) return (
-    <Pane tone="ink" data-tour="best" className="justify-between gap-7 xl:w-84 @wide/page:w-104 @wide/page:shrink-0">
-      <div className="flex flex-col gap-2.5"><p className="type-tm text-ink-muted">What you can do now</p><h2 className="type-hl">Pick a product you want more people to meet</h2><p className="type-bl text-ink-muted">You can write a brief for any product. {model.products.inStock === null ? "We don’t know what’s in stock right now, so check that before you advertise one." : model.story.early || !model.shelf ? "We just can’t tell you yet which one sells best to new people." : "Nothing stands out enough for us to name one."}</p></div>
-      <Button variant="spend" size="lg" className="w-full" asChild><Link href="/campaigns"><Icon name="package" size={20} />Choose a product</Link></Button>
-    </Pane>
-  );
-  const within = model.products.total > model.products.looked ? model.products.looked : null; // a very large shop: said of those we ranked
-  const { product, count, most, check } = best, people = `${count.toLocaleString("en")} ${count === 1 ? "person" : "people"}`;
-  return (
-    <Pane tone="ink" data-tour="best" className="justify-between gap-7 xl:w-84 @wide/page:w-104 @wide/page:shrink-0">
-      {product.image_url && <ProductPicture src={product.image_url} size={360} fluid className="hidden h-52 w-full rounded-2xl bg-white object-contain @wide/page:block" />}
-      <div className="flex flex-col gap-2.5">
-        <p className="type-tm text-ink-muted">Next best step</p>
-        <h2 className="type-hl line-clamp-5">Write an ad for {product.name}</h2>
-        <p className="type-bl text-ink-muted">{count ? `${people} bought it first${most ? within ? `, the most of the ${within.toLocaleString("en")} products we compared` : ", more than anything else you sell" : ""}.` : "It shows up more and more in first orders."}{check && " Have a look at the product first."}</p>
-      </div>
-      <div className="flex flex-col gap-2.5">
-        <SpendButton size="lg" className="w-full" onClick={() => { handOver(product); router.push("/campaigns"); }}>Start a brief</SpendButton>
-        <Link href={productHref(product.id)} className="flex h-11 items-center justify-center gap-1.5 rounded-full type-ll transition-colors hover:bg-ink-3">Look at the product first<Icon name="arrow-right" size={18} /></Link>
-      </div>
-    </Pane>
-  );
-}
-
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long" }) : "");
 function LatestBriefs() {
   const { data, isPending, isError, refetch } = useQuery({ queryKey: BRIEFS_QUERY_KEY, queryFn: fetchBriefHistory });
@@ -297,10 +266,7 @@ function FullHome({ userId, data, model, snapshot, follow, refreshFailed }: { us
           : <MissingPart reading={reading} />}
       <Welcome userId={userId} follow={follow} model={model} />
       <PageHead className="lg:items-start" over={model.shop} title={story.lines.map((line, i) => <React.Fragment key={line}>{i > 0 && <> <br className="max-md:hidden" /></>}{line}</React.Fragment>)} lead={story.lead} actions={<div className="max-md:hidden">{updated}</div>} />
-      <div className="flex flex-col gap-6 xl:flex-row xl:items-stretch">
-        {shelf ? <Shelf items={shelf.items} buyers={shelf.buyers} since={model.since} early={story.early} /> : <ProductsIn products={snapshot.products} total={model.products.total} currency={currency} note={orders === 0 ? "Nobody has bought one yet." : "We can’t tell yet which one people buy first."} />}
-        <NextStep model={model} />
-      </div>
+      {shelf ? <Shelf model={model} products={snapshot.products} /> : <ProductsIn products={snapshot.products} total={model.products.total} currency={currency} note={orders === 0 ? "Nobody has bought one yet." : "We can’t tell yet which one people buy first."} />}
       <div className="flex flex-col md:flex-row md:gap-8 md:py-2 xl:gap-10">
         <ProductsFigure products={model.products} />
         <AverageFigure model={model} currency={currency} />

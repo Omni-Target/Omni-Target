@@ -5,8 +5,9 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { MetaCheckError, metaCheckKey } from "@/components/campaigns/use-meta-check";
-import type { Snapshot } from "@/components/home/home-view";
+import { shortName, type Snapshot } from "@/components/home/home-view";
 import { PageContainer } from "@/components/layout/page-container";
+import { Gallery, Lit } from "@/components/products/gallery";
 import { summaryOf } from "@/components/products/product-view";
 import { Freshness } from "@/components/shop-reading/freshness";
 import { Refresh } from "@/components/shop-reading/refresh";
@@ -15,7 +16,7 @@ import { usePageTour } from "@/components/tour/tour";
 import { Button } from "@/components/ui/button";
 import { HelpTip } from "@/components/ui/help-tip";
 import { Glyph, type GlyphName, Icon, type IconName } from "@/components/ui/icon";
-import { Bone, PageHead, Pane, PartHead, ProductPicture, Stopped, Sweep } from "@/components/ui/page-parts";
+import { Bone, PageHead, Pane, PartHead, Stopped, Sweep } from "@/components/ui/page-parts";
 import { SpendButton } from "@/components/ui/spend-button";
 import { useFreshProduct } from "@/hooks/useFreshProduct";
 import { useProductMetaCheck } from "@/hooks/useProductMetaCheck";
@@ -109,22 +110,12 @@ function PickOne({ snapshot }: { snapshot: Snapshot }) {
           <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={`Search ${total === 1 ? "your product" : `${total.toLocaleString("en")} products`}`} className="min-w-0 flex-1 self-stretch bg-transparent type-bl outline-none placeholder:text-slate [&::-webkit-search-cancel-button]:hidden" />
         </label>
         {shown.length ? (
-          <div role="group" aria-label="Choose a product" className="-mx-5 flex flex-1 gap-1 overflow-x-auto px-5 pb-2 md:mx-0 md:px-0 @wide/page:gap-3">
-            {shown.map((one) => {
-              const on = one === product;
-              return (
-                <button key={one.id} type="button" aria-pressed={on} onClick={() => setPicked(String(one.id))} className={cn("relative flex w-28 shrink-0 flex-col items-center gap-2.5 px-2 pb-4 pt-4 transition-colors md:w-auto md:min-w-0 md:flex-1 md:shrink md:basis-0 @wide/page:gap-4 @wide/page:px-4 @wide/page:pt-6", shown.length < 4 && "md:max-w-60 @wide/page:max-w-80", on ? "rounded-t-2xl bg-white" : "rounded-2xl hover:bg-white/60")}>
-                  <ProductPicture src={one.image_url} size={260} fluid className="aspect-square w-full max-w-65 rounded-xl bg-white object-cover" />
-                  <span className="line-clamp-2 type-ts @wide/page:type-tm">{one.name}</span>
-                  {on && <span aria-hidden="true" className="absolute inset-x-0 -bottom-1 h-[7px] rounded-[2px] bg-orange" />}
-                </button>
-              );
-            })}
-          </div>
+          <Gallery tone="mist" size="small" items={shown.map((one) => ({ id: String(one.id), name: one.name, picture: one.image_url || null }))} first={String(shown[0].id)} label="Choose a product" className="-mx-5 flex-1 bg-transparent md:-mx-7 @wide/page:-mx-10"
+            onLight={(item) => setPicked(item.id)} onOpen={(item) => { setPicked(item.id); start(); }} openWords="Check this product">{(item) => <Lit name={shortName(item.name, 80)} dark={false} />}</Gallery>
         ) : data ? <p role="status" className="py-6 type-bl">We couldn’t find a product called “{words.trim()}”.</p> : isError ? <p role="alert" className="py-6 type-bl">We couldn’t get your products just now. Please try again in a minute.</p>
           : <div role="status" aria-label="Getting your products" className="flex flex-1 gap-3">{Array.from({ length: SHOWN }, (_, i) => <Bone key={i} className="aspect-square flex-1 rounded-xl" />)}</div>}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
-          <Button type="submit" size="lg" disabled={!product} isLoading={going} className="min-w-0 max-w-full">{!going && <Icon name="gate" size={20} />}<span className="truncate">{product ? `Check ${product.name}` : "Check this product"}</span></Button>
+          <Button type="submit" size="lg" disabled={!product} isLoading={going} className="min-w-0 max-w-full">{!going && <Icon name="gate" size={20} />}Check this product</Button>
           {matches > SHOWN && <p className="type-bm text-slate">{words.trim() ? `${(matches - SHOWN).toLocaleString("en")} more match. Add a word to narrow it down.` : "Not here? Search for it by name."}</p>}
         </div>
       </form>
