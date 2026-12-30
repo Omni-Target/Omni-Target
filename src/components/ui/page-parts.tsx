@@ -126,8 +126,8 @@ export function Rule() {
 }
 
 /** Room for something still on its way. */
-export function Bone({ className }: { className?: string }) {
-  return <div aria-hidden="true" className={cn("animate-pulse rounded-md bg-fog motion-reduce:animate-none", className)} />;
+export function Bone({ className, style }: { className?: string; style?: React.CSSProperties }) {
+  return <div aria-hidden="true" style={style} className={cn("animate-pulse rounded-md bg-fog motion-reduce:animate-none", className)} />;
 }
 
 /** Shopify's CDN sends a picture in the width it is asked for: twice what is drawn, for sharp screens, and never the full original. */

@@ -103,7 +103,7 @@ export function Dialog({
               </button>
             )}
             {(title || description) && (
-              <div className="flex flex-col gap-1.5 px-6 pb-2 pr-14 pt-6 sm:px-7 sm:pt-7">
+              <div className="flex flex-col gap-1.5 px-6 pb-2 pr-14 pt-6 sm:pl-7 sm:pr-16 sm:pt-7">
                 {title && (
                   <h2
                     id={titleId}

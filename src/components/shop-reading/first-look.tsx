@@ -54,8 +54,8 @@ export function WhileYouWait() {
   return (
     <div className="arrive flex flex-col gap-1.5">
       <h2 className="mb-1 type-hm md:type-hl">Good to do while you wait</h2>
-      <GoRow href="/settings#brand-voice" icon="pencil" tone="white" title="Your brand’s voice" text="Which words to use, and which to avoid." />
-      <GoRow href="/settings#costs" icon="coins" tone="white" title="What an order costs you" text="Delivery and payment fees, so we can tell you what a sale earns." />
+      <GoRow href="/settings/voice" icon="pencil" tone="white" title="Your brand’s voice" text="Which words to use, and which to avoid." />
+      <GoRow href="/settings/costs" icon="coins" tone="white" title="What an order costs you" text="Delivery and payment fees, so we can tell you what a sale earns." />
       <p className="mt-1.5 type-bm text-slate">Or press a block to see what it does. The big wheel spins too.</p>
     </div>
   );

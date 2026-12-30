@@ -286,38 +286,3 @@ export function holdBudgetText<T extends BudgetPlanText>(budget: T, a: BriefAsse
   return { ...budget, heading: "Budget held: not ready to advertise", daily: "Held", total: "Held", duration: "Not set",
     explanation: `${blocking.map((c) => `${c.label}: ${c.evidence}`).join(" ")} No amount is shown until this is fixed. The economics are unchanged.`.trim() };
 }
-
-/**
- * What a brief says beside the event it aims for. The goal is Omnitarget's choice; whether Meta receives that event is a fact
- * about the store, and Omnitarget has never checked it with Meta. A connection, or the merchant's own word, is said as just that.
- */
-export function describeEventTracking(event: string, a: BriefAssessment | null | undefined): { label: string; text: string } {
-  const name = event === "AddToCart" ? "Add to Cart" : event === "InitiateCheckout" ? "Initiate Checkout" : event;
-  const check = `Check in Meta Events Manager that the ${name} event is active and receiving recent website events before you publish.`;
-  const tracking = event === "Purchase" && a?.status === "assessed" ? a.readiness?.checks.find((one) => one.key === "tracking") : undefined;
-  if (tracking?.status === "pass") {
-    return { label: "Purchase tracking: set up, not checked with Meta", text: `${tracking.evidence} Omnitarget has not checked that Meta receives these events. ${check}` };
-  }
-  return {
-    label: `${name} tracking: not confirmed`,
-    text: `${name} is the goal chosen for this campaign, not proof that it is being measured. ${tracking ? `${tracking.evidence} ` : ""}Until Meta receives the event, it cannot aim for it or report it. ${check}`,
-  };
-}
-
-/** Plain-text lines for the readiness and guidance sections (the clipboard brief). */
-export function assessmentTextLines(a: BriefAssessment): { readiness: string[]; targeting: string[] } {
-  const t = describeBriefAssessment(a);
-  if (!t.available) return { readiness: [t.note ?? ""], targeting: [t.note ?? ""] };
-  const readiness = [`${t.readiness!.label}. ${t.readiness!.explanation}`,
-    ...t.readiness!.checks.filter((c) => c.status !== "pass").map((c) => `${c.label} (${c.status_label}): ${c.evidence}${c.fix ? ` Fix: ${c.fix}` : ""}`)];
-  if (t.note) return { readiness, targeting: [t.note] };
-  return {
-    readiness,
-    targeting: [
-      ...(t.locations ? [`${t.locations.heading}: ${t.locations.places.join("; ") || "no single place holds enough orders"}`, t.locations.explanation] : []),
-      ...t.cross_border.map((line) => `Abroad: ${line}`),
-      ...(t.channels ? [`Channels: ${t.channels.explanation}`, ...t.channels.lines.map((l) => `  ${l}`)] : []),
-      ...(t.interests ? [`Meta interests: ${t.interests.explanation}`, ...t.interests.lines.map((l) => `  ${l}`)] : []),
-    ],
-  };
-}

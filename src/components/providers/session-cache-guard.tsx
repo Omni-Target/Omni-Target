@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { useAuth } from "@clerk/nextjs";
+import { dropAllDrafts } from "@/lib/drafts";
 import { clearStoreCache, setStoreCacheOwner } from "@/lib/store-cache";
 import { clearQueryCache } from "./query-provider";
 
@@ -26,8 +27,10 @@ export function SessionCacheGuard() {
     if (!userId) {
       clearStoreCache();
       clearQueryCache();
+      dropAllDrafts();
     } else if (previous && previous !== userId) {
       clearQueryCache();
+      dropAllDrafts();
     }
   }, [isLoaded, userId]);
 

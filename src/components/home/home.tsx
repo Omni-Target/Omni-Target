@@ -5,7 +5,7 @@ import { useUser } from "@clerk/nextjs";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { BRIEFS_QUERY_KEY, type BriefListItem, fetchBriefHistory } from "@/components/campaigns/brief-history";
+import { BRIEFS_QUERY_KEY, type BriefListItem, fetchBriefHistory } from "@/components/briefs/list-query";
 import { PageContainer } from "@/components/layout/page-container";
 import type { Landed } from "@/components/shop-reading/engine";
 import { DRAWN, type Drawn } from "@/components/shop-reading/engine-math";
@@ -14,22 +14,24 @@ import { EnginePage } from "@/components/shop-reading/engine-page";
 import { FirstLook, GIVE_PERMISSION, Give, SAID, useNow } from "@/components/shop-reading/first-look";
 import { FIRST_JOBS, HOME_JOBS } from "@/components/shop-reading/jobs";
 import { recall, remember } from "@/components/shop-reading/memory";
+import { Refresh } from "@/components/shop-reading/refresh";
+import { ShopStopped } from "@/components/shop-reading/shop-stopped";
 import { firstProblem, lineAbout, partsOut, type Problem, sayPartsIn, sinceWords } from "@/components/shop-reading/words";
 import { usePageTour } from "@/components/tour/tour";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { Bone, GoRow, linkClass, Notice, PageHead, Pane, PartHead, ProductPicture, Rule, ShareRows, Stopped, TextLink } from "@/components/ui/page-parts";
+import { Bone, GoRow, linkClass, Notice, PageHead, Pane, PartHead, ProductPicture, Rule, ShareRows, TextLink } from "@/components/ui/page-parts";
 import { SpendButton } from "@/components/ui/spend-button";
 import { useToast } from "@/components/ui/toast";
-import { useMounted } from "@/components/ui/use-mounted";
-import { type StoreDataResponse, useForceSyncStoreData, useStoreData } from "@/hooks/useStoreData";
-import { ReadAgainError, useReadAgain, useStoreImport } from "@/hooks/useStoreImport";
+import { useShop } from "@/hooks/useShop";
+import type { StoreDataResponse } from "@/hooks/useStoreData";
+import { ReadAgainError, useReadAgain, type useStoreImport } from "@/hooks/useStoreImport";
 import { handOver } from "@/lib/campaign-draft";
 import { productHref } from "@/lib/product-link";
 import { BLOCKS, type ShopReading } from "@/modules/ingestion/reading";
 import { Arriving, GoodToDo, ProductsIn, StartABrief } from "./arriving";
 import { AverageFigure, ProductsFigure, ReturningFigure } from "./figures";
-import { type HomeModel, homeModel, homeState, type HomeState, type Snapshot } from "./home-view";
+import { type HomeModel, homeModel, type HomeState, type Snapshot } from "./home-view";
 import { Shelf } from "./shelf";
 
 /** How long the drawing takes to turn into the page (Claude Design, file 02 H12). */
@@ -38,19 +40,14 @@ const ENGINE: ReadonlySet<HomeState> = new Set(["wait", "first-look"]);
 
 /** Store Intelligence: the first page after signing in. What it shows is decided in home-view.ts. */
 export function Home({ userId }: { userId: string }) {
-  const mounted = useMounted(); // the figures kept in this browser are not known to the server
-  const store = useStoreData();
-  const follow = useStoreImport();
-  const { status, reading } = follow;
-  const data = mounted ? store.data : undefined;
-  const state = homeState({ store: data, storeFailed: store.isError && !store.data, status, statusFailed: follow.outOfSight && !status });
-  const snapshot = (data?.connected ? data.data ?? null : null) as Snapshot | null;
+  const { store, follow, data, state, snapshot } = useShop();
+  const { reading } = follow;
   const tracking = useTracking(state === "home");
   const model = React.useMemo(() => (snapshot ? homeModel(snapshot, { trackingConfirmed: tracking }) : null), [snapshot, tracking]);
   const [watching, setWatching] = React.useState(false);
   const shopName = (useUser().user?.publicMetadata as { storeName?: string } | undefined)?.storeName ?? null; // known from connecting, before anything is read
 
-  const engine = !mounted || ENGINE.has(state);
+  const engine = ENGINE.has(state);
   const { landing, shown } = useLanding(engine, state, model);
   usePageTour("home", state === "home" && !landing && Boolean(model?.shelf));
 
@@ -67,22 +64,7 @@ export function Home({ userId }: { userId: string }) {
       case "arriving": return <Arriving products={snapshot!.products} total={model!.products.total} currency={snapshot!.store.currency} reading={reading!} outOfSight={follow.outOfSight} onWatch={() => setWatching(true)} />;
       case "partial": return <PartialHome snapshot={snapshot!} model={model!} reading={reading} />;
       case "not-read": return <NotRead reading={reading!} />;
-      case "no-products": return <Stopped icon="package" title="There are no products in your shop yet" text="Add one in Shopify and refresh this page. Then you can write an ad for it."><Refresh big /></Stopped>;
-      case "reconnect": return (
-        <Stopped icon="plug" title="Shopify needs you to sign in again" text="The connection has ended, so we can’t read your new orders. Your briefs and settings are safe." after="When you reconnect, we’ll ask Shopify for the same read access as before.">
-          <Button size="lg" asChild><a href={GIVE_PERMISSION}><Icon name="plug" size={20} />Reconnect the shop</a></Button><SavedBriefs />
-        </Stopped>
-      );
-      case "no-shop": return (
-        <Stopped icon="store" title="Connect your shop to see your numbers" text="We read your products and orders from Shopify, and work out which product to advertise first.">
-          <Button size="lg" asChild><Link href="/onboarding/connect-shopify?from=dashboard"><Icon name="store" size={20} />Connect your shop</Link></Button><SavedBriefs />
-        </Stopped>
-      );
-      default: return (
-        <Stopped icon="refresh" title="We couldn’t load your numbers" text="The problem is on our side. Your shop is still connected and nothing was lost.">
-          <Button size="lg" isLoading={store.isFetching} onClick={() => { void store.refetch(); void follow.refetch(); }}>{!store.isFetching && <Icon name="refresh" size={20} />}Try again</Button><SavedBriefs />
-        </Stopped>
-      );
+      default: return <ShopStopped state={state} shop={{ store, follow }} what="numbers" />;
     }
   };
   return <PageContainer>{page()}</PageContainer>;
@@ -134,20 +116,6 @@ function GettingReady({ landing }: { landing: readonly Landed[] | null }) {
       idle={<div className="flex flex-col gap-1.5"><h2 className="type-hm md:type-hl">Five small jobs, one machine</h2><p className="type-bl text-slate">Press a block to see what it does. The big wheel spins too.</p></div>}
       say={(i) => `${HOME_JOBS[i].name}. What this is`} status={{ tone: "calm", text: "This usually takes a moment. You can leave this page, and your numbers will be here when you come back." }} />
   );
-}
-
-const SavedBriefs = () => <Button size="lg" variant="secondary" asChild><Link href="/briefs">Open saved briefs</Link></Button>;
-
-function Refresh({ big, busy = false }: { big?: boolean; busy?: boolean }) {
-  const sync = useForceSyncStoreData();
-  const { toast } = useToast();
-  const [asking, setAsking] = React.useState(false);
-  const refresh = () => {
-    setAsking(true);
-    sync().catch(() => toast({ variant: "danger", title: "We couldn’t refresh your numbers", description: "The ones you see are still the last we worked out. Please try again in a minute." })).finally(() => setAsking(false));
-  };
-  const going = asking || busy;
-  return <Button variant="secondary" size={big ? "lg" : "md"} disabled={going} onClick={refresh}><Icon name="refresh" size={big ? 20 : 18} className={going ? "animate-spin motion-reduce:animate-none" : undefined} />{going ? "Refreshing" : "Refresh"}</Button>;
 }
 
 /** "Read it again": only what is missing. */
@@ -287,16 +255,17 @@ function LatestBriefs() {
   );
 }
 
-function Updated({ data, going, failed }: { data: StoreDataResponse; going: boolean; failed: boolean }) {
+/** How old the numbers are. `quiet`: a reading is open and nobody has heard from it, so it is not said to be going, and the merchant may ask again. */
+export function Updated({ data, going, quiet = false, failed }: { data: StoreDataResponse; going: boolean; quiet?: boolean; failed: boolean }) {
   const now = useNow();
   const since = sinceWords(data.snapshotAt, now), busy = Boolean(data.refreshing);
   return (
     <div className="flex items-center gap-3">
       <p className="flex flex-col md:items-end">
-        {busy || going ? <><span className="type-tm">{going ? "Reading your shop again" : "Working out new numbers"}</span>{since && <span className="type-bs text-slate">These numbers are from {since}</span>}</>
+        {busy || going ? <><span className="type-tm">{going ? (quiet ? "We can’t see if the reading is still going" : "Reading your shop again") : "Working out new numbers"}</span>{since && <span className="type-bs text-slate">These numbers are from {since}</span>}</>
           : <span className="type-bm text-slate">{since ? `Updated ${since}` : "We don’t know when these numbers were updated"}{failed && ". We couldn’t check for newer ones"}</span>}
       </p>
-      <Refresh busy={busy} />
+      <Refresh busy={busy && !(going && quiet)} />
     </div>
   );
 }
@@ -319,7 +288,7 @@ function Welcome({ userId, follow, model }: { userId: string; follow: ReturnType
 function FullHome({ userId, data, model, snapshot, follow, refreshFailed }: { userId: string; data: StoreDataResponse; model: HomeModel; snapshot: Snapshot; follow: ReturnType<typeof useStoreImport>; refreshFailed: boolean }) {
   const { story, shelf, orders } = model, currency = snapshot.store.currency;
   const reading = follow.reading, blocked = reading ? BLOCKS.some((block) => reading.blocks[block] === "needs_permission") : false;
-  const updated = <Updated data={data} going={follow.going && reading?.phase !== "ended"} failed={refreshFailed} />;
+  const updated = <Updated data={data} going={follow.going && reading?.phase !== "ended"} quiet={reading?.phase === "quiet"} failed={refreshFailed} />;
   const why = reading?.blocks.customers === "withheld" ? "Shopify doesn’t tell us who your customers are, so we can’t count who came back." : undefined;
   return (
     <div className="flex animate-[fade-in_.35s_both] flex-col gap-7 md:gap-8">

@@ -12,16 +12,13 @@ import type {
 } from "@/lib/brief-pdf-types";
 import { getAdvantagePlusGuidance } from "@/lib/advantage-plus";
 import { getInternationalStrategies } from "@/lib/market-geography";
-import { offerValidityText } from "@/lib/offer-validity";
-import { OMISSIONS_HEADING } from "@/lib/brief-omissions";
-import { META_CHECKS_HEADING } from "@/lib/meta-confirmation";
-import { computeBudgetPlan, describeBudgetPlan, type BudgetPlan } from "@/lib/budget-plan";
-import { describeBriefEconomics, type BriefEconomics } from "@/lib/brief-economics";
-import { assessmentTextLines, describeEventTracking, holdBudgetText, type BriefAssessment } from "@/lib/brief-assessment";
+import { computeBudgetPlan, type BudgetPlan } from "@/lib/budget-plan";
+import type { BriefEconomics } from "@/lib/brief-economics";
+import type { BriefAssessment } from "@/lib/brief-assessment";
 
 /**
  * The merchant's maximum test budget for this brief (S0.6). Same inputs →
- * same plan on every surface (brief view, PDF, plain text, server save).
+ * same plan on every surface (the page, the PDF, the copied text, server save).
  */
 export function budgetPlanFor(input: {
   aiInsights: AiInsights | null;
@@ -35,39 +32,6 @@ export function budgetPlanFor(input: {
     maxTotalBudget: input.maxTestBudget ?? null,
     durationDays: input.selectedDuration,
   });
-}
-
-/**
- * Plain-text budget lines (same labels as the PDF budget card): the engine's recorded economics when present. Phase 5: a
- * product that is not ready to advertise has its amounts held.
- */
-export function budgetPlanTextLines(plan: BudgetPlan, economics?: BriefEconomics | null, assessment?: BriefAssessment | null): string[] {
-  if (economics) {
-    const e = holdBudgetText(describeBriefEconomics(economics), assessment);
-    const r = e.recommendation;
-    return [
-      ...(e.warning ? [`${e.warning.title.toUpperCase()}. ${e.warning.text}`] : []),
-      ...(r ? [r.label, `Why you see this: ${r.why}`] : []),
-      `Verdict: ${e.verdict_label}`,
-      ...e.figures.map(([label, value]) => `${label}: ${value}`),
-      e.heading,
-      `Daily budget: ${e.daily}`,
-      `Test budget: ${e.total}`,
-      `Test length: ${e.duration}`,
-      ...e.reasons.map((reason) => `Why: ${reason}`),
-      e.explanation,
-      ...(r ? [...r.based_on.map((line) => `Based on: ${line}`), ...r.not_established.map((line) => `Does not tell you: ${line}`), ...r.improves.map((line) => `Would improve it: ${line}`)] : []),
-    ];
-  }
-  const text = holdBudgetText(describeBudgetPlan(plan), assessment);
-  return [
-    text.heading,
-    `Daily cap: ${text.daily}`,
-    `Maximum total spend: ${text.total}`,
-    `Test length: ${text.duration}`,
-    "Ad sets: 1 (your primary domestic market)",
-    text.explanation,
-  ];
 }
 
 export interface BuildBriefPdfPayloadParams {
@@ -109,19 +73,6 @@ function usableCreativeHooks(aiInsights: AiInsights | null | undefined): Creativ
     hook.on_screen_text === "Style it your way."
   )) return [];
   return hooks;
-}
-
-/** Keeps the approved test-spend envelope constant when the founder changes
- * the test duration in the brief UI. */
-export function rescaleDailyBudgetForDuration(
-  daily: number | undefined,
-  sourceDuration: number | undefined,
-  selectedDuration: number,
-): number | undefined {
-  if (!daily || daily <= 0) return daily;
-  const source = sourceDuration && sourceDuration > 0 ? sourceDuration : 14;
-  const selected = selectedDuration > 0 ? selectedDuration : source;
-  return Math.max(1, Math.round((daily * source) / selected));
 }
 
 /**
@@ -458,187 +409,4 @@ export function buildBriefPdfPayload({
     gatewayInsight: gatewayInsight ?? undefined,
     isNewLaunch,
   };
-}
-
-export interface BuildBriefTextParams {
-  generatedCopy: GeneratedCopy;
-  selectedCta: string;
-  aiInsights: AiInsights | null;
-  storeInsights: StoreInsights | null;
-  goal: string;
-  selectedStrategyIndex: number;
-  selectedIntlStrategyIndex?: number;
-  selectedDuration: number;
-  selectedIntlDuration?: number;
-  gatewayInsight?: BriefPDFParams["gatewayInsight"] | null;
-  /** S0.6: the merchant's maximum total test budget (null = not set). */
-  maxTestBudget?: number | null;
-  /** Phase 4: the engine's recorded economics for the brief's product. */
-  economics?: BriefEconomics | null;
-  /** Phase 5: the product's recorded assessment; locations and interests come only from it. */
-  assessment?: BriefAssessment | null;
-  /** Phase 6, task 6: when the earliest offer the copy states ends. */
-  offerValidUntil?: string | null;
-  /** Phase 6, task 6: what the ad leaves out and why (lib/brief-omissions.ts). */
-  leftOut?: readonly string[];
-  /** The points of Meta's rules that no computer checked, and that the merchant confirmed them (lib/meta-confirmation.ts). */
-  metaChecks?: readonly string[];
-}
-
-/** Builds the plain-text campaign brief copied to the clipboard. Pure. */
-export function buildBriefText({
-  generatedCopy,
-  selectedCta,
-  aiInsights,
-  storeInsights,
-  selectedDuration,
-  gatewayInsight,
-  maxTestBudget,
-  economics,
-  assessment,
-  offerValidUntil,
-  leftOut = [],
-  metaChecks = [],
-}: BuildBriefTextParams): string {
-  const monthlyOrders =
-    storeInsights?.orders?.orders_last_30_days ?? 0;
-  const autoGuidance = getAdvantagePlusGuidance(monthlyOrders, storeInsights?.prespend?.analytics?.recent_funnel);
-  const guidance = {
-    campaign_type: autoGuidance.campaign_type,
-    optimization_event: autoGuidance.optimization_event,
-    optimization_reasoning: autoGuidance.default_reasoning,
-    event_evidence: autoGuidance.event_evidence,
-    seed_audience_suggestions: aiInsights?.advantage_plus_guidance?.seed_audience_suggestions ?? {
-      age_min: aiInsights?.targeting?.age_min ?? 25,
-      age_max: aiInsights?.targeting?.age_max ?? 44,
-      gender: (aiInsights?.targeting?.gender as "All" | "Men" | "Women") || "All",
-      demographic_justification: "Broad demographic exploration for Advantage+.",
-      seed_interests: aiInsights?.targeting?.interests ?? [],
-    },
-  };
-
-  const hooks = usableCreativeHooks(aiInsights);
-  const assessed = assessment ? assessmentTextLines(assessment) : null;
-  const offerValidity = offerValidityText(offerValidUntil);
-
-  const hooksSection =
-    hooks.length > 0
-      ? [
-          "── CREATIVE HOOKS (ADVANTAGE+) ──",
-          ...hooks.flatMap((h, i) => [
-            `Hook ${i + 1} [${h.angle}]:`,
-            `  Visual Cue: ${h.visual_cue}`,
-            `  On-Screen Text: "${h.on_screen_text}"`,
-            `  Opening Hook: "${h.primary_text_hook}"`,
-            "",
-          ]),
-        ]
-      : [];
-
-  const isGateway = gatewayInsight?.currentProductClassification === "Gateway";
-  const productDecision = gatewayInsight?.productDecision;
-  const tracking = describeEventTracking(guidance.optimization_event, assessment);
-
-  const productRoleSection = productDecision
-    ? (() => {
-        const roleLabel =
-          productDecision.role === "Gateway"
-            ? "Gateway Product"
-            : productDecision.role === "Consideration"
-              ? "Repeat Favorite"
-              : productDecision.role === "Hybrid"
-                ? "Proven Seller"
-                : productDecision.role;
-
-        const roleExplanation =
-          productDecision.role === "Gateway"
-            ? `${productDecision.first_order_count} of ${productDecision.identified_first_orders} identified first orders contained this product, compared with ${productDecision.later_order_count} of ${productDecision.identified_later_orders} later orders.`
-            : productDecision.role === "Consideration"
-              ? `Customers frequently pick this in later orders (${productDecision.later_order_count} repeat orders)—ideal for retargeting.`
-              : productDecision.role === "Hybrid"
-                ? `Popular with both first-time (${productDecision.first_order_count}) and returning customers (${productDecision.later_order_count}).`
-                : productDecision.role_reason;
-
-        const readinessLabel =
-          productDecision.test_readiness === "planning_candidate"
-            ? "Planning candidate (review fees and fulfillment before setting budget)"
-            : productDecision.test_readiness === "review"
-              ? `Review before spend: ${productDecision.readiness_reasons.join(" ")}`
-              : "Out of stock (Restock before launching ads)";
-
-        const followUpLabel =
-          productDecision.follow_up_60d.repeat_rate === null
-            ? "Recent customer cohort maturing (60-day window in progress)"
-            : `${productDecision.follow_up_60d.buyers_with_another_order} of ${productDecision.follow_up_60d.eligible_first_order_buyers} buyers (${Math.round(productDecision.follow_up_60d.repeat_rate * 100)}%) returned to order again within 60 days.`;
-
-        const vipRatio = productDecision.high_value_entry
-          ? Math.round((productDecision.high_value_entry.high_value_first_buyers_with_product / productDecision.high_value_entry.high_value_buyers) * 100)
-          : 0;
-        const overallRatio = productDecision.high_value_entry
-          ? Math.round((productDecision.high_value_entry.all_first_buyers_with_product / productDecision.high_value_entry.eligible_first_buyers) * 100)
-          : 0;
-
-        return [
-          `PRODUCT ROLE: ${roleLabel} — ${roleExplanation}`,
-          `TEST READINESS: ${readinessLabel}`,
-          `60-DAY BUYER FOLLOW-UP: ${followUpLabel}`,
-          ...(productDecision.high_value_entry ? [`VIP CUSTOMER MAGNET: ${productDecision.high_value_entry.high_value_first_buyers_with_product} of top ${productDecision.high_value_entry.high_value_buyers} spenders (${vipRatio}%) started with this product (vs ${overallRatio}% of shoppers overall). When customers buy this first, they tend to stick around and spend the most.`] : []),
-          ...(productDecision.return_evidence?.processed_return_rate != null ? [`RETURN EVIDENCE: ${productDecision.return_evidence.processed_return_units} of ${productDecision.return_evidence.eligible_units} orders returned (${Math.round(productDecision.return_evidence.processed_return_rate * 100)}%).${(productDecision.return_evidence.refunded_units ?? 0) > 0 ? ` ${productDecision.return_evidence.refunded_units} refunded separately.` : ""}${productDecision.return_evidence.processed_return_units === 0 ? " Safe to test without return risk." : ""}`] : ["RETURN EVIDENCE: Unavailable or insufficient eligible units."]),
-          "",
-        ];
-      })()
-    : isGateway
-      ? [
-          "PRODUCT ROLE: Gateway Product — Top choice for winning first-time customer orders",
-          "",
-        ]
-      : [];
-
-  return [
-    "═══ META ADVANTAGE+ CAMPAIGN BRIEF ═══",
-    "",
-    ...productRoleSection,
-    "HEADLINE:",
-    generatedCopy.headline,
-    "",
-    "PRIMARY TEXT:",
-    generatedCopy.primaryText,
-    "",
-    ...(generatedCopy.description ? ["DESCRIPTION:", generatedCopy.description, ""] : []),
-    "CTA: " + (selectedCta || generatedCopy.cta),
-    "",
-    ...(offerValidity ? [offerValidity, ""] : []),
-    ...(leftOut.length ? [`${OMISSIONS_HEADING.toUpperCase()}:`, ...leftOut.map((line) => `- ${line}`), ""] : []),
-    ...(metaChecks.length ? [`${META_CHECKS_HEADING.toUpperCase()}:`, ...metaChecks.map((line) => `- ${line}`), ""] : []),
-    ...hooksSection,
-    "── TARGET AUDIENCE & CAMPAIGN SETTINGS ──",
-    `Campaign Type: ${guidance.campaign_type}`,
-    `Optimization Event: ${guidance.optimization_event}`,
-    `Optimization Strategy: ${guidance.optimization_reasoning}`,
-    `${tracking.label}. ${tracking.text}`,
-    `AI-Suggested Age (not customer data): ${guidance.seed_audience_suggestions?.age_min ?? 25} — ${guidance.seed_audience_suggestions?.age_max ?? 44}`,
-    `AI-Suggested Gender (not customer data): ${guidance.seed_audience_suggestions?.gender ?? "All"}`,
-    // Phase 5: a brief with a recorded assessment shows only its located buyers, channels and Meta-confirmed interests.
-    // Briefs saved before it keep the AI's suggestions they stored.
-    ...(assessed
-      ? assessed.targeting
-      : [`Suggested Interests (AI Starting Hints): ${(guidance.seed_audience_suggestions?.seed_interests ?? []).join(", ") || "None suggested"}`,
-        aiInsights?.targeting?.locations && aiInsights.targeting.locations.length > 0
-          ? `Locations: ${aiInsights.targeting.locations.map((l) => l.name || l.city || "").filter(Boolean).join(", ") || "Set manually in Meta Ads Manager"}`
-          : "Locations: Set manually in Meta Ads Manager"]),
-    "",
-    ...(assessed ? ["── READY TO ADVERTISE? ──", ...assessed.readiness, ""] : []),
-    "── BUDGET ──",
-    // S0.6: the merchant's own maximum test budget is the only budget shown;
-    // wording comes from describeBudgetPlan() so it matches the brief and PDF.
-    ...budgetPlanTextLines(budgetPlanFor({ aiInsights, storeInsights, maxTestBudget, selectedDuration }), economics, assessment),
-    "",
-    "── TIMING ──",
-    storeInsights?.orders?.peak_days &&
-    storeInsights.orders.peak_days.length > 0
-      ? `Best days: ${storeInsights.orders.peak_days.join(", ")}`
-      : "No timing data yet",
-    "",
-    "Generated by Omni Target",
-  ].join("\n");
 }

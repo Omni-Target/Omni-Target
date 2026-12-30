@@ -123,14 +123,14 @@ export function homeModel(snapshot: Snapshot, options: { trackingConfirmed: bool
     best: gateway ? { product: gateway.product, count: firstBuyers(gateway.product), most: firstBuyers(gateway.product) >= tallest && tallest > 0, check: gateway.readiness !== "planning_candidate" } : null,
     products: { known: parts.products, total, looked: products.length, soldOut, inStock: soldOut === null ? null : products.length - soldOut },
     average: parts.orders && count && orders.average_order_value ? {
-      value: orders.average_order_value, orders30, few: (orders30 || count) < 10,
+      value: orders.average_order_value, orders30, few: orders30 < 10, // with none in 30 days the server uses its latest ones, and does not say how many
       prices: [...new Set(products.map((product) => product.price).filter((price) => price > 0))].sort((a, b) => a - b),
     } : null,
     returning: customers.total_count && customers.returning_count !== null ? {
       rate: customers.returning_count / customers.total_count, came: customers.returning_count, buyers: customers.total_count, days: orders.median_days_to_second_order ?? null,
     } : null,
     todos: [
-      ...(options.trackingConfirmed === false ? [{ key: "tracking" as const, title: "We can’t tell if Meta is counting your sales", text: "If it isn’t, your ads can’t aim for purchases or report them.", action: "Set it", href: "/settings#costs" }] : []),
+      ...(options.trackingConfirmed === false ? [{ key: "tracking" as const, title: "We can’t tell if Meta is counting your sales", text: "If it isn’t, your ads can’t aim for purchases or report them.", action: "Set it", href: "/settings/costs" }] : []),
       ...(parts.products && costless ? [{ key: "costs" as const, title: `${many(costless, "product has", "products have")} no cost`, text: "Add it in Shopify and we can tell you what a sale earns.", action: "Show them", href: "/products?show=no-cost" }] : []),
       ...(soldOut ? [{ key: "sold-out" as const, title: `${many(soldOut, "product is", "products are")} sold out`, text: "An ad would send people to a page they can’t buy from.", action: "Show them", href: "/products?show=sold-out" }] : []),
     ],

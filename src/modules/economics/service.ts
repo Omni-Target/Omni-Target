@@ -48,6 +48,38 @@ export async function readEconomics(params: { shopKey: number; productIds: reado
   return { asOf, policy, stored, evidence, campaigns, market };
 }
 
+/** Runs the engine over what was read. It reads and writes nothing itself. */
+function economicsOf({ asOf, policy, stored, evidence, campaigns: rawCampaigns, market }: EconomicsReads,
+  question: { testDays?: number; targetMarketServiced?: boolean | null; targetCountry?: string | null } = {}): { result: EconomicsRunResult; campaigns: TrackedCampaign[] } {
+  if (!evidence.products.length) throw new Error("runAndRecordEconomics: none of the products exist");
+  if (!evidence.currency) throw new Error("runAndRecordEconomics: the shop's currency is not known");
+  const campaigns = normaliseCampaigns(rawCampaigns);
+  const marketContext = question.targetMarketServiced == null ? market : null;
+  const resolve = (productId: number) => resolveMerchantInputs(stored, productId, { now: asOf, staleDays: policy.settings.merchant_inputs_stale_days });
+  const result = runEconomics({
+    evidence,
+    products: evidence.products.map((product) => ({ product, inputs: resolve(product.product_id),
+      variantInputs: resolveVariantInputs(stored, product.product_id, { now: asOf, staleDays: policy.settings.merchant_inputs_stale_days }),
+      acquisition: acquisitionFromCampaigns(campaigns, product.product_id, evidence.currency as string, asOf.toISOString(), policy.settings),
+      targetMarketServiced: question.targetMarketServiced ?? null,
+      // Phase 5: can the product be sold and delivered to the target country? Not known when the context is missing.
+      ...(marketContext ? { market: assessServiceability(marketContext, { requires_shipping: requiresShipping(product) }, question.targetCountry) } : {}) })),
+    policy: policy.settings,
+    commitments: commitmentsFromCampaigns(campaigns, evidence.currency, policy.settings),
+    monthlyLimit: resolve(0).ad_monthly_limit.value,
+    testDays: question.testDays,
+  });
+  return { result, campaigns };
+}
+
+/** What a brief about this product would be told about its money now, for a page to show (Phase 7). Nothing is recorded. */
+export async function productEconomicsNow(params: { shopKey: number; productId: number; asOf: Date }): Promise<ProductRecommendation> {
+  const { result } = economicsOf(await readEconomics({ shopKey: params.shopKey, productIds: [params.productId], asOf: params.asOf }));
+  const found = result.recommendations.find((r) => r.product_id === params.productId);
+  if (!found) throw new Error("productEconomicsNow: none of the products exist");
+  return found.output;
+}
+
 /**
  * Runs the economics engine for a shop's products and records the run (Phase 4, tasks 6–7). Everything is read
  * from the database: the active policy, the merchant's inputs, the evidence, and tracked campaigns (their
@@ -68,26 +100,8 @@ export async function runAndRecordEconomics(params: {
 }): Promise<{ runId: string; policyVersion: number; result: EconomicsRunResult; asOf: Date }> {
   const ids = productIdsOf(params.productIds);
   if (!ids.length) throw new Error("runAndRecordEconomics: no products");
-  const { asOf, policy, stored, evidence, campaigns: rawCampaigns, market } = await (params.reads
-    ?? readEconomics({ shopKey: params.shopKey, productIds: ids, asOf: params.asOf ?? new Date() }));
-  if (!evidence.products.length) throw new Error("runAndRecordEconomics: none of the products exist");
-  if (!evidence.currency) throw new Error("runAndRecordEconomics: the shop's currency is not known");
-  const campaigns = normaliseCampaigns(rawCampaigns);
-  const marketContext = params.targetMarketServiced == null ? market : null;
-  const resolve = (productId: number) => resolveMerchantInputs(stored, productId, { now: asOf, staleDays: policy.settings.merchant_inputs_stale_days });
-  const result = runEconomics({
-    evidence,
-    products: evidence.products.map((product) => ({ product, inputs: resolve(product.product_id),
-      variantInputs: resolveVariantInputs(stored, product.product_id, { now: asOf, staleDays: policy.settings.merchant_inputs_stale_days }),
-      acquisition: acquisitionFromCampaigns(campaigns, product.product_id, evidence.currency as string, asOf.toISOString(), policy.settings),
-      targetMarketServiced: params.targetMarketServiced ?? null,
-      // Phase 5: can the product be sold and delivered to the target country? Not known when the context is missing.
-      ...(marketContext ? { market: assessServiceability(marketContext, { requires_shipping: requiresShipping(product) }, params.targetCountry) } : {}) })),
-    policy: policy.settings,
-    commitments: commitmentsFromCampaigns(campaigns, evidence.currency, policy.settings),
-    monthlyLimit: resolve(0).ad_monthly_limit.value,
-    testDays: params.testDays,
-  });
+  const reads = await (params.reads ?? readEconomics({ shopKey: params.shopKey, productIds: ids, asOf: params.asOf ?? new Date() }));
+  const { asOf, policy } = reads, { result, campaigns } = economicsOf(reads, params);
   // A brief shows one product's budget: its type is decided here, and recorded with the run.
   if (params.trigger === "brief") {
     for (const recorded of result.recommendations) {

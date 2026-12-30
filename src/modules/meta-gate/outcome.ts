@@ -210,7 +210,7 @@ export const pictureLines = (warnings: readonly string[]): string[] =>
 
 // ---------------------------------------------------------------------------------------------------------- outcomes
 
-const EMPTY = { rules: [], required: [], conditions: [], unchecked: [], pictures: [], questions: [], answers: [], evidence_package_sha256: null } satisfies Partial<MetaEligibility>;
+const EMPTY = { detail: null, rules: [], required: [], conditions: [], unchecked: [], pictures: [], questions: [], answers: [], evidence_package_sha256: null } satisfies Partial<MetaEligibility>;
 type Told = Partial<MetaEligibility> & Pick<MetaEligibility, "outcome" | "title" | "message" | "next">;
 const tell = (told: Told): MetaEligibility => ({ ...EMPTY, ...told });
 
@@ -256,10 +256,10 @@ function unclear(product: AssessedProduct, words: RulesetWords, base: Partial<Me
   if (found.length > 0) {
     const says = `The listing says ${list(found.map((word) => `“${word}”`))}, which points to Meta's rules on ${subjects}`;
     return answered
-      ? tell({ ...base, outcome: "unclear", rules: shown, title: "Your answer and the listing don't match",
+      ? tell({ ...base, outcome: "unclear", detail: "word_in_listing", rules: shown, title: "Your answer and the listing don't match",
         message: `${says}, but your answer says otherwise. ${NOT_PROHIBITED} ${NOTHING_USED}`,
         next: "If the listing is misleading, change it in Shopify, sync your store and try again. If your answer was wrong, correct it below." })
-      : tell({ ...base, outcome: "unclear", rules: shown, title: "A word in the listing needs a look", message: `${says}. ${NOT_PROHIBITED} ${NOTHING_USED}`,
+      : tell({ ...base, outcome: "unclear", detail: "word_in_listing", rules: shown, title: "A word in the listing needs a look", message: `${says}. ${NOT_PROHIBITED} ${NOTHING_USED}`,
         next: "If the word is misleading, change the listing in Shopify, sync your store and try again. If it is right, we can't write a Meta brief for this product." });
   }
   return tell({ ...base, outcome: "unclear", rules: shown, title: "Meta's rule isn't clear for this product",
@@ -330,9 +330,9 @@ function marketOutcome(reason: string, constraints: readonly PolicyConstraint[],
       message: `${note ?? `Meta doesn't allow ads for this product in ${placeName(target)}, your store's country.`} ${NOTHING_USED}`, next: "Choose another product." });
   }
   if (reason === "permitted_geography_unknown") {
-    return tell({ ...base, conditions: conditionLines(constraints), outcome: "market_not_allowed", title: "We don't know your store's country",
+    return tell({ ...base, conditions: conditionLines(constraints), outcome: "market_not_allowed", detail: "country_unknown", title: "We don't know your store's country",
       message: `Meta doesn't allow ads for this product in some countries, and we couldn't read which one your store is in. ${NOTHING_USED}`, next: "Check your store's address in Shopify, sync your store and try again." });
   }
-  return tell({ ...base, outcome: "market_not_allowed", title: "We can't keep to Meta's conditions for this product",
+  return tell({ ...base, outcome: "market_not_allowed", detail: "conditions_unsupported", title: "We can't keep to Meta's conditions for this product",
     message: `Meta allows this product only with conditions that we can't apply yet. ${NOT_PROHIBITED} ${NOTHING_USED}`, next: "Choose another product." });
 }

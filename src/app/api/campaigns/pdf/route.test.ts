@@ -84,7 +84,7 @@ describe("POST /api/campaigns/pdf (SEC-06)", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("text/html; charset=utf-8");
     expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(m.buildBriefHTML).toHaveBeenCalledWith(expect.objectContaining({ brandName: "Acme" }), { embed: true });
+    expect(m.buildBriefHTML).toHaveBeenCalledWith(expect.objectContaining({ brandName: "Acme" }));
   });
 
   it("does not leak internal error details", async () => {
@@ -114,6 +114,13 @@ describe("the ad in the export is the saved one, and only once its photo questio
     expect(m.getBriefVersion).toHaveBeenCalledWith(TENANT, CAMPAIGN, VERSION);
     expect(rendered()).toMatchObject({ brandName: "Acme", offerValidUntil: "2027-01-31T00:00:00.000Z", creative_hooks: [{ on_screen_text: "saved hook" }],
       copy: { headline: "saved headline", primaryText: "The saved text. More of it.", description: "saved description", cta: "Shop Now", copywriterNote: null } });
+  });
+
+  it("takes the ad's picture and the answer about Meta's rules from the saved brief, whatever the browser sends", async () => {
+    m.getBriefVersion.mockResolvedValue(version([], { policy: { decision: "allow_with_constraints", assessed_at: "2026-12-27T10:00:00.000Z" } }));
+    await send({ policy: { decision: "allow", assessed_at: null }, adPicture: "https://elsewhere.example/x.jpg" });
+    expect(rendered().policy).toEqual({ decision: "allow_with_constraints", assessed_at: "2026-12-27T10:00:00.000Z" });
+    expect(rendered().adPicture).not.toBe("https://elsewhere.example/x.jpg");
   });
 
   it("adds no hooks that the page does not show", async () => {

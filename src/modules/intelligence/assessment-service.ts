@@ -27,7 +27,7 @@ import { visitProductPage } from "./storefront";
 const log = createLogger({ module: "product-assessment" });
 
 /** What Omnitarget can see of the shop's purchase tracking: its own Meta connection and pixel. Unknown when unreadable. */
-async function metaTracking(reading: Promise<repo.MetaShopAccess>): Promise<AssessmentInputs["readiness"]["tracking"]> {
+export async function metaTracking(reading: Promise<repo.MetaShopAccess>): Promise<AssessmentInputs["readiness"]["tracking"]> {
   try {
     const access = await reading;
     return { meta_connected: access !== null, pixel_set: Boolean(access?.pixelId) };

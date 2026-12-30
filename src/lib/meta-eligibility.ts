@@ -54,8 +54,15 @@ export interface MetaQuestion {
   fact_fingerprint: string;
 }
 
+/**
+ * What tells apart outcomes that share a name: a word in the listing points to a rule (unclear); the shop's country could not be read, or
+ * Meta's conditions are ones we cannot apply (market_not_allowed). Null: the outcome says it all.
+ */
+export type MetaDetail = "word_in_listing" | "country_unknown" | "conditions_unsupported";
+
 export interface MetaEligibility {
   outcome: MetaOutcome;
+  detail: MetaDetail | null;
   title: string;
   message: string;
   /** What the merchant can do now. Null only when the brief can be written. */

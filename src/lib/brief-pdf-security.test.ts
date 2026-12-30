@@ -101,8 +101,8 @@ describe("PDF payload schema (SEC-06)", () => {
 });
 
 describe("brief HTML output (SEC-06 sink hardening)", () => {
-  it("embeds a strict CSP and no script at all in the preview/PDF variant", async () => {
-    const html = await buildBriefHTML(realPayload(), { embed: true });
+  it("embeds a strict CSP, no script and no inline handler", async () => {
+    const html = await buildBriefHTML(realPayload());
     expect(html).toContain(`http-equiv="Content-Security-Policy"`);
     expect(html).toContain("default-src 'none'");
     expect(html).not.toContain("script-src");
@@ -117,7 +117,7 @@ describe("brief HTML output (SEC-06 sink hardening)", () => {
     if (payload.advantage_plus_guidance) {
       payload.advantage_plus_guidance.seed_audience_suggestions.gender = "<i>All</i>" as never;
     }
-    const html = await buildBriefHTML(payload, { embed: true });
+    const html = await buildBriefHTML(payload);
     expect(html).not.toContain("<img src=x onerror=alert(1)>");
     expect(html).not.toContain("<svg onload=alert(2)>");
     expect(html).not.toContain("<b>X</b>");
@@ -128,16 +128,8 @@ describe("brief HTML output (SEC-06 sink hardening)", () => {
   it("never renders a non-http(s) product link", async () => {
     const payload = realPayload();
     payload.productUrl = "javascript:alert(document.cookie)";
-    const html = await buildBriefHTML(payload, { embed: true });
+    const html = await buildBriefHTML(payload);
     expect(html).not.toContain("javascript:alert");
-  });
-
-  it("standalone variant: print helper runs only under a matching nonce, with no inline handlers", async () => {
-    const html = await buildBriefHTML(realPayload(), { embed: false });
-    const nonce = html.match(/script-src 'nonce-([^']+)'/)?.[1];
-    expect(nonce).toBeTruthy();
-    expect(html).toContain(`<script nonce="${nonce}">`);
-    expect(html).not.toMatch(/onclick=/i);
   });
 });
 

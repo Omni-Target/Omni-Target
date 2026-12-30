@@ -49,11 +49,11 @@ export function ProductsFigure({ products }: { products: HomeModel["products"] }
 export function AverageFigure({ model, currency }: { model: HomeModel; currency: string }) {
   const { average, orders, parts } = model;
   if (!average) return <Figure name="Average order" tip="average" value={parts.orders && orders === 0 ? "No orders yet" : "Not known yet"} drawing={<NotKnown label="The average order is not known" />} note={parts.orders ? "We’ll show this once you’ve had an order." : "We can work this out once your orders are in."} />;
-  const counted = average.orders30 || orders || 0;
-  if (average.few) return <Figure name="Average order" tip="average" tag={few} value={money(average.value, currency)} drawing={<NotKnown label="Too few orders to compare with your prices" />} note={`This is based on ${counted} ${counted === 1 ? "order" : "orders"}, so one big order could change it a lot.`} />;
+  const counted = average.orders30;
+  if (average.few) return <Figure name="Average order" tip="average" tag={few} value={money(average.value, currency)} drawing={<NotKnown label="Too few orders to compare with your prices" />} note={counted ? `This is based on ${counted} ${counted === 1 ? "order" : "orders"} in the last 30 days, so one big order could change it a lot.` : "You had no orders in the last 30 days, so this is from the most recent ones we can read. One big order could change it a lot."} />;
   const line = average.prices.length > 1;
   return <Figure name="Average order" tip="average" value={money(average.value, currency)} drawing={line ? <PriceLine prices={average.prices} average={average.value} currency={currency} /> : undefined}
-    note={`${average.orders30 ? `That’s from ${average.orders30.toLocaleString("en")} orders in the last 30 days.` : "You had no orders in the last 30 days, so this is from the most recent ones we can read."}${line ? " Each line is one of your prices." : ""}`} />;
+    note={`That’s from ${counted.toLocaleString("en")} orders in the last 30 days.${line ? " Each line is one of your prices." : ""}`} />;
 }
 
 export function ReturningFigure({ model, why }: { model: HomeModel; why?: string }) {

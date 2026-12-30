@@ -53,8 +53,8 @@ export function GoodToDo({ title }: { title: string }) {
     <section className="flex flex-col gap-1.5">
       <h2 className="type-section">{title}</h2>
       <div className="grid gap-x-10 md:grid-cols-2">
-        <GoRow href="/settings#brand-voice" icon="pencil" title="Your brand’s voice" text="Which words to use, and which to avoid." />
-        <GoRow href="/settings#costs" icon="coins" title="What an order costs you" text="Delivery and payment fees, so we can tell you what a sale earns." />
+        <GoRow href="/settings/voice" icon="pencil" title="Your brand’s voice" text="Which words to use, and which to avoid." />
+        <GoRow href="/settings/costs" icon="coins" title="What an order costs you" text="Delivery and payment fees, so we can tell you what a sale earns." />
       </div>
     </section>
   );

@@ -19,8 +19,11 @@ export const TIPS = {
   average: ["Average order", "This is what one order is worth, based on the last 30 days. If you had no orders in that time, we use the most recent ones we can read."],
   returning: ["Returning buyers", "These are buyers who’ve ordered more than once. We can’t always recognise people who check out as guests, so a few may be missing."],
   left: ["What you’d keep", "This is what you keep from a sale after product cost, delivery and fees. If your orders show discounts, refunds or taxes, we take those off too. Your ads are paid from what’s left."],
+  afterCost: ["After product cost", "This is the price less what the product costs you. Open a product to see what’s left after delivery and fees too."],
+  inShopify: ["What Shopify shows", "Here we look at its stock, picture, description and price. Open a product to see all nine checks."],
   shop: ["Our shop checks", "We look at the page, stock, delivery, pictures, description, price, refunds and tracking, and at whether a sale leaves you money."],
   meta: ["Our check, not Meta’s", "We compare the product with the Meta rules we know for your country. Meta still reviews every ad itself."],
+  queue: ["How we choose", "We start with the products that bring in the most new people. We only recommend one when the answer to all three questions is yes."],
   steps: ["What the writer uses", "We use your answers, your Shopify page and your orders. Dashed words are our suggestions, so tap one to change it."],
   audience: ["Who sees it", "This is a starting point for Meta. We only name a place when enough of your orders point to it."],
   interests: ["Interests", "These are topics that fit the product. Meta may still show the ad to other people."],
@@ -37,7 +40,7 @@ export const TIPS = {
 
 export type TipName = keyof typeof TIPS;
 
-export function HelpTip({ term, side = "bottom", className }: { term: TipName; side?: "top" | "bottom"; className?: string }) {
+export function HelpTip({ term, side = "bottom", on = "light", className }: { term: TipName; side?: "top" | "bottom"; on?: "light" | "dark"; className?: string }) {
   const [title, text] = TIPS[term];
   const id = React.useId();
   const [open, setOpen] = React.useState(false);
@@ -64,7 +67,7 @@ export function HelpTip({ term, side = "bottom", className }: { term: TipName; s
   return (
     <span ref={root} className={cn("relative -my-1 inline-flex size-7 shrink-0 align-middle", className)} onPointerEnter={(e) => e.pointerType === "mouse" && show()} onPointerLeave={(e) => e.pointerType === "mouse" && setOpen(false)}>
       <button type="button" aria-label={`What does this mean: ${title}`} aria-describedby={id} onFocus={show} onBlur={() => setOpen(false)} onClick={show}
-        className="relative flex size-7 cursor-help items-center justify-center rounded-full text-lagoon-600 transition-colors after:absolute after:-inset-2 hover:bg-lagoon-100">
+        className={cn("relative flex size-7 cursor-help items-center justify-center rounded-full transition-colors after:absolute after:-inset-2", on === "dark" ? "text-white hover:bg-white/15" : "text-lagoon-600 hover:bg-lagoon-100")}>
         <Icon name="info" size={17} />
       </button>
       <span role="tooltip" id={id} style={{ left: -10 + shift }}

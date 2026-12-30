@@ -93,14 +93,10 @@ export async function renderHtmlToPdf(html: string): Promise<Buffer> {
       // Non-fatal — fonts are embedded, ready() is just a best-effort barrier.
     }
 
-    // Match the preview: render in "screen" media so the document keeps the
-    // same layout the user reviewed (rather than a separate print stylesheet).
-    await page.emulateMediaType("screen");
-
+    // The page's own size and margins come from the document (@page), so a download and the browser's print are the same.
     const data = await page.pdf({
-      format: "a4",
+      preferCSSPageSize: true,
       printBackground: true,
-      margin: { top: "0", right: "0", bottom: "0", left: "0" },
     });
     return Buffer.from(data);
   } finally {

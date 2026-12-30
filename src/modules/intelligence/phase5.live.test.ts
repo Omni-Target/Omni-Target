@@ -1,8 +1,9 @@
 import { writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { AiInsights, GeneratedCopy, StoreInsights } from "@/components/campaigns/types";
-import { buildBriefPdfPayload, buildBriefText } from "@/lib/campaigns/brief";
+import { buildBriefPdfPayload } from "@/lib/campaigns/brief";
 import { buildBriefHTML } from "@/lib/brief-html-template";
+import { fullBriefOf, fullBriefText } from "@/lib/full-brief";
 import { budgetHeld } from "@/lib/brief-assessment";
 import { formatAmount } from "@/lib/brief-economics";
 import { META_API_VERSION } from "@/lib/meta-api";
@@ -117,8 +118,8 @@ describe("Phase 5 verification", () => {
       const economics = toBriefEconomics(rec, { runId: home.runId, policyVersion: home.policyVersion, computedAt: new Date().toISOString() });
       const common = { generatedCopy: copy, selectedCta: "Shop Now", aiInsights, storeInsights: snapshot as unknown as StoreInsights, goal: "Drive Website Sales",
         selectedStrategyIndex: 1, selectedDuration: 14, economics, assessment: brief };
-      const text = buildBriefText(common);
-      const html = await buildBriefHTML(buildBriefPdfPayload({ ...common, brandName: "Brand", productName: product.title, gatewayInsight: null, isNewLaunch: false }));
+      const payload = buildBriefPdfPayload({ ...common, brandName: "Brand", productName: product.title, gatewayInsight: null, isNewLaunch: false });
+      const text = fullBriefText(fullBriefOf(payload)), html = await buildBriefHTML(payload);
       for (const sentinel of AI_SENTINELS) if (text.includes(sentinel) || html.includes(sentinel)) leaks += 1;
       const amount = economics.budget?.status === "recommended" && economics.budget.test_budget ? formatAmount(economics.budget.test_budget, economics.currency!) : null;
       if (budgetHeld(brief) && amount && (text.includes(amount) || html.includes(amount))) heldLeaks += 1;

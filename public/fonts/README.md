@@ -1,0 +1,1 @@
+Fonts the brief's PDF embeds, so it looks the same on every machine: Geist (100 to 900) and Outfit (600), Latin and Latin Extended, as served by Google Fonts. Both are under the SIL Open Font License 1.1 (https://openfontlicense.org): Geist by Vercel and basement.studio, Outfit by the Outfit Project Authors.

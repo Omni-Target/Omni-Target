@@ -158,13 +158,13 @@ describe("the outcomes the owner named", () => {
   });
 
   it("a bundle and a combined listing point at the products inside, not at a question", () => {
-    expect(told({ ...TEE, is_bundle: true }).eligibility).toMatchObject({ outcome: "unclear", title: "We can't check this bundle", questions: [] });
+    expect(told({ ...TEE, is_bundle: true }).eligibility).toMatchObject({ outcome: "unclear", detail: null, title: "We can't check this bundle", questions: [] });
     expect(told({ ...TEE, combined_listing_role: "parent" }).eligibility).toMatchObject({ outcome: "unclear", title: "We can't check this combined listing", questions: [] });
   });
 
   it("an answer the listing contradicts is told as that, never as an unclear Meta rule", () => {
     const { eligibility } = told({ ...TEE, title: "Craft beer festival volunteer tee" }, { composition_origin: ["none"], design_depiction: ["none"] });
-    expect(eligibility).toMatchObject({ outcome: "unclear", title: "Your answer and the listing don't match" });
+    expect(eligibility).toMatchObject({ outcome: "unclear", detail: "word_in_listing", title: "Your answer and the listing don't match" });
     expect(eligibility.message).toContain("The listing says “beer”, which points to Meta's rules on alcohol, but your answer says otherwise.");
     expect(eligibility.questions.length + eligibility.answers.length).toBeGreaterThan(0);
   });
@@ -182,7 +182,7 @@ describe("the outcomes the owner named", () => {
     expect(limited.eligibility.conditions.join(" ")).toMatch(/Don't show the ad in|Show the ad only in/);
     const outside = (country: string | null) => assessedOutcome({ decision: "allow_with_constraints", primary_reason: "restricted", assessment: limited.result.assessment, evidence_package_sha256: PACKAGE }, words, null, country);
     expect(outside(excluded)).toMatchObject({ outcome: "market_not_allowed" });
-    expect(outside(null)).toMatchObject({ outcome: "market_not_allowed", title: "We don't know your store's country" });
+    expect(outside(null)).toMatchObject({ outcome: "market_not_allowed", detail: "country_unknown", title: "We don't know your store's country" });
   });
 
   it("the three rules no computer check covers are listed for the merchant to look at", () => {
