@@ -1,16 +1,18 @@
 import { after } from "next/server";
 import { auth } from "@clerk/nextjs/server";
+import { enforceRateLimit } from "@/lib/api/rate-limit";
 import { getValidShopifyToken } from "@/lib/shopify-token";
 import { getMissingShopifyScopes } from "@/lib/shopify-config";
 import { canCalculate } from "@/modules/insights/import-status";
+import { forBrowser } from "@/modules/insights/catalogue";
 import { loadStoreInsights } from "@/modules/insights/read";
-import { dispatchShopInsights, insightsWindow } from "@/modules/jobs/trigger";
+import { refreshShop } from "@/modules/insights/refresh";
 import { createLogger } from "@/platform/logger";
 import { STORE_SNAPSHOT_SCHEMA_VERSION } from "@/lib/store-data";
 
 export const dynamic = "force-dynamic";
-// Reads only: the snapshot is built by a worker from the canonical mirror (Phase 2, task 11).
-export const maxDuration = 15;
+// The answer itself only reads. A refresh the merchant asked for goes on after it (modules/insights/refresh.ts).
+export const maxDuration = 60;
 
 const log = createLogger({ module: "store-data" });
 
@@ -40,9 +42,11 @@ const SNAPSHOT_MAX_AGE_MS = 60 * 60 * 1000;
 const SCHEMA_VERSION = STORE_SNAPSHOT_SCHEMA_VERSION;
 
 /**
- * The current workspace's store snapshot. Never syncs with Shopify: when the
- * snapshot is missing, stale, or a refresh is forced, it asks the worker for a
- * new one and answers with what it has, marked `refreshing`.
+ * The current workspace's store snapshot. The answer never waits for Shopify: when
+ * the snapshot is missing or stale, or the merchant asks for a refresh, the shop is
+ * read again after the answer (modules/insights/refresh.ts), and the answer is what
+ * there is, marked `refreshing`. It sends the products the pages lead with and the numbers of
+ * all of them; the others are read a page at a time (GET /api/store/products).
  */
 export async function GET(request: Request) {
   const force = new URL(request.url).searchParams.get("force") === "true";
@@ -75,9 +79,11 @@ export async function GET(request: Request) {
   }
   if (refreshing) {
     const shopDomain = read.shopDomain;
-    const reason = force ? insightsWindow("user", Date.now(), 60_000) : insightsWindow("stale");
-    after(() => dispatchShopInsights(shopDomain, reason).then((id) => log.info("Store snapshot requested", { force, dispatched: Boolean(id) })));
+    const { shopKey } = read;
+    // The pages ask again while they wait, so only the first of them within two minutes sets it going.
+    const first = shopKey !== null && (await enforceRateLimit({ action: "shop:refresh", identifier: String(shopKey), limit: 1, windowSeconds: force ? 20 : 120 })).ok;
+    if (first) after(() => refreshShop(shopDomain, shopKey).then(() => log.info("Shop read again", { force })));
   }
 
-  return respond({ connected: true, data, ...reauthMetadata, snapshotAt: read.computedAt ?? undefined, refreshing }, force);
+  return respond({ connected: true, data: data && forBrowser(data), ...reauthMetadata, snapshotAt: read.computedAt ?? undefined, refreshing }, force);
 }

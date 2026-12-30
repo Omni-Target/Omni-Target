@@ -1,10 +1,10 @@
-import { ENOUGH_ORDERS, shortName, type Snapshot } from "@/components/home/home-view";
+import { ENOUGH_ORDERS, shortName, shownFirst, type Snapshot } from "@/components/home/home-view";
 import type { GlyphName } from "@/components/ui/icon";
 import type { TipName } from "@/components/ui/help-tip";
-import { compareProductsForTest } from "@/lib/gateway-decision";
+import { compareProductsForTest, listGatewayTestCandidates } from "@/lib/gateway-decision";
 import type { ProductMoney } from "@/lib/product-check";
 import { confirmedParts } from "@/lib/store-confirmed";
-import type { StoreConfirmedParts, StoreProduct } from "@/lib/store-data";
+import type { StoreProduct } from "@/lib/store-data";
 
 /**
  * What the Products pages may say about a product (Phase 7; Claude Design, file 03). Pure: the stored snapshot goes in, plain words come
@@ -45,15 +45,18 @@ export function lacks(product: StoreProduct): Lacks {
   return { sold: product.in_stock === false ? "out" : product.in_stock === null ? "unknown" : null, missing };
 }
 
+/** What a list shows of a product. The rest of it is read when the product itself is opened. */
+export type ListedProduct = Pick<StoreProduct, "id" | "name" | "price" | "image_url" | "in_stock">;
 export interface Row {
-  product: StoreProduct;
+  product: ListedProduct;
   first: number | null;
   role: RoleWords | null;
   /** The price less what the product costs. Delivery and fees are not in it, so it is never called what a merchant keeps. */
   left: number | null;
   lacks: Lacks;
 }
-const rowOf = (product: StoreProduct): Row => ({ product, first: firstOrders(product), role: roleWords(product), left: product.price_less_unit_cost ?? null, lacks: lacks(product) });
+const listed = ({ id, name, price, image_url, in_stock }: StoreProduct): ListedProduct => ({ id, name, price, image_url, in_stock });
+const rowOf = (product: StoreProduct): Row => ({ product: listed(product), first: firstOrders(product), role: roleWords(product), left: product.price_less_unit_cost ?? null, lacks: lacks(product) });
 
 const FITS: Record<Show, (product: StoreProduct) => boolean> = {
   all: () => true, "in-stock": (p) => p.in_stock === true, "sold-out": (p) => p.in_stock === false, gateway: (p) => roleOf(p) === "Gateway", "no-cost": costless,
@@ -66,31 +69,66 @@ const ORDER: Record<Sort, (a: StoreProduct, b: StoreProduct) => number> = {
   left: (a, b) => lastWhenUnknown(a.price_less_unit_cost, b.price_less_unit_cost), name: byName,
 };
 
-export interface CatalogueQuestion { search: string; show: Show; sort: Sort }
-export interface Catalogue {
-  rows: Row[];
+/** What is true of the whole shop, worked out where the whole shop is: on the server. */
+export interface CatalogueSummary {
+  /** Every product of the shop, and how many of them were compared (a very large shop: the first 1,000). */
   total: number;
+  stored: number;
   /** How many each filter holds. A filter whose answer is not known yet is left out. */
   counts: Partial<Record<Show, number>>;
   /** The most first orders of any product: what the bars are drawn against. */
   most: number;
   /** Few orders, or who bought what is not known: large pictures instead of columns with nothing in them. */
   large: boolean;
-  parts: StoreConfirmedParts;
+  /** Every price in the shop once, lowest first. */
+  prices: number[];
+  /** The products worth advertising to new people, best first, and how many are held back. */
+  queue: string[];
+  held: number;
 }
+const QUEUE = 200;
 
-export function catalogueOf(snapshot: Snapshot, { search, show, sort }: CatalogueQuestion): Catalogue {
-  const { products } = snapshot, parts = confirmedParts(snapshot), words = search.trim().toLowerCase();
-  const whoIsKnown = products.some((product) => firstOrders(product) !== null);
-  const count = (key: Show) => products.filter(FITS[key]).length;
+export function summarise(snapshot: Snapshot): CatalogueSummary {
+  const { products } = snapshot, parts = confirmedParts(snapshot), whoIsKnown = products.some((product) => firstOrders(product) !== null);
+  const count = (key: Show) => products.filter(FITS[key]).length, list = listGatewayTestCandidates(products);
   return {
-    parts, total: Math.max(snapshot.store.total_products ?? 0, products.length),
+    total: Math.max(snapshot.store.total_products ?? 0, products.length), stored: products.length,
     counts: { all: products.length, ...(parts.stock ? { "in-stock": count("in-stock"), "sold-out": count("sold-out") } : {}), ...(whoIsKnown ? { gateway: count("gateway") } : {}), "no-cost": count("no-cost") },
     most: Math.max(0, ...products.map((product) => firstOrders(product) ?? 0)),
     large: !whoIsKnown || (snapshot.orders.order_count ?? 0) < ENOUGH_ORDERS || products.length <= 6,
-    rows: products.filter((product) => FITS[show](product) && (!words || [product.name, product.product_type, product.collection].some((text) => text?.toLowerCase().includes(words))))
-      .sort((a, b) => ORDER[sort](a, b) || byName(a, b)).map(rowOf),
+    prices: [...new Set(products.map((product) => product.price).filter((price) => price > 0))].sort((a, b) => a - b),
+    queue: list.candidates.slice(0, QUEUE).map((one) => String(one.product.id)), held: list.held.length,
   };
+}
+export const summaryOf = (snapshot: Snapshot): CatalogueSummary => snapshot.catalogue ?? summarise(snapshot);
+
+export interface CatalogueQuestion { search: string; show: Show; sort: Sort }
+
+/** Every product that fits, in order. */
+export function rowsOf(products: readonly StoreProduct[], { search, show, sort }: CatalogueQuestion): Row[] {
+  const words = search.trim().toLowerCase();
+  return products.filter((product) => FITS[show](product) && (!words || [product.name, product.product_type, product.collection].some((text) => text?.toLowerCase().includes(words))))
+    .sort((a, b) => ORDER[sort](a, b) || byName(a, b)).map(rowOf);
+}
+
+/** One page of the products that fit: all that a page of the app asks for. */
+export interface CataloguePage { rows: Row[]; /** How many fit, over all pages. */ matches: number; page: number; pages: number }
+export function pageOf(products: readonly StoreProduct[], question: CatalogueQuestion, page: number, size: number): CataloguePage {
+  const rows = rowsOf(products, question), pages = Math.max(1, Math.ceil(rows.length / size)), at = Math.min(Math.max(1, page), pages);
+  return { rows: rows.slice((at - 1) * size, at * size), matches: rows.length, page: at, pages };
+}
+
+/** The products the pages lead with: Home's shelf and story, the studio's first choice, the queue for Meta's check and the example in Settings. */
+export function leadingProducts(snapshot: Snapshot): StoreProduct[] {
+  const { products } = snapshot, list = listGatewayTestCandidates(products), best = [...products].sort((a, b) => ORDER.best(a, b) || byName(a, b)), { currency } = snapshot.store;
+  const first = products.filter((product) => (firstOrders(product) ?? 0) > 0).sort((a, b) => firstOrders(b)! - firstOrders(a)! || byName(a, b));
+  const back = products.filter((product) => product.product_decision?.role === "Consideration" && product.product_decision.role_confidence !== "insufficient")
+    .sort((a, b) => b.product_decision!.later_order_count - a.product_decision!.later_order_count);
+  const costed = best.find((one) => one.price > 0 && (one.unit_cost ?? 0) > 0 && (!one.unit_cost_currency || one.unit_cost_currency === currency));
+  const kept = new Set<StoreProduct | undefined>([
+    ...first.slice(0, 6), ...best.slice(0, 6), ...list.candidates.slice(0, 5).map((one) => one.product), ...list.held.slice(0, 2).map((one) => one.product), ...back.slice(0, 2), ...shownFirst(products, 6), costed,
+  ]);
+  return products.filter((product) => kept.has(product)); // in the shop's own order, as they stood
 }
 
 const SMALL = ["Nobody", "One person", "Two people", "Three people", "Four people", "Five people", "Six people", "Seven people", "Eight people", "Nine people"];

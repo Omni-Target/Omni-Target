@@ -37,7 +37,7 @@ export function Versions({ desk, onAnother, className }: { desk: BriefDesk; onAn
       <div className="flex items-center gap-1"><h2 className="type-tm">Versions</h2><HelpTip term="versions" /></div>
       <div className="flex flex-wrap gap-1.5">
         {brief.versions.map((version, i) => <button key={version.id} type="button" aria-pressed={i === brief.chosen} aria-label={`Version ${i + 1}${version.tone ? `, ${version.tone}` : ""}`} onClick={() => desk.show(i)} className={cn(circle, i === brief.chosen ? "bg-ink text-white" : "border border-ink bg-white hover:bg-mist")}>{i + 1}</button>)}
-        {left > 0 && onAnother && <button type="button" aria-label="Write another version, free" onClick={onAnother} className={cn(circle, "border-[1.5px] border-dashed border-steel text-slate hover:border-ink hover:text-ink")}><Icon name="plus" size={18} /></button>}
+        {left > 0 && onAnother && <button type="button" aria-label="Write another version, free" onClick={onAnother} className={cn(circle, "border-[1.5px] border-dashed border-line text-slate hover:border-steel hover:text-ink")}><Icon name="plus" size={18} /></button>}
       </div>
       <p className="type-bs text-slate">{left ? `${left} more ${left === 1 ? "is" : "are"} free` : "You’ve used all four"}</p>
     </div>

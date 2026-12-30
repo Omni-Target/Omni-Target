@@ -9,7 +9,7 @@ const question = (over: Partial<MetaQuestion> = {}): MetaQuestion => ({
   why: [RULE], ask_when: null, note: null, current: [], fact_fingerprint: "f1", ...over,
 });
 const check = (over: Partial<MetaEligibility> = {}): MetaEligibility => ({
-  outcome: "needs_answer", detail: null, title: "We need to know more about this product", message: "Message.", next: "Answer below.", rules: [], required: [], conditions: [], unchecked: [], pictures: [],
+  outcome: "needs_answer", detail: null, title: "We need to know more about this product", message: "Message.", next: "Answer below.", rules: [], required: [], permissions: [], conditions: [], unchecked: [], pictures: [],
   questions: [question()], answers: [], evidence_package_sha256: "e1", ...over,
 });
 

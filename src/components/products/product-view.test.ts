@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Snapshot } from "@/components/home/home-view";
 import { withoutUnconfirmed } from "@/lib/store-confirmed";
 import type { StoreData, StoreProduct } from "@/lib/store-data";
-import { catalogueOf, dotsOf, firstBuyersOf, heroSentence, lacks } from "./product-view";
+import { type CatalogueQuestion, dotsOf, firstBuyersOf, heroSentence, lacks, leadingProducts, pageOf, rowsOf, summarise } from "./product-view";
 
 const product = (id: string, over: Partial<StoreProduct> & { first?: number; back?: number; role?: string; strong?: boolean } = {}): StoreProduct => {
   const { first = 0, back = 0, role = "Insufficient Data", strong, ...rest } = over;
@@ -18,6 +18,7 @@ const shop = (products: StoreProduct[], over: Record<string, unknown> = {}): Sna
   data_quality: { schema_version: 10, confirmed: { products: true, stock: true, orders: true, customers: true } }, ...over,
 } as unknown as Snapshot);
 const seven = [product("1", { first: 9 }), product("2", { first: 40, role: "Gateway", strong: true }), product("3", { in_stock: false }), product("4", { unit_cost: null, unit_cost_coverage: "missing", price_less_unit_cost: null, price: 90 }), product("5", { product_type: "Mugs" }), product("6"), product("7")];
+const catalogueOf = (snapshot: Snapshot, question: CatalogueQuestion) => ({ ...summarise(snapshot), rows: rowsOf(snapshot.products, question) });
 const ask = { search: "", show: "all", sort: "best" } as const;
 
 describe("the list of products", () => {
@@ -44,6 +45,21 @@ describe("the list of products", () => {
     expect(list.counts).toEqual({ all: 7, "no-cost": 1 });
     expect(list.large).toBe(true);
     expect(list.rows.every((row) => row.first === null && row.role === null && row.lacks.sold === "unknown")).toBe(true);
+  });
+
+  it("gives one page of what fits, and the last one when a later one is asked for", () => {
+    const { products } = shop(seven), names = { ...ask, sort: "name" } as const;
+    expect(pageOf(products, names, 2, 3)).toMatchObject({ matches: 7, page: 2, pages: 3, rows: [{ product: { id: "4" } }, { product: { id: "5" } }, { product: { id: "6" } }] });
+    expect(pageOf(products, names, 9, 3)).toMatchObject({ page: 3, rows: [{ product: { id: "7" } }] });
+    expect(pageOf(products, { ...names, search: "nothing like it" }, 1, 3)).toEqual({ matches: 0, page: 1, pages: 1, rows: [] });
+    expect(Object.keys(pageOf(products, names, 1, 1).rows[0].product).sort()).toEqual(["id", "image_url", "in_stock", "name", "price"]);
+  });
+
+  it("keeps with the pages only the products they lead with, and the numbers of all of them", () => {
+    const many = [...Array.from({ length: 60 }, (_, i) => product(String(100 + i), { in_stock: false, image_url: "" })), ...seven], whole = shop(many), leads = leadingProducts(whole);
+    expect(leads.length).toBeLessThanOrEqual(28);
+    expect(leads.map((one) => one.id)).toEqual(expect.arrayContaining(["1", "2"])); // what people bought first
+    expect(summarise(whole)).toMatchObject({ stored: 67, counts: { all: 67, "sold-out": 61 }, queue: ["2"] });
   });
 
   it("names what Shopify is missing, and never what was simply not read", () => {

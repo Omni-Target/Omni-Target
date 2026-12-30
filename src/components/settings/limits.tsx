@@ -54,7 +54,7 @@ function Month({ entries, currency }: { entries: Entries; currency: string | nul
       {fits ? <div aria-hidden="true" className="flex h-10 gap-[3px] overflow-hidden rounded-lg @wide/page:h-14">
         <span style={{ flexGrow: test }} className="flex basis-0 items-center justify-center overflow-hidden bg-lagoon-600 type-ls text-white">{test / month > 0.12 && <span className="whitespace-nowrap">{say(test)} test</span>}</span>
         {month > test && <span style={{ flexGrow: month - test }} className="flex basis-0 items-center justify-center overflow-hidden bg-lagoon-200 type-ls">{(month - test) / month > 0.25 && <span className="whitespace-nowrap">{say(month - test)} left for others</span>}</span>}
-      </div> : <div aria-hidden="true" className="h-10 rounded-lg border border-dashed border-steel @wide/page:h-14" />}
+      </div> : <div aria-hidden="true" className="h-10 rounded-lg border border-dashed border-line @wide/page:h-14" />}
       <p className="type-bm">{monthWords(month, test, say)}</p>
     </Pane>
   );

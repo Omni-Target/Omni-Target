@@ -4,13 +4,13 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Snapshot } from "@/components/home/home-view";
-import { roleWords } from "@/components/products/product-view";
+import { roleWords, summaryOf } from "@/components/products/product-view";
 import { Button } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { Notice, PageHead, ProductPicture, Stopped } from "@/components/ui/page-parts";
+import { useProductsById } from "@/hooks/useProducts";
 import type { useShopCheck } from "@/hooks/useShopCheck";
 import { handOver } from "@/lib/campaign-draft";
-import { listGatewayTestCandidates } from "@/lib/gateway-decision";
 import { productHref } from "@/lib/product-link";
 import type { StoreProduct } from "@/lib/store-data";
 import { cn } from "@/lib/utils";
@@ -87,12 +87,12 @@ const five = (n: number) => (n === 1 ? "product" : `${n} products`);
 export function ShopLanes({ check, snapshot }: { check: ReturnType<typeof useShopCheck>; snapshot: Snapshot }) {
   const { found, checking, stopped, ask } = check;
   const [open, setOpen] = React.useState(false), heading = React.useRef<HTMLHeadingElement>(null);
-  const products = React.useMemo(() => new Map(snapshot.products.map((product) => [String(product.id), product])), [snapshot]);
   // The same list, in the same order, that the server works through: what is being checked now is known before the answer is here.
-  const queue = React.useMemo(() => listGatewayTestCandidates(snapshot.products).candidates.map((one) => one.product), [snapshot]);
+  const { queue, total: inShop } = React.useMemo(() => summaryOf(snapshot), [snapshot]), looked = found?.products.length ?? 0;
+  const products = useProductsById(React.useMemo(() => [...(found?.products ?? []).map((one) => one.product_id), ...queue.slice(looked, looked + ROUND)], [found, queue, looked]), snapshot.products);
   const lanes = (found?.products ?? []).map((one) => ({ id: one.product_id, rank: one.rank, lane: laneOf(one, { recommended: found!.recommended.includes(one.product_id), product: products.get(one.product_id) }) }));
   const done = lanes.length, total = found?.total ?? queue.length, waiting = checking ? queue.slice(done, done + ROUND) : [], left = Math.min(ROUND, total - done);
-  const others = found?.others ?? Math.max(0, Math.max(snapshot.store.total_products ?? 0, products.size) - total), yes = found?.recommended.length ?? 0;
+  const others = found?.others ?? Math.max(0, inShop - total), yes = found?.recommended.length ?? 0;
   const before = React.useRef(done);
   React.useEffect(() => { if (done > before.current) heading.current?.focus({ preventScroll: true }); before.current = done; }, [done]);
 
@@ -118,7 +118,7 @@ export function ShopLanes({ check, snapshot }: { check: ReturnType<typeof useSho
         <div aria-hidden="true" className="hidden gap-7 pb-1 @5xl/page:flex @wide/page:gap-10"><span className="w-64 shrink-0 @wide/page:w-[24rem]" /><span className="flex w-75 shrink-0 @wide/page:w-[27rem]">{STATIONS.map((name) => <span key={name} className="flex-1 text-right type-ts text-slate @wide/page:type-tm">{name}</span>)}</span></div>
         <ul>
           {lanes.map((one) => <Row key={one.id} rank={one.rank} product={products.get(one.id)} lane={one.lane} />)}
-          {waiting.map((product, i) => <Row key={product.id} rank={done + i + 1} product={product} lane={null} />)}
+          {waiting.map((id, i) => <Row key={id} rank={done + i + 1} product={products.get(id)} lane={null} />)}
         </ul>
       </div>
       {!checking && stopped === "limit" && <Notice icon="clock" title="You’ve checked 10 times this hour">You can check again within the hour. Everything you’ve checked so far is still in the list.</Notice>}

@@ -30,7 +30,7 @@ export function Part({ title, tip, children, className, ...props }: { title: str
 export function Fact({ look, title, children }: { look: "rest" | "used" | "missing"; title: React.ReactNode; children?: React.ReactNode }) {
   const missing = look === "missing";
   return (
-    <li className={cn("flex gap-2.5 rounded-xl", missing ? "border border-dashed border-steel px-3 py-2.5" : "py-1.5")}>
+    <li className={cn("flex gap-2.5 rounded-xl", missing ? "border border-dashed border-line px-3 py-2.5" : "py-1.5")}>
       <Icon name={missing ? "circle-dashed" : look === "used" ? "check" : "package"} size={18} className={cn("mt-px shrink-0", look === "used" ? "text-lagoon-600" : "text-steel")} />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5"><p className={cn("type-tm", missing && "text-slate")}>{title}</p>{children && <p className="type-bs text-slate">{children}</p>}</div>
     </li>
@@ -66,7 +66,7 @@ export function TestChoice({ desk, test }: { desk: BriefDesk; test: TestPlan }) 
       <div className="flex items-end gap-3">
         <div className="flex w-40 shrink-0 flex-col gap-1.5">
           <label htmlFor={id} className="type-ts">Most you want to spend</label>
-          <div className={cn("flex h-12 items-center gap-1.5 rounded-lg border bg-white px-3.5 focus-within:border-ink focus-within:shadow-focus", wrong ? "border-2 border-stop" : "border-steel")}>
+          <div className={cn("flex h-12 items-center gap-1.5 rounded-lg border bg-white px-3.5 focus-within:border-steel focus-within:shadow-focus", wrong ? "border-stop" : "border-line")}>
             {test.currency && <span aria-hidden="true" className="type-bl text-slate">{test.currency}</span>}
             <input id={id} inputMode="decimal" value={value} placeholder="Not set" disabled={locked} aria-invalid={wrong || undefined} aria-describedby={`${id}-note`} onChange={(event) => setTyped(event.target.value)} onBlur={keep} onKeyDown={(event) => { if (event.key === "Enter") keep(); }} className="w-full min-w-0 bg-transparent type-bl outline-none placeholder:text-steel" />
           </div>
@@ -78,7 +78,7 @@ export function TestChoice({ desk, test }: { desk: BriefDesk; test: TestPlan }) 
   );
 }
 
-const Gap = ({ title, children }: { title: string; children: React.ReactNode }) => <div className="flex flex-col gap-px rounded-lg border border-dashed border-steel px-2.5 py-1.5"><span className="type-tm text-slate">{title}</span><span className="type-bs text-slate">{children}</span></div>;
+const Gap = ({ title, children }: { title: string; children: React.ReactNode }) => <div className="flex flex-col gap-px rounded-lg border border-dashed border-line px-2.5 py-1.5"><span className="type-tm text-slate">{title}</span><span className="type-bs text-slate">{children}</span></div>;
 
 /** Who the ad is for, in three short answers. What the brief does not hold is said, never filled in. */
 export function AudienceRows({ who, most = 6 }: { who: Audience; most?: number }) {
@@ -175,7 +175,7 @@ function OneQuestion({ question: { findings, place, choices }, ad, busy, onDecid
       {draft !== null && about ? (
         <div className="flex flex-col gap-2">
           <label htmlFor={`${id}-text`} className="type-ts">Your new text</label>
-          <textarea id={`${id}-text`} value={draft} maxLength={MAX_EDITED_TEXT} disabled={busy} autoFocus rows={4} onChange={(event) => setDraft(event.target.value)} className="w-full resize-y rounded-lg border-2 border-ink bg-white px-3 py-2.5 type-at outline-none focus-visible:shadow-focus" />
+          <textarea id={`${id}-text`} value={draft} maxLength={MAX_EDITED_TEXT} disabled={busy} autoFocus rows={4} onChange={(event) => setDraft(event.target.value)} className="w-full resize-y rounded-lg border border-line bg-white px-3 py-2.5 type-at outline-none focus-visible:shadow-focus" />
           <Button isLoading={busy} disabled={!draft.trim()} onClick={() => send("edit", draft)}>Use my words</Button>
           <Button variant="secondary" disabled={busy} onClick={() => setDraft(null)}>Cancel</Button>
           <p className="type-bs text-slate">We check your words with the same rules as the rest of the ad.</p>

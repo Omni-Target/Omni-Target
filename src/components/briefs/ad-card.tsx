@@ -53,7 +53,7 @@ export type LinePart = keyof typeof WORDS;
 
 /** Lines that are still to come: as many dashes as a line would take. */
 export function Dashes({ rows, className }: { rows: number; className?: string }) {
-  return <span aria-hidden="true" className={cn("flex flex-col gap-3.5 px-2 py-2.5", className)}>{Array.from({ length: rows }, (_, i) => <span key={i} className={cn("border-t-[1.5px] border-dashed border-steel", i > 0 && i === rows - 1 && "w-3/5")} />)}</span>;
+  return <span aria-hidden="true" className={cn("flex flex-col gap-3.5 px-2 py-2.5", className)}>{Array.from({ length: rows }, (_, i) => <span key={i} className={cn("border-t-[1.5px] border-dashed border-line", i > 0 && i === rows - 1 && "w-3/5")} />)}</span>;
 }
 const Caret = () => <span aria-hidden="true" className="ml-0.5 inline-block h-[1.1em] w-[2px] translate-y-[0.2em] animate-pulse bg-orange motion-reduce:animate-none" />;
 
@@ -73,11 +73,11 @@ export function Line({ part, look = "rest", children }: { part: LinePart; look?:
 /** One way to start the video: whose idea it is, and the line someone says first. */
 export function OpeningCard({ angle, first, waiting, on, question, onOpen }: { angle: string; first: React.ReactNode; waiting?: boolean; on?: boolean; question?: boolean; onOpen?: () => void }) {
   const box = "relative flex min-h-27 min-w-0 flex-1 flex-col justify-between gap-2 px-3.5 pb-3.5 pt-3 text-left @min-[100rem]/page:min-h-34 @min-[100rem]/page:px-5 @min-[100rem]/page:pt-4";
-  if (waiting) return <div className={cn(box, "rounded-xl border border-dashed border-steel")}><p className="truncate type-bs text-slate">{angle}</p><Dashes rows={2} className="px-0" /></div>;
+  if (waiting) return <div className={cn(box, "rounded-xl border border-dashed border-line")}><p className="truncate type-bs text-slate">{angle}</p><Dashes rows={2} className="px-0" /></div>;
   const inside = <><span className="block truncate type-bs text-slate">{angle}</span><span className="line-clamp-4 block type-hs @min-[100rem]/page:type-hm">{first}</span></>;
   if (!onOpen) return <div className={cn(box, "rounded-xl border border-hair bg-white")}>{inside}</div>;
   return (
-    <button type="button" aria-pressed={on} onClick={onOpen} className={cn(box, "border bg-white transition-colors", on ? "rounded-t-xl border-white" : "rounded-xl border-hair hover:border-ink", question && "border-dashed border-caution bg-caution-soft")}>
+    <button type="button" aria-pressed={on} onClick={onOpen} className={cn(box, "border bg-white transition-colors", on ? "rounded-t-xl border-white" : "rounded-xl border-hair hover:border-steel", question && "border-dashed border-caution bg-caution-soft")}>
       {inside}{on && <span aria-hidden="true" className="absolute -inset-x-1 -bottom-1.5 h-1.5 rounded-[2px] bg-orange" />}
     </button>
   );

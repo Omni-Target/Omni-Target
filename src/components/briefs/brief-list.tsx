@@ -54,12 +54,12 @@ export function BriefList() {
     <PageContainer className="flex flex-col gap-6">
       <Head action={start} />
       <div data-tour="find" className="flex flex-col gap-2 md:w-max md:max-w-full md:flex-row md:flex-wrap md:items-center md:gap-2.5">
-        <label className="flex h-12 w-full items-center gap-2.5 rounded-full border border-ink px-4 focus-within:shadow-focus md:w-[21.25rem] @wide/page:w-[30rem]"><Icon name="search" size={18} />
+        <label className="flex h-12 w-full items-center gap-2.5 rounded-full border border-line px-4 focus-within:border-steel focus-within:shadow-focus md:w-[21.25rem] @wide/page:w-[30rem]"><Icon name="search" size={18} />
           <input type="search" aria-label="Search saved briefs" placeholder="Search by product or headline" value={typed} onChange={(event) => type(event.target.value)} className="min-w-0 flex-1 self-stretch bg-transparent type-bl outline-none placeholder:text-steel [&::-webkit-search-cancel-button]:hidden" />
           {typed && <button type="button" aria-label="Clear the search" onClick={() => type("")} className="-mr-2 flex size-9 items-center justify-center rounded-full hover:bg-fog"><Icon name="x" size={16} /></button>}
         </label>
         <div role="group" aria-label="Show" className="flex gap-2">
-          {(Object.keys(SHOWS) as Show[]).map((key) => <button key={key} type="button" aria-pressed={key === show} onClick={() => put({ show: key === "all" ? null : key })} className={cn("flex h-11 items-center gap-2 rounded-full border px-4 type-ll transition-colors", key === show ? "border-ink bg-ink text-white" : "border-hair hover:border-ink")}>{SHOWS[key]}<span className={cn("type-bm tabular-nums", key === show ? "text-ink-muted" : "text-slate")}>{of[key].length.toLocaleString("en")}</span></button>)}
+          {(Object.keys(SHOWS) as Show[]).map((key) => <button key={key} type="button" aria-pressed={key === show} onClick={() => put({ show: key === "all" ? null : key })} className={cn("flex h-11 items-center gap-2 rounded-full border px-4 type-ll transition-colors", key === show ? "border-ink bg-ink text-white" : "border-hair hover:border-steel")}>{SHOWS[key]}<span className={cn("type-bm tabular-nums", key === show ? "text-ink-muted" : "text-slate")}>{of[key].length.toLocaleString("en")}</span></button>)}
         </div>
       </div>
       <p role="status" className="sr-only">{rows.length === 1 ? "One brief" : `${rows.length} briefs`}</p>

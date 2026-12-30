@@ -3,10 +3,11 @@
 import * as React from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { Icon } from "./icon";
 
 /**
  * A small menu: opens with a press, moves with the arrow keys, Home and End, and closes with Escape, Tab, a choice or a press beside it.
- * Focus goes to the first item and returns to the button (WAI-ARIA menu button).
+ * Focus goes to the chosen item, or the first, and returns to the button (WAI-ARIA menu button).
  */
 const MenuContext = React.createContext<{ close: () => void }>({ close: () => {} });
 
@@ -18,22 +19,24 @@ export interface DropdownMenuProps {
   side?: "top" | "bottom";
   /** The button takes the full width it stands in. */
   block?: boolean;
+  /** The button is round at its ends, and so is its focus ring. */
+  pill?: boolean;
   className?: string;
   children: React.ReactNode;
 }
 
-export function DropdownMenu({ trigger, label, align = "end", side = "bottom", block, className, children }: DropdownMenuProps) {
+export function DropdownMenu({ trigger, label, align = "end", side = "bottom", block, pill, className, children }: DropdownMenuProps) {
   const [open, setOpen] = React.useState(false);
   const root = React.useRef<HTMLDivElement>(null);
   const button = React.useRef<HTMLButtonElement>(null);
   const menu = React.useRef<HTMLDivElement>(null);
   const id = React.useId();
-  const items = () => Array.from(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])') ?? []);
+  const items = () => Array.from(menu.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([aria-disabled="true"])') ?? []);
   const close = React.useCallback((back = true) => { setOpen(false); if (back) button.current?.focus(); }, []);
 
   React.useEffect(() => {
     if (!open) return;
-    items()[0]?.focus();
+    (items().find((item) => item.getAttribute("aria-checked") === "true") ?? items()[0])?.focus();
     const away = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) close(false); };
     document.addEventListener("pointerdown", away);
     return () => document.removeEventListener("pointerdown", away);
@@ -51,7 +54,7 @@ export function DropdownMenu({ trigger, label, align = "end", side = "bottom", b
   return (
     <div ref={root} className={cn("relative", block ? "flex w-full" : "inline-flex")}>
       <button ref={button} type="button" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} aria-label={label} onClick={() => (open ? close() : setOpen(true))}
-        onKeyDown={(e) => { if (e.key === "ArrowDown" && !open) { e.preventDefault(); setOpen(true); } }} className={cn("rounded-lg", block ? "flex w-full" : "inline-flex")}>
+        onKeyDown={(e) => { if (e.key === "ArrowDown" && !open) { e.preventDefault(); setOpen(true); } }} className={cn(pill ? "rounded-full" : "rounded-lg", block ? "flex w-full" : "inline-flex")}>
         {trigger}
       </button>
       {open && (
@@ -79,6 +82,17 @@ export function DropdownMenuItem({ icon, destructive, onSelect, href, className,
   const look = cn("flex h-11 w-full items-center gap-3 rounded-md px-3 text-left type-ll transition-colors hover:bg-fog focus-visible:bg-fog [&_svg]:shrink-0", destructive ? "text-stop" : "text-ink [&_svg]:text-slate", className);
   if (href) return <Link href={href} role="menuitem" tabIndex={-1} onClick={() => close()} className={look}>{icon}{children}</Link>;
   return <button type="button" role="menuitem" tabIndex={-1} onClick={() => { close(); onSelect?.(); }} className={look}>{icon}{children}</button>;
+}
+
+/** One of several, of which exactly one is chosen. */
+export function DropdownMenuChoice({ checked, onSelect, children }: { checked: boolean; onSelect: () => void; children: React.ReactNode }) {
+  const { close } = React.useContext(MenuContext);
+  return (
+    <button type="button" role="menuitemradio" aria-checked={checked} tabIndex={-1} onClick={() => { close(); if (!checked) onSelect(); }}
+      className={cn("flex h-11 w-full items-center gap-3 rounded-md px-3 text-left type-ll whitespace-nowrap text-ink transition-colors hover:bg-fog focus-visible:bg-fog", checked && "bg-mist")}>
+      <span className="flex-1">{children}</span><span className="flex size-5 items-center justify-center">{checked && <Icon name="check" size={18} />}</span>
+    </button>
+  );
 }
 
 export function DropdownMenuLabel({ children }: { children: React.ReactNode }) {

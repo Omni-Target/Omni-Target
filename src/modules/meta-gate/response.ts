@@ -18,7 +18,7 @@ export function refusalResponse(refusal: GateRefusal, context: { requestId: stri
   log.warn(wasted ? "brief refused after generation" : "brief refused before generation", {
     code: refusal.code, requestId: requestId ?? undefined, workspaceId, problems: refusal.problems.slice(0, 20), ...(wasted ? { wasted } : {}),
   });
-  const response = NextResponse.json(failureBody(refusal.code, requestId), { status: failureStatus(refusal.code) });
+  const response = NextResponse.json(failureBody(refusal.code, requestId, refusal.message), { status: failureStatus(refusal.code) });
   if (refusal.code === "policy_gate_busy") response.headers.set("Retry-After", "5");
   return response;
 }

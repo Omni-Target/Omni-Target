@@ -112,7 +112,7 @@ function Row({ name, note, copy, children }: { name: string; note?: React.ReactN
     </div>
   );
 }
-const Gap = ({ title, children }: { title: string; children?: React.ReactNode }) => <div className="flex items-start gap-3 rounded-[0.875rem] border border-dashed border-steel px-4 py-3.5"><Icon name="circle-dashed" size={20} className="mt-0.5 shrink-0 text-steel" /><div className="flex flex-col gap-0.5"><p className="type-tl">{title}</p>{children && <p className="type-bm text-slate">{children}</p>}</div></div>;
+const Gap = ({ title, children }: { title: string; children?: React.ReactNode }) => <div className="flex items-start gap-3 rounded-[0.875rem] border border-dashed border-line px-4 py-3.5"><Icon name="circle-dashed" size={20} className="mt-0.5 shrink-0 text-steel" /><div className="flex flex-col gap-0.5"><p className="type-tl">{title}</p>{children && <p className="type-bm text-slate">{children}</p>}</div></div>;
 /** A gap among the rows: it still says what it is about. */
 const GapRow = ({ name, title, children }: { name: string; title: string; children?: React.ReactNode }) => <div className="py-3.5"><dt className="sr-only">{name}</dt><dd><Gap title={title}>{children}</Gap></dd></div>;
 const Strong = ({ children }: { children: React.ReactNode }) => <span className="type-tl @wide/page:text-[1.125rem]">{children}</span>;
@@ -202,7 +202,7 @@ function SetUp({ setup }: { setup: FullBrief["setup"] }) {
 
 const LOOKS: Record<CheckLook, { icon: "circle-check" | "caution" | "ban" | "circle-dashed"; box: string; text: string }> = {
   pass: { icon: "circle-check", box: "bg-pass-soft", text: "text-pass" }, attention: { icon: "caution", box: "bg-caution-soft", text: "text-caution" },
-  fail: { icon: "ban", box: "bg-stop-soft", text: "text-stop" }, unknown: { icon: "circle-dashed", box: "border border-dashed border-steel", text: "text-steel" },
+  fail: { icon: "ban", box: "bg-stop-soft", text: "text-stop" }, unknown: { icon: "circle-dashed", box: "border border-dashed border-line", text: "text-steel" },
 };
 function Checks({ checks }: { checks: FullBrief["checks"] }) {
   return (

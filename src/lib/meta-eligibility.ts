@@ -60,6 +60,17 @@ export interface MetaQuestion {
  */
 export type MetaDetail = "word_in_listing" | "country_unknown" | "conditions_unsupported";
 
+/** A permission or certificate Meta asks for, as the merchant can note it down (POST /api/policy/authorisations). A note never unlocks a brief. */
+export interface MetaPermission {
+  requirement_type: string;
+  holder_type: string;
+  /** Who gives it. */
+  issuers: string[];
+  text: string;
+  /** What is on record: nothing usable, a note that stands, or one whose date has passed. */
+  noted: "no" | "yes" | "expired";
+}
+
 export interface MetaEligibility {
   outcome: MetaOutcome;
   detail: MetaDetail | null;
@@ -71,6 +82,8 @@ export interface MetaEligibility {
   rules: MetaRuleLink[];
   /** What Meta asks for first (needs_permission). */
   required: string[];
+  /** Those of them that the merchant can hold, and note down. */
+  permissions: MetaPermission[];
   /** The conditions the ad must keep (allowed_with_limits). */
   conditions: string[];
   /** Meta's rules that no computer check covers here: the merchant has to look at these before using the brief. */

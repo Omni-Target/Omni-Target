@@ -86,5 +86,27 @@ export async function readShopInsights(shopKey: number): Promise<StoredInsights 
   return data ? { data: withoutUnconfirmed(withKnownBuyingDays(data.data as StoreData)), computedAt: String(data.computed_at), schemaVersion: Number(data.schema_version) } : null;
 }
 
+/** When the stored snapshot was worked out: tells whether a copy that was read before is still the current one. */
+export async function shopInsightsComputedAt(shopKey: number): Promise<string | null> {
+  const { data, error } = await supabaseAdmin.from("shop_insights").select("computed_at").eq("shop_key", shopKey).maybeSingle();
+  if (error) throw new Error(`shop_insights read failed: ${error.message}`);
+  return data ? String(data.computed_at) : null;
+}
+
+/** How long the last calculation took, or null when there was none. */
+export async function lastCalculationMs(shopKey: number): Promise<number | null> {
+  const { data, error } = await supabaseAdmin.from("shop_insights").select("inputs").eq("shop_key", shopKey).maybeSingle();
+  if (error) throw new Error(`shop_insights read failed: ${error.message}`);
+  const ms = Number((data?.inputs as { durationMs?: unknown } | null)?.durationMs);
+  return data && Number.isFinite(ms) ? ms : null;
+}
+
+/** When the mirror last took this product from Shopify. Null: it does not have it. */
+export async function productSyncedAt(shopKey: number, productId: number): Promise<string | null> {
+  const { data, error } = await supabaseAdmin.from("products").select("synced_at").eq("shop_key", shopKey).eq("shopify_id", productId).maybeSingle();
+  if (error) throw new Error(`products read failed: ${error.message}`);
+  return data ? String(data.synced_at) : null;
+}
+
 export const shopsInsightsDue = (maxAgeSeconds: number, limit: number) =>
   rpc<Array<{ shop_domain: string; computed_at: string | null }>>("shops_insights_due", { p_max_age_seconds: maxAgeSeconds, p_limit: limit });

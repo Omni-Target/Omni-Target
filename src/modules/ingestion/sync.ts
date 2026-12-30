@@ -166,6 +166,37 @@ async function writeKind(kind: SyncKind, units: JsonlUnit[], shop: { shopKey: nu
   return deferred;
 }
 
+/** A product's stock is read for its first options only: one request for each. The bulk of them come through webhooks. */
+const STOCK_READS = 30;
+
+export type ReadAgain = "read" | "gone" | "no_access" | "not_ingestible";
+
+/**
+ * One product as Shopify has it now, with its costs and its stock, written to the mirror through the same functions a webhook's change
+ * takes. For a merchant who changed something in Shopify and is looking at the product here: nobody waits for a webhook or a daily run.
+ */
+export async function readProductAgain(shopDomain: string, productId: number, deps: SyncDeps): Promise<ReadAgain> {
+  const shop = await deps.shop(shopDomain);
+  if (!shop) return "not_ingestible";
+  const gql = await deps.gql(shopDomain);
+  if (!gql) return "no_access";
+  const unit = await fetchOne(gql, "product", productId);
+  if (!unit) {
+    await deps.repo.deleteSyncedRecords(shop.shopKey, "product", [productId]);
+    return "gone";
+  }
+  await writeKind("product", [unit], shop, deps.writes, gql);
+  const items = mapProductUnit(unit).variants.flatMap((variant) => (variant.inventory_item_id ? [variant.inventory_item_id] : [])).slice(0, STOCK_READS);
+  const levels: JsonlUnit[] = [];
+  for (let i = 0; i < items.length; i += 5) {
+    const read = await Promise.all(items.slice(i, i + 5).map((id) => fetchOne(gql, "inventory", id).catch((error) => { log.warn("Stock not read", { shop: shopDomain, item: id }, error); return null; })));
+    levels.push(...read.filter((one) => one !== null));
+  }
+  if (levels.length) await writeKind("inventory", levels, shop, deps.writes, gql);
+  if (deps.references) await deps.references(gql, shop.shopKey).catch((error) => log.warn("Catalog references not read", { shop: shopDomain }, error));
+  return "read";
+}
+
 export interface SyncReport {
   outcome: "drained" | "budget" | "not_ingestible" | "no_access";
   events: number;

@@ -5,11 +5,13 @@ import { type Snapshot, shelfOf, shortName, shownFirst } from "@/components/home
 import { Fact } from "@/components/briefs/parts";
 import { AdPicture } from "@/components/briefs/ad-card";
 import { useMediaUpload } from "@/components/campaigns/use-media-upload";
-import { catalogueOf } from "@/components/products/product-view";
+import { firstOrders, type ListedProduct, roleWords, summaryOf } from "@/components/products/product-view";
+import { useProductsPage } from "@/hooks/useProducts";
+import { useSettled } from "@/hooks/useSettled";
 import { chartHeights } from "@/components/shop-reading/engine-math";
 import { Button } from "@/components/ui/button";
-import { GoalArt, Icon } from "@/components/ui/icon";
-import { linkClass, Notice, ProductPicture } from "@/components/ui/page-parts";
+import { Glyph, GoalArt, Icon } from "@/components/ui/icon";
+import { Bone, linkClass, Notice, ProductPicture } from "@/components/ui/page-parts";
 import { confirmedParts } from "@/lib/store-confirmed";
 import { money } from "@/lib/currency";
 import type { StoreProduct } from "@/lib/store-data";
@@ -36,35 +38,60 @@ const NONE_KNOWN: Record<Orders, string> = {
   coming: "Your orders are still arriving from Shopify, so we can’t tell yet which product people buy first. You can still choose one now.",
   unknown: "We can’t tell which one people buy first, so go with the one you want to sell.",
 };
-const FOUND = 12;
+const FOUND = 12, OTHERS = 5;
 
-export function Choose({ snapshot, orders, product, onPick, onOwnPicture }: { snapshot: Snapshot; orders: Orders; product: StoreProduct | null; onPick: (product: StoreProduct) => void; onOwnPicture: () => void }) {
-  const [search, setSearch] = React.useState(""), words = React.useDeferredValue(search.trim());
-  const { products } = snapshot, total = Math.max(snapshot.store.total_products ?? 0, products.length);
-  const shelf = React.useMemo(() => {
-    const items = shelfOf(snapshot, confirmedParts(snapshot), products.length)?.items ?? [], top = items.slice(0, 5);
-    if (top.length < 3) return null;
-    const chosen = product && items.find((item) => item.id === product.id);
-    return chosen && !top.includes(chosen) ? [...top.slice(0, 4), chosen] : top;
-  }, [snapshot, products.length, product]);
-  const found = React.useMemo(() => (words ? catalogueOf(snapshot, { search: words, show: "all", sort: "best" }).rows.map((row) => row.product) : null), [snapshot, words]);
-  const few = React.useMemo(() => { const shown = shownFirst(products, 6); return product && !shown.includes(product) ? [product, ...shown.slice(0, 5)] : shown; }, [products, product]);
-  const pick = (id: string) => { const one = products.find((each) => each.id === id); if (one) { onPick(one); setSearch(""); } };
+/** The product the ad sells. One that is chosen stands large and by itself, and the others wait in a small row under it. */
+export function Choose({ snapshot, orders, product, looking, onPick, onOwnPicture }: { snapshot: Snapshot; orders: Orders; product: StoreProduct | null; /** The chosen product is being read. */ looking: boolean; onPick: (id: string) => void; onOwnPicture: () => void }) {
+  const [search, setSearch] = React.useState(""), words = useSettled(search.trim());
+  const { products, store: { currency } } = snapshot, { total } = summaryOf(snapshot);
+  const shelf = React.useMemo(() => { const items = shelfOf(snapshot, confirmedParts(snapshot), 6)?.items ?? []; return items.length < 3 ? null : items; }, [snapshot]);
+  const few = React.useMemo(() => shownFirst(products, 6), [products]);
+  const others = React.useMemo(() => { const first = shelf?.map((item) => products.find((one) => one.id === item.id)!) ?? [], more = few.filter((one) => !first.includes(one)); return [...first, ...more].filter((one) => one.id !== product?.id).slice(0, OTHERS); }, [shelf, few, products, product]);
+  const { data: found, isPlaceholderData } = useProductsPage({ search: words, show: "all", sort: "best" }, { page: 1, size: FOUND, enabled: words !== "" });
+  const pick = (id: string) => { onPick(id); setSearch(""); };
+  const chosen = product || looking;
   return (
     <>
-      <StageHead title="Which product should the ad sell?">{shelf ? "The taller the block, the more people bought that product first." : NONE_KNOWN[orders]}</StageHead>
-      {found ? (found.length
-        ? <><Pictures products={found.slice(0, FOUND)} chosen={product} currency={snapshot.store.currency} onPick={pick} />{found.length > FOUND && <p className="pt-4 type-bm text-slate">{(found.length - FOUND).toLocaleString("en")} more match. Add a word to narrow it down.</p>}</>
-        : <p role="status" className="py-10 type-bl">We couldn’t find a product called “{words}”.</p>)
-        : shelf ? <Blocks items={shelf} chosen={product?.id ?? null} onPick={pick} /> : <Pictures products={few} chosen={product} currency={snapshot.store.currency} onPick={pick} large />}
+      <StageHead title={words ? "Choose a product" : chosen ? "This is the product your ad will sell" : "Which product should the ad sell?"}>{words || chosen ? null : shelf ? "The taller the block, the more people bought it first." : NONE_KNOWN[orders]}</StageHead>
+      {words ? (!found || isPlaceholderData ? <div role="status" aria-label="Looking" className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">{Array.from({ length: 4 }, (_, i) => <Bone key={i} className="aspect-[3/4] rounded-2xl bg-white" />)}</div>
+        : found.rows.length ? <><Pictures products={found.rows.map((row) => row.product)} chosen={product} currency={currency} onPick={pick} />{found.matches > FOUND && <p className="pt-4 type-bm text-slate">{(found.matches - FOUND).toLocaleString("en")} more match. Add a word to narrow it down.</p>}</>
+          : <p role="status" className="py-10 type-bl">We couldn’t find a product called “{words}”.</p>)
+        : chosen ? <>
+          {product ? <Chosen product={product} currency={currency} /> : <Bone className="mt-6 h-72 rounded-3xl bg-white" />}
+          {others.length > 0 && <section aria-label="Other products" className="pt-7"><h2 className="type-tm text-slate">Or sell another one</h2><ul className="-mx-4 mt-3 flex gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-5 md:px-0">
+            {others.map((one) => (
+              <li key={one.id} className="w-28 shrink-0 md:w-auto md:min-w-0"><button type="button" onClick={() => pick(one.id)} className="group flex w-full flex-col gap-2 rounded-xl text-left">
+                <ProductPicture src={one.image_url} size={180} fluid className="aspect-square w-full rounded-xl bg-white object-contain opacity-80 transition group-hover:-translate-y-0.5 group-hover:opacity-100 motion-reduce:transition-none" /><span className="line-clamp-2 type-bs text-slate group-hover:text-ink">{one.name}</span>
+              </button></li>
+            ))}
+          </ul></section>}
+        </>
+          : shelf ? <Blocks items={shelf.slice(0, 5)} chosen={null} onPick={pick} /> : <Pictures products={few} chosen={null} currency={currency} onPick={pick} large />}
       <StageFoot>
-        <label className="flex h-12 min-w-0 flex-1 items-center gap-2.5 rounded-full border border-steel bg-white px-4 focus-within:border-ink focus-within:shadow-focus">
+        <label className="flex h-12 min-w-0 flex-1 items-center gap-2.5 rounded-full border border-line bg-white px-4 focus-within:border-steel focus-within:shadow-focus">
           <Icon name="search" size={18} className="shrink-0" /><span className="sr-only">Search your products</span>
           <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={`Search ${total === 1 ? "your product" : `${total.toLocaleString("en")} products`}`} className="min-w-0 flex-1 self-stretch bg-transparent type-bl outline-none placeholder:text-slate [&::-webkit-search-cancel-button]:hidden" />
         </label>
-        <Button size="lg" variant="secondary" className="h-12 max-sm:w-12 max-sm:px-0" onClick={onOwnPicture}><Icon name="upload" size={18} /><span className="max-sm:sr-only">Use my own picture</span></Button>
+        {!chosen && <Button size="lg" variant="secondary" className="h-12 max-sm:w-12 max-sm:px-0" onClick={onOwnPicture}><Icon name="upload" size={18} /><span className="max-sm:sr-only">Use my own picture</span></Button>}
       </StageFoot>
     </>
+  );
+}
+
+function Chosen({ product, currency }: { product: StoreProduct; currency: string }) {
+  const role = roleWords(product), first = firstOrders(product);
+  return (
+    <div className="mt-6 flex flex-col overflow-hidden rounded-3xl bg-white @2xl/stage:flex-row @2xl/stage:items-stretch">
+      <div className="flex flex-col items-center bg-orange-50 px-6 pt-6 @2xl/stage:w-[52%] @2xl/stage:justify-end @2xl/stage:pt-8">
+        <ProductPicture src={product.image_url} size={560} fluid className="aspect-square w-full max-w-[17rem] rounded-b-none rounded-t-2xl bg-white object-contain @2xl/stage:max-w-[24rem]" />
+        <span aria-hidden="true" className="h-5 w-[calc(100%+0.75rem)] max-w-[18rem] rounded-t-[4px] bg-orange @2xl/stage:max-w-[25rem]" />
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col justify-center gap-3 p-6 @2xl/stage:p-8">
+        {role && <p className="flex items-center gap-2 type-tm text-lagoon-600"><Glyph name={role.glyph} size={26} />{role.short}</p>}
+        <h2 className="type-hl line-clamp-4 @4xl/stage:text-[2rem] @4xl/stage:leading-[2.375rem]">{product.name}</h2>
+        <p className="flex flex-wrap gap-x-4 gap-y-1 type-bl text-slate">{product.price > 0 && <span className="tabular-nums text-ink">{money(product.price, currency)}</span>}{product.in_stock === false ? <span className="text-stop">Sold out</span> : product.in_stock ? <span>In stock</span> : null}{Boolean(first) && <span>{first!.toLocaleString("en")} first {first === 1 ? "order" : "orders"}</span>}</p>
+      </div>
+    </div>
   );
 }
 
@@ -94,7 +121,7 @@ function Blocks({ items, chosen, onPick }: { items: ReadonlyArray<{ id: string; 
   );
 }
 
-function Pictures({ products, chosen, currency, onPick, large }: { products: readonly StoreProduct[]; chosen: StoreProduct | null; currency: string; onPick: (id: string) => void; large?: boolean }) {
+function Pictures({ products, chosen, currency, onPick, large }: { products: readonly ListedProduct[]; chosen: StoreProduct | null; currency: string; onPick: (id: string) => void; large?: boolean }) {
   return (
     <ul className={cn("mt-6 grid grid-cols-2 gap-3 md:gap-4", large ? cn("md:grid-cols-3", products.length === 4 ? "@min-[100rem]/page:grid-cols-4" : products.length < 3 && "md:grid-cols-2") : "md:grid-cols-4 @min-[100rem]/page:grid-cols-6")}>
       {products.map((one) => {
@@ -121,7 +148,7 @@ export function GoalTiles({ value, onChange }: { value: Goal; onChange: (goal: G
       {(Object.keys(GOALS) as Goal[]).map((key) => {
         const on = key === value, { title, text } = GOALS[key];
         return (
-          <button key={key} type="button" aria-pressed={on} onClick={() => onChange(key)} className={cn("relative flex flex-col gap-3 border p-3.5 text-left transition-colors md:p-5 @min-[100rem]/page:justify-between @min-[100rem]/page:p-8", on ? "rounded-t-[1.25rem] border-white bg-white" : "rounded-[1.25rem] border-hair hover:border-ink md:bg-white/50")}>
+          <button key={key} type="button" aria-pressed={on} onClick={() => onChange(key)} className={cn("relative flex flex-col gap-3 border p-3.5 text-left transition-colors md:p-5 @min-[100rem]/page:justify-between @min-[100rem]/page:p-8", on ? "rounded-t-[1.25rem] border-white bg-white" : "rounded-[1.25rem] border-hair hover:border-steel md:bg-white/50")}>
             <GoalArt name={key} className="w-full max-w-52 @min-[100rem]/page:max-w-80" />
             <span className="flex flex-col gap-1"><span className="type-tl md:type-hm @min-[100rem]/page:text-[1.5rem] @min-[100rem]/page:leading-8">{title}</span><span className="type-bm text-slate max-md:hidden @min-[100rem]/page:text-base">{text}</span></span>
             {on && <Under />}
@@ -178,7 +205,7 @@ export function PicturePicker({ answers, product, file, onChange }: { answers: A
           {options.map(({ key, title, text, off }) => {
             const on = key === kind;
             return (
-              <button key={key} type="button" aria-pressed={on} disabled={off} onClick={() => pick(key)} className={cn("relative flex min-w-0 flex-1 items-start gap-3 border bg-white px-4 py-3.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 @4xl/stage:flex-none", on ? "mb-1.5 rounded-t-xl border-hair" : "rounded-xl border-hair enabled:hover:border-ink")}>
+              <button key={key} type="button" aria-pressed={on} disabled={off} onClick={() => pick(key)} className={cn("relative flex min-w-0 flex-1 items-start gap-3 border bg-white px-4 py-3.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 @4xl/stage:flex-none", on ? "mb-1.5 rounded-t-xl border-hair" : "rounded-xl border-hair enabled:hover:border-steel")}>
                 <span aria-hidden="true" className={cn("mt-0.5 flex size-5.5 shrink-0 items-center justify-center rounded-full border-[1.5px]", on ? "border-ink" : "border-steel")}>{on && <span className="size-3 rounded-full bg-ink" />}</span>
                 <span className="flex min-w-0 flex-col gap-0.5"><span className="type-tl">{title}</span><span className="type-bs text-slate">{text}</span></span>{on && <Under />}
               </button>
@@ -193,7 +220,7 @@ export function PicturePicker({ answers, product, file, onChange }: { answers: A
           <>
             {!waiting && media.kind === "own" && !file.busy && <div className="relative w-full max-w-[34rem]"><AdPicture src={media.url} name={name} className="aspect-square w-full rounded-t-[1.25rem]" /><span aria-hidden="true" className="absolute -inset-x-2 -bottom-2.5 h-2.5 rounded-[3px] bg-orange" /></div>}
             <div onDragOver={(event) => { event.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(event) => { event.preventDefault(); setOver(false); if (!file.busy) file.choose(event.dataTransfer.files[0]); }}
-              className={cn("flex flex-col items-center gap-1.5 rounded-[1.25rem] border-[1.5px] border-dashed px-5 py-8 text-center transition-colors", over ? "border-orange bg-orange-50" : "border-steel bg-white/50", (waiting || file.busy) && "@min-[100rem]/page:py-16", !waiting && !file.busy && "mt-3 py-4")}>
+              className={cn("flex flex-col items-center gap-1.5 rounded-[1.25rem] border-[1.5px] border-dashed px-5 py-8 text-center transition-colors", over ? "border-orange bg-orange-50" : "border-line bg-white/50", (waiting || file.busy) && "@min-[100rem]/page:py-16", !waiting && !file.busy && "mt-3 py-4")}>
               {file.busy ? <div role="status" className="flex flex-col items-center gap-2"><Icon name="refresh" size={24} className="animate-spin motion-reduce:animate-none" /><p className="type-tl">Uploading {file.name}</p><p className="type-bm text-slate">Keep this page open until it’s done.</p></div> : <>
                 {waiting && <Icon name="upload" size={24} />}
                 <p className="type-tl"><span className="max-sm:hidden">{waiting ? "Drop a picture or video here, or " : "Drop another one here, or "}</span><button type="button" onClick={() => input.current?.click()} className={cn(linkClass, "min-h-8 type-tl")}>choose a file</button></p>
@@ -230,7 +257,7 @@ export function FactsEditor({ product, answers, currency, onChange }: { product:
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-4 rounded-[1.25rem] bg-white p-5 max-md:border max-md:border-hair md:p-6 @min-[100rem]/page:p-9">
         {draft === null ? <p className={cn("max-h-[26rem] overflow-y-auto whitespace-pre-line", words.length < 260 ? "type-sm leading-9 @min-[100rem]/page:text-[1.75rem] @min-[100rem]/page:leading-[2.625rem]" : "type-bl")}>{words || "Shopify has no description for this product yet."}</p>
-          : <><label htmlFor={id} className="type-tl">What should the writer know about it?</label><textarea id={id} autoFocus value={draft} rows={8} maxLength={20_000} onChange={(event) => setDraft(event.target.value)} className="w-full resize-y rounded-lg border-2 border-ink px-4 py-3 type-bl outline-none focus-visible:shadow-focus" /><p className="type-bm text-slate">This is only for this ad. Your page in Shopify stays as it is, and we leave out words that need proof, such as health claims.</p></>}
+          : <><label htmlFor={id} className="type-tl">What should the writer know about it?</label><textarea id={id} autoFocus value={draft} rows={8} maxLength={20_000} onChange={(event) => setDraft(event.target.value)} className="w-full resize-y rounded-lg border border-line px-4 py-3 type-bl outline-none focus-visible:shadow-focus" /><p className="type-bm text-slate">This is only for this ad. Your page in Shopify stays as it is, and we leave out words that need proof, such as health claims.</p></>}
         <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1 border-t border-hair pt-3">
           <p className="type-bm text-slate">{answers.words === null ? "From Shopify." : "Your own words for this ad."}{product.price > 0 && ` Price ${money(product.price, currency)}.`}{category && ` Category: ${category}.`}</p>
           {draft === null ? <div className="flex gap-5">{answers.words !== null && <button type="button" className={linkClass} onClick={() => onChange(null)}>Use Shopify’s words</button>}<button type="button" className={linkClass} onClick={() => setDraft(words)}><Icon name="pencil" size={18} />Change the words</button></div>

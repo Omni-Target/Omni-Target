@@ -102,11 +102,10 @@ function metaAnswer(found: MetaCheckResult | undefined, checking: boolean): Answ
   };
 }
 
-/** `meta`: whether this deployment offers the check. */
-export function useProof(product: StoreProduct | null, orders: Orders, meta: boolean, checking = false): Answer[] {
+export function useProof(product: StoreProduct | null, orders: Orders, checking = false): Answer[] {
   const id = product ? String(product.id) : null, check = useProductCheck(id);
   const { data: found } = useQuery({ queryKey: metaCheckKey(id ?? ""), queryFn: () => fetchMetaCheck(Number(id)), enabled: false });
-  return product ? [buyersAnswer(product, orders), earnsAnswer(check), shopAnswer(check), ...(meta && found !== null ? [metaAnswer(found, checking)] : [])] : [];
+  return product ? [buyersAnswer(product, orders), earnsAnswer(check), shopAnswer(check), metaAnswer(found, checking)] : [];
 }
 
 const Mark = ({ mark, size }: { mark: Answer["mark"]; size: number }) => ("glyph" in mark ? <Glyph name={mark.glyph} size={size + 6} className="shrink-0" /> : <Icon name={mark.icon} size={size} className={cn("shrink-0", mark.colour)} />);

@@ -70,7 +70,7 @@ function Fact({ icon, name, tip, children, more }: { icon: IconName; name: strin
     </div>
   );
 }
-const Unknown = ({ children }: { children: React.ReactNode }) => <span className="inline-flex w-max max-w-full rounded-lg border border-dashed border-steel px-2.5 py-1 type-bm text-slate">{children}</span>;
+const Unknown = ({ children }: { children: React.ReactNode }) => <span className="inline-flex w-max max-w-full rounded-lg border border-dashed border-line px-2.5 py-1 type-bm text-slate">{children}</span>;
 
 function Facts({ desk }: { desk: BriefDesk }) {
   const { brief, version } = desk, who = audienceOf(version), test = testOf(version), words = testWords(test), { hooks } = version.ad, last = brief.versions.length - 1;

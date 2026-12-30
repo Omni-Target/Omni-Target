@@ -46,7 +46,7 @@ function Example({ amounts }: { amounts: Amounts }) {
         <SaleBar sale={sale} />
         <p className="type-bs text-slate">{sale.kept === null ? "You’ll keep less than this, because some costs are still empty." : "Once a product has orders, its own page goes by those."}</p>
       </> : state === "wait" ? <><Bone className="h-6 w-64 max-w-full bg-lagoon-100" /><Bone className="h-15 w-full rounded-xl bg-lagoon-100" /></>
-        : <><h3 className="type-tl">What a sale leaves you</h3><div className="h-13 rounded-xl border border-dashed border-steel" aria-hidden="true" /><p className="type-bm max-w-[36rem]">When one of your products has a price and a cost in Shopify, you’ll see here where the money of a sale goes.</p></>}
+        : <><h3 className="type-tl">What a sale leaves you</h3><div className="h-13 rounded-xl border border-dashed border-line" aria-hidden="true" /><p className="type-bm max-w-[36rem]">When one of your products has a price and a cost in Shopify, you’ll see here where the money of a sale goes.</p></>}
     </Pane>
   );
 }

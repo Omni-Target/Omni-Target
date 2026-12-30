@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { processShopEvents, reconcileShopUpdates, type ReconcileDeps, type SyncDeps } from "./sync";
+import { processShopEvents, readProductAgain, reconcileShopUpdates, type ReconcileDeps, type SyncDeps } from "./sync";
 
 vi.mock("@/platform/supabase", () => ({ supabaseAdmin: {} }));
 
@@ -269,5 +269,23 @@ describe("daily reconcile (task 10)", () => {
     const report = await reconcileShopUpdates("s.myshopify.com", t.reconcileDeps, { maxPerDomain: 2 }) as Record<string, { found: number; skipped?: string; watermark: string | null }>;
     expect(report.catalog).toMatchObject({ found: 3, watermark: "2026-11-21T02:00:00Z" });
     expect(report.customers).toMatchObject({ skipped: "not_imported" });
+  });
+});
+
+describe("one product, read again because the merchant is looking at it", () => {
+  const variant = { id: "gid://shopify/ProductVariant/71", title: "Blue", price: "12.00", inventoryItem: { id: "gid://shopify/InventoryItem/81", tracked: true, unitCost: { amount: "4.50", currencyCode: "GBP" } } };
+  const node = { id: "gid://shopify/Product/7", title: "Mug", handle: "mug", status: "ACTIVE", updatedAt: "2026-12-30T10:00:00Z", variants: conn([variant]), metafields: conn([]) };
+  it("writes its new cost and its stock through the same functions a webhook takes", async () => {
+    const t = harness({ products: { 7: node }, inventory: { 81: { id: "gid://shopify/InventoryItem/81", inventoryLevels: conn([]) } } });
+    expect(await readProductAgain("s.myshopify.com", 7, t.deps)).toBe("read");
+    expect(t.writes.writeCatalog).toHaveBeenCalledExactlyOnceWith(2, expect.objectContaining({ variants: [expect.objectContaining({ shopify_id: 71, unit_cost: "4.50", unit_cost_currency: "GBP" })] }));
+    expect(t.writes.writeInventory).toHaveBeenCalledExactlyOnceWith(2, expect.objectContaining({ completeItems: [81] }));
+  });
+  it("removes it when Shopify no longer has it, and touches nothing without access", async () => {
+    const t = harness({});
+    expect(await readProductAgain("s.myshopify.com", 7, t.deps)).toBe("gone");
+    expect(t.repo.deleteSyncedRecords).toHaveBeenCalledExactlyOnceWith(2, "product", [7]);
+    expect(await readProductAgain("s.myshopify.com", 7, { ...t.deps, gql: async () => null })).toBe("no_access");
+    expect(t.writes.writeCatalog).not.toHaveBeenCalled();
   });
 });

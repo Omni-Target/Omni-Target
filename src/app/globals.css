@@ -1,6 +1,8 @@
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* Wide and high enough for panels that scroll on their own inside the window. Below it, the page itself scrolls. */
+@custom-variant desk (@media (min-width: 48rem) and (min-height: 36rem));
 
 /* =========================================================================
    OMNITARGET: the approved Phase 7 design system (Claude Design, file 00).
@@ -36,6 +38,8 @@
   --color-fog: #ecebef;
   --color-rest: #d8d7de;
   --color-hair: #dddddf;
+  /* The edge of something that can be typed in or pressed: soft, and darker only while it has the focus. */
+  --color-line: #c9c8d1;
 
   /* ---- Lagoon: data, evidence, help ---------------------------------- */
   --color-lagoon-50: #eef7f8;
@@ -65,7 +69,7 @@
   --color-surface-overlay: #ffffff;
   --color-border: var(--color-hair);
   --color-border-subtle: var(--color-hair);
-  --color-border-strong: var(--color-steel);
+  --color-border-strong: var(--color-line);
   --color-muted-foreground: var(--color-slate);
   --color-subtle-foreground: var(--color-slate);
   --color-faint-foreground: var(--color-steel);
@@ -133,7 +137,7 @@
   --shadow-low: 0 1px 2px rgba(8, 10, 18, 0.06), 0 6px 18px rgba(8, 10, 18, 0.07);
   --shadow-high: 0 2px 6px rgba(8, 10, 18, 0.05), 0 24px 56px rgba(8, 10, 18, 0.14);
   --shadow-help: 0 2px 6px rgba(6, 71, 77, 0.1), 0 22px 56px rgba(6, 71, 77, 0.24);
-  --shadow-focus: 0 0 0 2px #ffffff, 0 0 0 4px #080a12;
+  --shadow-focus: 0 0 0 1px #6c707e, 0 0 0 4px rgb(108 112 126 / 0.2);
   --shadow-xs: none;
   --shadow-sm: none;
   --shadow-md: var(--shadow-low);
@@ -222,10 +226,10 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-ink);
+    outline: 2px solid var(--color-steel);
     outline-offset: 2px;
   }
-  .bg-ink :focus-visible,
+  :is(.bg-ink, .bg-lagoon-600, .bg-lagoon-800) :focus-visible,
   .bg-ink:focus-visible {
     outline-color: #ffffff;
   }

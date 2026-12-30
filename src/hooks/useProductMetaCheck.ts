@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchMetaCheck, metaCheckKey, sendMetaAnswers, withdrawMetaAnswer } from "@/components/campaigns/use-meta-check";
+import { freshenProduct } from "./useFreshProduct";
 import type { MetaEligibility, MetaQuestion } from "@/lib/meta-eligibility";
 
 /**
@@ -21,7 +22,8 @@ export function useProductMetaCheck(id: string) {
   });
   return {
     data: check.data, failed: check.error, checking: check.isPending, busy: check.isFetching || act.isPending, problem: act.error,
-    again: () => { act.reset(); void check.refetch(); },
+    /** Shopify is read again first: what the merchant has just put right there counts. */
+    again: () => act.mutate(async () => { await freshenProduct(client, id); }),
     answer: (from: MetaEligibility, answers: Array<{ question: MetaQuestion; values: string[] }>) => act.mutate(() => sendMetaAnswers(product, from, answers)),
     withdraw: (questionId: string) => act.mutateAsync(() => withdrawMetaAnswer(product, questionId)),
   };

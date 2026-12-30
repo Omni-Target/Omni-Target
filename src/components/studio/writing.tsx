@@ -56,7 +56,7 @@ export function LiveAd({ writing, brand, product, picture, domain, faded, label 
       <div className="flex flex-1 items-center justify-center">
         <AdCard brand={brand} picture={picture} product={product} domain={domain} className="max-w-[22rem] @4xl/stage:max-w-[26rem]"
           main={<LiveWords line={lines.primaryText} part="text" rows={4} />} headline={<LiveWords line={lines.headline} part="head" rows={1} />} detail={<LiveWords line={lines.description} part="detail" rows={1} />}
-          button={button ? <span className="flex h-10 shrink-0 items-center rounded-lg bg-rest px-3.5 type-ll">{button}</span> : <span role="img" aria-label="The button isn’t chosen yet" className="flex h-10 w-23 shrink-0 items-center justify-center rounded-lg border border-dashed border-steel"><span className="h-0.5 w-12 rounded bg-steel" /></span>} />
+          button={button ? <span className="flex h-10 shrink-0 items-center rounded-lg bg-rest px-3.5 type-ll">{button}</span> : <span role="img" aria-label="The button isn’t chosen yet" className="flex h-10 w-23 shrink-0 items-center justify-center rounded-lg border border-dashed border-line"><span className="h-0.5 w-12 rounded bg-steel" /></span>} />
       </div>
       <div className="grid gap-2 sm:grid-cols-3 @4xl/stage:gap-4">
         {OPENINGS.map((n) => { const line = hook(writing, n); return <OpeningCard key={n} angle={`Opening ${n}`} first={line?.text ? `“${line.text}”` : null} waiting={!line?.text} />; })}

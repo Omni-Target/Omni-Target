@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { readStoreCache, writeStoreCache } from "@/lib/store-cache";
 import { STORE_SNAPSHOT_SCHEMA_VERSION } from "@/lib/store-data";
 
@@ -91,9 +91,8 @@ export function useStoreData(options?: { enabled?: boolean }) {
 }
 
 /**
- * Returns a function that forces a fresh Shopify sync (`?force=true`) and writes
- * the result into the shared cache, so every consumer updates at once. Used by
- * the dashboard's refresh control.
+ * Returns a function that asks for a fresh reading of the shop (`?force=true`) and writes the first answer, which is what was there
+ * already, into the shared cache. Used after a shop is connected again; the Refresh button follows it to the end (useRefreshShop).
  */
 export function useForceSyncStoreData() {
   const queryClient = useQueryClient();
@@ -101,5 +100,35 @@ export function useForceSyncStoreData() {
     const data = await fetchStoreData(true);
     queryClient.setQueryData(STORE_DATA_QUERY_KEY, data);
     return data;
+  };
+}
+
+const LOOKS_MS = [2_500, 3_000, 4_000, 5_000, 6_000, 8_000, 10_000, 15_000];
+/** Reads the figures again until newer ones than `before` are there, for about a minute. False: they are not there yet. */
+export async function followFigures(client: QueryClient, before: string | null | undefined): Promise<boolean> {
+  for (const wait of LOOKS_MS) {
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    const now = await fetchStoreData(false).catch(() => null);
+    if (!now?.connected || !now.snapshotAt || now.snapshotAt === before) continue;
+    client.setQueryData(STORE_DATA_QUERY_KEY, now);
+    return true;
+  }
+  return false;
+}
+
+/** Everything that was found out about single products from what was stored before. */
+export const forgetChecks = (client: QueryClient) => Promise.all([client.invalidateQueries({ queryKey: ["product-check"] }), client.invalidateQueries({ queryKey: ["meta-check"] }), client.invalidateQueries({ queryKey: ["store-fresh"], refetchType: "none" })]);
+
+/** Refresh: Shopify is read again, the figures are worked out, and the checks that rest on them are made anew. False: it takes longer than a minute. */
+export function useRefreshShop() {
+  const client = useQueryClient();
+  return async (): Promise<boolean> => {
+    const before = client.getQueryData<StoreDataResponse>(STORE_DATA_QUERY_KEY)?.snapshotAt;
+    const asked = await fetchStoreData(true);
+    client.setQueryData(STORE_DATA_QUERY_KEY, asked);
+    if (!asked.connected) return true;
+    const done = await followFigures(client, before ?? null);
+    await forgetChecks(client);
+    return done;
   };
 }

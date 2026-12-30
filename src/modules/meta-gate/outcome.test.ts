@@ -149,7 +149,7 @@ describe("the outcomes the owner named", () => {
 
   it("missing category: sends the merchant to Shopify", () => {
     const { eligibility } = told({ ...TEE, category_id: null });
-    expect(eligibility).toMatchObject({ outcome: "missing_category", title: "This product has no category in Shopify", next: "Set this product's category in Shopify, sync your store and try again.", questions: [] });
+    expect(eligibility).toMatchObject({ outcome: "missing_category", title: "This product has no category in Shopify", next: "Set this product's category in Shopify, come back here and check again.", questions: [] });
   });
 
   it("expired rules and a failed check say it is on our side, and nothing about the product", () => {

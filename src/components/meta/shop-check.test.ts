@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { META_OUTCOMES } from "@/lib/meta-eligibility";
 import type { CheckedProduct, MetaRecommendationAnswer, MetaState } from "@/lib/meta-recommendation";
-import { gateOf, needsFreshShop, stepsOf } from "./outcomes";
+import { gateOf, stepsOf } from "./outcomes";
 import { addRound, laneOf, stoppedWords } from "./shop-check";
 
 const GO = { verdict: "GO", reasons: [] };
@@ -71,8 +71,5 @@ describe("the eleven outcomes", () => {
     expect(gateOf({ outcome: "unclear", detail: "word_in_listing" })).toBe("question");
     expect(gateOf({ outcome: "market_not_allowed", detail: "country_unknown" })).toBe("unchecked");
     expect(gateOf({ outcome: "market_not_allowed", detail: null })).toBe("closed");
-  });
-  it("offers a fresh reading of the shop wherever something is changed in Shopify first", () => {
-    expect(META_OUTCOMES.filter((outcome) => needsFreshShop(stepsOf({ outcome, detail: null })))).toEqual(["prohibited", "missing_category", "category_not_covered"]);
   });
 });

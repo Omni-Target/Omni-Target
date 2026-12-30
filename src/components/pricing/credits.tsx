@@ -46,7 +46,7 @@ export function Credits() {
         : <Balance balance={balance} />}
       <section className="flex flex-col gap-3.5" aria-labelledby="add">
         <PartHead id="add" title="Add credits" action={<p className="hidden items-center gap-3 type-bm md:flex"><Icon name="store" size={20} />You’ll pay through Shopify, on your normal Shopify bill.</p>} />
-        <ul className="grid gap-3 @3xl/page:grid-cols-3 @3xl/page:gap-0 @3xl/page:border-t @3xl/page:border-ink">
+        <ul className="grid gap-3 @3xl/page:grid-cols-3 @3xl/page:gap-0 @3xl/page:border-t @3xl/page:border-hair">
           {PACKS.map((one) => (
             <li key={one.id} className="flex flex-col gap-[1.125rem] rounded-[1.25rem] border border-hair p-5 @3xl/page:rounded-none @3xl/page:border-0 @3xl/page:border-l @3xl/page:px-7 @3xl/page:py-7 @3xl/page:first:border-l-0 @3xl/page:first:pl-0 @3xl/page:last:pr-0 @wide/page:gap-7 @wide/page:px-10 @wide/page:py-9">
               <div className="flex items-start justify-between gap-3">
@@ -69,7 +69,7 @@ export function Credits() {
 function Balance({ balance: { credits, isUnlimited, unlimitedUntil, isLoading, isFetching, refetch } }: { balance: ReturnType<typeof useCredits> }) {
   if (isLoading) return <Bone className="h-36 w-full rounded-3xl" />;
   if (credits === null) return (
-    <section className="flex flex-col gap-4 rounded-3xl border-[1.5px] border-dashed border-steel p-5 sm:flex-row sm:items-center sm:justify-between md:p-7">
+    <section className="flex flex-col gap-4 rounded-3xl border-[1.5px] border-dashed border-line p-5 sm:flex-row sm:items-center sm:justify-between md:p-7">
       <div className="flex flex-col gap-1"><p className="type-bm text-slate">Your balance</p><h2 className="type-hl">We can’t read it right now</h2><p className="type-bl text-slate">Your credits are safe. The problem is on our side.</p></div>
       <Button isLoading={isFetching} onClick={() => void refetch()}>{!isFetching && <Icon name="refresh" size={18} />}Try again</Button>
     </section>

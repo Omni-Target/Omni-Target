@@ -60,7 +60,7 @@ export function Clock({ from }: { from: number }) {
 /** What happens now, and the one thing to do about it. */
 export function Next({ icon, colour, title, text, time, children }: { icon?: IconName; colour?: string; title?: string; text?: React.ReactNode; time?: number; children?: React.ReactNode }) {
   return (
-    <section aria-label="What to do next" className="flex flex-col gap-3 border-t border-ink pt-5 max-@min-[74rem]/page:border-t-0 max-@min-[74rem]/page:pt-0">
+    <section aria-label="What to do next" className="flex flex-col gap-3 border-t border-hair pt-5 max-@min-[74rem]/page:border-t-0 max-@min-[74rem]/page:pt-0">
       {title && <div aria-live="polite" className="flex items-start gap-2.5">{icon && <Icon name={icon} size={22} className={cn("mt-0.5 shrink-0", colour)} />}<h2 className="flex-1 type-hm @min-[100rem]/page:text-[1.5rem] @min-[100rem]/page:leading-[1.875rem]">{title}</h2>{time !== undefined && <Clock from={time} />}</div>}
       {title && text && <p className="type-bm text-slate @min-[100rem]/page:text-[0.9375rem] @min-[100rem]/page:leading-[1.4375rem]">{text}</p>}
       {children}
@@ -77,6 +77,7 @@ export interface FrameProps {
   /** Under the next step, where there is a column for it. */
   under?: React.ReactNode;
   stage: React.ReactNode;
+  view?: string;
   finished?: boolean;
   aside: React.ReactNode;
   strip?: React.ReactNode;
@@ -87,21 +88,32 @@ export interface FrameProps {
   hideStageOnPhone?: boolean;
 }
 
-/** Three columns where there is room, the stage under the sentence on a tablet, and one thing at a time on a phone. All of the width is used. */
-export function Frame({ bar, sentence, next, under, stage, finished, aside, strip, row, thumb, hideStageOnPhone }: FrameProps) {
+/** A side column with more in it than fits scrolls by itself. The margin keeps focus rings whole. */
+const COLUMN = "@min-[74rem]/page:desk:-mx-2 @min-[74rem]/page:desk:min-h-0 @min-[74rem]/page:desk:overflow-y-auto @min-[74rem]/page:desk:overscroll-contain @min-[74rem]/page:desk:px-2 @min-[74rem]/page:desk:pb-4";
+
+/**
+ * Three columns where there is room, the stage under the sentence on a tablet, and one thing at a time on a phone. All of the width is used.
+ * The frame is as high as the window: the stage in the middle scrolls, and what stands round it stays. `view`: what is on the stage; another
+ * view begins at its top.
+ */
+export function Frame({ bar, sentence, next, under, stage, view, finished, aside, strip, row, thumb, hideStageOnPhone }: FrameProps) {
+  const canvas = React.useRef<HTMLElement>(null);
+  React.useEffect(() => { canvas.current?.scrollTo?.({ top: 0 }); }, [view]);
   return (<>
-    <div className="@container/page flex w-full flex-1 flex-col">
+    <div className="@container/page flex min-h-0 w-full flex-1 flex-col">
       {bar}
       {row && <div className="md:hidden">{row}</div>}
-      <div className={cn("mx-auto grid w-full max-w-[150rem] flex-1 grid-cols-1 gap-5 md:grid-cols-[minmax(0,1fr)_17rem] md:gap-x-8 md:px-6 md:py-6", "@min-[74rem]/page:grid-cols-[clamp(17.5rem,21cqw,25rem)_minmax(0,1fr)_clamp(17.5rem,21cqw,25rem)] @min-[74rem]/page:gap-6 @min-[100rem]/page:gap-9 @min-[100rem]/page:px-9 @grand/page:gap-14", thumb && "max-md:pb-28")}>
-        <div className={cn("contents", "@min-[74rem]/page:flex @min-[74rem]/page:flex-col @min-[74rem]/page:gap-7 @min-[74rem]/page:pt-2")}>
+      <div className={cn("mx-auto grid w-full max-w-[150rem] flex-1 grid-cols-1 gap-5 md:grid-cols-[minmax(0,1fr)_17rem] md:gap-x-8 md:px-6 md:py-6 desk:min-h-0 desk:grid-rows-[auto_minmax(0,1fr)_auto]", "@min-[74rem]/page:grid-cols-[clamp(17.5rem,21cqw,25rem)_minmax(0,1fr)_clamp(17.5rem,21cqw,25rem)] @min-[74rem]/page:gap-6 @min-[74rem]/page:desk:grid-rows-[minmax(0,1fr)] @min-[100rem]/page:gap-9 @min-[100rem]/page:px-9 @grand/page:gap-14", thumb && "max-md:pb-28")}>
+        <div className={cn("contents", "@min-[74rem]/page:flex @min-[74rem]/page:flex-col @min-[74rem]/page:gap-7 @min-[74rem]/page:pt-2", COLUMN)}>
           <div className="max-md:hidden">{sentence}</div>
           <div className="max-md:hidden">{next}</div>
           {under && <div className="hidden @min-[74rem]/page:block">{under}</div>}
         </div>
-        <section aria-label="The studio" data-tour="stage" className={cn("@container/stage relative flex min-w-0 flex-col rounded-t-[2.25rem] px-4 pb-6 pt-6 transition-colors duration-500 md:col-span-2 md:min-h-[42rem] md:rounded-[2.25rem] md:p-8 @min-[74rem]/page:col-span-1 @min-[74rem]/page:self-start @min-[74rem]/page:min-h-[calc(100dvh-8.25rem)] @min-[100rem]/page:p-12", finished ? "bg-orange-100" : "bg-mist", hideStageOnPhone && "max-md:hidden")}>{stage}</section>
+        <section ref={canvas} aria-label="The studio" data-tour="stage" tabIndex={0} className={cn("@container/stage relative min-w-0 rounded-t-[2.25rem] transition-colors duration-500 focus-visible:-outline-offset-2 md:col-span-2 md:rounded-[2.25rem] desk:min-h-0 desk:overflow-y-auto desk:overscroll-contain @min-[74rem]/page:col-span-1", finished ? "bg-orange-100" : "bg-mist", hideStageOnPhone && "max-md:hidden")}>
+          <div className="flex min-h-full flex-col px-4 pb-6 pt-6 md:min-h-[34rem] md:p-8 desk:min-h-full @min-[100rem]/page:p-12">{stage}</div>
+        </section>
         {strip && <div className="max-md:hidden md:col-span-2 @min-[74rem]/page:hidden">{strip}</div>}
-        <aside aria-label="About this ad" data-tour="facts" className="hidden min-w-0 @min-[74rem]/page:block">{aside}</aside>
+        <aside aria-label="About this ad" data-tour="facts" className={cn("hidden min-w-0 @min-[74rem]/page:block", COLUMN)}>{aside}</aside>
       </div>
     </div>
     {/* Outside the container: inside it, "fixed" would mean the page and not the screen. */}

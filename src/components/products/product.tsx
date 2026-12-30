@@ -18,6 +18,8 @@ import { Glyph, Icon } from "@/components/ui/icon";
 import { Bone, Chip, Notice, ProductPicture, Stopped } from "@/components/ui/page-parts";
 import { SpendButton } from "@/components/ui/spend-button";
 import { useProductCheck } from "@/hooks/useProductCheck";
+import { useFreshProduct } from "@/hooks/useFreshProduct";
+import { useProduct } from "@/hooks/useProducts";
 import { useShop } from "@/hooks/useShop";
 import { handOver } from "@/lib/campaign-draft";
 import { money } from "@/lib/currency";
@@ -26,7 +28,7 @@ import { type CheckFix, type FixPlace, shopWords } from "@/lib/readiness-words";
 import type { StoreProduct } from "@/lib/store-data";
 import { cn } from "@/lib/utils";
 import { BuyerField, Checks, Key, SaleBar } from "./drawings";
-import { catalogueOf, dotsOf, firstBuyersOf, heroSentence, roleWords } from "./product-view";
+import { dotsOf, firstBuyersOf, heroSentence, roleWords, summaryOf } from "./product-view";
 
 const Back = () => <Link href="/products" className="-my-2 inline-flex min-h-11 items-center gap-2 self-start type-tm text-slate underline decoration-1 underline-offset-[3px] hover:text-ink"><Icon name="arrow-left" size={18} />Products</Link>;
 
@@ -34,11 +36,13 @@ const Back = () => <Link href="/products" className="-my-2 inline-flex min-h-11 
 export function Product({ id, meta }: { id: string; meta: boolean }) {
   const shop = useShop();
   const ready = shop.state === "home" || shop.state === "arriving" || shop.state === "partial";
-  const product = ready ? shop.snapshot?.products.find((one) => String(one.id) === id) : undefined;
+  const { product, looking, failed, again } = useProduct(id, ready ? shop.snapshot?.products : undefined, shop.data?.snapshotAt);
   return (
     <PageContainer className="flex flex-col gap-7">
       <Back />
-      {product ? <Answers product={product} snapshot={shop.snapshot!} orders={shop.state === "arriving" ? "coming" : shop.state === "partial" ? "unknown" : "known"} meta={meta} />
+      {ready && product ? <Answers product={product} snapshot={shop.snapshot!} orders={shop.state === "arriving" ? "coming" : shop.state === "partial" ? "unknown" : "known"} meta={meta} />
+        : ready && looking ? <ProductLoading />
+          : ready && failed ? <Stopped icon="refresh" title="We couldn’t get this product just now" text="The problem is on our side. Your shop is fine."><Button size="lg" onClick={again}><Icon name="refresh" size={20} />Try again</Button></Stopped>
         : ready ? <Stopped icon="package" title="We couldn’t find this product" text="It may be new, or no longer in your shop. New products show up the next time we refresh."><Refresh big variant="primary">Refresh from Shopify</Refresh><Button size="lg" variant="secondary" asChild><Link href="/products">See all products</Link></Button></Stopped>
           : shop.state === "wait" ? <ProductLoading /> : <ShopStopped state={shop.state} shop={shop} what="products" />}
     </PageContainer>
@@ -48,9 +52,9 @@ export function Product({ id, meta }: { id: string; meta: boolean }) {
 function Answers({ product, snapshot, orders, meta }: { product: StoreProduct; snapshot: Snapshot; orders: "known" | "coming" | "unknown"; meta: boolean }) {
   const router = useRouter();
   const query = useProductCheck(String(product.id)), check = query.data ?? null;
-  const { most, total } = React.useMemo(() => catalogueOf(snapshot, { search: "", show: "all", sort: "name" }), [snapshot]);
+  const { most, total, stored } = React.useMemo(() => summaryOf(snapshot), [snapshot]), fresh = useFreshProduct(String(product.id));
   const currency = snapshot.store.currency, role = roleWords(product), out = product.in_stock === false, loses = Boolean(check?.money?.loses);
-  const sentence = heroSentence(product, { most, orders, money: check?.money ?? null, whole: total <= snapshot.products.length });
+  const sentence = heroSentence(product, { most, orders, money: check?.money ?? null, whole: total <= stored });
   const ground = loses ? "bg-caution-soft" : role?.glyph === "role/gateway" && !out ? "bg-orange-50" : "bg-mist", block = loses ? "bg-caution-mark" : role?.glyph === "role/gateway" && !out ? "bg-orange" : "bg-lagoon-600";
   const start = () => { handOver(product); router.push("/campaigns"); };
   usePageTour("product", !query.isLoading);
@@ -79,9 +83,15 @@ function Answers({ product, snapshot, orders, meta }: { product: StoreProduct; s
           </div>
         </div>
       </div>
-      <div className="flex flex-col">{order}{meta && <MetaRules key="q4" id={String(product.id)} />}</div>
+      <div className="flex flex-col"><Freshness fresh={fresh} />{order}{meta && <MetaRules key="q4" id={String(product.id)} />}</div>
     </>
   );
+}
+
+/** Whether what follows is what Shopify says now. It is read again each time the merchant comes back to this page. */
+function Freshness({ fresh }: { fresh: ReturnType<typeof useFreshProduct> }) {
+  const [icon, colour, words] = fresh.reading ? ["refresh", "text-slate", "Looking for changes in Shopify"] as const : fresh.failed ? ["caution", "text-caution", "We couldn’t reach Shopify, so this is from earlier"] as const : fresh.read ? ["circle-check", "text-pass", "Up to date with Shopify"] as const : [null, "", ""] as const;
+  return <div className="flex min-h-11 items-center gap-2 pb-1 type-bm text-slate" role="status">{icon && <><Icon name={icon} size={18} className={cn(colour, fresh.reading && "animate-spin motion-reduce:animate-none")} />{words}{!fresh.reading && <button type="button" onClick={fresh.again} className="ml-1 min-h-11 type-ll text-ink underline decoration-1 underline-offset-[3px]">{fresh.failed ? "Try again" : "Check again"}</button>}</>}</div>;
 }
 
 /** One of the four questions: the answer on the left, the drawing it rests on beside it. */
@@ -105,11 +115,11 @@ function Buyers({ product, orders }: { product: StoreProduct; orders: "known" | 
   const ask = { n: 1 as const, ask: "Who buys it first?", tip: "buyers" as const };
   if (!buyers || orders !== "known") return (
     <Question {...ask} answer={orders === "coming" ? "We’ll know once your orders are in" : "We can’t tell yet"} text={orders === "coming" ? "They’re still on their way from Shopify." : "We need your orders and to know who placed them. Home shows what’s missing."}>
-      <div className="h-18 rounded-xl border border-dashed border-steel" />
+      <div className="h-18 rounded-xl border border-dashed border-line" />
     </Question>
   );
   const { first, back, all } = buyers, others = all - first, { per } = dotsOf(buyers, 100);
-  if (!all) return <Question {...ask} answer="You haven’t had an order yet" text="Once people start buying, you’ll see here who began with this product."><div className="h-18 rounded-xl border border-dashed border-steel" /></Question>;
+  if (!all) return <Question {...ask} answer="You haven’t had an order yet" text="Once people start buying, you’ll see here who began with this product."><div className="h-18 rounded-xl border border-dashed border-line" /></Question>;
   return (
     <Question {...ask} answer={first === 0 ? "Nobody bought this first" : first === 1 ? "One person bought this first" : `${of(first)} people bought this first`}
       text={few ? "That’s too few to call it a gateway product, or to rule it out." : back ? `${of(back)} of them came back for more within 60 days.` : first ? "Nobody has come back within 60 days so far." : undefined}>
@@ -142,7 +152,7 @@ function Earns({ query, product }: { query: CheckQuery; product: StoreProduct })
   if (query.isLoading) return <Waiting {...ask} />;
   if (!query.data) return <Failed {...ask} query={query} />;
   const sale = query.data.money, url = query.data.shopify_url;
-  const empty = <div aria-hidden="true" className="h-18 rounded-xl border-[1.5px] border-dashed border-steel @wide/page:h-24" />;
+  const empty = <div aria-hidden="true" className="h-18 rounded-xl border-[1.5px] border-dashed border-line @wide/page:h-24" />;
   if (!sale) return <Question {...ask} answer="We can’t say yet" text="We don’t know your shop’s currency yet. Refresh from Shopify and we’ll look again.">{empty}<div><Refresh>Refresh from Shopify</Refresh></div></Question>;
   const about = sale.units_per_order > 1 ? ` People usually buy ${sale.units_per_order.toLocaleString("en", { maximumFractionDigits: 1 })} at a time, so we count that many.` : "";
   const rough = sale.estimated ? " Some of it is your shop’s average or your own estimate." : "";

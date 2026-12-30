@@ -7,25 +7,27 @@ import { useQueryClient } from "@tanstack/react-query";
 import { MetaCheckError, metaCheckKey } from "@/components/campaigns/use-meta-check";
 import type { Snapshot } from "@/components/home/home-view";
 import { PageContainer } from "@/components/layout/page-container";
-import { catalogueOf } from "@/components/products/product-view";
+import { summaryOf } from "@/components/products/product-view";
 import { Refresh } from "@/components/shop-reading/refresh";
 import { ShopStopped } from "@/components/shop-reading/shop-stopped";
 import { usePageTour } from "@/components/tour/tour";
 import { Button } from "@/components/ui/button";
 import { HelpTip } from "@/components/ui/help-tip";
 import { Glyph, type GlyphName, Icon, type IconName } from "@/components/ui/icon";
-import { Bone, Notice, PageHead, Pane, PartHead, ProductPicture, Stopped } from "@/components/ui/page-parts";
+import { Bone, PageHead, Pane, PartHead, ProductPicture, Stopped } from "@/components/ui/page-parts";
 import { SpendButton } from "@/components/ui/spend-button";
 import { useProductMetaCheck } from "@/hooks/useProductMetaCheck";
+import { useProduct, useProductsPage } from "@/hooks/useProducts";
+import { useSettled } from "@/hooks/useSettled";
 import { useShop } from "@/hooks/useShop";
 import { useShopCheck } from "@/hooks/useShopCheck";
 import { handOver } from "@/lib/campaign-draft";
-import { listGatewayTestCandidates } from "@/lib/gateway-decision";
 import { productHref } from "@/lib/product-link";
-import { gatewayConfirmed } from "@/lib/store-confirmed";
+import { confirmedParts, gatewayConfirmed } from "@/lib/store-confirmed";
 import { cn } from "@/lib/utils";
-import { Answers, Conditions, Questions, RuleLinks } from "./outcome";
-import { gateOf, metaRulesHref, needsFreshShop, type Step, stepsOf } from "./outcomes";
+import { CheckProblem, Findings } from "./findings";
+import { RuleLinks } from "./outcome";
+import { gateOf, metaRulesHref, type Step, stepsOf } from "./outcomes";
 import { GateScene } from "./scene";
 import { ShopLanes } from "./shop-lanes";
 
@@ -39,7 +41,7 @@ export function MetaRules({ one, shop: whole }: { one: boolean; shop: boolean })
   const shop = useShop(), check = useShopCheck(), router = useRouter(), params = useSearchParams();
   const id = params.get("product"), ready = shop.state === "home" || shop.state === "arriving" || shop.state === "partial", { snapshot } = shop;
   const lanes = whole && params.get("view") === "shop" && (check.found !== null || check.checking || check.stopped !== null);
-  if (!one && !whole) return <PageContainer><Stopped icon="gate" title="Meta checks aren’t available yet" text="You can still write a brief. We’ll show them here as soon as they’re ready."><Button size="lg" asChild><Link href="/products">Go to Products</Link></Button></Stopped></PageContainer>;
+  if (!one && !whole) return <PageContainer><Stopped icon="gate" title="The Meta check is switched off here" text="We don’t write an ad for a product we haven’t checked, so briefs have to wait until it’s back on."><Button size="lg" asChild><Link href="/products">Go to Products</Link></Button></Stopped></PageContainer>;
   return (
     <PageContainer className="flex flex-col gap-7">
       {shop.state === "wait" ? <MetaRulesLoading /> : !ready || !snapshot ? <ShopStopped state={shop.state} shop={shop} what="products" />
@@ -89,9 +91,8 @@ const SHOWN = 5;
 function PickOne({ snapshot }: { snapshot: Snapshot }) {
   const router = useRouter(), client = useQueryClient();
   const [search, setSearch] = React.useState(""), [picked, setPicked] = React.useState<string | null>(null);
-  const words = React.useDeferredValue(search);
-  const { rows, total } = React.useMemo(() => catalogueOf(snapshot, { search: words, show: "all", sort: "best" }), [snapshot, words]);
-  const shown = rows.slice(0, SHOWN).map((row) => row.product), product = shown.find((one) => String(one.id) === picked) ?? shown[0] ?? null;
+  const words = useSettled(search), { total } = summaryOf(snapshot), { data, isError } = useProductsPage({ search: words, show: "all", sort: "best" }, { page: 1, size: SHOWN });
+  const shown = data?.rows.map((row) => row.product) ?? [], matches = data?.matches ?? 0, product = shown.find((one) => String(one.id) === picked) ?? shown[0] ?? null;
   // Pressing the button asks for a new check, also when this product was checked before.
   const start = () => { if (!product) return; client.removeQueries({ queryKey: metaCheckKey(product.id), exact: true }); router.push(metaRulesHref(String(product.id))); };
   return (
@@ -101,7 +102,7 @@ function PickOne({ snapshot }: { snapshot: Snapshot }) {
         <p className="type-bl text-slate">We’ll compare it with the Meta rules we know. It takes a few seconds and doesn’t use a credit.</p>
       </div>
       <form className="flex flex-1 flex-col gap-5 @wide/page:gap-7" onSubmit={(event) => { event.preventDefault(); start(); }}>
-        <label className="flex h-12 items-center gap-2.5 rounded-full border border-ink bg-white px-4 focus-within:shadow-focus">
+        <label className="flex h-12 items-center gap-2.5 rounded-full border border-line bg-white px-4 focus-within:border-steel focus-within:shadow-focus">
           <Icon name="search" size={18} /><span className="sr-only">Search your products</span>
           <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={`Search ${total === 1 ? "your product" : `${total.toLocaleString("en")} products`}`} className="min-w-0 flex-1 self-stretch bg-transparent type-bl outline-none placeholder:text-slate [&::-webkit-search-cancel-button]:hidden" />
         </label>
@@ -118,10 +119,11 @@ function PickOne({ snapshot }: { snapshot: Snapshot }) {
               );
             })}
           </div>
-        ) : <p role="status" className="py-6 type-bl">We couldn’t find a product called “{words.trim()}”.</p>}
+        ) : data ? <p role="status" className="py-6 type-bl">We couldn’t find a product called “{words.trim()}”.</p> : isError ? <p role="alert" className="py-6 type-bl">We couldn’t get your products just now. Please try again in a minute.</p>
+          : <div role="status" aria-label="Getting your products" className="flex flex-1 gap-3">{Array.from({ length: SHOWN }, (_, i) => <Bone key={i} className="aspect-square flex-1 rounded-xl" />)}</div>}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
           <Button type="submit" size="lg" disabled={!product} className="min-w-0 max-w-full"><Icon name="gate" size={20} /><span className="truncate">{product ? `Check ${product.name}` : "Check this product"}</span></Button>
-          {rows.length > SHOWN && <p className="type-bm text-slate">{words.trim() ? `${(rows.length - SHOWN).toLocaleString("en")} more match. Add a word to narrow it down.` : "Not here? Search for it by name."}</p>}
+          {matches > SHOWN && <p className="type-bm text-slate">{words.trim() ? `${(matches - SHOWN).toLocaleString("en")} more match. Add a word to narrow it down.` : "Not here? Search for it by name."}</p>}
         </div>
       </form>
     </Pane>
@@ -131,8 +133,8 @@ function PickOne({ snapshot }: { snapshot: Snapshot }) {
 const THREE: Array<[IconName, string]> = [["coins", "Does a sale leave enough money?"], ["shop", "Is the shop ready for it?"], ["gate", "Do Meta’s rules allow it?"]];
 
 function WholeShop({ snapshot, arriving, checked, onStart, alone }: { snapshot: Snapshot; arriving: boolean; checked: number; onStart: () => void; alone: boolean }) {
-  const list = React.useMemo(() => listGatewayTestCandidates(snapshot.products), [snapshot]), count = list.candidates.length, known = gatewayConfirmed(catalogueOf(snapshot, { search: "", show: "all", sort: "name" }).parts);
-  const why = arriving ? "We can start as soon as your orders are in." : !known ? "We need your orders for this one, and we couldn’t read them. Home shows what to do." : count ? null : list.held.length ? "The products that bring in new people are sold out right now." : "It’s too early for this one. We need a few more first orders to see which products bring in new people.";
+  const { queue, held } = React.useMemo(() => summaryOf(snapshot), [snapshot]), count = queue.length, known = gatewayConfirmed(confirmedParts(snapshot));
+  const why = arriving ? "We can start as soon as your orders are in." : !known ? "We need your orders for this one, and we couldn’t read them. Home shows what to do." : count ? null : held ? "The products that bring in new people are sold out right now." : "It’s too early for this one. We need a few more first orders to see which products bring in new people.";
   return (
     <section data-tour="shop" className={cn("flex min-w-0 flex-col justify-between gap-6 rounded-3xl bg-lagoon-600 p-5 text-white md:p-7 @wide/page:p-10", alone ? "flex-1" : "@4xl/page:w-[24.5rem] @wide/page:w-[31rem]")}>
       <div className="flex flex-col gap-4.5">
@@ -147,12 +149,12 @@ function WholeShop({ snapshot, arriving, checked, onStart, alone }: { snapshot: 
 
 function OneProduct({ id, snapshot }: { id: string; snapshot: Snapshot }) {
   const router = useRouter(), check = useProductMetaCheck(id), { data } = check, heading = React.useRef<HTMLHeadingElement>(null);
-  const product = snapshot.products.find((one) => String(one.id) === id), name = product?.name ?? "This product";
+  const { product } = useProduct(id, snapshot.products), name = product?.name ?? "This product";
   // A new outcome takes the place of the old one: the reader starts at its heading.
   React.useEffect(() => { if (data) heading.current?.focus({ preventScroll: true }); }, [data]);
   const missing = check.failed instanceof MetaCheckError && check.failed.code === "product_not_found";
   if (missing) return <><Back /><Stopped icon="package" title="We couldn’t find this product" text="It may be new, or no longer in your shop. New products show up the next time we refresh."><Refresh big variant="primary">Refresh from Shopify</Refresh><Button size="lg" variant="secondary" asChild><Link href={HOME}>Choose another product</Link></Button></Stopped></>;
-  if (data === null) return <><Back /><Stopped icon="gate" title="Meta checks aren’t available yet" text="You can still write a brief. We’ll show them here as soon as they’re ready."><Button size="lg" asChild><Link href={productHref(id)}>Back to the product</Link></Button></Stopped></>;
+  if (data === null) return <><Back /><Stopped icon="gate" title="The Meta check is switched off here" text="We don’t write an ad for a product we haven’t checked, so briefs have to wait until it’s back on."><Button size="lg" asChild><Link href={productHref(id)}>Back to the product</Link></Button></Stopped></>;
 
   const steps: Step[] = data ? stepsOf(data) : ["again", "product"];
   const admin = `https://${snapshot.store.domain}/admin`;
@@ -187,12 +189,9 @@ function OneProduct({ id, snapshot }: { id: string; snapshot: Snapshot }) {
               <p className="max-w-[38rem] type-bl text-slate">{data ? data.message : "The check didn’t finish. This is on our side. Nothing was written and no credit was used."}</p>
             </div>
             {data && <>
-              <Conditions check={data} />
-              {data.next && data.outcome !== "needs_answer" && <div className="flex max-w-[48rem] flex-col gap-3 rounded-2xl bg-lagoon-50 px-4.5 py-3.5"><div className="flex gap-3"><Icon name="arrow-right" size={20} className="mt-0.5 text-lagoon-800" /><p className="flex-1 type-bl">{data.next}</p></div>{needsFreshShop(steps) && <div className="sm:pl-8"><Refresh>Refresh from Shopify</Refresh></div>}</div>}
-              <Questions key={data.questions.map((q) => `${q.question_id}${q.current.join()}${q.note ?? ""}`).join("|")} check={data} busy={check.busy} onAnswer={(answers) => check.answer(data, answers)} />
-              <Answers check={data} busy={check.busy} onWithdraw={check.withdraw} />
+              <Findings data={data} check={check} productId={id} />
             </>}
-            {check.problem && <Notice tone="stop" role="alert" title="That didn’t work">{check.problem instanceof MetaCheckError ? check.problem.message : "We couldn’t reach Omnitarget. Check your connection and try again."}</Notice>}
+            <CheckProblem problem={check.problem} />
             {steps.length > 0 && <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">{steps.map(go)}</div>}
             {data && <RuleLinks rules={data.rules} />}
           </>}

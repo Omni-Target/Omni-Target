@@ -84,7 +84,7 @@ export function GoRow({ href, icon, tone = "mist", title, text, action, classNam
 
 /** A part of a whole, drawn to scale. Not known: a dashed outline, never an empty bar. */
 export function PartBar({ part, whole, label, height = 16 }: { part: number | null; whole: number; label: string; height?: number }) {
-  if (part === null || whole <= 0) return <div role="img" aria-label={label} style={{ height }} className="w-full rounded-[5px] border border-dashed border-steel" />;
+  if (part === null || whole <= 0) return <div role="img" aria-label={label} style={{ height }} className="w-full rounded-[5px] border border-dashed border-line" />;
   return (
     <div role="img" aria-label={label} style={{ height }} className="flex w-full gap-0.5 overflow-hidden rounded-[5px]">
       {part > 0 && <div className="h-full bg-lagoon-600" style={{ flexGrow: part }} />}{whole > part && <div className="h-full bg-lagoon-200" style={{ flexGrow: whole - part }} />}
@@ -145,7 +145,7 @@ export function pictureUrl(src: string, width: number): string {
 export function ProductPicture({ src, size, fluid, className }: { src?: string | null; size: number; fluid?: boolean; className?: string }) {
   const box = fluid ? undefined : { width: size, height: size };
   if (!src) return (
-    <span aria-hidden="true" style={box} className={cn("flex shrink-0 items-center justify-center rounded-lg border border-dashed border-steel text-steel", className)}><Icon name="package" size={Math.round(Math.min(size, 160) * 0.34)} /></span>
+    <span aria-hidden="true" style={box} className={cn("flex shrink-0 items-center justify-center rounded-lg border border-dashed border-line text-steel", className)}><Icon name="package" size={Math.round(Math.min(size, 160) * 0.34)} /></span>
   );
   // eslint-disable-next-line @next/next/no-img-element -- merchants' pictures come from Shopify's own CDN, already sized
   return <img src={pictureUrl(src, size)} alt="" width={size} height={size} loading="lazy" decoding="async" style={box} className={cn("shrink-0 rounded-lg bg-mist object-cover", className)} />;

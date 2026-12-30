@@ -72,7 +72,7 @@ const MARK: Record<CheckLook, { icon: IconName | null; box: string; text: string
   pass: { icon: "check", box: "rounded-full bg-pass-soft text-pass", text: "text-slate", said: "Fine" },
   attention: { icon: "caution", box: "rounded-lg bg-caution-soft text-caution", text: "text-caution", said: "Needs a look" },
   fail: { icon: "x", box: "rounded-full bg-stop-soft text-stop", text: "text-stop", said: "Stops the ad" },
-  unknown: { icon: null, box: "rounded-full border border-dashed border-steel", text: "text-slate", said: "Not known" },
+  unknown: { icon: null, box: "rounded-full border border-dashed border-line", text: "text-slate", said: "Not known" },
 };
 /** The same checks as a row of marks, for a narrow place. What is open is said in words beside it. */
 export function CheckMarks({ checks }: { checks: CheckWords[] }) {

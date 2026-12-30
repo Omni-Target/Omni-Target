@@ -1,3 +1,4 @@
+import { type CatalogueSummary, summaryOf } from "@/components/products/product-view";
 import { confirmedParts } from "@/lib/store-confirmed";
 import { listGatewayTestCandidates } from "@/lib/gateway-decision";
 import type { StoreConfirmedParts, StoreData, StoreProduct } from "@/lib/store-data";
@@ -7,7 +8,10 @@ import type { StoreImportStatus } from "@/modules/insights/import-status";
  * What Home may say (Phase 7). Pure: the stored snapshot and the server's word about the import go in. Each figure stands on its own
  * parts of the shop: it is there when those are confirmed, and otherwise null, which the page says in words. Never zero in its place.
  */
-export type Snapshot = Pick<StoreData, "store" | "orders" | "products" | "customers"> & Partial<StoreData>;
+export type Snapshot = Pick<StoreData, "store" | "orders" | "products" | "customers"> & Partial<StoreData> & {
+  /** The browser holds only the products its pages lead with; this says what is true of all of them. Absent: `products` is all of them. */
+  catalogue?: CatalogueSummary;
+};
 
 export type HomeState =
   | "wait" // nothing known yet
@@ -111,9 +115,8 @@ export function homeModel(snapshot: Snapshot, options: { trackingConfirmed: bool
   const returns = products.filter((product) => product.product_decision?.role === "Consideration" && strong(product) && product.id !== opens?.id)
     .sort((a, b) => b.product_decision!.later_order_count - a.product_decision!.later_order_count)[0] ?? null;
 
-  const soldOut = parts.stock ? products.filter((product) => product.in_stock === false).length : null;
-  const total = Math.max(snapshot.store.total_products ?? 0, products.length);
-  const costless = products.filter((product) => product.unit_cost_coverage === "missing" || (product.unit_cost_coverage === undefined && product.unit_cost == null)).length;
+  const whole = summaryOf(snapshot), { total } = whole;
+  const soldOut = parts.stock ? whole.counts["sold-out"] ?? 0 : null, costless = whole.counts["no-cost"] ?? 0;
   const orders30 = orders.orders_last_30_days ?? 0;
   const tallest = shelf?.items[0]?.count ?? 0;
 
@@ -121,10 +124,10 @@ export function homeModel(snapshot: Snapshot, options: { trackingConfirmed: bool
     parts, shop: snapshot.store.name || snapshot.store.domain, since: dayWords(orders.oldest_order_date), shelf, orders: count,
     story: storyOf({ parts, count, opens, returns, shelf }),
     best: gateway ? { product: gateway.product, count: firstBuyers(gateway.product), most: firstBuyers(gateway.product) >= tallest && tallest > 0, check: gateway.readiness !== "planning_candidate" } : null,
-    products: { known: parts.products, total, looked: products.length, soldOut, inStock: soldOut === null ? null : products.length - soldOut },
+    products: { known: parts.products, total, looked: whole.stored, soldOut, inStock: soldOut === null ? null : whole.stored - soldOut },
     average: parts.orders && count && orders.average_order_value ? {
       value: orders.average_order_value, orders30, few: orders30 < 10, // with none in 30 days the server uses its latest ones, and does not say how many
-      prices: [...new Set(products.map((product) => product.price).filter((price) => price > 0))].sort((a, b) => a - b),
+      prices: whole.prices,
     } : null,
     returning: customers.total_count && customers.returning_count !== null ? {
       rate: customers.returning_count / customers.total_count, came: customers.returning_count, buyers: customers.total_count, days: orders.median_days_to_second_order ?? null,

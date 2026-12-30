@@ -1,6 +1,5 @@
 "use client";
 
-import { useCallback, useState } from "react";
 import type { MetaEligibility, MetaQuestion } from "@/lib/meta-eligibility";
 
 /** Null: the check is not offered on this deployment (POLICY_OWNER_API_ENABLED is off), so there is nothing to show. */
@@ -35,49 +34,11 @@ export async function sendMetaAnswers(productId: number, check: MetaEligibility,
       evidence_package_sha256: check.evidence_package_sha256, fact_fingerprint: question.fact_fingerprint,
     });
     if (status === 201 || data.code === "policy_question_not_actionable") continue;
-    throw new Error(messageOf(data, "Your answer could not be saved. Please try again."));
+    throw new MetaCheckError(messageOf(data, "Your answer could not be saved. Please try again."), typeof data.code === "string" ? data.code : null);
   }
 }
 
 export async function withdrawMetaAnswer(productId: number, questionId: string): Promise<void> {
   const { status, data } = await post("/api/policy/answers/revoke", { product_id: productId, question_id: questionId });
-  if (status >= 300 && data.code !== "policy_answer_already_revoked") throw new Error(messageOf(data, "Your answer could not be withdrawn. Please try again."));
-}
-
-/** The product being checked and what was found. Every action ends with a fresh check, so the page never shows an old outcome. */
-export function useMetaCheck() {
-  const [productId, setProductId] = useState<number | null>(null);
-  const [check, setCheck] = useState<MetaEligibility | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  const run = useCallback(async (id: number, before?: () => Promise<void>): Promise<MetaCheckResult> => {
-    setBusy(true);
-    setError("");
-    try {
-      let failure: unknown = null;
-      await before?.().catch((reason) => { failure = reason; });
-      const found = await fetchMetaCheck(id);
-      setProductId(id);
-      setCheck(found);
-      if (failure) throw failure;
-      return found;
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Something went wrong. Please try again.");
-      throw reason;
-    } finally {
-      setBusy(false);
-    }
-  }, []);
-
-  const quietly = (work: Promise<unknown>) => void work.catch(() => undefined); // the error is shown
-  return {
-    productId, check, busy, error, run,
-    recheck: () => { if (productId !== null) quietly(run(productId)); },
-    answer: (answers: Array<{ question: MetaQuestion; values: string[] }>) => {
-      if (productId !== null && check) quietly(run(productId, () => sendMetaAnswers(productId, check, answers)));
-    },
-    withdraw: (questionId: string) => { if (productId !== null) quietly(run(productId, () => withdrawMetaAnswer(productId, questionId))); },
-    clear: useCallback(() => { setProductId(null); setCheck(null); setError(""); }, []),
-  };
+  if (status >= 300 && data.code !== "policy_answer_already_revoked") throw new MetaCheckError(messageOf(data, "Your answer could not be withdrawn. Please try again."), typeof data.code === "string" ? data.code : null);
 }

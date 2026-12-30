@@ -22,22 +22,25 @@ const SAVED = { campaignId: "c1", versionId: "v1", headline: "H", primaryText: "
 type Answer = (body: Record<string, unknown>) => Response;
 
 describe("Brief Studio", () => {
-  let root: Root, host: HTMLElement, asked: Array<{ path: string; body: Record<string, unknown> }>, answers: Record<string, Answer>;
+  let root: Root, host: HTMLElement, asked: Array<{ path: string; body: Record<string, unknown> }>, answers: Record<string, Answer>, shown: string, before: number;
   const settle = () => act(async () => { for (let i = 0; i < 4; i++) await new Promise((resolve) => setTimeout(resolve, 0)); });
   const button = (name: string) => { const found = [...document.querySelectorAll("button")].find((one) => one.textContent?.includes(name) || one.getAttribute("aria-label") === name); if (!found) throw new Error(`no button: ${name}`); return found; };
   const press = async (name: string) => { await act(async () => button(name).click()); await settle(); };
   const sent = (path = "/api/campaigns/generate") => asked.filter((one) => one.path === path).map(({ body }) => body);
-  const show = async (meta: boolean, brief?: Brief) => {
-    await act(async () => root.render(<QueryClientProvider client={new QueryClient()}><ToastProvider><Studio meta={meta} brief={brief} /></ToastProvider></QueryClientProvider>));
+  const show = async (brief?: Brief) => {
+    await act(async () => root.render(<QueryClientProvider client={new QueryClient()}><ToastProvider><Studio brief={brief} /></ToastProvider></QueryClientProvider>));
     await settle();
   };
+  const CLEAR = { outcome: "allowed", detail: null, title: "We found no Meta rule against this product", message: "", next: null, rules: [], required: [], permissions: [], conditions: [], unchecked: [], pictures: [], questions: [], answers: [], evidence_package_sha256: "e" };
+  /** The check's result is shown before the writer starts, for as long as it takes to read it. */
+  const written = async (name = "Write this ad") => { vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }); try { await act(async () => button(name).click()); for (let i = 0; i < 6; i++) await act(async () => { await vi.advanceTimersByTimeAsync(1); }); shown = host.textContent ?? ""; before = sent().length; await act(async () => { await vi.advanceTimersByTimeAsync(3_000); }); } finally { vi.useRealTimers(); } await settle(); };
   const draft = () => sessionStorage.setItem("campaign_draft", JSON.stringify({ product_id: "42", product_name: "Freeride", product_description: "A board." }));
 
   beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
     shop.state = "arriving"; shop.snapshot = SHOP;
-    asked = []; answers = {};
+    asked = []; answers = { "/api/policy/eligibility": () => Response.json(CLEAR), "/api/store/products/42/refresh": () => Response.json({ product: "fresh", shop: "fresh", changed: false }) };
     vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
       const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : {};
       asked.push({ path, body });
@@ -50,9 +53,9 @@ describe("Brief Studio", () => {
   it("writes during the first import, for a product whose orders and costs are not known yet, and opens the draft", async () => {
     answers["/api/campaigns/generate"] = () => Response.json(SAVED);
     draft();
-    await show(false);
+    await show();
     expect(host.textContent).not.toMatch(/Gateway|0 first/);
-    await press("Write this ad");
+    await written();
     expect(sent()).toEqual([expect.objectContaining({ productId: "42", brandName: "Board Co", merchantDescription: "A board.", campaignGoal: "Drive Website Sales" })]);
     expect(router.replace).toHaveBeenCalledWith("/campaigns/c1/studio");
   });
@@ -60,8 +63,8 @@ describe("Brief Studio", () => {
   it("asks before an ad that is likely to lose money, and sends the same request with the merchant's word", async () => {
     answers["/api/campaigns/generate"] = (body) => (body.expectedLossAccepted ? Response.json({ code: "model_timeout", error: "The AI did not respond in time.", charged: false }, { status: 503 }) : Response.json({ code: "expected_loss", message: NOTICE, charged: false }, { status: 409 }));
     draft();
-    await show(false);
-    await press("Write this ad");
+    await show();
+    await written();
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain(NOTICE);
     expect(sent()).toHaveLength(1);
     await press("Write the brief anyway");
@@ -72,19 +75,47 @@ describe("Brief Studio", () => {
   it("corrects a balance that was out of date when the server says that there are no credits", async () => {
     answers["/api/campaigns/generate"] = () => Response.json({ error: "no_credits" }, { status: 402 });
     draft();
-    const client = new QueryClient(), Shell = () => { useSavedRun(); return <Studio meta={false} />; };
+    const client = new QueryClient(), Shell = () => { useSavedRun(); return <Studio />; };
     client.setQueryData(["credits"], { credits_balance: 7, is_unlimited: false, unlimited_until: null, shop: "board.myshopify.com" });
     await act(async () => root.render(<QueryClientProvider client={client}><ToastProvider><Shell /></ToastProvider></QueryClientProvider>));
     await settle();
-    await press("Write this ad");
+    await written();
     expect(host.textContent).toContain("You have no credits left");
     expect(client.getQueryData(["credits"])).toMatchObject({ credits_balance: 0 });
+  });
+
+  it("checks Meta's rules first, with the product as Shopify has it now, and shows the result before a word is written", async () => {
+    answers["/api/campaigns/generate"] = () => Response.json(SAVED);
+    draft();
+    await show();
+    await written();
+    expect(shown).toContain("We found no Meta rule against this product");
+    expect(before).toBe(0);
+    expect(asked.map((one) => one.path).filter((path) => /refresh|eligibility|generate/.test(path))).toEqual(["/api/store/products/42/refresh", "/api/policy/eligibility", "/api/campaigns/generate"]);
+  });
+
+  it.each([["missing_category", "This product has no category in Shopify"], ["needs_answer", "We need to know more about this product"], ["prohibited", "Meta doesn't allow ads for this product"]])("writes nothing for a product that ends in %s, and shows why", async (outcome, title) => {
+    answers["/api/policy/eligibility"] = () => Response.json({ ...CLEAR, outcome, title });
+    draft();
+    await show();
+    await written();
+    expect(sent()).toEqual([]);
+    expect(host.textContent).toContain(title);
+  });
+
+  it("writes nothing where the check is switched off", async () => {
+    answers["/api/policy/eligibility"] = () => Response.json({ code: "feature_not_enabled" }, { status: 503 });
+    draft();
+    await show();
+    await written();
+    expect(sent()).toEqual([]);
+    expect(host.textContent).toContain("The Meta check is switched off here");
   });
 
   it("writes nothing when Meta's rules could not be checked", async () => {
     answers["/api/policy/eligibility"] = () => Response.json({ code: "internal_error" }, { status: 500 });
     draft();
-    await show(true);
+    await show();
     await press("Write this ad");
     expect(sent()).toEqual([]);
     expect(host.textContent).toContain("Nothing was written and no credit was used.");
@@ -94,7 +125,7 @@ describe("Brief Studio", () => {
   const saved = (data: Record<string, unknown> = {}) => briefFromRows(campaign, [{ id: "v1", attempt_number: 1, headline: "Ride on", primary_text: "Glides on ice.", description: "", cta: "Shop Now", copywriter_note: null, is_selected: false, brief_data: { aiInsights: { creative_hooks: [{ angle: "A", on_screen_text: "Go.", primary_text_hook: "Look.", visual_cue: "Snow." }] }, creativeRules: { eligibleCtas: ["Shop Now", "Learn More"] }, ...data } }]);
 
   it("keeps an ad with an open question about its photo from being copied or finished, while the full brief can be read", async () => {
-    await show(false, saved({ corrections: { read: { version: 2, photo: true, removed: [], doubts: [{ line: "primaryText", quote: "Glides on ice", kind: "contradicts_photo", certain: "no", why: "It shows a skateboard." }] } } }));
+    await show(saved({ corrections: { read: { version: 2, photo: true, removed: [], doubts: [{ line: "primaryText", quote: "Glides on ice", kind: "contradicts_photo", certain: "no", why: "It shows a skateboard." }] } } }));
     expect(host.textContent).toContain("1 line needs your answer");
     expect(host.textContent).toContain("It shows a skateboard.");
     expect(() => button("Copy the ad text")).toThrow();
@@ -104,7 +135,7 @@ describe("Brief Studio", () => {
 
   it("takes back a choice that could not be saved, and says so", async () => {
     answers["/api/campaigns/c1"] = () => Response.json({ error: "x" }, { status: 500 });
-    await show(false, saved());
+    await show(saved());
     await press("Words on the button: Shop Now. Change");
     await press("Learn More");
     expect(sent("/api/campaigns/c1")).toHaveLength(1);
@@ -114,7 +145,7 @@ describe("Brief Studio", () => {
 
   it("asks for another version of the same brief, and the server takes the product and the notes from it", async () => {
     answers["/api/campaigns/generate"] = () => Response.json({ ...SAVED, versionId: "v2", headline: "Ride further" });
-    await show(false, saved());
+    await show(saved());
     await press("Write another version, free");
     await press("Write this version");
     expect(sent()).toEqual([expect.objectContaining({ campaignId: "c1", isRegeneration: true })]);

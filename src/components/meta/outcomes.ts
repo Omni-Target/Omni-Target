@@ -29,7 +29,4 @@ export function stepsOf({ outcome, detail }: Pick<MetaEligibility, "outcome" | "
     default: return ["another"];
   }
 }
-/** Something is changed in Shopify first, so the shop has to be read again before a new check can see it. */
-export const needsFreshShop = (steps: readonly Step[]) => steps.some((step) => step === "shopify" || step === "category" || step === "settings");
-
 export const metaRulesHref = (id: string) => `/meta-rules?product=${encodeURIComponent(id)}`;

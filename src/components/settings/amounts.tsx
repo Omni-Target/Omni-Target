@@ -53,7 +53,7 @@ export function AmountField({ field, amounts, currency, className }: { field: Fi
   return (
     <div className={cn("flex flex-col justify-end gap-1.5", className)}>
       <div className="flex items-center gap-0.5"><label htmlFor={id} className="type-tm">{field.label}<span className="sr-only">, in {unit}</span></label>{field.tip && <HelpTip term={field.tip} className="-my-3" />}</div>
-      <div className={cn("flex h-12 items-center gap-1.5 rounded-xl px-3.5 focus-within:border-ink focus-within:shadow-focus", wrong ? "border-2 border-stop" : entry.none ? "border border-steel bg-fog" : entry.text ? "border border-ink bg-white" : "border border-dashed border-steel bg-white")}>
+      <div className={cn("flex h-12 items-center gap-1.5 rounded-xl px-3.5 focus-within:border-steel focus-within:shadow-focus", wrong ? "border border-stop" : entry.none ? "border border-line bg-fog" : entry.text ? "border border-line bg-white" : "border border-dashed border-line bg-white")}>
         {field.kind === "money" && currency && <span aria-hidden="true" className="type-bl text-slate">{getCurrencySymbol(currency).trim()}</span>}
         <input id={id} inputMode="decimal" autoComplete="off" placeholder="Not known" value={entry.none ? field.none : entry.text} readOnly={entry.none} disabled={amounts.saving} aria-invalid={wrong ? true : undefined} aria-describedby={under ? `${id}-under` : undefined}
           onChange={(event) => amounts.set(field.key, { text: event.target.value, none: false })} className={cn("h-full min-w-0 flex-1 bg-transparent type-bl outline-none placeholder:text-slate", entry.none && "text-slate")} />

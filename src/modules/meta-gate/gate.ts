@@ -9,7 +9,7 @@ import { createLogger } from "@/platform/logger";
 import { CHECKED_META_RULES, META_WORDING_RULES_VERSION, type MetaAdRules } from "@/modules/creative/meta-wording";
 import { minimumAge, type BriefPolicyRecord, type PolicyChanges } from "./constraints";
 import { limitsSupport, textRulesOf } from "./limits";
-import { uncheckedRules } from "./outcome";
+import { uncheckedRules, withheldWords } from "./outcome";
 
 /**
  * The gate in front of every model call that writes a Meta brief (OT-ONEOFF-01, PR F; amendment A1; Revision 2 section
@@ -26,6 +26,8 @@ export interface GateRefusal {
   code: FailureCode;
   /** For the log. The merchant is told why by the check before a brief (eligibility.ts, OA-5). */
   problems: string[];
+  /** The reason in the merchant's words, where the code alone does not tell it. */
+  message?: string;
 }
 type Outcome<T> = ({ ok: true } & T) | { ok: false; refusal: GateRefusal };
 const refuse = (code: FailureCode, ...problems: string[]): { ok: false; refusal: GateRefusal } => ({ ok: false, refusal: { code, problems } });
@@ -84,7 +86,8 @@ async function assessStored(input: Target, deps: GateDeps): Promise<Outcome<{ pa
   const { decision, primary_reason, decision_reasons, route_code, assessment } = result.result;
   if (decision !== "allow" && decision !== "allow_with_constraints") {
     // The engine's own order: a stale ruleset is the reason only when no product step withheld first.
-    return route_code === "policy_ruleset_stale" ? refuse("policy_ruleset_stale") : refuse("policy_withheld", `assessment ${result.assessment.id}`, primary_reason, ...decision_reasons);
+    return route_code === "policy_ruleset_stale" ? refuse("policy_ruleset_stale")
+      : { ok: false, refusal: { ...refuse("policy_withheld", `assessment ${result.assessment.id}`, primary_reason, ...decision_reasons).refusal, message: withheldWords(primary_reason, assessment.category) } };
   }
   if (result.ruleset_stale) return refuse("policy_ruleset_stale");
   const targetCountry = await deps.shopCountry(input.shopKey);
