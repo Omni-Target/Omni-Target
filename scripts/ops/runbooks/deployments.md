@@ -42,17 +42,18 @@ plan named `app.staging.omnitarget.co`; that host is not used.)
   `shop/redact`) are app-level, set in `shopify.app.toml`, and always go to
   production. Staging cannot receive them without a separate staging app;
   changing the toml would change production, so it is not done.
-- Background jobs for staging run in a hosted worker in Trigger.dev's **staging** environment (decided by the owner 2026-12-30), so that a
-  shop's figures are rebuilt, and imports and syncs run, without anyone's machine being on. The local dev worker (`pnpm dev:trigger`) is
-  still there for work on the tasks themselves.
-  - One-time: the Trigger.dev project needs a **Staging** environment (dashboard). The staging site's `TRIGGER_SECRET_KEY` (Vercel project
-    `omni-target-staging`) must be that environment's key (`tr_stg_…`), never the production key, and the site is redeployed after the change.
+- Background jobs for staging run in a hosted worker (owner decision 2026-12-30). The Trigger.dev project has no staging environment and the
+  plan cannot add one, so **until the release the staging site uses Trigger.dev's `prod` environment**, and the worker lives there with
+  STAGING's values only (staging database, keys and URLs). The local dev worker (`pnpm dev:trigger`) is for work on the tasks themselves.
+  - The staging Vercel project's `TRIGGER_SECRET_KEY` is that environment's key.
   - Deploy: `pnpm deploy:trigger:staging`, from an isolated worktree of `staging` with the staging `.env.local`. It uses
-    `trigger.staging.config.ts`, which refuses any environment but `staging`, refuses an env file that does not point at the staging
-    database, and syncs only the variables the tasks use (no AI, email or Meta keys). Never `--env prod` (`release-checklist.md`).
-  - The tasks' schedules run in staging too, so a shop with an import still queued (`requested`) starts it with the first
-    `import-reconcile` run (every 10 minutes).
-  - A hosted Trigger.dev **Production** deployment stays a release requirement (`release-checklist.md`), not a development step.
+    `trigger.staging.config.ts`, which accepts only the `prod` (until the release) and `staging` environments, refuses an env file that does
+    not point at the staging database, and syncs only the variables the tasks use (no AI, email or Meta keys).
+  - The tasks' schedules run too, so a shop with an import still queued (`requested`) starts it with the first `import-reconcile` run
+    (every 10 minutes).
+  - **At the release** the environment gets production's own values (database, keys, URLs) and the staging site gets its own worker
+    (`release-checklist.md`). Until then nothing production-owned may use this environment.
+  - Trigger.dev asks for a card on file before it deploys on the free tier (a verification check, no charge).
 
 ## Production
 
