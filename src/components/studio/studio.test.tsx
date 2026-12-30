@@ -13,6 +13,7 @@ import { type Brief, briefFromRows } from "@/components/briefs/brief-model";
 import { ToastProvider } from "@/components/ui/toast";
 import { resetRun } from "./live-run";
 import { Studio } from "./studio";
+import { useSavedRun } from "./use-saved-run";
 
 const NOTICE = "Advertising this product is likely to lose you money. You can still have the brief: the decision is yours. No credit was charged.";
 // A shop's first import: no order, no cost and no role is known yet.
@@ -66,6 +67,18 @@ describe("Brief Studio", () => {
     await press("Write the brief anyway");
     expect(sent()).toEqual([sent()[0], { ...sent()[0], expectedLossAccepted: true }]);
     expect(host.textContent).toContain("The ad wasn’t written");
+  });
+
+  it("corrects a balance that was out of date when the server says that there are no credits", async () => {
+    answers["/api/campaigns/generate"] = () => Response.json({ error: "no_credits" }, { status: 402 });
+    draft();
+    const client = new QueryClient(), Shell = () => { useSavedRun(); return <Studio meta={false} />; };
+    client.setQueryData(["credits"], { credits_balance: 7, is_unlimited: false, unlimited_until: null, shop: "board.myshopify.com" });
+    await act(async () => root.render(<QueryClientProvider client={client}><ToastProvider><Shell /></ToastProvider></QueryClientProvider>));
+    await settle();
+    await press("Write this ad");
+    expect(host.textContent).toContain("You have no credits left");
+    expect(client.getQueryData(["credits"])).toMatchObject({ credits_balance: 0 });
   });
 
   it("writes nothing when Meta's rules could not be checked", async () => {

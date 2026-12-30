@@ -103,16 +103,18 @@ function Section({ id, title, lead, tip, children }: { id: string; title: string
 const Rows = ({ children }: { children: React.ReactNode }) => <dl className="flex flex-col divide-y divide-hair">{children}</dl>;
 function Row({ name, note, copy, children }: { name: string; note?: React.ReactNode; copy?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="flex items-start gap-3 py-3.5 @2xl/article:gap-6 @wide/page:py-5">
-      <div className="flex min-w-0 flex-1 flex-col gap-1 @2xl/article:flex-row @2xl/article:gap-6">
-        <dt className="shrink-0 type-bm leading-6 text-slate @2xl/article:w-36 @wide/page:@2xl/article:w-44">{name}</dt>
-        <dd className="flex min-w-0 max-w-[52rem] flex-1 flex-col gap-1"><div className="type-bl @wide/page:text-[1.125rem] @wide/page:leading-7">{children}</div>{note && <div className="type-bm text-slate">{note}</div>}</dd>
-      </div>
-      {copy}
+    <div className="flex flex-col gap-1 py-3.5 @2xl/article:flex-row @2xl/article:gap-6 @wide/page:py-5">
+      <dt className="shrink-0 type-bm leading-6 text-slate @2xl/article:w-36 @wide/page:@2xl/article:w-44">{name}</dt>
+      <dd className="flex min-w-0 flex-1 items-start justify-between gap-3">
+        <div className="flex min-w-0 max-w-[52rem] flex-1 flex-col gap-1"><div className="type-bl @wide/page:text-[1.125rem] @wide/page:leading-7">{children}</div>{note && <div className="type-bm text-slate">{note}</div>}</div>
+        {copy}
+      </dd>
     </div>
   );
 }
 const Gap = ({ title, children }: { title: string; children?: React.ReactNode }) => <div className="flex items-start gap-3 rounded-[0.875rem] border border-dashed border-steel px-4 py-3.5"><Icon name="circle-dashed" size={20} className="mt-0.5 shrink-0 text-steel" /><div className="flex flex-col gap-0.5"><p className="type-tl">{title}</p>{children && <p className="type-bm text-slate">{children}</p>}</div></div>;
+/** A gap among the rows: it still says what it is about. */
+const GapRow = ({ name, title, children }: { name: string; title: string; children?: React.ReactNode }) => <div className="py-3.5"><dt className="sr-only">{name}</dt><dd><Gap title={title}>{children}</Gap></dd></div>;
 const Strong = ({ children }: { children: React.ReactNode }) => <span className="type-tl @wide/page:text-[1.125rem]">{children}</span>;
 const Bullets = ({ items }: { items: readonly string[] }) => <ul className="flex flex-col gap-1.5">{items.map((item) => <li key={item} className="flex gap-2.5"><span aria-hidden="true" className="mt-2.5 size-1.5 shrink-0 rounded-full bg-steel" /><span>{item}</span></li>)}</ul>;
 const copyPart = (name: string, text: string, locked: boolean, tour?: string) => <span data-tour={tour} className="shrink-0"><CopyButton variant="ghost" size="icon" disabled={locked} text={() => text}>Copy the {name}</CopyButton></span>;
@@ -151,7 +153,7 @@ function Openings({ openings, locked }: { openings: FullBrief["openings"]; locke
   );
 }
 
-const Answer = ({ name, said, children }: { name: string; said: Said; children?: React.ReactNode }) => (said.known ? <Row name={name} note={said.note}><Strong>{said.text}</Strong>{children}</Row> : <div className="py-3.5"><Gap title={said.title}>{said.note}</Gap></div>);
+const Answer = ({ name, said, children }: { name: string; said: Said; children?: React.ReactNode }) => (said.known ? <Row name={name} note={said.note}><Strong>{said.text}</Strong>{children}</Row> : <GapRow name={name} title={said.title}>{said.note}</GapRow>);
 function Who({ who }: { who: FullBrief["who"] }) {
   return (
     <Section id="who" title="Who sees it" tip="audience">
@@ -161,7 +163,7 @@ function Who({ who }: { who: FullBrief["who"] }) {
         <Answer name="Place" said={who.place}>{who.spots.length > 0 && <span className="mt-1.5 flex flex-wrap gap-1.5">{who.spots.map((spot) => <Chip key={spot} icon="map-pin">{spot}</Chip>)}</span>}</Answer>
         {who.abroad.length > 0 && <Row name="Buyers abroad"><Bullets items={who.abroad} /></Row>}
         {who.from && <Row name="Where they come from" note={who.from.rows.length > 0 && <Bullets items={who.from.rows} />}>{who.from.text}</Row>}
-        {who.interests.length ? <Row name="Interests" note={who.interestsNote}><span className="flex flex-wrap gap-1.5">{who.interests.map((one) => <Chip key={one} className="bg-lagoon-100 text-lagoon-800">{one}</Chip>)}</span></Row> : <div className="py-3.5"><Gap title="This brief has no interests">{who.noInterests}</Gap></div>}
+        {who.interests.length ? <Row name="Interests" note={who.interestsNote}><span className="flex flex-wrap gap-1.5">{who.interests.map((one) => <Chip key={one} className="bg-lagoon-100 text-lagoon-800">{one}</Chip>)}</span></Row> : <GapRow name="Interests" title="This brief has no interests">{who.noInterests}</GapRow>}
       </Rows>
     </Section>
   );

@@ -109,11 +109,11 @@ export function Answers({ check, busy, onWithdraw }: { check: MetaEligibility; b
     <>
       <ul className="flex flex-col gap-2.5">
         {recorded.map((answer) => (
-          <Pane as="div" key={answer.question_id} className="gap-2.5 rounded-[1.25rem] px-4.5 py-5 md:px-4.5 md:py-5">
+          <li key={answer.question_id}><Pane as="div" className="gap-2.5 rounded-[1.25rem] px-4.5 py-5 md:px-4.5 md:py-5">
             <p className="type-bs text-slate">Your answer, {dayOf(answer.answered_at)}{answer.counts ? "" : ". It no longer counts."}</p>
             <p className="type-tm">{answer.text}</p>
             <div className="flex items-center justify-between gap-3"><p className="min-w-0 type-tl">{answer.labels.join("; ")}</p><Button variant="secondary" disabled={busy} onClick={() => setAsking(answer)} aria-label={`Withdraw your answer to: ${answer.text}`}>Withdraw</Button></div>
-          </Pane>
+          </Pane></li>
         ))}
       </ul>
       <Dialog open={asking !== null} onOpenChange={close} title="Withdraw this answer?" description="We’ll ask again the next time you check this product. The old answer stays on record, marked as withdrawn."
