@@ -8,7 +8,7 @@ import { Icon } from "@/components/ui/icon";
 import { Logo, Wordmark } from "@/components/shared/logo";
 import { cn } from "@/lib/utils";
 import { AccountMenu } from "./account-menu";
-import { inStudio, isHere, NAV_COOKIE, PLACES } from "./nav-config";
+import { inStudio, isHere, NAV_COOKIE, type Place, placesOf } from "./nav-config";
 import { useAccount } from "./use-account";
 
 const remember = (open: boolean) => { document.cookie = `${NAV_COOKIE}=${open ? "open" : "closed"}; Path=/; Max-Age=31536000; SameSite=Lax`; };
@@ -20,9 +20,9 @@ const quiet = "text-ink-muted hover:text-white";
  * The side navigation (Claude Design, file 02): open on a wide screen, closed to a rail when the merchant wants the room, on a tablet,
  * and in the studio. From the rail it opens over the page where there is no room beside it.
  */
-export function SideNav({ startOpen, onTour }: { startOpen: boolean; onTour: () => void }) {
+export function SideNav({ startOpen, meta, onTour }: { startOpen: boolean; meta: boolean; onTour: () => void }) {
   const pathname = usePathname();
-  const studio = inStudio(pathname);
+  const studio = inStudio(pathname), places = placesOf(meta);
   const [open, setOpen] = React.useState(startOpen);
   const [over, setOver] = React.useState(false);
   const panel = React.useRef<HTMLDivElement>(null);
@@ -51,13 +51,13 @@ export function SideNav({ startOpen, onTour }: { startOpen: boolean; onTour: () 
   const wide = open && !studio;
   return (
     <div ref={root} className="contents">
-      <Rail className={wide ? "hidden md:flex xl:hidden" : "hidden md:flex"} pathname={pathname} onOpen={() => toggle(true)} onTour={onTour} />
-      {wide && <Open className="sticky top-0 hidden h-dvh xl:flex" pathname={pathname} onClose={() => toggle(false)} onTour={onTour} />}
+      <Rail className={wide ? "hidden md:flex xl:hidden" : "hidden md:flex"} places={places} pathname={pathname} onOpen={() => toggle(true)} onTour={onTour} />
+      {wide && <Open className="sticky top-0 hidden h-dvh xl:flex" places={places} pathname={pathname} onClose={() => toggle(false)} onTour={onTour} />}
       {over && (
         <div className="fixed inset-0 z-90 hidden md:block">
           <div className="absolute inset-0 animate-fade-in bg-ink/45 [animation-duration:.2s]" onClick={() => setOver(false)} />
           <div ref={panel} role="dialog" aria-modal="true" aria-label="Navigation" tabIndex={-1} className="relative h-full w-59 shadow-high outline-none">
-            <Open className="flex h-full" pathname={pathname} onClose={() => setOver(false)} onTour={() => { setOver(false); onTour(); }} />
+            <Open className="flex h-full" places={places} pathname={pathname} onClose={() => setOver(false)} onTour={() => { setOver(false); onTour(); }} />
           </div>
         </div>
       )}
@@ -65,7 +65,7 @@ export function SideNav({ startOpen, onTour }: { startOpen: boolean; onTour: () 
   );
 }
 
-function Open({ className, pathname, onClose, onTour }: { className: string; pathname: string | null; onClose: () => void; onTour: () => void }) {
+function Open({ className, places, pathname, onClose, onTour }: { className: string; places: Place[]; pathname: string | null; onClose: () => void; onTour: () => void }) {
   const { credits } = useAccount();
   const row = "flex h-11 items-center gap-3.5 rounded-lg px-3 text-[0.9375rem]";
   const settings = isHere("/settings", pathname);
@@ -76,7 +76,7 @@ function Open({ className, pathname, onClose, onTour }: { className: string; pat
           <Link href="/dashboard" aria-label="Omnitarget, Home" className="rounded-md"><Wordmark on="dark" width={138} /></Link>
           <button type="button" data-nav-toggle aria-label="Close the navigation" aria-expanded="true" onClick={onClose} className={cn("flex size-11 items-center justify-center rounded-lg text-ink-muted", hover)}><Icon name="panel" size={20} /></button>
         </div>
-        {PLACES.map((place) => {
+        {places.map((place) => {
           const here = isHere(place.href, pathname);
           return (
             <Link key={place.href} href={place.href} aria-current={here ? "page" : undefined} className={cn("relative flex h-12 items-center gap-3.5 rounded-lg px-3 text-[0.9375rem]", here ? "bg-ink-3 font-semibold text-white" : `font-medium ${quiet} ${hover}`)}>
@@ -98,7 +98,7 @@ function Open({ className, pathname, onClose, onTour }: { className: string; pat
   );
 }
 
-function Rail({ className, pathname, onOpen, onTour }: { className: string; pathname: string | null; onOpen: () => void; onTour: () => void }) {
+function Rail({ className, places, pathname, onOpen, onTour }: { className: string; places: Place[]; pathname: string | null; onOpen: () => void; onTour: () => void }) {
   const { credits, creditCount } = useAccount();
   const settings = isHere("/settings", pathname);
   return (
@@ -106,7 +106,7 @@ function Rail({ className, pathname, onOpen, onTour }: { className: string; path
       <div className="flex flex-col items-center gap-1.5">
         <Link href="/dashboard" aria-label="Omnitarget, Home" className="flex size-12 items-center justify-center rounded-xl bg-white"><Logo size={32} /></Link>
         <button type="button" data-nav-toggle aria-label="Open the navigation" aria-expanded="false" onClick={onOpen} className={cn("mb-1 flex h-11 w-16 items-center justify-center rounded-lg text-ink-muted", hover)}><Icon name="panel" size={20} /></button>
-        {PLACES.map((place) => {
+        {places.map((place) => {
           const here = isHere(place.href, pathname);
           return (
             <Link key={place.href} href={place.href} aria-current={here ? "page" : undefined} aria-label={place.label} className={cn("relative flex h-15 w-16 flex-col items-center justify-center gap-1 rounded-lg text-xs leading-[0.9375rem]", here ? "bg-ink-3 font-semibold text-white" : `font-medium ${quiet} ${hover}`)}>

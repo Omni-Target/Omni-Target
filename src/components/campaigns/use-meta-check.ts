@@ -13,12 +13,14 @@ async function post(path: string, body: unknown): Promise<{ status: number; data
   const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   return { status: response.status, data: await response.json().catch(() => ({})) };
 }
+/** `code`: the server's own name for what went wrong, when it gave one. */
+export class MetaCheckError extends Error { constructor(message: string, readonly code: string | null) { super(message); } }
 const messageOf = (data: Record<string, unknown>, fallback: string) => (typeof data.error === "string" ? data.error : fallback);
 
 export async function fetchMetaCheck(productId: number): Promise<MetaCheckResult> {
   const { status, data } = await post("/api/policy/eligibility", { product_id: productId });
   if (status === 503 && data.code === "feature_not_enabled") return null;
-  if (status !== 200) throw new Error(messageOf(data, "We couldn't check this product against Meta's rules. Please try again."));
+  if (status !== 200) throw new MetaCheckError(messageOf(data, "We couldn't check this product against Meta's rules. Please try again."), typeof data.code === "string" ? data.code : null);
   return data as unknown as MetaEligibility;
 }
 

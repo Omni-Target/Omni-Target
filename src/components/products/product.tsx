@@ -8,7 +8,7 @@ import type { Snapshot } from "@/components/home/home-view";
 import { fetchMetaCheck, metaCheckKey } from "@/components/campaigns/use-meta-check";
 import { PageContainer } from "@/components/layout/page-container";
 import { Gate } from "@/components/meta/gate";
-import { gateOf } from "@/components/meta/outcomes";
+import { gateOf, metaRulesHref } from "@/components/meta/outcomes";
 import { Refresh } from "@/components/shop-reading/refresh";
 import { ShopStopped } from "@/components/shop-reading/shop-stopped";
 import { usePageTour } from "@/components/tour/tour";
@@ -228,14 +228,13 @@ function ShopReady({ query }: { query: CheckQuery }) {
 /** Only shows what was already asked; asking is the merchant's own step, on the page about Meta's rules. */
 function MetaRules({ id }: { id: string }) {
   const { data } = useQuery({ queryKey: metaCheckKey(id), queryFn: () => fetchMetaCheck(Number(id)), enabled: false });
-  const href = `/meta-rules?product=${encodeURIComponent(id)}`;
   return (
     <Question n={4} ask="What do Meta’s rules say?" tip="meta" answer={data ? data.title : "We haven’t checked this yet"} text={data ? "This is our check, not Meta’s approval." : "Ask us any time. It takes a few seconds and doesn’t use a credit."}>
       <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:gap-7">
-        <Gate state={data ? gateOf(data.outcome) : "unchecked"} className="w-44 @wide/page:w-64" />
+        <Gate state={data ? gateOf(data) : "unchecked"} className="w-44 @wide/page:w-64" />
         <div className="flex flex-1 flex-col items-start gap-3">
           <p className="max-w-[38rem] type-bl">{data ? data.message : "We’ll compare the product, its category and its words with Meta’s rules."}</p>
-          <Button variant={data ? "secondary" : "primary"} asChild><Link href={href}><Icon name="gate" size={18} />{data ? "See what we found" : "Check Meta’s rules"}</Link></Button>
+          <Button variant={data ? "secondary" : "primary"} asChild><Link href={metaRulesHref(id)}><Icon name="gate" size={18} />{data ? "See what we found" : "Check Meta’s rules"}</Link></Button>
         </div>
       </div>
     </Question>

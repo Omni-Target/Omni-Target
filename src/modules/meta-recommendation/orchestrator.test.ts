@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { GATEWAY_RULE_VERSION, listGatewayTestCandidates } from "@/lib/gateway-decision";
+import type { MetaRecommendationAnswer, MetaState as MetaStateAsRead } from "@/lib/meta-recommendation";
 import { signRecommendationCursor } from "@/lib/shopify-oauth";
 import { researchProductInterests, type InterestResearchPorts, type NewInterestResearch } from "@/modules/intelligence/interest-research";
 import { canonicalJson, normaliseStoredResearch, type StoredInterestResearch } from "@/modules/intelligence/interests";
@@ -11,6 +12,7 @@ import type { ChannelReadiness, PolicyServiceResult } from "@/modules/policy/ser
 import { prepareTaxonomy } from "@/modules/policy/taxonomy";
 import {
   candidatesDigest, recommendMetaCandidates, type MetaRecommendationDeps, type MetaRecommendationResponse, type MetaRecommendationResult,
+  type MetaState,
   type PolicyConstraint,
 } from "./orchestrator";
 
@@ -535,5 +537,13 @@ describe("Phase 5 research and repeated requests (tests 10 and 12)", () => {
     expect(w.calls.filter((c) => c.startsWith("capture"))).toEqual(["capture:1001"]);
     expect(second.recommendations).toEqual(first.recommendations);
     expect(second.next_cursor).toBe(first.next_cursor);
+  });
+});
+
+describe("what the page reads", () => {
+  it("is part of the answer, state for state (checked by the type check, which fails here when either side changes)", () => {
+    const read = (answer: MetaRecommendationResponse): MetaRecommendationAnswer => answer;
+    const states = (state: MetaState): MetaStateAsRead => state, back = (state: MetaStateAsRead): MetaState => state;
+    expect([typeof read, typeof states, typeof back]).toEqual(["function", "function", "function"]);
   });
 });

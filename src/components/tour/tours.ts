@@ -22,6 +22,11 @@ export const TOURS = {
     { title: "Is your shop ready?", text: "We run nine checks. If something needs a look, we’ll tell you what it is and what to do.", at: "q3" },
     { title: "What Meta’s rules say", text: "It’s worth checking before you write. It takes a few seconds and doesn’t use a credit.", at: "q4" },
   ] },
+  meta: { ask: "First time here?", lead: "You can check one product here, or your whole shop.", stops: [
+    { title: "One product", text: "Pick a product and we’ll compare it with the Meta rules we know.", at: "one" },
+    { title: "Your whole shop", text: "We’ll take the products that bring in new people and check them five at a time.", at: "shop" },
+    { title: "Read the barrier", text: "If the barrier is up, we found no rule against the product. If it’s down, Meta doesn’t allow it. This is our check, not Meta’s approval.", at: "outcomes" },
+  ] },
 } as const satisfies Record<string, Tour>;
 
 export type TourName = keyof typeof TOURS;

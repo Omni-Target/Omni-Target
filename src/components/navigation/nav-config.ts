@@ -6,15 +6,20 @@ export interface Place {
   short: string;
   href: string;
   icon: IconName;
+  /** Only there when this deployment offers checks against Meta's rules. */
+  meta?: true;
 }
 
 /** The places of the app, in the order of the work (Claude Design, file 00). Settings, credits and the account stand apart. */
-export const PLACES: Place[] = [
+const PLACES: Place[] = [
   { label: "Home", short: "Home", href: "/dashboard", icon: "house" },
   { label: "Products", short: "Products", href: "/products", icon: "package" },
+  { label: "Meta rules", short: "Rules", href: "/meta-rules", icon: "gate", meta: true },
   { label: "Brief Studio", short: "Studio", href: "/campaigns", icon: "pen-line" },
   { label: "Saved briefs", short: "Saved", href: "/briefs", icon: "files" },
 ];
+
+export const placesOf = (meta: boolean): Place[] => (meta ? PLACES : PLACES.filter((place) => !place.meta));
 
 /** A saved brief lives at /campaigns/[id], and belongs to Saved briefs; the studio itself is /campaigns. */
 export function isHere(href: string, pathname: string | null): boolean {

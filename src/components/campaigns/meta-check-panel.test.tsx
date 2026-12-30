@@ -13,7 +13,7 @@ const question = (over: Partial<MetaQuestion> = {}): MetaQuestion => ({
   why: [RULE], ask_when: null, note: null, current: [], fact_fingerprint: "f1", ...over,
 });
 const check = (over: Partial<MetaEligibility> = {}): MetaEligibility => ({
-  outcome: "needs_answer", title: "We need to know more about this product", message: "Message.", next: "Answer below.", rules: [], required: [], conditions: [], unchecked: [], pictures: [],
+  outcome: "needs_answer", detail: null, title: "We need to know more about this product", message: "Message.", next: "Answer below.", rules: [], required: [], conditions: [], unchecked: [], pictures: [],
   questions: [question()], answers: [], evidence_package_sha256: "e1", ...over,
 });
 const props = (over: Partial<MetaCheckPanelProps> = {}) => ({ check: check(), productName: "Plain tee", busy: false, error: "", onBack: vi.fn(), onRecheck: vi.fn(), onAnswer: vi.fn(), onWithdraw: vi.fn(), onWriteBrief: vi.fn(), ...over });

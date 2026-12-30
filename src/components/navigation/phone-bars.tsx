@@ -6,7 +6,7 @@ import { Icon } from "@/components/ui/icon";
 import { Logo } from "@/components/shared/logo";
 import { cn } from "@/lib/utils";
 import { AccountMenu } from "./account-menu";
-import { isHere, PLACES } from "./nav-config";
+import { isHere, placesOf } from "./nav-config";
 import { useAccount } from "./use-account";
 
 /** On a phone: the places at the thumb, everything else behind one button at the top (Claude Design, file 02). */
@@ -23,11 +23,11 @@ export function PhoneTopBar({ onTour }: { onTour: () => void }) {
   );
 }
 
-export function PhoneNav() {
+export function PhoneNav({ meta }: { meta: boolean }) {
   const pathname = usePathname();
   return (
     <nav aria-label="Omnitarget" className="fixed inset-x-0 bottom-0 z-40 flex bg-ink px-1.5 pb-[env(safe-area-inset-bottom)] md:hidden">
-      {PLACES.map((place) => {
+      {placesOf(meta).map((place) => {
         const here = isHere(place.href, pathname);
         return (
           <Link key={place.href} href={place.href} aria-current={here ? "page" : undefined} aria-label={place.label} className={cn("relative flex h-19 flex-1 flex-col items-center justify-center gap-[5px] text-xs font-semibold leading-[0.9375rem] focus-visible:-outline-offset-4", here ? "text-white" : "text-ink-muted")}>
