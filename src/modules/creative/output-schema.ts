@@ -102,3 +102,6 @@ export interface Correction {
 export const CORRECTIONS_CONTRACT: ResponseContract<{ corrections: Correction[] }> = responseContract<{ corrections: Correction[] }>(
   z.strictObject({ corrections: z.array(z.strictObject({ id: z.string(), keep: oneOf(["no", ...KEEP_REASONS]), quote: z.string(), text: z.string() })) }),
 );
+
+/** One line put another way: a few versions of it, the best first. Code takes the first that keeps every rule. */
+export const LINE_CONTRACT: ResponseContract<{ versions: string[] }> = responseContract<{ versions: string[] }>(z.strictObject({ versions: z.array(z.string()) }));

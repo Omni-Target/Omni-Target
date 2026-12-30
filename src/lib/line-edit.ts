@@ -65,6 +65,15 @@ export function applyLineEdit(brief: { ad: SavedAd; data: unknown }, request: Li
   return { ok: true, result: { ad: withText(brief.ad, field, after), change: { field, before: all, after }, edit: { field, before, after: text, ...who, ...(request.confirmed ? { confirmed: true as const } : {}) } } };
 }
 
+/** Why nobody may change this line now, whatever the new words are. Null: it can be changed. */
+export function lineRefusal(brief: { ad: SavedAd; data: unknown }, { field, before, text }: Pick<LineEditRequest, "field" | "before" | "text">): LineRefusal | null {
+  if (!before.trim() || !text.trim()) return "text_missing";
+  // Tried with other words, and which ones makes no difference here: how good new words are is for later.
+  const tried = applyLineEdit(brief, { field, before, text: "Another line" }, { by: "", at: "" });
+  if (!tried.ok && tried.reason !== "text_unchanged") return tried.reason;
+  return text.length > MAX_EDITED_TEXT * 3 ? "text_too_long" : null;
+}
+
 export const lineEditsIn = (data: unknown): LineEdit[] => { const { edits } = fields(fields(data).line_edits); return Array.isArray(edits) ? edits as LineEdit[] : []; };
 
 const HOOK = /^hook_([1-9])\.(.+)$/;

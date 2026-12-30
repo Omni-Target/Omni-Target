@@ -7,8 +7,9 @@ import { useMetaConfirmation, usePhotoDecision } from "./use-decisions";
 import type { CreativeHook } from "@/lib/brief-pdf-types";
 import type { PhotoDecisionRequest } from "@/lib/photo-review";
 import { type SavedLine } from "@/lib/line-edit";
+import { type RewriteKind, rewritesLeft } from "@/lib/line-rewrite";
 import { type Brief, type Choice, testOf, type Version, withChoice, withDecision, withLine } from "./brief-model";
-import type { LineResult } from "./line-editor";
+import type { AskWriter, LineResult } from "./line-editor";
 
 const post = async (path: string, body: unknown, method: "POST" | "PUT" = "POST"): Promise<{ ok: boolean; body: Record<string, unknown> }> => {
   const response = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -87,8 +88,22 @@ export function useBrief(first: Brief) {
     } catch { return { ok: false, messages: [wrong] }; }
   };
 
+  /** Asks the writer to put a line another way. Its words go to the editor, and nothing of the ad changes until they are saved. */
+  const ask = (field: string, before: string): AskWriter => ({
+    left: rewritesLeft(brief.versions),
+    write: async (text: string, how: RewriteKind) => {
+      const wrong = "The writer couldn’t answer just now. Please try again.", id = saved.id;
+      if (!id) return { ok: false, message: wrong };
+      try {
+        const { ok, body } = await post(`/api/campaigns/${brief.id}/lines/rewrite`, { versionId: id, field, before, text, how });
+        if (ok && typeof body.text === "string") { put(id, (one) => ({ ...one, data: { ...one.data, line_rewrites: body.line_rewrites } })); return { ok: true, text: body.text }; }
+        return { ok: false, message: typeof body.error === "string" ? body.error : wrong };
+      } catch { return { ok: false, message: wrong }; }
+    },
+  });
+
   return {
-    brief, version, saving, failed, line,
+    brief, version, saving, failed, line, ask,
     /** The figures are being worked out, or stayed those of the day the brief was written. */
     figures: (old ? (figures.isLoading ? "working" : figures.isError ? "old" : "current") : "current") as "working" | "old" | "current",
     change: (choice: Choice) => save(choice),

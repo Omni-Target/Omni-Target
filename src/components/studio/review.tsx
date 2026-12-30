@@ -23,11 +23,11 @@ const asked = (version: Version, field: string, line: string) => photoOf(version
 export interface LineDrafts { of: (field: string) => { text: string; messages: string[] } | undefined; done: (field: string) => void }
 
 /** The ad as it is saved. A line the photo may contradict is marked where it stands. */
-export function SavedAdCard({ desk, picture, domain, editable, drafts, className }: { desk: Pick<BriefDesk, "brief" | "version"> & Partial<Pick<BriefDesk, "saving" | "change" | "line">>; picture: string | null; domain: string | null; editable?: boolean; drafts?: LineDrafts; className?: string }) {
+export function SavedAdCard({ desk, picture, domain, editable, drafts, className }: { desk: Pick<BriefDesk, "brief" | "version"> & Partial<Pick<BriefDesk, "saving" | "change" | "line" | "ask">>; picture: string | null; domain: string | null; editable?: boolean; drafts?: LineDrafts; className?: string }) {
   const { brief, version } = desk, points = version.confirmed ? conditionsOf(version) : [], draft = (field: string) => drafts?.of(field), { line: change } = desk;
   /** A line that can be changed where it stands. One the photo asks about has its answer beside the ad first. */
   const line = (field: string, part: LinePart, name: string, text: string, key?: number) => (editable && change && version.id !== null && !asked(version, field, text)
-    ? <EditableLine key={`${key ?? field}|${text}`} part={part} name={name} value={text} points={points} draft={draft(field)} onDraftDone={() => drafts?.done(field)} onSave={(words, confirmed) => change(field, text, words, confirmed)} /> : <Line key={key ?? field} part={part} look={look(field, text)}>{text}</Line>);
+    ? <EditableLine key={`${key ?? field}|${text}`} part={part} name={name} value={text} points={points} draft={draft(field)} onDraftDone={() => drafts?.done(field)} onSave={(words, confirmed) => change(field, text, words, confirmed)} ask={desk.ask?.(field, text)} /> : <Line key={key ?? field} part={part} look={look(field, text)}>{text}</Line>);
   const lines = linesOf(version.ad.primaryText), look = (field: string, line: string) => (asked(version, field, line) ? "question" as const : "rest" as const);
   return (
     <AdCard brand={brief.brand} picture={picture} product={brief.productName} domain={domain} className={className}
@@ -82,7 +82,7 @@ export function ReviewStage({ desk, picture, shop, opening, onOpening, onAnother
 
 function OpeningInFocus({ desk, index, onClose, drafts }: { desk: BriefDesk; index: number; onClose: () => void; drafts?: LineDrafts }) {
   const { version } = desk, points = version.confirmed ? conditionsOf(version) : [];
-  const line = (name: "primary_text_hook" | "visual_cue" | "on_screen_text", part: LinePart, called: string) => { const field = `hook_${index + 1}.${name}`, text = version.ad.hooks[index][name]; return version.id === null || !text || asked(version, field, text) ? <Line part={part} look={asked(version, field, text) ? "question" : "rest"}>{text}</Line> : <EditableLine key={text} part={part} name={called} value={text} points={points} draft={drafts?.of(field)} onDraftDone={() => drafts?.done(field)} onSave={(words, confirmed) => desk.line(field, text, words, confirmed)} className="-mx-2 w-[calc(100%+1rem)]" />; };
+  const line = (name: "primary_text_hook" | "visual_cue" | "on_screen_text", part: LinePart, called: string) => { const field = `hook_${index + 1}.${name}`, text = version.ad.hooks[index][name]; return version.id === null || !text || asked(version, field, text) ? <Line part={part} look={asked(version, field, text) ? "question" : "rest"}>{text}</Line> : <EditableLine key={text} part={part} name={called} value={text} points={points} draft={drafts?.of(field)} onDraftDone={() => drafts?.done(field)} onSave={(words, confirmed) => desk.line(field, text, words, confirmed)} ask={desk.ask(field, text)} className="-mx-2 w-[calc(100%+1rem)]" />; };
   const hook = version.ad.hooks[index], held = photoOf(version).open.length > 0 || (conditionsOf(version).length > 0 && !version.confirmed);
   return (
     <>
