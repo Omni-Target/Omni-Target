@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MetaCheckError } from "@/components/campaigns/use-meta-check";
 import type { MetaPermission } from "@/lib/meta-eligibility";
-import type { OwnerAuthorisation, OwnerAuthorisations } from "@/modules/policy/owner";
+import type { PermissionNoteRecord } from "@/lib/permission-notes";
 
 /** The permissions a merchant says they hold (POST /api/policy/authorisations). They are kept with the shop and never unlock a brief. */
 const KEY = ["permission-notes"] as const;
@@ -19,7 +19,7 @@ export interface PermissionNote { permission: MetaPermission; productId: string;
 
 export function usePermissionNotes(enabled: boolean) {
   const client = useQueryClient(), again = () => client.invalidateQueries({ queryKey: KEY });
-  const notes = useQuery({ queryKey: KEY, enabled, retry: 1, staleTime: 60_000, queryFn: async () => (await ask<OwnerAuthorisations>("/api/policy/authorisations")).records.filter((record) => record.current && record.state === "attested") });
+  const notes = useQuery({ queryKey: KEY, enabled, retry: 1, staleTime: 60_000, queryFn: async () => (await ask<{ records: PermissionNoteRecord[] }>("/api/policy/authorisations")).records.filter((record) => record.current && record.state === "attested") });
   const save = useMutation({
     mutationFn: ({ note: { permission, productId, holder, issuer, reference, until }, replaces }: { note: PermissionNote; replaces: string | null }) => ask("/api/policy/authorisations", {
       channel: "meta", supersedes: replaces,
@@ -28,6 +28,6 @@ export function usePermissionNotes(enabled: boolean) {
     }),
     onSuccess: again,
   });
-  const withdraw = useMutation({ mutationFn: (note: OwnerAuthorisation) => ask("/api/policy/authorisations/revoke", { id: note.id }), onSuccess: again });
+  const withdraw = useMutation({ mutationFn: (note: PermissionNoteRecord) => ask("/api/policy/authorisations/revoke", { id: note.id }), onSuccess: again });
   return { notes: notes.data ?? [], loading: notes.isLoading, save, withdraw };
 }

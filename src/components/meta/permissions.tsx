@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { type PermissionNote, usePermissionNotes } from "@/hooks/usePermissionNotes";
 import type { MetaEligibility, MetaPermission } from "@/lib/meta-eligibility";
-import type { OwnerAuthorisation } from "@/modules/policy/owner";
+import type { PermissionNoteRecord } from "@/lib/permission-notes";
 
 const HOLDER: Record<string, [label: string, example: string]> = {
   advertiser_entity: ["Which business holds it?", "The business name on the document"], meta_business: ["Which Meta business holds it?", "Its name or ID in Meta Business Settings"], meta_ad_account: ["Which ad account holds it?", "Its name or ID in Meta Ads Manager"],
@@ -21,7 +21,7 @@ const keyOf = (one: { requirement_type: string; holder_type: string }) => `${one
 /** Note a permission you hold (Claude Design, file 04 R12 and R30): what is on record for this product's requirements, and a way to add to it. */
 export function Permissions({ check, productId }: { check: MetaEligibility; productId: string }) {
   const { permissions } = check, desk = usePermissionNotes(permissions.length > 0);
-  const [adding, setAdding] = React.useState(false), [asking, setAsking] = React.useState<OwnerAuthorisation | null>(null);
+  const [adding, setAdding] = React.useState(false), [asking, setAsking] = React.useState<PermissionNoteRecord | null>(null);
   if (!permissions.length) return null;
   const now = new Set(permissions.map(keyOf)), mine = desk.notes.filter((note) => now.has(keyOf(note)) && (note.holder_type !== "product" || note.holder_reference === productId));
   return (
@@ -45,7 +45,7 @@ export function Permissions({ check, productId }: { check: MetaEligibility; prod
 const givenBy = ({ issuers }: MetaPermission) => (issuers.length === 1 && issuers[0] === "Meta" ? "Meta" : "");
 const wrongWords = (error: Error) => (error instanceof MetaCheckError ? error.message : "We couldn’t reach Omnitarget. Check your connection and try again.");
 
-function NoteForm({ check, productId, desk, notes, onDone }: { check: MetaEligibility; productId: string; desk: ReturnType<typeof usePermissionNotes>; notes: readonly OwnerAuthorisation[]; onDone: () => void }) {
+function NoteForm({ check, productId, desk, notes, onDone }: { check: MetaEligibility; productId: string; desk: ReturnType<typeof usePermissionNotes>; notes: readonly PermissionNoteRecord[]; onDone: () => void }) {
   const id = React.useId(), { permissions } = check, [which, setWhich] = React.useState(0), permission = permissions[which];
   const [form, setForm] = React.useState({ holder: "", issuer: givenBy(permission), reference: "", until: "" }), [tried, setTried] = React.useState(false);
   const set = (part: Partial<typeof form>) => setForm((now) => ({ ...now, ...part }));

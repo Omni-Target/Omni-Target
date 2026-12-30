@@ -2607,7 +2607,7 @@ Runtime readiness is not API exposure. The runtime being able to use v3 does not
 
 **Before the owner endpoints are turned on:**
 
-1. The merchant's screens for questions and answers are built and reviewed. Built on 2026-12-27: see "The merchant's Meta check". Authorisation records have no screen, because recording one never satisfies a requirement.
+1. The merchant's screens for questions and answers are built and reviewed. Built on 2026-12-27: see "The merchant's Meta check". Authorisation records got their screen on 2026-12-30 ("Note a permission you hold"): the eligibility answer names each requirement with its type, its holder and its issuers (`permissions`), which recording one needs. A record still never satisfies a requirement, and the screen says so. Since the same day Brief Studio always runs the check, with the product read again from Shopify first, shows what it found, and writes nothing where the check is off or did not finish.
 2. The owner approves it, and `POLICY_OWNER_API_ENABLED=true` is set for that deployment. OA-5 allows this on staging only.
 
 The questions and answers need no migration beyond 0069. The merchant's Meta check also needs 0070, to store a product's evidence before its first brief.

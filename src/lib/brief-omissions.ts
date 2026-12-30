@@ -25,6 +25,8 @@ const REASONS: Readonly<Record<ClaimCategory, string>> = {
   patent: SHOPIFY, award: SHOPIFY, origin: SHOPIFY, performance: SHOPIFY,
   compatibility: UNMATCHED, model_number: UNMATCHED, dimensions: UNMATCHED, materials: UNMATCHED, construction: UNMATCHED, durability: UNMATCHED, statement: UNMATCHED,
 };
+/** Why an ad does not make this kind of statement. */
+export const omissionReason = (category: ClaimCategory): string => REASONS[category];
 /** For wording that is no claim, by the rule it broke. Every other such rule is a limit. */
 const WORDING: Readonly<Record<string, string>> = {
   copy_wording: "The wording did not suit this ad.", hook_repeated: "It repeated another hook.",

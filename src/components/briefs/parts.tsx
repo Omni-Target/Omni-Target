@@ -35,7 +35,7 @@ export function Fact({ look, title, children }: { look: "rest" | "used" | "missi
   return (
     <li className={cn("flex gap-2.5 rounded-xl", missing ? "border border-dashed border-line px-3 py-2.5" : "py-1.5")}>
       <Icon name={missing ? "circle-dashed" : look === "used" ? "check" : "package"} size={18} className={cn("mt-px shrink-0", look === "used" ? "text-lagoon-600" : "text-steel")} />
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5"><p className={cn("type-tm", missing && "text-slate")}>{title}</p>{children && <p className="type-bs text-slate">{children}</p>}</div>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5"><p className={cn("type-tm", missing && "text-slate")}>{title}</p>{children && <div className="type-bs text-slate">{children}</div>}</div>
     </li>
   );
 }

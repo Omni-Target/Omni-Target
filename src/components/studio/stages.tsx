@@ -7,6 +7,7 @@ import { AdPicture } from "@/components/briefs/ad-card";
 import { useMediaUpload } from "@/components/campaigns/use-media-upload";
 import { firstOrders, type ListedProduct, roleWords, summaryOf } from "@/components/products/product-view";
 import { useProductsPage } from "@/hooks/useProducts";
+import { useLeftOut } from "@/hooks/useLeftOut";
 import { useSettled } from "@/hooks/useSettled";
 import { chartHeights } from "@/components/shop-reading/engine-math";
 import { Button } from "@/components/ui/button";
@@ -252,7 +253,7 @@ export function ShopFacts({ product, answers, currency, most = 6, used }: { prod
 }
 
 export function FactsEditor({ product, answers, currency, onChange }: { product: StoreProduct; answers: Answers; currency: string; onChange: (words: string | null) => void }) {
-  const [draft, setDraft] = React.useState<string | null>(null), id = React.useId(), words = wordsOf(answers, product), claims = product.catalog_claims ?? [], category = product.product_type || product.collection;
+  const [draft, setDraft] = React.useState<string | null>(null), id = React.useId(), words = wordsOf(answers, product), claims = product.catalog_claims ?? [], category = product.product_type || product.collection, leftOut = useLeftOut(String(product.id), answers.words);
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-4 rounded-[1.25rem] bg-white p-5 max-md:border max-md:border-hair md:p-6 @min-[100rem]/page:p-9">
@@ -265,6 +266,7 @@ export function FactsEditor({ product, answers, currency, onChange }: { product:
         </div>
       </div>
       {claims.length > 0 && <div className="flex flex-col gap-2"><h2 className="type-hm">Also in your shop</h2><ul className="grid gap-x-8 sm:grid-cols-2 @min-[100rem]/page:grid-cols-3">{claims.slice(0, 9).map((claim) => <Fact key={`${claim.key}${claim.value}`} look="rest" title={claim.value}>{claim.key.replace(/^.*\./, "").replace(/[_-]+/g, " ").replace(/^./, (letter) => letter.toUpperCase())}</Fact>)}</ul></div>}
+      {leftOut.length > 0 && <div className="flex flex-col gap-3"><div><h2 className="type-hm">What it won’t say</h2><p className="type-bm text-slate">These may well be true, but an ad can’t say them like this.</p></div><ul className="grid items-start gap-2.5 sm:grid-cols-2 @min-[100rem]/page:grid-cols-3">{leftOut.map((one) => <Fact key={one.claim} look="missing" title={`“${one.claim}”`}>{one.why}</Fact>)}</ul></div>}
       <p className="type-bm text-slate">Something missing? Add it in Shopify first. The writer only says what your shop says.</p>
     </div>
   );
