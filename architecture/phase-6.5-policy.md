@@ -2503,6 +2503,7 @@ The loader refuses such a requirement without words to ask on, without an outcom
 | v1 | Meta's rules plus P21 | Draft; never registered; unchanged; no longer named by `channels.json` | `177f37a1…6144` |
 | v2 | v1, asking fewer questions (V2-1 to V2-3) | Draft, dormant; unchanged | `4ab4b5ec…3c1f` |
 | v3 | Meta's rules only | Active on staging since 2026-12-26; the version `channels.json` and the lock name | `31e3d366…2ddc` |
+| v4 | Meta's rules as a restricted list: what is not on it passes | Draft; not named by `channels.json` | `6e4b71a4…cb0c` |
 
 v3 is generated from v1, not from v2. It uses the engine feature merged with v2, and its word lists started from those written for v2. `ruleset-v3.test.ts` pins the v1 and v2 hashes.
 
@@ -2702,6 +2703,76 @@ The last row covers any update Shopify reports for the product, a stock change i
 #### Where hardening could go later
 
 Not built, and no design is approved. The natural place is a second governed file, evaluated after Meta's result in `decision.ts`. It could only add a hold, under its own reason and an Omnitarget label, so that an Omnitarget preference is never shown as Meta's rule. v3 would not change.
+
+### The restricted list: ruleset v4 (owner decision `RESTRICTED-LIST-2026-12-30`; no migration)
+
+**A draft. v3 stays active until the product owner signs v4's three lifecycle steps.** Content SHA-256 `6e4b71a4728e2f2af9ba7d0e38477cc2a9f8c66af4b1389ba5d8b035bc06cb0c`. Figures are in [the coverage report](phase-6.5-coverage-report.md), and the two new rules in [the source register](phase-6.5-meta-source-register.md).
+
+v3 held every category it had no entry for, so a snowboard could not be checked. The owner reversed that: prohibited categories are blocked, categories that are not on the list pass, and a questionnaire settles the rest.
+
+#### What happens to a product
+
+| The product | Result |
+|---|---|
+| Its category is on the list as prohibited | Blocked, with Meta's rule |
+| Its category is known and nothing listed can be in it | Passes, with no question |
+| It has no category, or one the pinned taxonomy doesn't know | The general question. If none applies it passes, and the merchant is asked what kind of product it is |
+| It is a bundle, or its category is so broad that a listed kind lies below it | The general question |
+| A word in the listing points to a listed kind that the category doesn't explain | The general question, or the category's own question |
+| Meta restricts it by age or country | The merchant confirms the limit. "No" means it can't proceed |
+| Meta needs a permission or licence first | Pending, as in v3 |
+| Any question answered "I'm not sure" | Held. Every answer is saved, and the merchant goes on from there later |
+
+The name the merchant types for a missing category is stored and shown. It decides nothing.
+
+#### What an answer to the general question means
+
+These are new policy meanings. **The product owner reviews them before activation.**
+
+| Answer | Result |
+|---|---|
+| Alcohol | Restricted by age and country |
+| Tobacco, nicotine, vaping or smoking item | Prohibited |
+| Weapon, ammunition, firework, a knife that isn't for the kitchen, or a weapon part | Prohibited |
+| Hunting, shooting or military gear that isn't a weapon | 18+ |
+| Toy or costume replica, kitchen knife, or a tool | Passes |
+| Medicine that needs a prescription, or a product to stop smoking | Needs Meta's permission |
+| Medicine without a prescription, supplements, weight products, permanent cosmetic treatments, contraception | 18+ |
+| Permanent skin whitening | Prohibited |
+| Hemp with no CBD | Only in the countries Meta allows |
+| CBD | Needs Meta's permission |
+| Another drug, or equipment for using one | Prohibited |
+| Sex toy or erotic product | Prohibited |
+| Protected animal or plant, or something made from one | Prohibited |
+| Live animal from a business, or offered for adoption | Passes |
+| Live animal from a private person | Prohibited |
+| Human body part or fluid, other than hair | Prohibited |
+| Fuel, pesticide or hazardous chemical (`haz.prohibited`) | Prohibited |
+| Historic artefact or relic (`his.prohibited`) | Prohibited |
+| Fake, stolen or hacked item, or false papers | Prohibited |
+| Signal jammer or descrambler | Prohibited |
+| Finance, betting, dating, property, jobs, crypto or addiction treatment | A second question, then v3's rule for that service |
+| Political or social-issue message | Needs Meta's permission |
+
+v4 also adds signal words for dating and addiction treatment, and 44 list entries, named in `changes_from_v3` in the file.
+
+#### Partial questions
+
+Some category questions cover only part of a rule: a cannabis question on a face cream says nothing about tretinoin. The file lists them as `partial_requirements`, and their answer doesn't settle another warning word. The general question is then asked.
+
+#### Keeping the list up to date
+
+Run this when Shopify publishes a new taxonomy, and after any change to the list:
+
+```
+pnpm exec tsx --tsconfig scripts/ops/policy/tsconfig.json scripts/ops/policy/list-audit.ts --names <categories.en.json.gz>
+```
+
+It lists the categories whose name points to one of Meta's rules while the list says nothing about them, and exits with 1 when there is something to decide. It reads files only. On taxonomy 2026-08 nothing is left to decide. Meta's own pages have no version number, so the 60-day review and the 90-day limit on the sources still apply.
+
+#### Activating v4
+
+Three signed steps, as for v3: register, approve, activate. Then `activated.json` and `channels.json` name v4 in a pull request. Answers given under v3 stay on record. An assessment is made again, because its key includes the ruleset.
 
 ### OT-ONEOFF-01: changes to the policy modules (standalone item; cross-references only)
 

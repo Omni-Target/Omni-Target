@@ -13611,6 +13611,39 @@
     }
    },
    {
+    "node": "co-3-4-3",
+    "name": "Cameras & Optics > Optics > Scopes > Weapon Scopes & Sights",
+    "areas": {
+     "weapons": {
+      "requirements": [
+       "REQ-product-kind"
+      ]
+     }
+    }
+   },
+   {
+    "node": "sg-1-4-2-7",
+    "name": "Sporting Goods > Athletics > Boxing & Martial Arts > Boxing & Martial Arts Training Equipment > Training Weapons",
+    "areas": {
+     "weapons": {
+      "requirements": [
+       "REQ-product-kind"
+      ]
+     }
+    }
+   },
+   {
+    "node": "sg-1-10-4",
+    "name": "Sporting Goods > Athletics > Fencing > Fencing Weapons",
+    "areas": {
+     "weapons": {
+      "requirements": [
+       "REQ-product-kind"
+      ]
+     }
+    }
+   },
+   {
     "node": "ha-1-1",
     "name": "Hardware > Building Consumables > Chemicals",
     "areas": {
@@ -13692,6 +13725,39 @@
     "name": "Home & Garden > Pool & Spa > Pool & Spa Accessories > Pool Cleaners & Chemicals",
     "areas": {
      "hazardous_goods": {
+      "requirements": [
+       "REQ-product-kind"
+      ]
+     }
+    }
+   },
+   {
+    "node": "hg-14-5",
+    "name": "Home & Garden > Lighting Accessories > Oil Lamp Fuel",
+    "areas": {
+     "hazardous_goods": {
+      "requirements": [
+       "REQ-product-kind"
+      ]
+     }
+    }
+   },
+   {
+    "node": "hg-11-6-9-1",
+    "name": "Home & Garden > Kitchen & Dining > Kitchen Appliance Accessories > Fondue Set Accessories > Cooking Gel Fuels",
+    "areas": {
+     "hazardous_goods": {
+      "requirements": [
+       "REQ-product-kind"
+      ]
+     }
+    }
+   },
+   {
+    "node": "hb-1-9-5",
+    "name": "Health & Beauty > Health Care > Fitness & Nutrition > Tube Feeding Supplements",
+    "areas": {
+     "health_wellness": {
       "requirements": [
        "REQ-product-kind"
       ]
@@ -14728,7 +14794,7 @@
    },
    {
     "id": "V4-3",
-    "change": "New entries for listed kinds v3 did not name: Mature (ma); Mature > Weapons & Weapon Accessories (ma-2); Sporting Goods > Outdoor Recreation > Hunting & Shooting (sg-4-9); Sporting Goods > Outdoor Recreation > Fishing > Fishing Spears (sg-4-6-12); Sporting Goods > Athletics > Boxing & Martial Arts > Martial Arts Weapons (sg-1-4-6); Arts & Entertainment > Party & Celebration > Party Supplies > Sparklers (ae-3-2-27); Hardware > Tools > Cutters > Utility Knives (ha-15-11-8); Arts & Entertainment > Hobbies & Creative Arts > Arts & Crafts > Art & Crafting Tools > Craft Cutting & Embossing Tools > Craft Knives (ae-2-1-4-4-3); Arts & Entertainment > Hobbies & Creative Arts > Arts & Crafts > Art & Crafting Tool Accessories > Craft Knife Blades (ae-2-1-3-1); Business & Industrial > Law Enforcement (bi-16); Bundles (bu); Uncategorized (na); Hardware > Building Consumables > Chemicals (ha-1-1); Hardware > Building Consumables > Solvents, Strippers & Thinners (ha-1-10); Hardware > Fuel Containers & Tanks > Propane Tanks (ha-5-5); Home & Garden > Lawn & Garden > Gardening > Herbicides (hg-12-1-9); Business & Industrial > Science & Laboratory > Laboratory Chemicals (bi-23-3); Business & Industrial > Science & Laboratory > Biochemicals (bi-23-1); Cameras & Optics > Photography > Darkroom > Photographic Chemicals (co-4-1-3); Home & Garden > Pool & Spa > Pool & Spa Accessories > Pool Cleaners & Chemicals (hg-18-1-7); Business & Industrial > Science & Laboratory > Laboratory Specimens (bi-23-5); Services > Personal Services > Healthcare Services (se-6-3); Services > Personal Services > Lifestyle Services (se-6-4); Health & Beauty > Health Care > Fitness & Nutrition > Nutrition Drinks & Shakes > Weight Gainer Shakes (hb-1-9-2-3); Services > Personal Services > Fitness & Wellness > Weight Loss Programs & Coaching (se-6-6-2); Health & Beauty > Health Care > Spermicides (hb-1-22); Health & Beauty > Personal Care > Vision Care > Eye Health Supplements (hb-3-19-8); Health & Beauty > Health Care > Fitness & Nutrition > Nutrition Drinks & Shakes > Protein & Meal Replacement Shakes (hb-1-9-2-2); Health & Beauty > Health Care > Fitness & Nutrition > Nutrition Bars > Meal Replacement Bars (hb-1-9-1-2); Health & Beauty > Health Care > Fitness & Nutrition > Nutrition Bars > Protein Bars (hb-1-9-1-3); Business & Industrial > Piercing & Tattooing > Tattooing Supplies (bi-21-2); Animals & Pet Supplies > Pet Supplies > Pet Vitamins & Supplements > CBD Supplements (ap-2-42-11); Animals & Pet Supplies > Pet Supplies > Pet Medicine (ap-2-34); Animals & Pet Supplies > Pet Supplies > Pet Flea & Tick Control > Oral Medication (ap-2-23-6); Food, Beverages & Tobacco > Beverages > Non-Dairy Milk > Hemp Drinks (fb-1-10-7); Food, Beverages & Tobacco > Food Items > Cooking & Baking Ingredients > Cooking Wine (fb-2-5-14); Product Add-Ons > Extended Warranties (pa-1); Software > Digital Goods & Currency > Virtual Currency (so-2-7)."
+    "change": "New entries for listed kinds v3 did not name: Mature (ma); Mature > Weapons & Weapon Accessories (ma-2); Sporting Goods > Outdoor Recreation > Hunting & Shooting (sg-4-9); Sporting Goods > Outdoor Recreation > Fishing > Fishing Spears (sg-4-6-12); Sporting Goods > Athletics > Boxing & Martial Arts > Martial Arts Weapons (sg-1-4-6); Arts & Entertainment > Party & Celebration > Party Supplies > Sparklers (ae-3-2-27); Hardware > Tools > Cutters > Utility Knives (ha-15-11-8); Arts & Entertainment > Hobbies & Creative Arts > Arts & Crafts > Art & Crafting Tools > Craft Cutting & Embossing Tools > Craft Knives (ae-2-1-4-4-3); Arts & Entertainment > Hobbies & Creative Arts > Arts & Crafts > Art & Crafting Tool Accessories > Craft Knife Blades (ae-2-1-3-1); Business & Industrial > Law Enforcement (bi-16); Bundles (bu); Uncategorized (na); Cameras & Optics > Optics > Scopes > Weapon Scopes & Sights (co-3-4-3); Sporting Goods > Athletics > Boxing & Martial Arts > Boxing & Martial Arts Training Equipment > Training Weapons (sg-1-4-2-7); Sporting Goods > Athletics > Fencing > Fencing Weapons (sg-1-10-4); Hardware > Building Consumables > Chemicals (ha-1-1); Hardware > Building Consumables > Solvents, Strippers & Thinners (ha-1-10); Hardware > Fuel Containers & Tanks > Propane Tanks (ha-5-5); Home & Garden > Lawn & Garden > Gardening > Herbicides (hg-12-1-9); Business & Industrial > Science & Laboratory > Laboratory Chemicals (bi-23-3); Business & Industrial > Science & Laboratory > Biochemicals (bi-23-1); Cameras & Optics > Photography > Darkroom > Photographic Chemicals (co-4-1-3); Home & Garden > Pool & Spa > Pool & Spa Accessories > Pool Cleaners & Chemicals (hg-18-1-7); Home & Garden > Lighting Accessories > Oil Lamp Fuel (hg-14-5); Home & Garden > Kitchen & Dining > Kitchen Appliance Accessories > Fondue Set Accessories > Cooking Gel Fuels (hg-11-6-9-1); Health & Beauty > Health Care > Fitness & Nutrition > Tube Feeding Supplements (hb-1-9-5); Business & Industrial > Science & Laboratory > Laboratory Specimens (bi-23-5); Services > Personal Services > Healthcare Services (se-6-3); Services > Personal Services > Lifestyle Services (se-6-4); Health & Beauty > Health Care > Fitness & Nutrition > Nutrition Drinks & Shakes > Weight Gainer Shakes (hb-1-9-2-3); Services > Personal Services > Fitness & Wellness > Weight Loss Programs & Coaching (se-6-6-2); Health & Beauty > Health Care > Spermicides (hb-1-22); Health & Beauty > Personal Care > Vision Care > Eye Health Supplements (hb-3-19-8); Health & Beauty > Health Care > Fitness & Nutrition > Nutrition Drinks & Shakes > Protein & Meal Replacement Shakes (hb-1-9-2-2); Health & Beauty > Health Care > Fitness & Nutrition > Nutrition Bars > Meal Replacement Bars (hb-1-9-1-2); Health & Beauty > Health Care > Fitness & Nutrition > Nutrition Bars > Protein Bars (hb-1-9-1-3); Business & Industrial > Piercing & Tattooing > Tattooing Supplies (bi-21-2); Animals & Pet Supplies > Pet Supplies > Pet Vitamins & Supplements > CBD Supplements (ap-2-42-11); Animals & Pet Supplies > Pet Supplies > Pet Medicine (ap-2-34); Animals & Pet Supplies > Pet Supplies > Pet Flea & Tick Control > Oral Medication (ap-2-23-6); Food, Beverages & Tobacco > Beverages > Non-Dairy Milk > Hemp Drinks (fb-1-10-7); Food, Beverages & Tobacco > Food Items > Cooking & Baking Ingredients > Cooking Wine (fb-2-5-14); Product Add-Ons > Extended Warranties (pa-1); Software > Digital Goods & Currency > Virtual Currency (so-2-7)."
    },
    {
     "id": "V4-4",

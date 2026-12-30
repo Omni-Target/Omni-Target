@@ -16,7 +16,7 @@
 
 The activation, the wiring and the closing evidence are in [the Phase 6.5 record](phase-6.5-policy.md), "Activation and runtime wiring".
 
-**This report after the activation.** The signed activation record names this file by its hash (`c5520b64…8b79`) as it stood at commit `e241f9a`. That version is the evidence and stays in git. Only status lines changed since: no figure, limitation or statement did.
+**This report after the activation.** The signed activation record names this file by its hash (`c5520b64…8b79`) as it stood at commit `e241f9a`. That version is the evidence and stays in git. Since then only status lines changed, and a section on the v4 draft was added: no figure, limitation or statement about v3 did.
 
 # Part 1: ruleset v3, the Meta-only baseline
 
@@ -122,6 +122,30 @@ The nine G2 gates applied to v1, and v1 did not pass them. They are kept for any
 | Author and approver differ | **Met and enforced** by the command and the database |
 | Registration, approval and activation signed by the rule owner | **Met on 2026-12-26:** three signed records, [in the policy-approvals folder](policy-approvals/README.md) |
 | The runtime uses exactly the activated ruleset | **Met on 2026-12-26:** the lock, registry and service change are merged and deployed, and `ruleset.ts verify` answers `ready` at `ab6faf4` |
+
+# Ruleset v4, the restricted list (draft of 2026-12-30, not active)
+
+- **Ruleset:** `src/modules/policy/rulesets/meta/v4.json`, canonical SHA-256 `6e4b71a4728e2f2af9ba7d0e38477cc2a9f8c66af4b1389ba5d8b035bc06cb0c`. Taxonomy pin 2026-08, as for v3.
+- **State:** a draft. `channels.json` and the activation lock still name v3, so no merchant sees v4.
+- **Direction:** owner decision `RESTRICTED-LIST-2026-12-30`. A category on the list is blocked or limited. A category that is not on the list passes. A questionnaire settles what the category can't.
+
+| All 14,606 Shopify categories, by category name alone | Categories |
+|---|---:|
+| Pass with no question | 13,854 |
+| Ask the merchant a short question | 509 |
+| Blocked: Meta prohibits the product | 241 |
+| Need Meta's permission first | 2 |
+
+- **List:** 159 entries, of which 115 are v3's and unchanged. 63 rules, of which 61 are v3's and unchanged.
+- **Corpus:** 892 synthetic cases in 17 files, with no mismatch between the expected and the actual result. As for v3, the author of the rules labelled them. It is a regression check, not an independent review of the policy.
+- **What a pass means:** neither the category nor the words in the listing point to anything Meta prohibits or restricts. It is not Meta's approval, and Meta reviews every ad itself.
+
+**Known limits of v4**
+
+- A banned product filed under an unrelated category passes when the listing has no word that gives it away. v3 held it, together with every ordinary product in an unmapped category.
+- The merchant's answers are their own statements. Nothing verifies them.
+- Age and country limits are confirmed by the merchant. Omnitarget doesn't set them in Meta.
+- The limits of v3 on reading text, permissions, undefined terms and the age of the sources still hold. The sources are refused after 2027-03-07.
 
 # Part 2: the v1 report of 2026-12-15, as written
 

@@ -69,7 +69,7 @@ describe("the list", { timeout: 60_000 }, () => {
     }
     expect(ALL).toHaveLength(14_606);
     expect(outcomes.not_covered).toBeUndefined();
-    expect(outcomes).toEqual({ clear: 13_879, prohibited: 241, unresolved: 484, requirement_outstanding: 2 });
+    expect(outcomes).toEqual({ clear: 13_854, prohibited: 241, unresolved: 509, requirement_outstanding: 2 });
   });
 
   it("lets ordinary products pass with no question", () => {
@@ -248,5 +248,26 @@ describe("no dead ends", { timeout: 60_000 }, () => {
         else expect(end.open!.questions.length).toBeGreaterThan(0);
       }
     }
+  });
+});
+
+describe("the documents the activation is signed with", () => {
+  const doc = (name: string) => readFileSync(join(process.cwd(), "architecture", name), "utf8");
+
+  it("names every rule and Meta page of v4 in the source register", () => {
+    const register = doc("phase-6.5-meta-source-register.md");
+    for (const rule of v4.content.rules) {
+      expect(register, rule.id).toContain(`\`${rule.id}\``);
+      for (const quote of rule.sources) expect(register, `${rule.id} ${quote.source}`).toContain(quote.url);
+    }
+  });
+
+  it("describes exactly this file in the coverage report and the Phase 6.5 record", () => {
+    for (const name of ["phase-6.5-coverage-report.md", "phase-6.5-policy.md"]) expect(doc(name), name).toContain(rulesetContentSha256(v4.content));
+  });
+
+  it("is not in use: the registry and the activation lock still name v3", () => {
+    expect(JSON.stringify(channels)).not.toContain("v4.json");
+    expect(JSON.stringify(read("rulesets/activated.json"))).not.toContain("v4.json");
   });
 });

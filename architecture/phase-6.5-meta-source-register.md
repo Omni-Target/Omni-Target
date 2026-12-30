@@ -228,3 +228,12 @@ Meta rules that depend on the account, the campaign or the ad itself are not pro
 - India is excluded for alcohol: Meta allows it with ages that differ by state and bans it in five states and territories, and Omnitarget targets whole countries. A limit of the software, not a Meta prohibition.
 - Authorisations, licences and special ad categories cannot be verified yet, so those products stay pending even when the merchant has them.
 - Signal and question words are English only, only the first 600 characters of a description are read, and photos are not read.
+
+## Added by ruleset v4 (draft, not active)
+
+[Ruleset v4](../src/modules/policy/rulesets/meta/v4.json) keeps all 61 rules of v3 as they are listed above and adds two. Both rest on the same Meta pages, read on 2026-12-26. Meta leaves both terms undefined, so no category and no word in a listing prohibits a product under them. Only the merchant's own answer does. A test ([ruleset-v4.test.ts](../src/modules/policy/ruleset-v4.test.ts)) checks that every rule of v4 and its links appear in this file.
+
+| Rule | What Meta requires | Kind | Result | Who and where | Source and exact words |
+|---|---|---|---|---|---|
+| `haz.prohibited` | Hazardous goods and materials, by the merchant's own answer: fuel, pesticides, corrosive, flammable or toxic chemicals. | Prohibited by Meta | Prohibited | All countries, by the merchant's own answer | [M7](https://transparency.meta.com/policies/ad-standards/restricted-goods-services/hazardous-goods-materials/): "Ads must not promote the sale of hazardous goods and materials."<br>[C3](https://www.facebook.com/policies_center/commerce/hazardous_goods_and_materials): "Chemical pesticides and insecticides"<br>[C3](https://www.facebook.com/policies_center/commerce/hazardous_goods_and_materials): "Corrosive substances"<br>[C3](https://www.facebook.com/policies_center/commerce/hazardous_goods_and_materials): "Flammable and combustible substances and products" |
+| `his.prohibited` | Historic artefacts, by the merchant's own answer: archaeological finds, antiquities and relics of past wars. | Prohibited by Meta | Prohibited | All countries, by the merchant's own answer | [M10](https://transparency.meta.com/policies/ad-standards/restricted-goods-services/historical-artifacts/): "Ads must not promote the sale of historic artifacts." |

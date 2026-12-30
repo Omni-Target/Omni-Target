@@ -1,6 +1,6 @@
 import { CHECKED_META_RULES, uncheckedMetaRules } from "@/modules/creative/meta-wording";
 import type { PolicyAssessment, RecordedConstraint } from "@/modules/policy/contract";
-import { COUNTRIES_CONFIRMED } from "@/modules/policy/engine";
+import type { COUNTRIES_CONFIRMED } from "@/modules/policy/engine";
 
 /**
  * The conditions an `allow_with_constraints` result sets, and whether a brief can keep them (OT-ONEOFF-01, R3-5; owner
@@ -37,6 +37,9 @@ export type LimitsSupport =
   | { ok: true }
   | { ok: false; reason: "constraint_unsupported" | "no_permitted_country" | "permitted_geography_unknown" | "target_market_excluded" };
 
+/** The engine's own reason. This file reads the policy module's types only, so the type checker keeps the two the same. */
+const COUNTRIES_CONFIRMED_REASON: typeof COUNTRIES_CONFIRMED = "audience_countries_confirmed";
+
 /**
  * Whether an allow_with_constraints result can be honoured (R3-5): every constraint is a supported type, the permitted
  * set P (every country, minus every excluded one, within every allowed-only list) is established to be non-empty, and
@@ -51,7 +54,7 @@ export type LimitsSupport =
  */
 export function limitsSupport({ constraints, reasons }: Pick<PolicyAssessment, "constraints" | "reasons">, targetCountry: string | null): LimitsSupport {
   // The merchant will show the ad only where Meta allows it (ruleset v4), so the shop's own country rules nothing out.
-  const confirmed = reasons.includes(COUNTRIES_CONFIRMED);
+  const confirmed = reasons.includes(COUNTRIES_CONFIRMED_REASON);
   const excluded = new Set<string>();
   const allowLists: Array<Set<string>> = [];
   for (const constraint of constraints) {
