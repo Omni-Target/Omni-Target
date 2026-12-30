@@ -19,9 +19,12 @@ export interface StoreDataResponse {
   refreshing?: boolean;
 }
 
-// While the worker builds a snapshot, ask again every 5 seconds, for at most about 5 minutes.
-const REFRESH_POLL_MS = 5_000;
-const REFRESH_POLL_LIMIT = 60;
+/**
+ * While the worker works out new figures, ask again: every 5 seconds at first, then less often. It never stops asking while the server
+ * says they are on their way, and rests while the page is hidden. The first import is followed by useStoreImport, which has these
+ * figures read again when they change.
+ */
+const refreshPollMs = (asked: number) => (asked < 24 ? 5_000 : asked < 60 ? 15_000 : 60_000);
 
 // Shared across dashboard / products / campaigns so navigating between them
 // reads one cached snapshot instead of re-hitting Shopify on every mount.
@@ -29,13 +32,16 @@ export const STORE_DATA_QUERY_KEY = ["store-data"] as const;
 
 function getInitialStoreSnapshot(): StoreDataResponse | undefined {
   const parsed = readStoreCache() as
-    | (StoreDataResponse & { data?: { data_quality?: { schema_version?: number } } | null })
+    | (StoreDataResponse & { data?: { data_quality?: { schema_version?: number; confirmed?: Record<string, boolean> } } | null })
     | undefined;
   if (
     parsed &&
     typeof parsed === "object" &&
     parsed.connected &&
-    parsed.data?.data_quality?.schema_version === STORE_SNAPSHOT_SCHEMA_VERSION
+    parsed.data?.data_quality?.schema_version === STORE_SNAPSHOT_SCHEMA_VERSION &&
+    // Only figures that say which parts of the shop they rest on, and rest on all of them: a partial snapshot is soon out of date.
+    parsed.data.data_quality.confirmed &&
+    Object.values(parsed.data.data_quality.confirmed).every(Boolean)
   ) {
     return parsed;
   }
@@ -79,8 +85,7 @@ export function useStoreData(options?: { enabled?: boolean }) {
     staleTime: 10 * 60_000,
     gcTime: 30 * 60_000,
     refetchOnWindowFocus: true,
-    refetchInterval: (query) =>
-      query.state.data?.refreshing && query.state.dataUpdateCount < REFRESH_POLL_LIMIT ? REFRESH_POLL_MS : false,
+    refetchInterval: (query) => (query.state.data?.refreshing ? refreshPollMs(query.state.dataUpdateCount) : false),
     enabled: options?.enabled ?? true,
   });
 }

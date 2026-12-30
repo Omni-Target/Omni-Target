@@ -75,3 +75,9 @@ export function formatCurrency(
     : amount.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
   return `${symbol}${formatted}`;
 }
+
+/** An amount as a merchant writes it: whole amounts without cents, all others with both. */
+export function money(amount: number, currency: string): string {
+  const cents = !Number.isInteger(amount) && !["NGN", "JPY", "KRW", "VND", "IDR", "CLP", "HUF", "UGX", "RWF"].includes(currency);
+  return `${getCurrencySymbol(currency)}${(cents ? amount : Math.round(amount)).toLocaleString("en", cents ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {})}`;
+}

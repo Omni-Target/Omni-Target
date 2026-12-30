@@ -133,8 +133,7 @@ describe("buildCanonicalStoreData (task 11)", () => {
         tracked: 1, untracked: 0, keep_selling: 0, tracked_with_levels: 1, levels: 1, levels_unknown_location: 0, levels_partial_quantities: 0,
         levels_third_party: 0, metafields: 1, metafields_defined: 0, metafields_truncated: 0, references: 0, references_unresolved: 0,
       }))),
-      inventoryImported: vi.fn(async () => true),
-      ingestionComplete: vi.fn(async () => true),
+      confirmed: vi.fn(async () => ({ products: true, stock: true, orders: true, customers: true })),
     } satisfies CanonicalInsightsDeps;
     return d;
   }
@@ -236,10 +235,38 @@ describe("buildCanonicalStoreData (task 11)", () => {
     expect(truncated.data.data_quality?.product_coverage).toMatchObject({ product_read: "truncated" });
     expect(describeGatewaySnapshotCoverage(truncated.data)).toMatchObject({ status: "partial" });
 
-    // An unfinished import: the mirror's count does not stand for the Shopify catalogue.
+    // Products not confirmed: the mirror's count does not stand for the Shopify catalogue.
     const unfinished = deps(many(2), [7, 8]);
-    unfinished.ingestionComplete.mockResolvedValue(false);
+    unfinished.confirmed.mockResolvedValue({ products: false, stock: false, orders: true, customers: true });
     const built = await buildCanonicalStoreData("s.myshopify.com", unfinished);
     expect(describeGatewaySnapshotCoverage(built.data)).toMatchObject({ catalogue_products: null, status: "unknown" });
+    expect(built.data.products).toEqual([]);
+  });
+
+  it("neither reads nor counts orders that are still coming in, and says so instead of zero (Phase 7)", async () => {
+    const d = deps(many(30), [7, 8]);
+    d.confirmed.mockResolvedValue({ products: true, stock: true, orders: false, customers: false });
+    const { data } = await buildCanonicalStoreData("s.myshopify.com", d);
+    expect(d.ordersPage).not.toHaveBeenCalled();
+    expect(data.orders).toMatchObject({ order_count: null, average_order_value: null, repeat_customer_rate: null, top_locations: [], peak_days: [] });
+    expect(data.customers).toEqual({ total_count: null, new_count: null, returning_count: null });
+    expect(data.products).toHaveLength(2);
+    for (const p of data.products) {
+      expect(p).toMatchObject({ units_sold: null, revenue: null });
+      expect(p.gateway_classification).toBeUndefined();
+      expect(p.product_decision).toBeUndefined();
+      expect(p.return_evidence).toBeUndefined();
+    }
+    expect(data.data_quality).toMatchObject({ ingestion_complete: false, confirmed: { products: true, stock: true, orders: false, customers: false } });
+    // The catalogue is known all the same.
+    expect(data.data_quality?.product_coverage?.catalogue_count).toMatchObject({ status: "known", active_products: 2 });
+  });
+
+  it("tells a shop with no orders from one whose orders were not read (Phase 7)", async () => {
+    const none = await buildCanonicalStoreData("s.myshopify.com", deps([], [7]));
+    expect(none.data.orders.order_count).toBe(0);
+    const unread = deps([], [7]);
+    unread.confirmed.mockResolvedValue({ products: true, stock: true, orders: false, customers: true });
+    expect((await buildCanonicalStoreData("s.myshopify.com", unread)).data.orders.order_count).toBeNull();
   });
 });

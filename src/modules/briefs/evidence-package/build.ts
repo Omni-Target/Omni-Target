@@ -317,7 +317,7 @@ function newLaunch(snapshot: StoreData | null, product: StoreProduct | undefined
     rule_version: NEW_LAUNCH_RULE_VERSION,
     computed_at: capturedAt,
     status: units === null ? "unavailable" : "available",
-    reason: units !== null ? null : !snapshot ? "snapshot_unavailable" : "product_not_in_snapshot",
+    reason: units !== null ? null : !snapshot ? "snapshot_unavailable" : !product ? "product_not_in_snapshot" : "orders_not_read",
     value: units === null ? null : units < NEW_LAUNCH_THRESHOLD,
     inputs: { units_sold: units, threshold: NEW_LAUNCH_THRESHOLD, units_as_of: snapshotAsOf },
   };

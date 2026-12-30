@@ -14,12 +14,12 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         ref={ref}
         aria-invalid={invalid || undefined}
         className={cn(
-          "h-11 w-full rounded-lg border bg-surface px-3.5 text-sm text-foreground shadow-xs transition-[border-color,box-shadow] duration-150 placeholder:text-faint-foreground",
-          "focus-visible:border-brand-500 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/14",
-          "disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:opacity-60",
+          "h-12 w-full rounded-lg border bg-white type-bl text-ink transition-[border-color,box-shadow] duration-150 px-3.5 placeholder:text-steel",
+          "focus-visible:border-ink focus-visible:shadow-focus focus-visible:outline-none",
+          "disabled:cursor-not-allowed disabled:bg-fog disabled:text-slate",
           invalid
-            ? "border-danger-400 focus-visible:border-danger-500 focus-visible:ring-danger-500/14"
-            : "border-border",
+            ? "border-2 border-stop"
+            : "border-steel",
           startIcon ? "pl-10" : "",
           endIcon ? "pr-10" : "",
           className,

@@ -1,5 +1,6 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
+import { Icon } from "./icon";
 import { Label } from "./label";
 
 export interface FieldProps extends React.HTMLAttributes<HTMLDivElement> {
@@ -10,32 +11,16 @@ export interface FieldProps extends React.HTMLAttributes<HTMLDivElement> {
   optional?: boolean;
 }
 
-/** Form field wrapper: label + control + hint/error. */
-export function Field({
-  label,
-  htmlFor,
-  hint,
-  error,
-  optional,
-  className,
-  children,
-  ...props
-}: FieldProps) {
+/** A label, its control, and one line below it: what helps, or what is wrong. The line is tied to the control named by `htmlFor`. */
+export function Field({ label, htmlFor, hint, error, optional, className, children, ...props }: FieldProps) {
+  const noteId = htmlFor && (error || hint) ? `${htmlFor}-note` : undefined;
   return (
-    <div className={cn("flex flex-col gap-2", className)} {...props}>
-      {label && (
-        <div className="flex items-center justify-between">
-          <Label htmlFor={htmlFor} optional={optional}>
-            {label}
-          </Label>
-        </div>
-      )}
-      {children}
-      {error ? (
-        <p className="text-xs font-medium text-danger-600">{error}</p>
-      ) : hint ? (
-        <p className="text-xs text-subtle-foreground">{hint}</p>
-      ) : null}
+    <div className={cn("flex flex-col gap-1.5", className)} {...props}>
+      {label && <Label htmlFor={htmlFor} optional={optional}>{label}</Label>}
+      {React.isValidElement<{ id?: string; "aria-describedby"?: string }>(children) && noteId && children.props.id === htmlFor && !children.props["aria-describedby"]
+        ? React.cloneElement(children, { "aria-describedby": noteId }) : children}
+      {error ? <p id={noteId} role="alert" className="flex items-start gap-1.5 type-bs text-stop"><Icon name="caution" size={16} className="mt-0.5" />{error}</p>
+        : hint ? <p id={noteId} className="type-bs text-slate">{hint}</p> : null}
     </div>
   );
 }

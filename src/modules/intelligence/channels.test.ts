@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { channelFit, classifyGroup, CHANNEL_RULES, normaliseChannelEvidence, type ChannelEvidence, type ChannelGroup, type ChannelScopeEvidence } from "./channels";
+import { channelFit, channelsWithoutOrders, classifyGroup, CHANNEL_RULES, normaliseChannelEvidence, type ChannelEvidence, type ChannelGroup, type ChannelScopeEvidence } from "./channels";
 
 /** Phase 5, task 5: channel fit from recorded journeys. ILLUSTRATIVE counts. */
 const group = (orders: number, g: Partial<ChannelGroup>, first = 0): ChannelGroup => ({ referrer_host: null, utm_source: null, utm_medium: null,
@@ -70,5 +70,14 @@ describe("channel fit", () => {
     const e = normaliseChannelEvidence({ as_of: "x", window_days: 365, store: { orders: "3", journey_known: 1, groups: [{ utm_source: "fb", journey_known: true, orders: "1", first_orders: 1 }] },
       products: [{ product_id: "2", channels: null }] });
     expect(e).toMatchObject({ store: { orders: 3, groups: [{ utm_source: "fb", referrer_host: null, orders: 1 }] }, products: [{ product_id: 2, channels: null }] });
+  });
+});
+
+describe("orders that are not all read (Phase 7)", () => {
+  it("say nothing about where buyers come from", () => {
+    const partly = evidence(scope([group(40, { utm_source: "instagram" })]), scope([group(400, { utm_source: "instagram" })]));
+    const fit = channelFit(channelsWithoutOrders(partly), 1);
+    expect(fit).toMatchObject({ status: "unknown", scope: "none", channels: [], meta: { status: "unknown", share: null } });
+    expect(fit.explanation).toBe("Your shop's orders are not all read yet, so we can't say what brings your buyers.");
   });
 });

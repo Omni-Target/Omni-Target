@@ -34,7 +34,8 @@ export interface GeoScopeEvidence {
   cities: Array<{ country: string; city: string; orders: number }>;
 }
 export interface ProductGeographyEvidence { product_id: number; category_key: string | null; product: GeoScopeEvidence | null; category: GeoScopeEvidence | null }
-export interface GeographyEvidence { as_of: string; window_days: number; store: GeoScopeEvidence; products: ProductGeographyEvidence[] }
+/** `orders_read` false: the shop's orders are not all read, so where buyers are is unknown (Phase 7). Absent when they are. */
+export interface GeographyEvidence { as_of: string; window_days: number; orders_read?: false; store: GeoScopeEvidence; products: ProductGeographyEvidence[] }
 
 export type GeographyScope = "product" | "category" | "store" | "none";
 export interface Location { country: string; name: string; orders: number; share: number }
@@ -69,7 +70,7 @@ export function productGeography(evidence: GeographyEvidence, productId: number,
   const base = { rules_version: GEOGRAPHY_RULES.version, product_id: productId, target_country: country, window_days: evidence.window_days };
   if (!chosen) {
     return { ...base, scope: "none", scope_orders: 0, regions: [], cities: [], cross_border: [],
-      explanation: `Too few paid orders with a shipping address to say where buyers are (fewer than ${GEOGRAPHY_RULES.productMinOrders} for the product, `
+      explanation: evidence.orders_read === false ? "Your shop's orders are not all read yet, so we can't say where your buyers are." : `Too few paid orders with a shipping address to say where buyers are (fewer than ${GEOGRAPHY_RULES.productMinOrders} for the product, `
         + `${GEOGRAPHY_RULES.categoryMinOrders} for its category and ${GEOGRAPHY_RULES.storeMinOrders} for the store in ${evidence.window_days} days).` };
   }
   const [scope, geo] = chosen as [GeographyScope, GeoScopeEvidence, number];
@@ -105,6 +106,11 @@ const scopeOf = (raw: unknown): GeoScopeEvidence | null => {
     regions: rows(r.regions).map((x) => ({ country: String(x.country), province: String(x.province), orders: n(x.orders) })),
     cities: rows(r.cities).map((x) => ({ country: String(x.country), city: String(x.city), orders: n(x.orders) })) };
 };
+/** Without the places of the orders that had arrived: some of the orders do not say where a shop's buyers are. */
+export const geographyWithoutOrders = (evidence: GeographyEvidence): GeographyEvidence => ({
+  ...evidence, orders_read: false, store: { orders: 0, with_country: 0, countries: [], regions: [], cities: [] },
+  products: evidence.products.map((p) => ({ ...p, product: null, category: null })),
+});
 /** product_geography_evidence's JSON (0061) as typed evidence. */
 export function normaliseGeographyEvidence(raw: unknown): GeographyEvidence {
   const r = (raw ?? {}) as Record<string, unknown>;

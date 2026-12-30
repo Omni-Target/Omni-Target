@@ -679,7 +679,7 @@ export async function generateRecommendations(
   const guidance = getAdvantagePlusGuidance(monthlyOrders, storeData.prespend?.analytics?.recent_funnel);
 
   // ─── Before running calculations: data sufficiency check ───
-  if (storeData.orders.order_count < 20 && !targetProductOverride) {
+  if ((storeData.orders.order_count ?? 0) < 20 && !targetProductOverride) {
 
     return {
       generation_status: "fallback",
@@ -860,13 +860,13 @@ export async function generateRecommendations(
     .slice(0, 5)
     .map((p) => p.name);
   const productsToAvoid = storeData.products
-    .filter((p) => !p.should_advertise)
+    .filter((p) => p.should_advertise === false)
     .map((p) => `${p.name}${p.reason ? ` (${p.reason})` : ""}`);
 
   // --- STORE HEALTH ---
   const productScore = scoreProducts(storeData.products);
-  const orderScore = scoreOrders(storeData.orders.orders_last_30_days);
-  const retentionScore = scoreRetention(storeData.orders.repeat_customer_rate);
+  const orderScore = scoreOrders(storeData.orders.orders_last_30_days ?? 0);
+  const retentionScore = scoreRetention(storeData.orders.repeat_customer_rate ?? 0);
   const availabilityScore = scoreAvailability(storeData.products);
 
   const healthBreakdown = [
@@ -910,7 +910,7 @@ export async function generateRecommendations(
 
   // --- WARNINGS ---
   const warnings: string[] = [...(storeData.data_quality?.warnings ?? ["History coverage is unverified. Sync the store before relying on historical claims."])];
-  const outOfStockCount = storeData.products.filter((p) => !p.in_stock).length;
+  const outOfStockCount = storeData.products.filter((p) => p.in_stock === false).length;
   if (outOfStockCount > 0) {
     warnings.push(
       `${outOfStockCount} product${outOfStockCount > 1 ? "s" : ""} out of stock — these won't be recommended for ads`
@@ -922,10 +922,11 @@ export async function generateRecommendations(
     );
   }
 
-  const currencyAovUSD = storeData.orders.average_order_value / exchangeRate;
+  const averageOrderValue = storeData.orders.average_order_value ?? 0;
+  const currencyAovUSD = averageOrderValue / exchangeRate;
   if (currencyAovUSD > 0 && currencyAovUSD < 15) {
     warnings.push(
-      `Low average order value (${Math.round(storeData.orders.average_order_value).toLocaleString()} ${storeCurrency}) — ad costs may exceed profit per sale`
+      `Low average order value (${Math.round(averageOrderValue).toLocaleString()} ${storeCurrency}) — ad costs may exceed profit per sale`
     );
   }
 
@@ -935,7 +936,7 @@ export async function generateRecommendations(
 
   // --- OPPORTUNITIES ---
   const opportunities: string[] = [];
-  if (storeData.orders.repeat_customer_rate > 0.2) {
+  if ((storeData.orders.repeat_customer_rate ?? 0) > 0.2) {
     opportunities.push(
       "Your repeat customer rate is strong — create a lookalike audience from your top buyers for lower acquisition costs"
     );
@@ -1000,5 +1001,5 @@ export async function generateRecommendations(
 }
 
 function lowDataWarningCheck(storeData: StoreData): boolean {
-  return storeData.orders.order_count < 20;
+  return (storeData.orders.order_count ?? 0) < 20;
 }

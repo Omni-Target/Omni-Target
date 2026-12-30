@@ -78,7 +78,8 @@ export interface AiInsights {
 }
 
 export interface StoreProduct {
-  in_stock?: boolean;
+  /** Null, here and below: not known, because that part of the shop is not confirmed (lib/store-confirmed.ts). Never zero. */
+  in_stock?: boolean | null;
   id?: string | number;
   name?: string;
   handle?: string;
@@ -86,8 +87,8 @@ export interface StoreProduct {
   tags?: string[];
   price?: number;
   image_url?: string;
-  revenue?: number;
-  units_sold?: number;
+  revenue?: number | null;
+  units_sold?: number | null;
   order_count?: number;
   order_velocity?: number;
   repeat_purchase_rate?: number;
@@ -116,9 +117,9 @@ export interface StoreInsights {
     currency_symbol?: string;
   };
   orders?: {
-    average_order_value?: number;
-    orders_last_30_days?: number;
-    order_count?: number;
+    average_order_value?: number | null;
+    orders_last_30_days?: number | null;
+    order_count?: number | null;
     peak_days?: string[];
     top_locations?: Array<{ city?: string; country?: string; name?: string }>;
   };

@@ -3,6 +3,7 @@ import type { BriefAssessment } from "@/lib/brief-assessment";
 import type { BriefEconomics } from "@/lib/brief-economics";
 import { buildCopyValidationEvidence } from "@/lib/campaigns/copy-evidence";
 import { validateCopy } from "@/lib/campaigns/validate-copy";
+import { withoutUnconfirmed } from "@/lib/store-confirmed";
 import type { StoreData, StoreDiscountEvidence } from "@/lib/store-data";
 import { TEXT_COUNT_RULES_VERSION } from "@/modules/creative/counting";
 import { CTA_MAP_VERSION } from "@/modules/creative/cta";
@@ -249,6 +250,10 @@ describe("the package (I1)", () => {
   it("says why a calculated value is unavailable rather than guessing it", () => {
     expect(build({ snapshot: null }).calculated.gateway).toMatchObject({ status: "unavailable", reason: "snapshot_unavailable", value: null, inputs: null });
     expect(build({ snapshot: null }).calculated.new_launch).toMatchObject({ status: "unavailable", reason: "snapshot_unavailable", value: null });
+    // Its orders are still being read: not a new launch, and no Gateway either.
+    const unread = withoutUnconfirmed(snapshot as unknown as StoreData, { products: true, stock: true, orders: false, customers: false });
+    expect(build({ snapshot: unread }).calculated.new_launch).toMatchObject({ status: "unavailable", reason: "orders_not_read", value: null });
+    expect(build({ snapshot: unread }).calculated.gateway).toMatchObject({ status: "unavailable", value: null });
     const other = { ...snapshot, products: [] } as unknown as StoreData;
     expect(build({ snapshot: other }).calculated.gateway).toMatchObject({ status: "unavailable", reason: "product_not_in_snapshot" });
   });

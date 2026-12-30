@@ -89,6 +89,16 @@ export function normalizeFrom(value: string | null | undefined, signedIn: boolea
   return signedIn ? "onboarding" : "signup";
 }
 
+/**
+ * Where a connection that did not work is explained: the page the merchant started from. Signed-in merchants go back to the page for
+ * connecting a shop; the sign-up page would send them on without a word.
+ */
+export function connectFailurePath(from: OAuthFrom | undefined, error: string, detail?: string): string {
+  const signedIn = from === "onboarding" || from === "dashboard" || from === "pricing";
+  const page = from === "login" ? "/login" : signedIn ? "/onboarding/connect-shopify" : "/signup";
+  return `${page}?error=${encodeURIComponent(error)}${detail ? `&detail=${encodeURIComponent(detail)}` : ""}${signedIn && from !== "onboarding" ? `&from=${from}` : ""}`;
+}
+
 export function normalizePlan(value: string | null | undefined): SelectedPlan {
   const v = (value || "").trim().toLowerCase();
   return (PLAN_VALUES as readonly string[]).includes(v) ? (v as SelectedPlan) : "";

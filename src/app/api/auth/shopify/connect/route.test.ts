@@ -66,6 +66,16 @@ describe("Shopify OAuth connect (SEC-01)", () => {
     expect(stateFromResponse(res)).toBeNull();
   });
 
+  it("takes a signed-in merchant back to connecting a shop when the address was wrong", async () => {
+    m.auth.mockResolvedValue({ userId: "user_a" });
+    m.resolveShopifyDomain.mockResolvedValue({ isShopify: false, myshopifyDomain: null });
+    const res = await GET(new Request(`${APP}/api/auth/shopify/connect?shop=brand.com&from=dashboard`));
+    const location = new URL(res.headers.get("location")!);
+    expect(location.pathname).toBe("/onboarding/connect-shopify");
+    expect(location.searchParams.get("error")).toBe("store_not_found");
+    expect(location.searchParams.get("from")).toBe("dashboard");
+  });
+
   it("requires a session to resume a pending install", async () => {
     const pending = createPendingInstall({ shop: "store.myshopify.com", from: "app_store", plan: "" });
     const res = await GET(

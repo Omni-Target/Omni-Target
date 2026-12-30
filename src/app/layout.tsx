@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, Outfit } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
 import { MotionConfig } from "motion/react";
 import { SessionCacheGuard } from "@/components/providers/session-cache-guard";
@@ -15,40 +15,39 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+/** Headings and figures only (architecture/brand-assets.md). */
+const outfit = Outfit({
+  variable: "--font-outfit",
+  subsets: ["latin"],
+  weight: "600",
+});
+
+const DESCRIPTION = "Omnitarget reads your Shopify store, shows what brings new customers in, and writes ad briefs from the facts in your own shop.";
+
 export const metadata: Metadata = {
   // Resolves the relative asset URLs below to absolute ones for crawlers,
   // anchored to wherever this deployment is actually served.
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://app.omnitarget.co"),
-  title: "Omni Target | Launch Profitable Meta Ads",
-  description:
-    "Omni Target helps Shopify merchants launch highly profitable Meta Ads by auditing accounts and installing the Meta Pixel.",
+  // Every page names itself; this is the frame around that name.
+  title: { default: "Omnitarget", template: "%s | Omnitarget" },
+  description: DESCRIPTION,
   icons: {
-    icon: "/omni_target_logo.png",
-    shortcut: "/omni_target_logo.png",
-    apple: "/omni_target_logo.png",
+    icon: [{ url: "/brand/favicon/favicon.svg", type: "image/svg+xml" }, { url: "/brand/favicon/favicon.ico", sizes: "any" }],
+    apple: "/brand/favicon/apple-touch-icon.png",
   },
   openGraph: {
-    title: "Omni Target | Launch Profitable Meta Ads",
-    description: "Omni Target helps Shopify merchants launch highly profitable Meta Ads by auditing accounts and installing the Meta Pixel.",
+    title: "Omnitarget",
+    description: DESCRIPTION,
     url: "https://omnitarget.co",
-    siteName: "Omni Target",
-    images: [
-      {
-        url: "/omni_target_logo.png",
-        width: 100,
-        height: 100,
-        alt: "Omni Target Logo",
-      },
-    ],
+    siteName: "Omnitarget",
+    images: [{ url: "/brand/social/omnitarget-og-image-1200x630.jpg", width: 1200, height: 630, alt: "Omnitarget" }],
     type: "website",
   },
   twitter: {
-    // The brand mark is a small square — "summary" renders it as a compact
-    // thumbnail instead of stretching it into a large banner.
-    card: "summary",
-    title: "Omni Target | Launch Profitable Meta Ads",
-    description: "Omni Target helps Shopify merchants launch highly profitable Meta Ads by auditing accounts and installing the Meta Pixel.",
-    images: ["/omni_target_logo.png"],
+    card: "summary_large_image",
+    title: "Omnitarget",
+    description: DESCRIPTION,
+    images: ["/brand/social/omnitarget-og-image-1200x630.jpg"],
   },
 };
 
@@ -61,7 +60,7 @@ export default function RootLayout({
     <ClerkProvider>
       <html
         lang="en"
-        className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+        className={`${geistSans.variable} ${geistMono.variable} ${outfit.variable} h-full antialiased`}
       >
         <body className="min-h-full flex flex-col bg-background text-foreground antialiased">
           {/* Respect the OS "reduce motion" setting across every motion component.

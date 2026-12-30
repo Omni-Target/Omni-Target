@@ -11,19 +11,20 @@ export interface StoreProduct {
   id: string;
   name: string;
   handle?: string;
-  revenue: number;
-  units_sold: number;
-  in_stock: boolean;
+  /** Null, here and below: not known, because the part of the shop it comes from has not been confirmed. Never zero. */
+  revenue: number | null;
+  units_sold: number | null;
+  in_stock: boolean | null;
   price: number;
   collection: string;
   image_url: string;
-  should_advertise: boolean;
+  should_advertise: boolean | null;
   reason?: string;
   description: string;
   tags: string[];
   product_type: string;
-  has_partial_stock: boolean;
-  in_stock_variant_count: number;
+  has_partial_stock: boolean | null;
+  in_stock_variant_count: number | null;
   total_variant_count: number;
   in_stock_variant_names?: string[];
   first_time_buyer_ratio?: number;
@@ -384,6 +385,9 @@ export interface StoreProductCoverage {
   snapshot_cap: number;
 }
 
+/** The parts of a shop whose reading the server has confirmed (modules/ingestion/reading.ts). */
+export interface StoreConfirmedParts { products: boolean; stock: boolean; orders: boolean; customers: boolean }
+
 export interface StoreData {
   store: {
     name: string;
@@ -395,32 +399,38 @@ export interface StoreData {
     total_products?: number;
   };
   orders: {
-    total_revenue: number;
-    order_count: number;
-    average_order_value: number;
+    /** Null: the orders, or for the repeat rate the customers, have not been confirmed. Never calculated from part of them. */
+    total_revenue: number | null;
+    order_count: number | null;
+    average_order_value: number | null;
     top_locations: StoreLocation[];
     top_order_countries?: Array<{ country: string; order_count: number }>;
     peak_days: string[];
     peak_hours: number[];
-    repeat_customer_rate: number;
+    repeat_customer_rate: number | null;
     median_days_to_second_order?: number | null;
-    repeat_buyers_observed?: number;
-    revenue_last_30_days: number;
-    orders_last_30_days: number;
-    revenue_last_60_days?: number;
+    repeat_buyers_observed?: number | null;
+    revenue_last_30_days: number | null;
+    orders_last_30_days: number | null;
+    revenue_last_60_days?: number | null;
     oldest_order_date?: string;
     acquisition_channels?: StoreAcquisitionChannel[];
   };
   products: StoreProduct[];
   customers: {
-    total_count: number;
-    new_count: number;
-    returning_count: number;
+    total_count: number | null;
+    new_count: number | null;
+    returning_count: number | null;
   };
   prespend?: StorePrespendIntelligence;
   data_quality?: {
     schema_version: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
     ingestion_complete: boolean;
+    /**
+     * Which parts of the shop were confirmed when this was calculated (Phase 7). What depends on another part is null or
+     * absent. Snapshots stored before this field are read through `withoutUnconfirmed`, which sets it.
+     */
+    confirmed?: StoreConfirmedParts;
     history_basis: "accessible_paid_orders";
     oldest_order_at?: string;
     anonymous_orders: number;

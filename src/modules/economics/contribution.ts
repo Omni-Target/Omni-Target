@@ -143,7 +143,7 @@ export function computeProductEconomics({ evidence, product, inputs, policy, var
   const requiresShipping = mix.some(({ variant }) => variant.requires_shipping !== false);
 
   const unitsPerOrder = sales.orders > 0 ? sales.units / sales.orders : 1;
-  if (sales.orders === 0) { notes.add("NO_SALES_HISTORY"); notes.add("SINGLE_UNIT_ASSUMED"); }
+  if (sales.orders === 0) { notes.add(sales.read === false ? "ORDERS_NOT_READ" : "NO_SALES_HISTORY"); notes.add("SINGLE_UNIT_ASSUMED"); }
   else if (sales.orders < policy.medium_confidence_orders) notes.add("SALES_SAMPLE_SMALL");
 
   // ── Rates: the product's own, else the store's, else the merchant's estimate, else unknown ──

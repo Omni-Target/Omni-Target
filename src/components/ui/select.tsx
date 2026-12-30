@@ -1,6 +1,6 @@
 import * as React from "react";
-import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Icon } from "./icon";
 
 export interface SelectProps
   extends React.SelectHTMLAttributes<HTMLSelectElement> {
@@ -15,20 +15,17 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
         ref={ref}
         aria-invalid={invalid || undefined}
         className={cn(
-          "h-11 w-full appearance-none rounded-lg border bg-surface pl-3.5 pr-10 text-sm text-foreground shadow-xs transition-[border-color,box-shadow] duration-150",
-          "focus-visible:border-brand-500 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/14",
-          "disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:opacity-60",
-          invalid ? "border-danger-400" : "border-border",
+          "h-12 w-full appearance-none rounded-lg border bg-white type-bl text-ink transition-[border-color,box-shadow] duration-150 pl-3.5 pr-10",
+          "focus-visible:border-ink focus-visible:shadow-focus focus-visible:outline-none",
+          "disabled:cursor-not-allowed disabled:bg-fog disabled:text-slate",
+          invalid ? "border-2 border-stop" : "border-steel",
           className,
         )}
         {...props}
       >
         {children}
       </select>
-      <ChevronDown
-        className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-subtle-foreground"
-        aria-hidden
-      />
+      <Icon name="chevron-down" size={18} className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2" />
     </div>
   ),
 );

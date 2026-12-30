@@ -384,7 +384,7 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
     const snapshotShopKey = insights.shopKey !== null && insights.shopKey === packageShop ? insights.shopKey : null;
     const snapshot: StoreData | null = snapshotShopKey !== null ? insights.data : null;
     if (snapshotShopKey === null || !snapshot) {
-      return NextResponse.json({ error: "Sync your Shopify store before generating a brief.", charged: false, requestId }, { status: 409 });
+      return NextResponse.json({ error: "Your shop’s products aren’t ready yet. We can write this brief as soon as they are.", charged: false, requestId }, { status: 409 });
     }
 
     const productReads = regenerationPlan ? started(startProductReads(store, regenerationPlan.draft.product.shopify_id)) : newProductReads;

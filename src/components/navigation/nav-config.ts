@@ -1,55 +1,30 @@
-import {
-  LayoutDashboard,
-  Megaphone,
-  FileText,
-  Package,
-  CreditCard,
-  Settings,
-  type LucideIcon,
-} from "lucide-react";
+import type { IconName } from "@/components/ui/icon";
 
-export interface NavItem {
+export interface Place {
   label: string;
+  /** Under the drawing, where there is little room. */
+  short: string;
   href: string;
-  icon: LucideIcon;
-  description?: string;
+  icon: IconName;
 }
 
-export const PRIMARY_NAV: NavItem[] = [
-  {
-    label: "Dashboard",
-    href: "/dashboard",
-    icon: LayoutDashboard,
-    description: "Intelligence Hub",
-  },
-  {
-    label: "Campaigns",
-    href: "/campaigns",
-    icon: Megaphone,
-    description: "Generate ad briefs",
-  },
-  {
-    label: "Briefs",
-    href: "/briefs",
-    icon: FileText,
-    description: "Your generated briefs",
-  },
-  {
-    label: "Products",
-    href: "/products",
-    icon: Package,
-    description: "Store intelligence",
-  },
-  {
-    label: "Pricing",
-    href: "/pricing",
-    icon: CreditCard,
-    description: "Credits & billing",
-  },
-  {
-    label: "Settings",
-    href: "/settings",
-    icon: Settings,
-    description: "Account & integrations",
-  },
+/** The places of the app, in the order of the work (Claude Design, file 00). Settings, credits and the account stand apart. */
+export const PLACES: Place[] = [
+  { label: "Home", short: "Home", href: "/dashboard", icon: "house" },
+  { label: "Products", short: "Products", href: "/products", icon: "package" },
+  { label: "Brief Studio", short: "Studio", href: "/campaigns", icon: "pen-line" },
+  { label: "Saved briefs", short: "Saved", href: "/briefs", icon: "files" },
 ];
+
+/** A saved brief lives at /campaigns/[id], and belongs to Saved briefs; the studio itself is /campaigns. */
+export function isHere(href: string, pathname: string | null): boolean {
+  if (!pathname) return false;
+  if (href === "/campaigns") return pathname === "/campaigns";
+  if (href === "/briefs") return pathname.startsWith("/briefs") || pathname.startsWith("/campaigns/");
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+export const inStudio = (pathname: string | null) => pathname === "/campaigns";
+
+/** Whether the side navigation stands open. A cookie, so that the first page from the server already stands right. */
+export const NAV_COOKIE = "ot-nav";

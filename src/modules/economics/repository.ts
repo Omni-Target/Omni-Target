@@ -2,7 +2,8 @@ import "server-only";
 import { supabaseAdmin } from "@/platform/supabase";
 import { parseEconomicsPolicy, type EconomicsPolicy } from "./policy";
 import type { MerchantInputKey, StoredMerchantInputs } from "./inputs";
-import { normaliseEvidence, type EconomicsEvidence } from "./evidence";
+import { ordersRead } from "@/modules/ingestion/reading-repository";
+import { normaliseEvidence, withoutUnreadOrders, type EconomicsEvidence } from "./evidence";
 import { normaliseReconciliationEvidence, type ReconciliationEvidence } from "./reconciliation";
 export { refundMaturityDays } from "./repository-pure";
 
@@ -44,12 +45,13 @@ export const saveEconomicsInputs = (shopKey: number, changes: MerchantInputChang
 export async function productEconomicsEvidence(shopKey: number, productIds: number[], asOf: Date, policy: EconomicsPolicy,
   maturityDays: number = policy.settings.return_maturity_days): Promise<EconomicsEvidence> {
   const s = policy.settings;
-  const raw = await rpc<EconomicsEvidence>("product_economics_evidence", {
+  const [raw, complete] = await Promise.all([rpc<EconomicsEvidence>("product_economics_evidence", {
     p_shop_key: shopKey, p_product_ids: productIds.slice(0, 200), p_as_of: asOf.toISOString(),
     p_sales_window_days: s.sales_window_days, p_discount_window_days: s.discount_window_days,
     p_maturity_days: maturityDays, p_demand_window_days: s.established_demand_window_days,
-  });
-  return normaliseEvidence(raw);
+  }), ordersRead(shopKey)]);
+  const evidence = normaliseEvidence(raw);
+  return complete ? evidence : withoutUnreadOrders(evidence);
 }
 
 /** Records a run and its recommendations, all or none (migration 0054). */

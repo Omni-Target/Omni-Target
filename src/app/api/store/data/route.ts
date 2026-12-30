@@ -2,6 +2,7 @@ import { after } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { getValidShopifyToken } from "@/lib/shopify-token";
 import { getMissingShopifyScopes } from "@/lib/shopify-config";
+import { canCalculate } from "@/modules/insights/import-status";
 import { loadStoreInsights } from "@/modules/insights/read";
 import { dispatchShopInsights, insightsWindow } from "@/modules/jobs/trigger";
 import { createLogger } from "@/platform/logger";
@@ -60,15 +61,19 @@ export async function GET(request: Request) {
   };
   const data = read.data?.data_quality?.schema_version === SCHEMA_VERSION ? read.data : null;
   const age = read.computedAt ? Date.now() - Date.parse(read.computedAt) : Infinity;
-  const refreshing = force || !data || age > SNAPSHOT_MAX_AGE_MS;
+  // Nothing stored, and nothing in yet to work it out from: the first import brings that (GET /api/store/import follows it).
+  const waiting = !read.data && (read.shopKey === null || !(await canCalculate(read.shopKey)));
+  const refreshing = !waiting && (force || !data || age > SNAPSHOT_MAX_AGE_MS);
 
-  if (refreshing) {
+  if (refreshing || waiting) {
     // The worker reads Shopify with the shop's session: a dead one needs the merchant to reconnect.
     const token = await getValidShopifyToken(userId);
     if (token.status === "not_connected") return respond({ connected: false, message: "Shopify store not connected" }, force);
     if (token.status === "reauth_required") {
       return respond({ connected: false, reauthRequired: true, message: "Shopify session expired — please reconnect your store" }, force);
     }
+  }
+  if (refreshing) {
     const shopDomain = read.shopDomain;
     const reason = force ? insightsWindow("user", Date.now(), 60_000) : insightsWindow("stale");
     after(() => dispatchShopInsights(shopDomain, reason).then((id) => log.info("Store snapshot requested", { force, dispatched: Boolean(id) })));

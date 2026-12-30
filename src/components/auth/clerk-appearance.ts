@@ -1,40 +1,37 @@
-// Shared light-theme Clerk appearance used by sign-in / sign-up / reset pages.
-// The card chrome is stripped so the form blends into the AuthShell panel.
-// Values mirror the design tokens in globals.css (Clerk needs literal colors).
+/** Clerk's own form in the app's clothes (Clerk needs literal colours; they are the tokens of globals.css). */
 export const authAppearance = {
   variables: {
     colorBackground: "#ffffff",
     colorInputBackground: "#ffffff",
-    colorText: "#0b0d12",
-    colorTextSecondary: "#5b6472",
-    colorPrimary: "#4f46e5",
-    colorInputText: "#0b0d12",
-    colorDanger: "#dc2626",
-    borderRadius: "0.625rem",
+    colorText: "#080a12",
+    colorTextSecondary: "#525665",
+    colorPrimary: "#080a12",
+    colorInputText: "#080a12",
+    colorDanger: "#b3261e",
+    colorSuccess: "#1e7b4a",
+    colorWarning: "#775000",
+    borderRadius: "0.75rem",
     fontFamily: "var(--font-geist-sans)",
+    fontSize: "1rem",
   },
   elements: {
-    rootBox: "w-full",
-    cardBox: "!shadow-none !border-0 w-full !p-0 !m-0",
-    card: "!bg-transparent !shadow-none !border-0 !m-0 !p-0 w-full",
+    rootBox: "!w-full",
+    cardBox: "!shadow-none !border-0 !w-full !max-w-none !p-0 !m-0 !rounded-none",
+    card: "!bg-transparent !shadow-none !border-0 !m-0 !p-0 !w-full !gap-5",
     header: "hidden",
-    headerTitle: "hidden",
-    headerSubtitle: "hidden",
-    formButtonPrimary:
-      "bg-brand-600 hover:bg-brand-700 text-white rounded-lg font-medium shadow-sm normal-case text-sm py-2.5 transition-colors",
-    socialButtonsBlockButton:
-      "border-border text-foreground hover:bg-surface-subtle rounded-lg transition-colors",
-    socialButtonsBlockButtonText: "font-medium text-foreground",
-    formFieldInput:
-      "border-border text-foreground bg-surface focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15 rounded-lg h-11 transition-all",
-    otpCodeFieldInput: "border-border text-foreground",
-    formFieldLabel: "text-foreground text-sm font-medium",
-    footerActionText: "text-muted-foreground",
-    footerActionLink: "text-brand-600 hover:text-brand-700 font-semibold",
-    identityPreviewText: "text-foreground",
-    identityPreviewEditButtonIcon: "text-brand-600",
-    dividerLine: "bg-border",
-    dividerText: "text-faint-foreground text-xs uppercase tracking-wide",
-    formFieldInputShowPasswordButton: "text-subtle-foreground",
+    // The page says these itself: "or with your email", "New here? Sign up".
+    footerAction: "hidden",
+    dividerRow: "hidden",
+    formButtonPrimary: "!h-14 !rounded-full !border !border-ink !bg-white !text-ink !shadow-none after:!hidden hover:!bg-fog !type-ll normal-case transition-colors",
+    socialButtonsBlockButton: "!h-14 !rounded-full !border !border-ink !bg-white !shadow-none hover:!bg-fog transition-colors",
+    socialButtonsBlockButtonText: "!type-ll !text-ink",
+    formFieldInput: "!h-12 !rounded-lg !border !border-steel !shadow-none !type-bl !text-ink focus:!border-ink focus:!shadow-focus",
+    otpCodeFieldInput: "!border !border-steel !text-ink",
+    formFieldLabel: "!type-tm !text-ink",
+    formFieldAction: "!type-tm !text-slate underline underline-offset-[3px]",
+    formFieldErrorText: "!type-bs !text-stop",
+    identityPreviewText: "!text-ink",
+    identityPreviewEditButtonIcon: "!text-ink",
+    formResendCodeLink: "!text-slate !type-tm underline underline-offset-[3px]",
   },
 };

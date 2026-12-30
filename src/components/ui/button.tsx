@@ -18,35 +18,34 @@ const Slot = React.forwardRef<
 });
 Slot.displayName = "Slot";
 
+/**
+ * Orange (`spend`) is only for the one button that uses a credit; it always carries what it costs (see SpendButton). `primary` is the
+ * main thing to do, `secondary` the quiet choice beside it, `ghost` the bare one.
+ */
 export const buttonVariants = cva(
-  "relative inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium transition-[background,box-shadow,transform,color,border-color] duration-200 ease-soft outline-none focus-visible:ring-2 focus-visible:ring-brand-500/45 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-55 active:translate-y-px select-none",
+  "relative inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full type-ll transition-[background-color,transform] duration-150 select-none active:scale-[0.98] disabled:pointer-events-none disabled:border-0 disabled:bg-fog disabled:text-slate motion-reduce:transition-none motion-reduce:active:scale-100",
   {
     variants: {
       variant: {
-        primary:
-          "bg-brand-600 text-white shadow-sm hover:bg-brand-700 hover:shadow-brand",
-        secondary:
-          "bg-surface text-foreground border border-border shadow-xs hover:bg-surface-subtle hover:border-border-strong",
-        outline:
-          "border border-border text-foreground hover:bg-surface-subtle hover:border-border-strong",
-        ghost:
-          "text-muted-foreground hover:bg-surface-muted hover:text-foreground",
-        subtle: "bg-brand-50 text-brand-700 hover:bg-brand-100",
-        ink: "bg-ink text-ink-foreground shadow-sm hover:bg-ink-700",
-        danger:
-          "bg-danger-600 text-white shadow-sm hover:bg-danger-700",
-        "danger-soft":
-          "bg-danger-50 text-danger-700 hover:bg-danger-100",
-        link: "text-brand-600 underline-offset-4 hover:underline px-0 h-auto",
+        spend: "gap-3 bg-orange text-ink hover:bg-orange-deep",
+        primary: "bg-ink text-white hover:bg-ink-3",
+        ink: "bg-ink text-white hover:bg-ink-3",
+        secondary: "border border-ink bg-white text-ink hover:bg-fog",
+        outline: "border border-ink bg-white text-ink hover:bg-fog",
+        ghost: "text-ink hover:bg-fog",
+        subtle: "bg-lagoon-50 text-lagoon-800 hover:bg-lagoon-100",
+        danger: "border border-stop bg-white text-stop hover:bg-stop-soft",
+        "danger-soft": "bg-stop-soft text-stop hover:bg-stop-soft",
+        link: "h-auto px-0 text-ink underline decoration-1 underline-offset-[3px] hover:decoration-2",
       },
       size: {
-        sm: "h-9 px-3.5 text-[0.8125rem]",
-        md: "h-10 px-4 text-sm",
-        lg: "h-11 px-5 text-[0.9375rem]",
-        xl: "h-12 px-6 text-base",
-        icon: "h-10 w-10 p-0",
-        "icon-sm": "h-8 w-8 p-0",
-        "icon-lg": "h-11 w-11 p-0",
+        sm: "h-10 px-4",
+        md: "h-11 px-4.5",
+        lg: "h-14 px-6",
+        xl: "h-14 px-6",
+        icon: "size-11 p-0",
+        "icon-sm": "size-10 p-0",
+        "icon-lg": "size-11 p-0",
       },
     },
     defaultVariants: { variant: "primary", size: "md" },

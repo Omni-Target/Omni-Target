@@ -146,6 +146,7 @@ export default async function SettingsPage() {
 
         {/* Phase 6, task 9: em-dashes, words to avoid and the default tone, held to in every new brief. */}
         {brandVoice && (
+          <div id="brand-voice" className="scroll-mt-20">
           <IntegrationCard
             icon={<MessageSquareText />}
             name="Brand voice"
@@ -156,6 +157,7 @@ export default async function SettingsPage() {
           >
             <BrandVoiceSettings initial={brandVoice} />
           </IntegrationCard>
+          </div>
         )}
 
         {/* Customer data requests (Shopify privacy) */}

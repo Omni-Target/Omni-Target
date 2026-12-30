@@ -2,7 +2,6 @@ import { auth } from "@clerk/nextjs/server";
 import {
   disconnectShopInstallation,
   getUserIdsLinkedToStore,
-  getUserIntegration,
   upsertUserIntegration,
   updateUserIntegration,
 } from "@/lib/db";
@@ -39,6 +38,7 @@ import { normalizeStoreLogoUrl } from "@/lib/store-logo-url";
 import { safeInternalPath } from "@/lib/safe-redirect";
 import {
   OAUTH_STATE_COOKIE,
+  connectFailurePath,
   PENDING_INSTALL_COOKIE,
   PENDING_INSTALL_TTL_SECONDS,
   clearCookie,
@@ -164,22 +164,15 @@ export async function GET(request: Request) {
   const code = searchParams.get("code");
   const stateParam = searchParams.get("state") || "";
   const statePayload = readOAuthState(readCookie(request.headers.get("cookie"), OAUTH_STATE_COOKIE));
-  const errorPage = statePayload?.from === "login" ? "login" : "signup";
-  const failure = (detail: string) =>
-    redirectTo(
-      `${appBaseUrl}/${errorPage}?error=shopify_auth_failed&detail=${encodeURIComponent(detail)}`,
-      [clearState],
-    );
+  const failure = (detail: string) => redirectTo(`${appBaseUrl}${connectFailurePath(statePayload?.from, "shopify_auth_failed", detail)}`, [clearState]);
 
   if (!isValidShopDomain(shop) || !isFreshShopifyTimestamp(searchParams.get("timestamp"))) {
     return failure("This Shopify sign-in link is invalid or has expired. Please try again.");
   }
 
   if (!code) {
-    if (statePayload?.from === "login") {
-      return redirectTo(`${appBaseUrl}/login?error=missing_code`, [clearState]);
-    }
-    return redirectTo(`${appBaseUrl}/onboarding/connect-shopify?error=missing`, [clearState]);
+    // Shopify sends the merchant back without a code when they did not give permission.
+    return redirectTo(`${appBaseUrl}${connectFailurePath(statePayload?.from ?? "onboarding", "missing")}`, [clearState]);
   }
 
   const { userId } = await auth();
@@ -230,8 +223,6 @@ export async function GET(request: Request) {
 
   const targetUserId = decision.userId;
   const isFromDashboard = state.from === "dashboard";
-  const isLogin = state.from === "login";
-  const hasPaidPlan = ["starter", "growth", "scale"].includes(selectedPlan);
 
   // A transfer is verified by the requester completing Shopify's authorization
   // for the shop. The code is deliberately not exchanged: the current owner
@@ -310,9 +301,6 @@ export async function GET(request: Request) {
     const storeLogoUrl = await fetchShopifyStoreLogo(myshopifyUrl, customDomain);
     const storeName: string = installed.identity.name || "Store";
 
-    // An existing account row marks a returning login (onboarding skip below).
-    const userIntegration = await getUserIntegration(targetUserId);
-
     // One free credit per workspace and per shop, through the ledger.
     let freeCredit: FreeCreditOutcome | "failed" | "skipped" = "skipped";
     if (installed.result.workspace_id) {
@@ -390,20 +378,16 @@ export async function GET(request: Request) {
     // Never blocks or fails the install (bounded, logged on failure).
     await requestShopImportForDomain(shop);
 
-    // Onboarding: skip the audit for completed merchants, paid-plan intents,
-    // dashboard reconnects and returning "Continue with Shopify" logins.
+    // Connecting the shop ends the onboarding: the first look at it happens on Home (Phase 7).
     const { clerkClient } = await import("@clerk/nextjs/server");
     const clerk = await clerkClient();
     const targetUser = await clerk.users.getUser(targetUserId);
-    const currentOnboardingStep = (targetUser.publicMetadata as { onboardingStep?: string })?.onboardingStep;
-    const isAlreadyComplete = currentOnboardingStep === "complete";
-    const shouldSkipAudit = hasPaidPlan || isFromDashboard || isAlreadyComplete || (isLogin && !!userIntegration);
 
     const existingMeta = (targetUser.publicMetadata || {}) as Record<string, unknown>;
     const updatedMeta: Record<string, unknown> = {
       ...existingMeta,
       shopifyStoreUrl: myshopifyUrl,
-      onboardingStep: shouldSkipAudit ? "complete" : "audit",
+      onboardingStep: "complete",
       storeLogoUrl:
         storeLogoUrl ||
         (existingMeta.shopifyStoreUrl === myshopifyUrl
@@ -413,7 +397,7 @@ export async function GET(request: Request) {
     if (storeName) updatedMeta.storeName = storeName;
     await clerk.users.updateUserMetadata(targetUserId, { publicMetadata: updatedMeta });
 
-    let destination = shouldSkipAudit ? "/dashboard" : "/onboarding/audit";
+    let destination = "/dashboard";
     if (selectedPlan) destination += `?plan=${encodeURIComponent(selectedPlan)}`;
     if (isFromDashboard) destination += `${destination.includes("?") ? "&" : "?"}shopify=reconnected`;
     destination = safeInternalPath(destination);

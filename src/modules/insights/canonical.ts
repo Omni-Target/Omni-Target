@@ -2,7 +2,8 @@ import {
   computeStoreData, type ShopifyOrder, type ShopifyProduct, type ShopifyShop,
 } from "@/lib/connectors/shopify";
 import { productEnrichment, type ShopifyIntelligenceResult } from "@/lib/connectors/shopify-intelligence";
-import type { StoreCatalogClaim, StoreData, StoreProductReturnEvidence, StoreReturnSignal } from "@/lib/store-data";
+import { withoutUnconfirmed } from "@/lib/store-confirmed";
+import type { StoreCatalogClaim, StoreConfirmedParts, StoreData, StoreProductReturnEvidence, StoreReturnSignal } from "@/lib/store-data";
 import { metaobjectReferenceIds } from "@/modules/ingestion/mappers";
 import { evaluateProductQuality, type ProductQualityFacts, type ShopQualityContext } from "@/modules/quality/rules";
 
@@ -234,12 +235,15 @@ export interface CanonicalInsightsDeps {
   /** Return evidence and return signals from the mirror (0047), at most 500 products a call. */
   returnEvidence: (productIds: number[], asOf: string) => Promise<MirrorReturnEvidence[]>;
   returnSignals: (productIds: number[]) => Promise<MirrorReturnSignal[]>;
+  /**
+   * Which parts of the shop are confirmed (Phase 7), read before anything else: a part that is not is neither read nor
+   * calculated with, so no figure ever comes from half of the orders.
+   */
+  confirmed: () => Promise<StoreConfirmedParts>;
   /** Whether the shop's returns were imported: without them, return evidence is unavailable, not zero. */
   returnsImported: () => Promise<boolean>;
   /** Data-quality facts (0049) and what the shop allows to be known (task 6). */
   qualityFacts: (productIds: number[]) => Promise<ProductQualityFacts[]>;
-  inventoryImported: () => Promise<boolean>;
-  ingestionComplete: () => Promise<boolean>;
   now?: () => number;
 }
 
@@ -260,13 +264,13 @@ export async function buildCanonicalStoreData(
 ): Promise<{ data: StoreData; inputs: CanonicalInputsReport }> {
   const now = deps.now ?? Date.now;
   const started = now();
-  // Shopify reads run alongside the mirror reads.
-  const live = Promise.all([deps.shop(), deps.intelligence(), deps.ingestionComplete(), deps.returnsImported(), deps.inventoryImported()]);
+  const confirmed = await deps.confirmed();
+  const live = Promise.all([deps.shop(), deps.intelligence(), deps.returnsImported()]);
 
   const orders: CanonicalOrder[] = [];
   let ordersTruncated = false;
   let before: { at: string; id: number } | null = null;
-  for (;;) {
+  while (confirmed.orders) {
     const want = Math.min(ORDER_PAGE, orderLimit - orders.length);
     const page = await deps.ordersPage(before, want);
     orders.push(...page);
@@ -279,8 +283,9 @@ export async function buildCanonicalStoreData(
     }
   }
 
-  const catalog = await deps.catalog(catalogLimit);
-  const ids = [...new Set([...catalog.ids, ...orders.flatMap((o) => o.lines.map((l) => l.product_id).filter((id): id is number => id !== null))])];
+  const catalog = confirmed.products ? await deps.catalog(catalogLimit) : { active: 0, ids: [] };
+  const ids = !confirmed.products ? []
+    : [...new Set([...catalog.ids, ...orders.flatMap((o) => o.lines.map((l) => l.product_id).filter((id): id is number => id !== null))])];
   const products: CanonicalProduct[] = [];
   for (let i = 0; i < ids.length; i += PRODUCT_PAGE) products.push(...(await deps.products(ids.slice(i, i + PRODUCT_PAGE))));
   // Images from the mirror only (task 5): a product not yet read with Phase 3's fields has none until it is.
@@ -290,7 +295,10 @@ export async function buildCanonicalStoreData(
   const referenced = referencedMetaobjectIds(products);
   for (let i = 0; i < referenced.length; i += PRODUCT_PAGE) for (const o of await deps.metaobjects(referenced.slice(i, i + PRODUCT_PAGE))) metaobjects.set(o.id, o);
 
-  const [shop, intelligence, ingestionComplete, returnsImported, inventoryImported] = await live;
+  const [shop, intelligence, returnsRead] = await live;
+  const ingestionComplete = confirmed.products && confirmed.orders;
+  // Return rates are shares of the units ordered.
+  const returnsImported = returnsRead && confirmed.orders;
   // Return evidence and signals from the mirror (task 4), in place of the live fetch.
   const asOf = new Date(now()).toISOString();
   const evidenceRows: MirrorReturnEvidence[] = [];
@@ -323,16 +331,16 @@ export async function buildCanonicalStoreData(
     productsTruncated: catalog.active > catalogLimit,
     // The mirror's own count, zero included (OT-ONEOFF-01, PR A). It stands for the Shopify catalogue only while the
     // import is complete, which the snapshot records as ingestion_complete.
-    catalogueCount: Number.isSafeInteger(catalog.active) && catalog.active >= 0
+    catalogueCount: confirmed.products && Number.isSafeInteger(catalog.active) && catalog.active >= 0
       ? { status: "known", active_products: catalog.active, source: "mirror_active_count" }
       : { status: "unavailable" },
-    productRead: catalog.active > catalogLimit ? "truncated" : "complete",
+    productRead: !confirmed.products ? "failed" : catalog.active > catalogLimit ? "truncated" : "complete",
   }, { consolidateLocations: async () => ({}) });
 
   const signals = new Map<string, StoreReturnSignal[]>();
   for (const { product_id, ...signal } of signalRows) signals.set(String(product_id), [...(signals.get(String(product_id)) ?? []), signal]);
   // Data-quality flags (task 6), from the facts, the return signals and what the shop allows to be known.
-  const qualityShop: ShopQualityContext = { currency: shop.currency, scopes: intelligence.prespend.granted_scopes, inventoryImported, returnsImported };
+  const qualityShop: ShopQualityContext = { currency: shop.currency, scopes: intelligence.prespend.granted_scopes, inventoryImported: confirmed.stock, returnsImported };
   const quality = new Map(qualityRows.map((f) => [String(f.product_id), evaluateProductQuality(f, signals.get(String(f.product_id)) ?? [], qualityShop)]));
   for (const product of data.products) {
     const found = signals.get(String(product.id));
@@ -342,7 +350,7 @@ export async function buildCanonicalStoreData(
   }
 
   return {
-    data,
+    data: withoutUnconfirmed(data, confirmed),
     inputs: {
       source: "canonical", orders: orders.length, ordersTruncated, products: products.length, activeProducts: catalog.active,
       productsWithImages: images.size, durationMs: now() - started,

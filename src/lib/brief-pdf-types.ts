@@ -153,14 +153,14 @@ export interface BriefPDFParams {
     isBestsellerGateway?: boolean;
     currentProductVelocity?: number;
     currentProductRepeatRate?: number;
-    storeAov?: number;
+    storeAov?: number | null;
     storeBaseFtb?: number;
     firstTimeBuyerRatio?: number;
     firstTimeBuyerCount?: number;
     uniqueCustomerCount?: number;
     orderCount?: number;
-    unitsSold?: number;
-    revenue?: number;
+    unitsSold?: number | null;
+    revenue?: number | null;
   };
   isNewLaunch?: boolean;
   implementation_steps?: ImplementationStep[];

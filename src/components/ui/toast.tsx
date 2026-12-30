@@ -3,14 +3,8 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
-import {
-  CheckCircle2,
-  AlertTriangle,
-  XCircle,
-  Info,
-  X,
-} from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Icon, type IconName } from "./icon";
 import { useMounted } from "./use-mounted";
 
 type ToastVariant = "default" | "success" | "warning" | "danger" | "info";
@@ -43,21 +37,7 @@ export function useToast() {
   return ctx;
 }
 
-const iconMap: Record<ToastVariant, React.ElementType> = {
-  default: Info,
-  success: CheckCircle2,
-  warning: AlertTriangle,
-  danger: XCircle,
-  info: Info,
-};
-
-const accentMap: Record<ToastVariant, string> = {
-  default: "text-brand-600",
-  success: "text-success-600",
-  warning: "text-warning-600",
-  danger: "text-danger-600",
-  info: "text-info-600",
-};
+const ICONS: Record<ToastVariant, IconName> = { default: "info", success: "circle-check", warning: "caution", danger: "caution", info: "info" };
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = React.useState<ToastItem[]>([]);
@@ -75,7 +55,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         title: opts.title,
         description: opts.description,
         variant: opts.variant ?? "default",
-        duration: opts.duration ?? 4500,
+        duration: opts.duration ?? 6000,
       };
       setToasts((t) => [...t, item]);
       if (item.duration > 0) {
@@ -94,11 +74,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           <div
             role="region"
             aria-label="Notifications"
-            className="pointer-events-none fixed bottom-4 right-4 z-200 flex w-full max-w-sm flex-col gap-2.5"
+            className="pointer-events-none fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-200 flex flex-col items-center gap-2 md:inset-x-auto md:bottom-6 md:right-6 md:items-end"
           >
             <AnimatePresence initial={false}>
               {toasts.map((t) => {
-                const Icon = iconMap[t.variant];
                 const assertive = t.variant === "danger" || t.variant === "warning";
                 return (
                   <motion.div
@@ -110,28 +89,15 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, x: 24, scale: 0.96 }}
                     transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
-                    className="pointer-events-auto flex items-start gap-3 rounded-xl border border-border bg-surface-overlay p-4 shadow-lg"
+                    className={cn("pointer-events-auto flex w-full max-w-md items-start gap-3 bg-ink py-1.5 pl-5 pr-1.5 text-white shadow-high", t.description ? "rounded-[24px]" : "rounded-[28px]")}
                   >
-                    <Icon className={cn("mt-0.5 size-5 shrink-0", accentMap[t.variant])} />
-                    <div className="min-w-0 flex-1">
-                      {t.title && (
-                        <p className="text-sm font-semibold text-foreground">
-                          {t.title}
-                        </p>
-                      )}
-                      {t.description && (
-                        <p className="mt-0.5 text-sm text-muted-foreground">
-                          {t.description}
-                        </p>
-                      )}
+                    <Icon name={ICONS[t.variant]} size={20} className="mt-3" />
+                    <div className="min-w-0 flex-1 py-3">
+                      {t.title && <p className="type-ll">{t.title}</p>}
+                      {t.description && <p className="mt-0.5 type-bm text-ink-muted">{t.description}</p>}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => dismiss(t.id)}
-                      aria-label="Dismiss"
-                      className="grid size-6 shrink-0 place-items-center rounded-md text-faint-foreground transition-colors hover:bg-surface-muted hover:text-foreground"
-                    >
-                      <X className="size-3.5" />
+                    <button type="button" onClick={() => dismiss(t.id)} aria-label="Close this message" className="grid size-11 shrink-0 place-items-center rounded-full transition-colors hover:bg-ink-3">
+                      <Icon name="x" size={18} />
                     </button>
                   </motion.div>
                 );
