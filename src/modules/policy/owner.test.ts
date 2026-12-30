@@ -265,6 +265,17 @@ async function answer(deps: PolicyOwnerDeps, productId: number, questionId: stri
   }, deps);
 }
 
+/** The same world on ruleset v4, the restricted list. */
+function setupV4() {
+  const V4 = rulesetOf(read("rulesets/meta/v4.json") as Json), at = { version: 4, path: "meta/v4.json", commit_sha: COMMIT, sha256: V4.sha256 };
+  const s = setup({ governance: {
+    registry: registryAt(read("rulesets/channels.json"), 4), taxonomy, rulesetFile: (path) => (path === at.path ? V4.content : undefined),
+    lock: prepareLock({ schema_version: 1, note: "test lock", activated: [{ channel: "meta", ...at }] }),
+  } });
+  s.world.rulesets = [{ id: 4, channel: "meta", version: 4, status: "active", content: V4.canonical, content_sha256: V4.sha256, commit_sha: COMMIT, path: at.path, taxonomy_sha256: TAXONOMY_SHA }];
+  return s;
+}
+
 const attestation = (over: Json = {}): Json => ({
   requirement_type: "meta_authorisation_and_certification", holder_type: "advertiser_entity", holder_reference: "Synthetic Advertiser Ltd", issuer: "LegitScript",
   reference: "LS-TEST-0001", activity_scope: ["cbd"], product_scope: [], jurisdiction_scope: ["GB"], valid_from: "2026-01-01T00:00:00.000Z",
@@ -823,5 +834,64 @@ describe("questions are actionable only (OT-ONEOFF-01 PR C; RA-6; AC15)", () => 
     expect(world.writes.length).toBe(writes);
     ok(await revokePolicyAnswer(A, { productId: tee, questionId: "composition_origin" }, deps));
     expect(ok(await questions(deps, tee)).other_answers).toEqual([]);
+  });
+});
+
+describe("the questionnaire of the restricted list (ruleset v4)", () => {
+  const ids = async (deps: PolicyOwnerDeps, id: number) => ok(await questions(deps, id)).questions.map((q) => q.question_id);
+  const GENERAL = ["animal_kind", "drug_kind", "health_kind", "product_kind", "service_kind", "weapon_kind"];
+
+  it("asks a product without a category, keeps each answer, and asks for its category once it may go ahead", async () => {
+    const { world, deps } = setupV4(), id = world.add(SHOP_A, 5001, { title: "Woven basket", category_id: null, vendor: "Example" });
+    const first = ok(await questions(deps, id));
+    expect(first).toMatchObject({ category: "uncategorised", requirements: ["REQ-product-kind"], category_name: { question_id: "category_name", kind: "text", options: [], answer: null } });
+    expect(first.questions.map((q) => q.question_id)).toEqual(GENERAL);
+    // Halfway: the answer is there when the merchant comes back.
+    ok(await answer(deps, id, "product_kind", ["weapons"]));
+    expect(ok(await questions(deps, id)).questions.find((q) => q.question_id === "product_kind")!.answer).toMatchObject({ status: "active", valid: true, values: ["weapons"] });
+    ok(await answer(deps, id, "product_kind", ["none"]));
+    const done = ok(await questions(deps, id));
+    expect(done).toMatchObject({ not_asked: ["not_withheld"], questions: [] });
+    expect(code(await answer(deps, id, "product_kind", ["alcohol"]))).toBe("policy_question_not_actionable");
+    const name = done.category_name!, given = { questionVersion: name.question_version, factFingerprint: name.fact_fingerprint };
+    ok(await answer(deps, id, "category_name", ["Storage basket"], given));
+    expect(code(await answer(deps, id, "category_name", ["x"], given))).toBe("policy_answer_invalid");
+    const named = ok(await questions(deps, id));
+    expect(named.category_name!.answer!.values).toEqual(["Storage basket"]);
+    expect(named.other_answers.map((a) => a.question_id)).toEqual(["product_kind"]);
+  });
+
+  it("holds an unsure answer, and lets the merchant settle it later", async () => {
+    const { world, deps } = setupV4(), id = world.add(SHOP_A, 5002, { title: "Woven basket", category_id: null, vendor: "Example" });
+    ok(await answer(deps, id, "product_kind", ["unsure"]));
+    expect(ok(await questions(deps, id)).questions.find((q) => q.question_id === "product_kind")!.answer!.values).toEqual(["unsure"]);
+    ok(await answer(deps, id, "product_kind", ["none"]));
+    expect(await ids(deps, id)).toEqual([]);
+  });
+
+  it("stops asking once Shopify has a category, without a new start", async () => {
+    const { world, deps } = setupV4(), id = world.add(SHOP_A, 5003, { title: "All-mountain snowboard", category_id: null, vendor: "Example" });
+    ok(await answer(deps, id, "product_kind", ["unsure"]));
+    world.edit(SHOP_A, id, { category_id: "sg-4-17-2-6" });
+    expect(ok(await questions(deps, id))).toMatchObject({ category: "in_snapshot", not_asked: ["not_withheld"], questions: [], category_name: null });
+  });
+
+  it("asks the category's own questions first, what is in a bundle, and the limits last", async () => {
+    const { world, deps, tee } = setupV4();
+    expect(await ids(deps, tee)).toEqual(["composition_origin", "design_depiction", "species_listing"]);
+    const set = world.add(SHOP_A, 5004, { title: "Gift set", category_id: "sg-4-17-2-6", vendor: "Example" }, { is_bundle: true });
+    expect(await ids(deps, set)).toEqual(GENERAL);
+    const wine = world.add(SHOP_A, 5005, WINE);
+    expect(await ids(deps, wine)).toEqual(["audience_age", "audience_countries"]);
+    ok(await answer(deps, wine, "audience_age", ["yes"]));
+    ok(await answer(deps, wine, "audience_countries", ["no"]));
+    expect(await ids(deps, wine)).toEqual(["audience_countries"]);
+    ok(await answer(deps, wine, "audience_countries", ["yes"]));
+    expect(ok(await questions(deps, wine))).toMatchObject({ not_asked: ["not_withheld"], questions: [] });
+  });
+
+  it("asks nothing about a product Meta bans", async () => {
+    const { world, deps } = setupV4(), id = world.add(SHOP_A, 5006, { title: "Cigars", category_id: "fb-3-4", vendor: "Example" });
+    expect(ok(await questions(deps, id))).toMatchObject({ not_asked: ["prohibited"], questions: [], category_name: null });
   });
 });

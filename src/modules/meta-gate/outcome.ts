@@ -101,9 +101,11 @@ const wordsSchema = z.looseObject({
   coverage_inventory: z.looseObject({ areas: z.array(z.looseObject({ id: z.string(), sources: z.array(z.string()) })) }),
   questions: z.array(z.looseObject({ id: z.string(), text: z.string(), answer: z.looseObject({ options: z.array(z.looseObject({ value: z.string(), label: z.string() })) }) })),
   evidence_requirements: z.array(z.looseObject({
+    id: z.string(),
     questions: z.array(z.string()).min(1),
     outcomes: z.array(z.looseObject({ area: z.union([z.string(), z.array(z.string())]), when: z.record(z.string(), z.array(z.string().nullable())) })),
   })),
+  restricted_list: z.looseObject({ requirement: z.string(), limit_questions: z.looseObject({ age: z.string(), countries: z.string() }) }).optional(),
 });
 export type RulesetWords = z.infer<typeof wordsSchema>;
 export const rulesetWords = (content: unknown): RulesetWords => wordsSchema.parse(content);
@@ -155,19 +157,38 @@ function askWhen(questionId: string, requirements: readonly Requirement[]): Meta
   return first && values.size > 0 ? { question_id: first, values: [...values] } : null;
 }
 
-function questionsOf(words: RulesetWords, asked: OwnerQuestions, unresolved: readonly string[]): MetaQuestion[] {
+const AGE_LIMITS = new Set(["min_age"]), COUNTRY_LIMITS = new Set(["excluded_countries", "allowed_countries_only"]);
+/** What a question is about, when the question alone does not say: the limit to confirm, or the word that made us ask. */
+function contextOf(words: RulesetWords, questionId: string, assessment: PolicyAssessment): { note: string | null; areas: string[] } {
+  const limits = words.restricted_list?.limit_questions;
+  const types = questionId === limits?.age ? AGE_LIMITS : questionId === limits?.countries ? COUNTRY_LIMITS : null;
+  if (!types) return { note: null, areas: [] };
+  const about = assessment.constraints.filter((c) => types.has(c.constraint.type));
+  return { note: conditionLines(about).join(" "), areas: about.map((c) => c.area) };
+}
+
+function questionsOf(words: RulesetWords, asked: OwnerQuestions, assessment: PolicyAssessment): MetaQuestion[] {
+  const unresolved = unresolvedAreas(assessment.areas).map(([area]) => area);
   const ids = new Set(asked.questions.map((q) => q.question_id));
-  const requirements = words.evidence_requirements.filter((r) => r.questions.every((q) => ids.has(q)));
+  const requirements = words.evidence_requirements.filter((r) => (asked.requirements ? asked.requirements.includes(r.id) : r.questions.every((q) => ids.has(q))));
   const why = (questionId: string) => {
     const areas = requirements.filter((r) => r.questions.includes(questionId)).flatMap((r) => r.outcomes.filter((o) => questionId in o.when).flatMap(areasOf));
     const open = areas.filter((area) => unresolved.includes(area));
     return areaLinks(words, open.length > 0 ? open : areas); // a follow-up may be about an area that only the first answer opens
   };
-  const questions = asked.questions.map((q): MetaQuestion => ({
-    question_id: q.question_id, question_version: q.question_version, text: q.text, kind: q.kind, options: q.options, why: why(q.question_id),
-    ask_when: askWhen(q.question_id, requirements),
-    note: noteOf(q.answer), current: q.answer && q.answer.status === "active" && q.answer.valid ? q.answer.values : [], fact_fingerprint: q.fact_fingerprint,
-  }));
+  const questions = asked.questions.map((q): MetaQuestion => {
+    const about = contextOf(words, q.question_id, assessment), counts = q.answer?.status === "active" && q.answer.valid;
+    // The general question is about every subject: naming them all would explain nothing.
+    const general = words.restricted_list && requirements.some((r) => r.id === words.restricted_list!.requirement && r.questions[0] === q.question_id);
+    return {
+      question_id: q.question_id, question_version: q.question_version, text: q.text, kind: q.kind === "multi_select" ? "multi_select" : "single_select", options: q.options,
+      why: general ? [] : about.areas.length > 0 ? areaLinks(words, about.areas) : why(q.question_id),
+      ask_when: askWhen(q.question_id, requirements),
+      note: noteOf(q.answer) ?? about.note, current: counts ? q.answer!.values : [],
+      earlier: q.answer?.status === "active" && !counts ? q.answer.values.filter((value) => q.options.some((option) => option.value === value)) : [],
+      fact_fingerprint: q.fact_fingerprint,
+    };
+  });
   // A follow-up comes after the question it depends on.
   return [...questions.filter((q) => !q.ask_when), ...questions.filter((q) => q.ask_when)];
 }
@@ -220,7 +241,7 @@ export const pictureLines = (warnings: readonly string[]): string[] =>
 
 // ---------------------------------------------------------------------------------------------------------- outcomes
 
-const EMPTY = { detail: null, rules: [], required: [], permissions: [], conditions: [], unchecked: [], pictures: [], questions: [], answers: [], evidence_package_sha256: null } satisfies Partial<MetaEligibility>;
+const EMPTY = { detail: null, rules: [], required: [], permissions: [], conditions: [], unchecked: [], pictures: [], questions: [], category_name: null, answers: [], evidence_package_sha256: null } satisfies Partial<MetaEligibility>;
 type Told = Partial<MetaEligibility> & Pick<MetaEligibility, "outcome" | "title" | "message" | "next">;
 const tell = (told: Told): MetaEligibility => ({ ...EMPTY, ...told });
 
@@ -288,15 +309,18 @@ export function assessedOutcome(product: AssessedProduct, words: RulesetWords, q
   const applied = Object.values(assessment.areas).flatMap((area) => area.rules);
   const pictures = pictureLines(assessment.creative_warnings);
 
+  const named = questions?.category_name;
+  const category_name = named ? { question_id: named.question_id, question_version: named.question_version, text: named.text, fact_fingerprint: named.fact_fingerprint, current: named.answer?.status === "active" ? named.answer.values[0] ?? null : null } : null;
+
   if (decision === "allow") {
-    return tell({ ...base, pictures, outcome: "allowed", title: "We found no Meta rule against this product", message: `None of the Meta rules we check stops this product. ${NOT_APPROVAL}`, next: null });
+    return tell({ ...base, category_name, pictures, outcome: "allowed", title: "We found no Meta rule against this product", message: `None of the Meta rules we check stops this product. ${NOT_APPROVAL}`, next: null });
   }
   if (decision === "allow_with_constraints") {
     const rules = ruleLinks(words, assessment.constraint_rules, "restricted");
-    const support = limitsSupport(assessment.constraints, targetCountry);
+    const support = limitsSupport(assessment, targetCountry);
     const conditions = conditionLines(assessment.constraints);
     if (!support.ok) return marketOutcome(support.reason, assessment.constraints, targetCountry, { ...base, rules });
-    return tell({ ...base, rules, conditions, pictures, unchecked: uncheckedRules(assessment.constraints), outcome: "allowed_with_limits",
+    return tell({ ...base, category_name, rules, conditions, pictures, unchecked: uncheckedRules(assessment.constraints), outcome: "allowed_with_limits",
       title: "Meta's rules set conditions for this product", message: `Your ad has to keep to the conditions below. ${NOT_APPROVAL}`, next: null });
   }
   if (primary_reason === "prohibited") {
@@ -319,7 +343,8 @@ export function assessedOutcome(product: AssessedProduct, words: RulesetWords, q
       message: `Meta allows ads for this kind of product only with what is listed below. We can't confirm it yet, so we can't write this brief. ${NOT_PROHIBITED}`,
       next: "Read Meta's rule to see how to apply. For now, choose another product." });
   }
-  const asked = questions ? questionsOf(words, questions, unresolvedAreas(assessment.areas).map(([area]) => area)) : [];
+  const asked = questions ? questionsOf(words, questions, assessment) : [];
+  if (words.restricted_list && asked.length > 0) return listedQuestionnaire(assessment, words, asked, base);
   const open = (questions?.questions ?? []).filter((q) => !settled(q.answer)).map((q) => q.question_id);
   const chosen = Object.fromEntries(asked.map((q) => [q.question_id, q.current]));
   // A follow-up that the first answer makes irrelevant is not waiting for anything.
@@ -328,6 +353,32 @@ export function assessedOutcome(product: AssessedProduct, words: RulesetWords, q
   return tell({ ...base, questions: asked, outcome: "needs_answer", title: "We need to know more about this product",
     message: `Meta may have a rule for this product. Your answer decides whether we can write the brief.`,
     next: "Answer below." });
+}
+
+/** Why the merchant is asked, under a restricted list (ruleset v4): what is missing, and that an answer settles it. */
+function listedQuestionnaire(assessment: PolicyAssessment, words: RulesetWords, questions: MetaQuestion[], base: Partial<MetaEligibility>): MetaEligibility {
+  const { reasons, areas, category } = assessment;
+  const ask = (title: string, message: string, more: Partial<MetaEligibility> = {}) => tell({ ...base, questions, outcome: "needs_answer", title, message, next: "Answer below.", ...more });
+  if (questions.some((q) => q.current.includes("unsure"))) {
+    return ask("On hold until you’ve checked", "You weren’t sure about one answer. Look up the product’s details or its category in Shopify, then come back and finish here. Your other answers are saved.",
+      { detail: "on_hold", next: "Come back when you know. You’ll go on where you stopped." });
+  }
+  const limits = reasons.filter((reason) => /^audience_(age|countries)_(unconfirmed|declined)$/.test(reason));
+  if (limits.length > 0) {
+    const conditions = conditionLines(assessment.constraints);
+    if (limits.some((reason) => reason.endsWith("_declined"))) {
+      return tell({ ...base, questions, conditions, outcome: "market_not_allowed", detail: "limits_declined", title: "Meta’s limits don’t fit your plans",
+        message: "Meta allows this product only within the limits below, and you said you can’t keep to them.", next: "Change your answer if you can keep to them after all. Otherwise, choose another product." });
+    }
+    return ask("Can you keep to Meta’s limits?", "Meta allows this product, but not for everyone. Confirm the limits and you can go on.");
+  }
+  const settled = !questions.some((q) => q.question_id === words.evidence_requirements.find((r) => r.id === words.restricted_list?.requirement)?.questions[0]);
+  if (settled) return ask("We need to know more about this product", "Meta may have a rule for this product. Your answer decides whether we can write the brief.");
+  const found = [...new Set(unresolvedAreas(areas).filter(([, area]) => area.evidence === "contradictory").flatMap(([, area]) => area.signals))];
+  if (category === "uncategorised") return ask("What kind of product is this?", "Shopify has no category for it. Meta bans or limits a few kinds of product, so tell us if it’s one of them.");
+  if (reasons.some((reason) => reason.endsWith("_unverifiable"))) return ask("What’s in this set?", "Meta’s rules apply to everything in it, and we can’t see what that is. Tell us if any of it is one of these kinds.");
+  if (found.length > 0) return ask("A word in the listing needs a look", `The listing says ${list(found.map((word) => `“${word}”`))}. That may mean nothing, so tell us if the product is one of these kinds.`);
+  return ask("Is it one of these?", "Its category in Shopify doesn’t settle whether one of Meta’s rules applies. Your answer does.");
 }
 
 /** Why the gate held a product back, in one sentence: what a request that skipped the check is told (gate.ts). The check itself says more. */

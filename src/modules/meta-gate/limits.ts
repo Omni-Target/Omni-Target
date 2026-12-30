@@ -1,5 +1,6 @@
 import { CHECKED_META_RULES, uncheckedMetaRules } from "@/modules/creative/meta-wording";
-import type { RecordedConstraint } from "@/modules/policy/contract";
+import type { PolicyAssessment, RecordedConstraint } from "@/modules/policy/contract";
+import { COUNTRIES_CONFIRMED } from "@/modules/policy/engine";
 
 /**
  * The conditions an `allow_with_constraints` result sets, and whether a brief can keep them (OT-ONEOFF-01, R3-5; owner
@@ -48,7 +49,9 @@ export type LimitsSupport =
  * capital letters, ruleset.ts; nothing bounds an exclusion list), so P is known to be non-empty only when a known
  * target market lies outside every exclusion. Otherwise it fails closed: `permitted_geography_unknown`.
  */
-export function limitsSupport(constraints: readonly PolicyConstraint[], targetCountry: string | null): LimitsSupport {
+export function limitsSupport({ constraints, reasons }: Pick<PolicyAssessment, "constraints" | "reasons">, targetCountry: string | null): LimitsSupport {
+  // The merchant will show the ad only where Meta allows it (ruleset v4), so the shop's own country rules nothing out.
+  const confirmed = reasons.includes(COUNTRIES_CONFIRMED);
   const excluded = new Set<string>();
   const allowLists: Array<Set<string>> = [];
   for (const constraint of constraints) {
@@ -64,6 +67,7 @@ export function limitsSupport(constraints: readonly PolicyConstraint[], targetCo
   const permitted = (country: string) => !excluded.has(country) && allowLists.every((list) => list.has(country));
   const target = targetCountry?.trim().toUpperCase() || null;
   if (allowLists.length > 0 && ![...allowLists[0]].some(permitted)) return { ok: false, reason: "no_permitted_country" };
+  if (confirmed) return { ok: true };
   if (target && !permitted(target)) return { ok: false, reason: "target_market_excluded" };
   if (allowLists.length === 0 && excluded.size > 0 && !target) return { ok: false, reason: "permitted_geography_unknown" };
   return { ok: true };

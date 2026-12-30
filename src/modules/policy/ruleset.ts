@@ -64,7 +64,8 @@ export interface RuleDef {
 export interface QuestionDef {
   readonly id: string;
   readonly version: number;
-  readonly kind: "single_select" | "multi_select";
+  /** `text`: a few words of the owner's own. They are kept, and decide nothing. */
+  readonly kind: "single_select" | "multi_select" | "text";
   readonly options: ReadonlySet<string>;
   readonly fact_keys: readonly string[];
   readonly valid_for_months: number;
@@ -98,6 +99,29 @@ export interface ResolutionDef {
   readonly requirements_on_signal: readonly string[];
 }
 
+/**
+ * The restricted list (ruleset v4, owner decision 2026-12-30). With it, the map is the list of what Meta prohibits or
+ * restricts, and an area no entry names does not apply: an unfamiliar category is never a reason to hold a product. Where
+ * the category cannot say, one general question asks whether the product is any of the listed kinds (engine.ts).
+ */
+export interface RestrictedListDef {
+  /** The requirement whose primary question lists every restricted kind, with an outcome for each assessed area. */
+  readonly requirement: string;
+  /** The questions that confirm the merchant will keep to an age or a country limit: yes, no or unsure. */
+  readonly limit_questions: { readonly age: string; readonly countries: string };
+  /** What the owner calls the product when Shopify has no category. It decides nothing. */
+  readonly category_name_question: string;
+  /** node -> area -> signal words that are part of the category's own name ("gun" in Glue Guns): no reason to ask. */
+  readonly expected_words: ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<string>>>;
+  /** Requirements whose question covers only part of their area: "no CBD" says nothing about a word that names a prescription drug. */
+  readonly partial: ReadonlySet<string>;
+  /**
+   * node -> the areas in which something below the node is on the list. A product filed no deeper than such a node ("Food,
+   * Beverages & Tobacco") may be one of those kinds, and only the merchant can say.
+   */
+  readonly broad: ReadonlyMap<string, ReadonlySet<string>>;
+}
+
 export interface PreparedRuleset {
   readonly path: string;
   readonly channel: string;
@@ -115,6 +139,8 @@ export interface PreparedRuleset {
   /** node -> area -> resolution. */
   readonly map: ReadonlyMap<string, ReadonlyMap<string, ResolutionDef>>;
   readonly signals: readonly AreaSignals[];
+  /** Null before v4: a category the map does not fully cover is then not_covered. */
+  readonly restricted_list: RestrictedListDef | null;
   /** Each requirement's own `ask_when` words, by requirement ID: a reason to ask it, and nothing else. Empty in v1. */
   readonly ask_words: readonly AreaSignals[];
   /** The earliest review date and hard limit across the sources and every interpretation-register entry. */
@@ -178,7 +204,7 @@ const rulesetSchema = z.looseObject({
   questions: z.array(z.looseObject({
     id,
     version: z.number().int().positive(),
-    answer: z.looseObject({ kind: z.enum(["single_select", "multi_select"]), options: z.array(z.looseObject({ value: id })).min(1) }),
+    answer: z.looseObject({ kind: z.enum(["single_select", "multi_select", "text"]), options: z.array(z.looseObject({ value: id })) }),
     fact_keys: z.array(id).min(1),
     valid_for_months: z.number().int().positive(),
   })),
@@ -206,6 +232,14 @@ const rulesetSchema = z.looseObject({
       areas: z.record(id, z.strictObject({ excluded: id.optional(), grey_zone: id.optional(), match: id.optional(), requirements: z.array(id).min(1).optional(), requirements_when_signalled: z.array(id).min(1).optional(), requirements_on_signal: z.array(id).min(1).optional() })),
     })).min(1),
   }),
+  restricted_list: z.strictObject({
+    note: id,
+    requirement: id,
+    limit_questions: z.strictObject({ age: id, countries: id }),
+    category_name_question: id,
+    expected_words: z.array(z.strictObject({ node: id, area: id, words: z.array(id).min(1) })),
+    partial_requirements: z.array(id),
+  }).optional(),
   not_assessed: z.array(id),
 });
 
@@ -318,6 +352,7 @@ function prepare(source: Extract<RulesetSource, { kind: "loaded" }>, taxonomyLoa
     if (questions.has(question.id)) problems.push(`duplicate question ${question.id}`);
     const values = question.answer.options.map((o) => o.value);
     if (new Set(values).size !== values.length) problems.push(`question ${question.id}: duplicate option values`);
+    if ((question.answer.kind === "text") !== (values.length === 0)) problems.push(`question ${question.id}: a choice needs options, and a text question has none`);
     for (const key of question.fact_keys) if (!isKnownFactKey(key)) problems.push(`question ${question.id}: fact key ${key} is outside the typed contract`);
     questions.set(question.id, Object.freeze({
       id: question.id,
@@ -412,6 +447,37 @@ function prepare(source: Extract<RulesetSource, { kind: "loaded" }>, taxonomyLoa
     map.set(entry.node, resolutions);
   }
 
+  // The restricted list.
+  let restrictedList: RestrictedListDef | null = null;
+  if (raw.restricted_list) {
+    const { requirement: general, limit_questions, category_name_question, expected_words, partial_requirements } = raw.restricted_list;
+    const requirement = requirements.get(general);
+    if (!requirement) problems.push(`restricted list: unknown requirement ${general}`);
+    // An area without an outcome could never be reached by the general question: the kind would pass unseen.
+    else for (const area of areaIds) if (!requirement.outcomes.some((o) => o.areas.includes(area))) problems.push(`restricted list: ${general} has no outcome for ${area}`);
+    if (requirement && !["none", "unsure"].every((value) => questions.get(requirement.primary)?.options.has(value))) problems.push(`restricted list: ${requirement.primary} needs the options none and unsure`);
+    for (const q of [limit_questions.age, limit_questions.countries]) {
+      if (questions.get(q)?.kind !== "single_select" || !["yes", "no", "unsure"].every((value) => questions.get(q)!.options.has(value))) problems.push(`restricted list: ${q} is not a yes, no or unsure question`);
+    }
+    if (questions.get(category_name_question)?.kind !== "text") problems.push(`restricted list: ${category_name_question} is not a text question`);
+    for (const partial of partial_requirements) if (!requirements.has(partial)) problems.push(`restricted list: unknown requirement ${partial}`);
+    const expected = new Map<string, Map<string, ReadonlySet<string>>>();
+    for (const { node, area, words } of expected_words) {
+      knownArea(`expected words of ${node}`, area);
+      if (!taxonomy.lookup(node)) problems.push(`expected words: ${node} is not in taxonomy ${taxonomy.release}`);
+      const areasOfNode = expected.get(node) ?? new Map<string, ReadonlySet<string>>();
+      if (areasOfNode.has(area)) problems.push(`expected words: ${node} names ${area} twice`);
+      areasOfNode.set(area, new Set(words.map(normaliseSignalText)));
+      expected.set(node, areasOfNode);
+    }
+    const broad = new Map<string, Set<string>>();
+    const isListed = (r: ResolutionDef) => r.grey_zone !== null || r.requirements.length > 0 || (r.match !== null && rules.get(r.match)?.outcome !== "does_not_apply");
+    for (const [node, resolutions] of map) for (const [area, resolution] of resolutions) {
+      if (isListed(resolution)) for (const above of taxonomy.path(node)?.slice(1) ?? []) broad.set(above, (broad.get(above) ?? new Set()).add(area));
+    }
+    restrictedList = Object.freeze({ requirement: general, limit_questions: Object.freeze({ ...limit_questions }), category_name_question, expected_words: expected, partial: new Set(partial_requirements), broad });
+  }
+
   // Freshness: the earliest date wins, so no source or register entry is ever past its limit unnoticed. The sources'
   // limits are measured from the recorded oldest source review when the caller supplies it.
   let sourceWarning = Date.parse(raw.freshness.source_review_warning_at);
@@ -448,6 +514,7 @@ function prepare(source: Extract<RulesetSource, { kind: "loaded" }>, taxonomyLoa
     questions,
     requirements,
     map,
+    restricted_list: restrictedList,
     signals: prepareSignals(raw.signals.areas),
     ask_words: prepareSignals(Object.fromEntries(raw.evidence_requirements.flatMap((r) => (r.ask_when ? [[r.id, { terms: r.ask_when.words, exclusions: r.ask_when.except }]] : [])))),
     freshness: Object.freeze({

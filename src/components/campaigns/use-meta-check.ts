@@ -1,6 +1,6 @@
 "use client";
 
-import type { MetaEligibility, MetaQuestion } from "@/lib/meta-eligibility";
+import type { MetaCategoryName, MetaEligibility, MetaQuestion } from "@/lib/meta-eligibility";
 
 /** Null: the check is not offered on this deployment (POLICY_OWNER_API_ENABLED is off), so there is nothing to show. */
 export type MetaCheckResult = MetaEligibility | null;
@@ -23,11 +23,13 @@ export async function fetchMetaCheck(productId: number): Promise<MetaCheckResult
   return data as unknown as MetaEligibility;
 }
 
+export interface GivenAnswer { question: MetaQuestion | MetaCategoryName; values: string[] }
+
 /**
  * Records the answers one at a time, in the order shown. An answer can settle the matter before the next one: a question
  * that is no longer asked is left out, and the check afterwards says where the product stands.
  */
-export async function sendMetaAnswers(productId: number, check: MetaEligibility, answers: ReadonlyArray<{ question: MetaQuestion; values: string[] }>): Promise<void> {
+export async function sendMetaAnswers(productId: number, check: MetaEligibility, answers: readonly GivenAnswer[]): Promise<void> {
   for (const { question, values } of answers) {
     const { status, data } = await post("/api/policy/answers", {
       product_id: productId, channel: "meta", question_id: question.question_id, question_version: question.question_version, answer: values,

@@ -12,14 +12,14 @@ export const allowedOnly = (...countries: string[]) => limit({ type: "allowed_co
 export const textRule = (rule = "a_rule_added_later") => limit({ type: "text_rule", rule }, "fixture.text");
 
 /** What the policy service returns for one assessment. */
-export function assessed(options: { decision?: "allow" | "allow_with_constraints" | "withhold"; constraints?: PolicyConstraint[]; stale?: boolean; routeCode?: string; id?: string } = {}): AssessedPolicy {
+export function assessed(options: { decision?: "allow" | "allow_with_constraints" | "withhold"; constraints?: PolicyConstraint[]; stale?: boolean; reasons?: string[]; routeCode?: string; id?: string } = {}): AssessedPolicy {
   const constraints = options.constraints ?? [];
   const decision = options.decision ?? (constraints.length > 0 ? "allow_with_constraints" : "allow");
   const id = options.id ?? "00000000-0000-4000-8000-0000000000a1";
   return {
     kind: "assessed", channel: "meta",
     result: { kind: "assessed", decision, primary_reason: decision === "withhold" ? "prohibited" : decision, decision_reasons: decision === "withhold" ? ["prohibited", "fixture.reason"] : [],
-      route_code: options.routeCode ?? (decision === "withhold" ? "policy_withheld" : null), ruleset: { version: 1, sha256: "d".repeat(64) }, assessment: { constraints } },
+      route_code: options.routeCode ?? (decision === "withhold" ? "policy_withheld" : null), ruleset: { version: 1, sha256: "d".repeat(64) }, assessment: { constraints, reasons: options.reasons ?? [] } },
     assessment: { id, assessment_key: "e".repeat(64), assessed_at: "2026-12-22T09:00:00.000Z", created: true },
     ruleset_stale: options.stale ?? false, stale_code: options.stale ? "policy_ruleset_stale" : null,
     inputs: { answer_ids: ["answer-1"], authorisation_ids: [] },

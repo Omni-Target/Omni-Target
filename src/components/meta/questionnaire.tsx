@@ -1,36 +1,48 @@
 "use client";
 
 import * as React from "react";
+import { type GivenAnswer, MetaCheckError } from "@/components/campaigns/use-meta-check";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { questionIsAsked, toggleOption, type MetaEligibility, type MetaQuestion } from "@/lib/meta-eligibility";
+import { questionIsAsked, toggleOption, type MetaCategoryName, type MetaEligibility, type MetaQuestion } from "@/lib/meta-eligibility";
 import { cn } from "@/lib/utils";
 
 const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((value) => b.includes(value));
 
 /**
  * What only the merchant can say about the product (Phase 6.5, OA-5), one question at a time: which questions there are, whether an answer
- * leads to another one, and what earlier answers still count, all come from the server. The answers are saved together, and the product is
- * checked again straight away. The form is made anew for other questions, so nothing of an earlier product stays in it.
+ * leads to another one, and what earlier answers still count, all come from the server. Each answer is saved as the merchant goes on, so
+ * they can leave and come back to the question they stopped at; after the last one the product is checked again. The form is made anew for
+ * other questions, so nothing of an earlier product stays in it.
  */
-export function Questionnaire({ check, busy, onAnswer }: { check: MetaEligibility; busy: boolean; onAnswer: (answers: Array<{ question: MetaQuestion; values: string[] }>) => void }) {
-  return <Form key={check.questions.map((question) => `${question.question_id}:${question.question_version}:${question.fact_fingerprint}:${question.current.join()}:${question.note ?? ""}`).join("|")} check={check} busy={busy} onAnswer={onAnswer} />;
+export function Questionnaire({ check, busy, onSave, onAnswer }: { check: MetaEligibility; busy: boolean; onSave: (answer: GivenAnswer) => Promise<void>; onAnswer: (answers: GivenAnswer[]) => void }) {
+  return <Form key={check.questions.map((question) => `${question.question_id}:${question.question_version}:${question.fact_fingerprint}:${question.current.join()}:${question.note ?? ""}`).join("|")} check={check} busy={busy} onSave={onSave} onAnswer={onAnswer} />;
 }
 
-function Form({ check, busy, onAnswer }: React.ComponentProps<typeof Questionnaire>) {
-  const [chosen, setChosen] = React.useState<Record<string, string[]>>(() => Object.fromEntries(check.questions.map((question) => [question.question_id, question.current])));
+/** A question still to settle: no answer yet, or one the merchant was not sure of. */
+const waiting = ({ current }: MetaQuestion) => !current.length || current.includes("unsure");
+const reasonOf = (error: unknown) => (error instanceof MetaCheckError ? error.message : "We couldn’t save that. Check your connection and try again.");
+
+function Form({ check, busy: checking, onSave, onAnswer }: React.ComponentProps<typeof Questionnaire>) {
+  const [chosen, setChosen] = React.useState<Record<string, string[]>>(() => Object.fromEntries(check.questions.map((question) => [question.question_id, question.current.length ? question.current : question.earlier])));
+  const [saved, setSaved] = React.useState<Record<string, string[]>>({}), [saving, setSaving] = React.useState(false), [problem, setProblem] = React.useState<string | null>(null), busy = checking || saving;
   const of = (question: MetaQuestion) => chosen[question.question_id] ?? [];
-  const asked = check.questions.filter((question) => questionIsAsked(question, chosen)), changed = asked.filter((question) => !same(of(question), question.current));
-  const [step, setStep] = React.useState(() => Math.max(0, asked.findIndex((question) => !question.current.length))), at = Math.min(step, asked.length - 1);
+  const asked = check.questions.filter((question) => questionIsAsked(question, chosen)), changed = asked.filter((question) => !same(of(question), saved[question.question_id] ?? question.current));
+  const [step, setStep] = React.useState(() => Math.max(0, asked.findIndex(waiting))), at = Math.min(step, asked.length - 1);
   const legend = React.useRef<HTMLLegendElement>(null), moved = React.useRef(false);
   React.useEffect(() => { if (moved.current) legend.current?.focus({ preventScroll: true }); moved.current = true; }, [at]);
   if (!asked.length) return null;
-  const question = asked[at], open = !of(question).length, last = at === asked.length - 1, missing = asked.some((one) => !of(one).length);
-  const go = (event: React.FormEvent) => {
+  const question = asked[at], open = !of(question).length, last = at === asked.length - 1, missing = asked.some((one) => !of(one).length), ready = !missing && (changed.length > 0 || Object.keys(saved).length > 0);
+  const go = async (event: React.FormEvent) => {
     event.preventDefault();
     if (open || busy) return;
-    if (!last) setStep(at + 1);
-    else if (!missing && changed.length) onAnswer(changed.map((one) => ({ question: one, values: of(one) })));
+    if (last) { if (ready) onAnswer(changed.map((one) => ({ question: one, values: of(one) }))); return; }
+    if (changed.includes(question)) {
+      const values = of(question);
+      setSaving(true); setProblem(null);
+      try { await onSave({ question, values }); setSaved((now) => ({ ...now, [question.question_id]: values })); } catch (error) { setProblem(reasonOf(error)); return; } finally { setSaving(false); }
+    }
+    setStep(at + 1);
   };
   return (
     <form className="flex flex-col gap-5 rounded-3xl border border-hair bg-white p-5 md:p-7" onSubmit={go} aria-label="Questions about this product">
@@ -39,12 +51,13 @@ function Form({ check, busy, onAnswer }: React.ComponentProps<typeof Questionnai
         <p className="shrink-0 type-bs text-slate">Question {at + 1} of {asked.length}</p>
       </div>
       <Question key={question.question_id} heading={legend} question={question} chosen={of(question)} disabled={busy} onChoose={(value) => setChosen((now) => ({ ...now, [question.question_id]: toggleOption(question.kind, now[question.question_id] ?? [], value) }))} />
-      {of(question).includes("unsure") && <p className="flex gap-3 rounded-2xl bg-caution-soft px-4 py-3.5 type-bm"><Icon name="caution" size={20} className="mt-0.5 text-caution" /><span className="flex-1">We can only write the brief with a definite answer. You can save this one and change it later.</span></p>}
+      {of(question).includes("unsure") && <p className="flex gap-3 rounded-2xl bg-caution-soft px-4 py-3.5 type-bm"><Icon name="caution" size={20} className="mt-0.5 text-caution" /><span className="flex-1">That’s fine. Look up the product’s details or its category in Shopify, then come back. We’ll keep your answers, and we can go on once you know.</span></p>}
       <div className="flex flex-wrap items-center gap-2.5">
-        <Button type="submit" size="lg" isLoading={busy} disabled={open || (last && (missing || !changed.length))}>{!last ? "Next question" : asked.length === 1 ? "Save my answer" : "Save my answers"}</Button>
+        <Button type="submit" size="lg" isLoading={busy} disabled={open || (last && !ready)}>{!last ? "Next question" : asked.length === 1 ? "Save my answer" : "Save my answers"}</Button>
         {at > 0 && <Button type="button" size="lg" variant="ghost" disabled={busy} onClick={() => setStep(at - 1)}>Back</Button>}
       </div>
-      <p className="type-bs text-slate" role="status">{busy ? "Saving, and checking the product again." : "An answer lasts 12 months, or until the product changes."}</p>
+      {problem && <p role="alert" className="type-bm text-stop">{problem}</p>}
+      <p className="type-bs text-slate" role="status">{checking ? "Saving, and checking the product again." : saving ? "Saving your answer." : asked.length > 1 ? "Each answer is saved as you go, so you can stop and finish later." : "An answer lasts 12 months, or until the product changes."}</p>
     </form>
   );
 }
@@ -75,5 +88,26 @@ function Question({ question, chosen, disabled, onChoose, heading }: { question:
         ))}.</p>
       )}
     </fieldset>
+  );
+}
+
+/** What the merchant calls a product that Shopify has no category for. The product may already go ahead: this decides nothing. */
+export function CategoryName({ asked, onSave }: { asked: MetaCategoryName; onSave: (answer: GivenAnswer) => Promise<void> }) {
+  const id = React.useId(), [name, setName] = React.useState(asked.current ?? ""), [kept, setKept] = React.useState(asked.current), [saving, setSaving] = React.useState(false), [problem, setProblem] = React.useState<string | null>(null), value = name.trim();
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (saving || value.length < 2 || value === kept) return;
+    setSaving(true); setProblem(null);
+    try { await onSave({ question: asked, values: [value] }); setKept(value); } catch (error) { setProblem(reasonOf(error)); } finally { setSaving(false); }
+  };
+  return (
+    <form className="flex max-w-[48rem] flex-col gap-3 rounded-3xl border border-hair bg-white p-5 md:p-7" onSubmit={save}>
+      <div className="flex flex-col gap-1"><label htmlFor={id} className="type-hm">{asked.text}</label><p id={`${id}-hint`} className="type-bm text-slate">Shopify has no category for it. Add one there too, and we’ll recognise the product next time.</p></div>
+      <div className="flex flex-col gap-2.5 sm:flex-row">
+        <input id={id} value={name} maxLength={60} autoComplete="off" onChange={(event) => setName(event.target.value)} placeholder="For example, camping hammock" aria-describedby={`${id}-hint`} className="h-12 min-w-0 flex-1 rounded-full border border-line bg-white px-5 type-bl outline-none placeholder:text-slate focus:border-focus focus:shadow-focus" />
+        <Button type="submit" size="lg" variant="secondary" isLoading={saving} disabled={value.length < 2 || value === kept}>{kept !== null && value === kept ? "Saved" : "Save"}</Button>
+      </div>
+      {problem && <p role="alert" className="type-bm text-stop">{problem}</p>}
+    </form>
   );
 }

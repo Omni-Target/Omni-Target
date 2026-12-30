@@ -5,7 +5,7 @@ import { addMonthsUtc, answerSnapshot, wellFormedAnswer } from "./answers";
 import { recordStatus } from "./authorisations";
 import type { AnswerUse, AuthorisationStatus, PolicyAuthorisationRecord, PolicyProductEvidence } from "./contract";
 import { decide, type PolicyResult } from "./decision";
-import { applicableQuestions, unresolvedAreaQuestions, type ApplicableQuestions } from "./engine";
+import { applicableQuestions, openQuestions, unresolvedAreaQuestions, type ApplicableQuestions } from "./engine";
 import { engineEvidence, instant, supabaseMirrorReads, type MirrorReads } from "./extension";
 import { factFingerprint, isKnownFactKey } from "./facts";
 import {
@@ -278,6 +278,8 @@ interface ProductContext {
   /** The product's answer rows, read once, and the clock reading the decision used. */
   answerRows: AnswerRow[];
   at: number;
+  /** Under a restricted list (v4): the open requirements. Null before it. */
+  requirements: readonly string[] | null;
 }
 
 /** The decision reasons that still let the owner's answers change the outcome (Revision 2 section 2.8). */
@@ -299,6 +301,20 @@ function actionableQuestions(ruleset: PreparedRuleset, evidence: PolicyProductEv
   if (blocking.length > 0) return none(blocking);
   const now = unresolvedAreaQuestions(ruleset, evidence, result.assessment);
   return now.questions.length > 0 ? now : none(["unresolved_without_questions"]);
+}
+
+/**
+ * The same under a restricted list (ruleset v4): what is open now (engine.openQuestions), also while a permission is
+ * outstanding, so that the merchant hears of it once and at the end. Only a prohibition or stale rules end the questions.
+ */
+function listedQuestions(category: ApplicableQuestions["category"], questions: readonly string[], result: PolicyResult): ApplicableQuestions {
+  if (result.kind === "refused") throw refuse(result.code, null, result.problems);
+  if (result.kind !== "assessed") throw unavailable(`unexpected decision ${result.kind}`);
+  const none = (notAsked: string[]): ApplicableQuestions => ({ category, not_asked: notAsked, questions: [] });
+  if (result.decision !== "withhold") return none(["not_withheld"]);
+  const blocking = result.decision_reasons.filter((reason) => reason === "prohibited" || reason === "policy_ruleset_stale");
+  if (blocking.length > 0) return none(blocking);
+  return questions.length > 0 ? { category, not_asked: [], questions } : none([result.primary_reason]);
 }
 
 /**
@@ -336,12 +352,18 @@ async function productContext(session: OwnerSession, productId: number, channel:
     throw unavailable("the answer or authorisation records could not be read");
   }
   const at = deps.repository.now();
-  const result = decide(assessmentRequest(channel, at, ruleset, productId, evidence, rows[0], rows[1]), { registry: governance.registry, ruleset: resolved.state });
+  const request = assessmentRequest(channel, at, ruleset, productId, evidence, rows[0], rows[1]);
+  const result = decide(request, { registry: governance.registry, ruleset: resolved.state });
+  const base = { shopKey, resolved, ruleset, packageSha256: read.stored.sha256, evidence, answerRows: rows[0], at };
+  if (ruleset.restricted_list) {
+    const assessedAt = Date.parse(request.assessed_at);
+    const open = openQuestions(ruleset, { evidence, answers: answerSnapshot(ruleset, evidence, request.answers, assessedAt), authorisations: request.authorisations, assessedAt });
+    const category = result.kind === "assessed" ? result.assessment.category : "uncategorised";
+    const actionable = listedQuestions(category, open.questions, result);
+    return { ...base, applicable: { category, not_asked: [], questions: open.questions }, actionable, requirements: open.requirements };
+  }
   const applicable = applicableQuestions(ruleset, evidence, result.kind === "assessed" ? result.assessment.answers : []);
-  return {
-    shopKey, resolved, ruleset, packageSha256: read.stored.sha256, evidence, applicable,
-    actionable: actionableQuestions(ruleset, evidence, applicable, result), answerRows: rows[0], at,
-  };
+  return { ...base, applicable, actionable: actionableQuestions(ruleset, evidence, applicable, result), requirements: null };
 }
 
 /** Database refusals of the owner functions, as owner refusals. An ownership failure looks like an unknown product or shop. */
@@ -417,6 +439,10 @@ export interface OwnerQuestions {
    * prohibited, not_covered, requirement_outstanding, policy_ruleset_stale, unresolved_without_questions.
    */
   not_asked: string[];
+  /** The requirements the questions belong to, under a restricted list (v4); null before it. */
+  requirements: string[] | null;
+  /** What the owner calls the product: offered while Shopify gives it no category (v4). It decides nothing. */
+  category_name: OwnerQuestion | null;
   /** The questions to ask now: only those of the unresolved areas, and only while answers can change the decision. */
   questions: OwnerQuestion[];
   /** The current answers to questions not asked now, so the owner can still see and revoke them. */
@@ -446,13 +472,17 @@ function currentAnswers(rows: readonly AnswerRow[], ruleset: PreparedRuleset, ev
   return current;
 }
 
+/** The question for the product's name of its kind, while Shopify gives it no category. */
+const categoryNameQuestion = ({ ruleset, evidence }: Pick<ProductContext, "ruleset" | "evidence">): string | null =>
+  (evidence.category_id === null ? ruleset.restricted_list?.category_name_question ?? null : null);
+
 /** The questions the channel's active ruleset asks about one of the owner's products, with the current answers. */
 export function policyQuestions(session: OwnerSession, request: { productId: number; channel: string }, deps: PolicyOwnerDeps = defaultPolicyOwnerDeps()) {
   return run("questions", { workspaceId: session.workspaceId, productId: request.productId }, deps, async (): Promise<OwnerQuestions> => {
     const ctx = await productContext(session, request.productId, request.channel, deps);
     const displays = questionDisplays(ctx.resolved);
     const current = currentAnswers(ctx.answerRows, ctx.ruleset, ctx.evidence, ctx.at);
-    const questions = ctx.actionable.questions.map((id): OwnerQuestion => {
+    const describe = (id: string): OwnerQuestion => {
       const question = ctx.ruleset.questions.get(id);
       const display = displays.get(id);
       if (!question || !display) throw refuse("policy_ruleset_invalid", null, [`question ${id} cannot be shown`]);
@@ -467,7 +497,9 @@ export function policyQuestions(session: OwnerSession, request: { productId: num
         fact_fingerprint: factFingerprint(ctx.evidence, question.fact_keys),
         answer: current.get(id) ?? null,
       };
-    });
+    };
+    const questions = ctx.actionable.questions.map(describe);
+    const nameQuestion = categoryNameQuestion(ctx);
     return {
       product_id: request.productId,
       channel: request.channel,
@@ -475,8 +507,10 @@ export function policyQuestions(session: OwnerSession, request: { productId: num
       evidence_package_sha256: ctx.packageSha256,
       category: ctx.applicable.category,
       not_asked: [...ctx.actionable.not_asked],
+      requirements: ctx.requirements && [...ctx.requirements],
+      category_name: nameQuestion === null ? null : describe(nameQuestion),
       questions,
-      other_answers: [...current].filter(([id, answer]) => answer.status === "active" && !ctx.actionable.questions.includes(id))
+      other_answers: [...current].filter(([id, answer]) => answer.status === "active" && id !== nameQuestion && !ctx.actionable.questions.includes(id))
         .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([id, answer]) => ({ question_id: id, ...answer })),
     };
   });
@@ -533,8 +567,11 @@ export function recordPolicyAnswer(session: OwnerSession, submission: AnswerSubm
     const ctx = await productContext(session, submission.productId, submission.channel, deps);
     const question = ctx.ruleset.questions.get(submission.questionId);
     if (!question) throw refuse("policy_question_not_found");
-    if (!ctx.applicable.questions.includes(question.id)) throw refuse("policy_question_not_applicable");
-    if (!ctx.actionable.questions.includes(question.id)) throw refuse("policy_question_not_actionable");
+    // Under a restricted list, a question the last answer has settled is one that no longer matters, not a wrong one.
+    if (question.id !== categoryNameQuestion(ctx)) {
+      if (!ctx.requirements && !ctx.applicable.questions.includes(question.id)) throw refuse("policy_question_not_applicable");
+      if (!ctx.actionable.questions.includes(question.id)) throw refuse("policy_question_not_actionable");
+    }
     if (submission.questionVersion !== question.version) throw refuse("policy_question_version_invalid");
     if (!wellFormedAnswer(question, submission.answer)) throw refuse("policy_answer_invalid", "use the question's option values: one for a single choice, and 'none' alone");
     if (!truncationRuleHolds(question.fact_keys)) throw refuse("policy_ruleset_invalid", null, [`question ${question.id} depends on the description without its truncation flag and updated_at`]);

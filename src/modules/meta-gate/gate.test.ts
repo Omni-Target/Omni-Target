@@ -76,7 +76,9 @@ describe("the gate for a brief", () => {
     expect(code(await gate(new Error("down")))).toBe("policy_unavailable");
     expect(code(await gate(assessed({ constraints: [textRule()] })))).toBe("policy_constraint_unsupported");
     expect(code(await gate(assessed({ constraints: [excluded("GB")] })))).toBe("policy_target_market_excluded");
+    expect(code(await gate(assessed({ constraints: [excluded("GB")], reasons: ["audience_countries_confirmed"] })))).toBe("ok");
     expect(code(await gate(assessed({ constraints: [allowedOnly("US"), excluded("US")] })))).toBe("policy_no_permitted_country");
+    expect(code(await gate(assessed({ constraints: [allowedOnly("US"), excluded("US")], reasons: ["audience_countries_confirmed"] })))).toBe("policy_no_permitted_country");
     known = false;
     expect(code(await gate(assessed()))).toBe("product_not_found");
   });
@@ -89,6 +91,8 @@ describe("the gate for a brief", () => {
   it("with exclusions only, needs a known home market (D-1), and never guesses one it could not read", async () => {
     target = null;
     expect(code(await gate(assessed({ constraints: [excluded("NO")] })))).toBe("policy_no_permitted_country");
+    // The merchant will show the ad only where Meta allows it (ruleset v4): an unknown market is no longer a reason to refuse.
+    expect(code(await gate(assessed({ constraints: [excluded("NO")], reasons: ["audience_countries_confirmed"] })))).toBe("ok");
     expect(code(await gate(assessed({ constraints: [minAge(18)] })))).toBe("ok");
     target = new Error("down");
     expect(code(await gate(assessed()))).toBe("policy_unavailable");

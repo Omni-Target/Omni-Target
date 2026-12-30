@@ -4,11 +4,12 @@ import { storeDraftPackage } from "@/modules/briefs/evidence-package/capture";
 import type { EvidencePackage } from "@/modules/briefs/evidence-package/types";
 import { shopAssessmentContext } from "@/modules/intelligence/repository";
 import { assessProductPolicy, defaultPolicyServiceDeps, policyChannelReadiness, type ChannelReadiness, type PolicyServiceResult } from "@/modules/policy/service";
+import { targetingFor } from "@/modules/policy/engine";
 import type { FailureCode } from "@/platform/ai/failures";
 import { createLogger } from "@/platform/logger";
 import { CHECKED_META_RULES, META_WORDING_RULES_VERSION, type MetaAdRules } from "@/modules/creative/meta-wording";
 import { minimumAge, type BriefPolicyRecord, type PolicyChanges } from "./constraints";
-import { limitsSupport, textRulesOf } from "./limits";
+import { limitsSupport, textRulesOf, type PolicyConstraint } from "./limits";
 import { uncheckedRules, withheldWords } from "./outcome";
 
 /**
@@ -73,6 +74,9 @@ export interface GatePass {
   targetCountry: string | null;
 }
 
+/** The market, unless the limits rule it out: the merchant then shows the ad elsewhere, and every permitted country counts. */
+const permittedTarget = (constraints: readonly PolicyConstraint[], country: string | null) => (country && targetingFor(constraints, country.trim().toUpperCase()).excluded ? null : country);
+
 interface Target { productId: number; packageSha256: string; shopKey: number }
 
 /** A positive assessment of one stored package, with limits that can be applied in the product's target market. */
@@ -91,9 +95,9 @@ async function assessStored(input: Target, deps: GateDeps): Promise<Outcome<{ pa
   }
   if (result.ruleset_stale) return refuse("policy_ruleset_stale");
   const targetCountry = await deps.shopCountry(input.shopKey);
-  const support = limitsSupport(assessment.constraints, targetCountry);
+  const support = limitsSupport(assessment, targetCountry);
   if (!support.ok) return refuse(LIMIT_REFUSALS[support.reason], support.reason);
-  return { ok: true, pass: { policy: result, packageSha256: input.packageSha256, targetCountry } };
+  return { ok: true, pass: { policy: result, packageSha256: input.packageSha256, targetCountry: permittedTarget(assessment.constraints, targetCountry) } };
 }
 
 /** The product's synced data is no longer what the package was captured from. */
@@ -164,9 +168,9 @@ export function confirmPass(pass: GatePass, target: { productId: number; targetC
     if (result.ruleset_stale) return changed("policy_ruleset_stale");
     if (result.result.decision !== pass.policy.result.decision) return changed(`the decision is now ${result.result.decision}`);
     if (canonicalJson(result.result.assessment.constraints) !== canonicalJson(pass.policy.result.assessment.constraints)) return changed("the constraints changed");
-    const support = limitsSupport(result.result.assessment.constraints, target.targetCountry);
+    const support = limitsSupport(result.result.assessment, target.targetCountry);
     if (!support.ok) return changed(`the target market is now ${target.targetCountry ?? "unknown"}`, support.reason);
-    return { ok: true, pass: { ...pass, policy: result, targetCountry: target.targetCountry } };
+    return { ok: true, pass: { ...pass, policy: result, targetCountry: permittedTarget(result.result.assessment.constraints, target.targetCountry) } };
   });
 }
 

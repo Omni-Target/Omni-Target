@@ -6,11 +6,11 @@ const RULE = { subject: "alcohol", text: null, url: "https://transparency.meta.c
 const question = (over: Partial<MetaQuestion> = {}): MetaQuestion => ({
   question_id: "design_depiction", question_version: 1, text: "Does the design show any of these?", kind: "multi_select",
   options: [{ value: "alcohol", label: "Alcohol" }, { value: "weapons", label: "Weapons" }, { value: "none", label: "None of these" }],
-  why: [RULE], ask_when: null, note: null, current: [], fact_fingerprint: "f1", ...over,
+  why: [RULE], ask_when: null, note: null, current: [], earlier: [], fact_fingerprint: "f1", ...over,
 });
 const check = (over: Partial<MetaEligibility> = {}): MetaEligibility => ({
   outcome: "needs_answer", detail: null, title: "We need to know more about this product", message: "Message.", next: "Answer below.", rules: [], required: [], permissions: [], conditions: [], unchecked: [], pictures: [],
-  questions: [question()], answers: [], evidence_package_sha256: "e1", ...over,
+  questions: [question()], category_name: null, answers: [], evidence_package_sha256: "e1", ...over,
 });
 
 describe("the requests behind the check of Meta's rules", () => {
