@@ -5,7 +5,7 @@ import Link from "next/link";
 import { AdCard, Line, type LinePart, OpeningCard } from "@/components/briefs/ad-card";
 import { adText, assessmentOf, audienceOf, buttonsOf, conditionsOf, dayOf, domainOf, fullHref, leftOutOf, linesOf, openingText, photoOf, testOf, type Version, versionsLeft } from "@/components/briefs/brief-model";
 import { EditableLine } from "@/components/briefs/line-editor";
-import { AudienceRows, ButtonWords, ConditionList, CopyButton, EditTest, evidenceOf, Fact, Part, PhotoQuestions, Rest, TestChoice, testWords } from "@/components/briefs/parts";
+import { AudienceRows, ButtonWords, ConditionList, CopyButton, EditTest, evidenceOf, Fact, LeftOut, Part, PhotoQuestions, Rest, TestChoice, testWords } from "@/components/briefs/parts";
 import type { BriefDesk } from "@/components/briefs/use-brief";
 import { Button } from "@/components/ui/button";
 import { HelpTip } from "@/components/ui/help-tip";
@@ -104,7 +104,7 @@ export function ReviewAside({ desk, picture, opening, onOpening, drafts }: { dra
   return (
     <div className="flex flex-col">
       {version.ad.copywriterNote && <Part title="Why this approach"><p className="type-bm text-slate">{textAt(version.ad, "copywriterNote")}</p></Part>}
-      {leftOut.length > 0 && <Part title="Left out of this ad"><ul className="flex flex-col gap-2">{leftOut.slice(0, 2).map((line) => <Fact key={line} look="missing" title={line} />)}</ul>{leftOut.length > 2 && <Rest label={`Show ${leftOut.length - 2} more`}><ul className="flex flex-col gap-2 pt-1">{leftOut.slice(2).map((line) => <Fact key={line} look="missing" title={line} />)}</ul></Rest>}</Part>}
+      {leftOut.length > 0 && <Part title="Left out of this ad"><ul className="flex flex-col gap-2">{leftOut.slice(0, 2).map((line) => <LeftOut key={line} line={line} />)}</ul>{leftOut.length > 2 && <Rest label={`Show ${leftOut.length - 2} more`}><ul className="flex flex-col gap-2 pt-1">{leftOut.slice(2).map((line) => <LeftOut key={line} line={line} />)}</ul></Rest>}</Part>}
       <Part title="Your test" tip="test"><TestChoice desk={desk} test={testOf(version)} /></Part>
       {used.length > 0 && <Part title="Where this ad comes from"><p className="type-bm text-slate">{used.length === 1 ? "One thing in it rests" : `${used.length} things in it rest`} on what your shop says.</p><ul>{used.slice(0, 3).map((one) => <Fact key={one.claim} look="used" title={one.claim}>{one.source_label}</Fact>)}</ul>{used.length > 3 && <Rest label={`Show ${used.length - 3} more`}><ul>{used.slice(3).map((one) => <Fact key={one.claim} look="used" title={one.claim}>{one.source_label}</Fact>)}</ul></Rest>}</Part>}
       {version.confirmed && conditions}

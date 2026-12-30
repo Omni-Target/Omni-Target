@@ -107,7 +107,7 @@ function Tools({ question, whole }: { question: ReturnType<typeof useQuestion>; 
   return (
     <div data-tour="find" className="flex flex-col gap-3">
       <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-4">
-        <label className="flex h-12 w-full items-center gap-2.5 rounded-full border border-line px-4 focus-within:border-steel focus-within:shadow-focus md:max-w-[21.25rem] @wide/page:max-w-[30rem]">
+        <label className="flex h-12 w-full items-center gap-2.5 rounded-full border border-line px-4 focus-within:border-focus focus-within:shadow-focus md:max-w-[21.25rem] @wide/page:max-w-[30rem]">
           <Icon name="search" size={18} />
           <input type="search" aria-label="Search products" placeholder="Search by name or category" value={question.typed} onChange={(event) => question.setTyped(event.target.value)}
             className="min-w-0 flex-1 self-stretch bg-transparent type-bl outline-none placeholder:text-steel [&::-webkit-search-cancel-button]:hidden" />

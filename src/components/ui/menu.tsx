@@ -79,7 +79,7 @@ export interface DropdownMenuItemProps {
 
 export function DropdownMenuItem({ icon, destructive, onSelect, href, className, children }: DropdownMenuItemProps) {
   const { close } = React.useContext(MenuContext);
-  const look = cn("flex h-11 w-full items-center gap-3 rounded-md px-3 text-left type-ll transition-colors hover:bg-fog focus-visible:bg-fog [&_svg]:shrink-0", destructive ? "text-stop" : "text-ink [&_svg]:text-slate", className);
+  const look = cn("flex h-11 w-full items-center gap-3 rounded-md px-3 text-left type-ll transition-colors hover:bg-fog focus-visible:bg-fog focus-visible:outline-1 focus-visible:-outline-offset-1 [&_svg]:shrink-0", destructive ? "text-stop" : "text-ink [&_svg]:text-slate", className);
   if (href) return <Link href={href} role="menuitem" tabIndex={-1} onClick={() => close()} className={look}>{icon}{children}</Link>;
   return <button type="button" role="menuitem" tabIndex={-1} onClick={() => { close(); onSelect?.(); }} className={look}>{icon}{children}</button>;
 }
@@ -89,7 +89,7 @@ export function DropdownMenuChoice({ checked, onSelect, children }: { checked: b
   const { close } = React.useContext(MenuContext);
   return (
     <button type="button" role="menuitemradio" aria-checked={checked} tabIndex={-1} onClick={() => { close(); if (!checked) onSelect(); }}
-      className={cn("flex h-11 w-full items-center gap-3 rounded-md px-3 text-left type-ll whitespace-nowrap text-ink transition-colors hover:bg-fog focus-visible:bg-fog", checked && "bg-mist")}>
+      className={cn("flex h-11 w-full items-center gap-3 rounded-md px-3 text-left type-ll whitespace-nowrap text-ink transition-colors hover:bg-fog focus-visible:bg-fog focus-visible:outline-1 focus-visible:-outline-offset-1", checked && "bg-mist")}>
       <span className="flex-1">{children}</span><span className="flex size-5 items-center justify-center">{checked && <Icon name="check" size={18} />}</span>
     </button>
   );

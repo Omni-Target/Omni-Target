@@ -76,7 +76,7 @@ function Balance({ balance: { credits, isUnlimited, unlimitedUntil, isLoading, i
   );
   const until = unlimitedUntil?.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
   const [title, text] = isUnlimited ? ["Unlimited briefs", `You can write as many as you like${until ? ` until ${until}` : ""}.${credits > 0 ? ` Your ${credits} ${credits === 1 ? "credit stays" : "credits stay"} on your account.` : ""}`]
-    : credits <= 0 ? ["No credits left", "Add some below, and you can write your next brief. The ones you’ve saved stay yours to read, copy and download."]
+    : credits <= 0 ? ["No credits left", "Add some below. Your saved briefs stay yours."]
       : [`${credits.toLocaleString("en")} ${credits === 1 ? "credit" : "credits"}`, `That’s enough for ${credits === 1 ? "one brief, and you get three more versions of it for free" : `${credits.toLocaleString("en")} briefs, and you get three more versions of each for free`}.`];
   return (
     <Pane tone="ink" data-tour="balance" className="gap-6 md:px-[1.875rem] md:py-7 lg:flex-row lg:items-center lg:justify-between @wide/page:px-11 @wide/page:py-10">

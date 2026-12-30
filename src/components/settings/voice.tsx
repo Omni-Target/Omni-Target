@@ -42,7 +42,7 @@ export function VoicePart({ initial }: { initial: BrandVoice }) {
   };
   return (
     <div className="flex flex-col gap-7">
-      <PartTitle title="Brand voice" lead="We’ll start every new brief with this voice. You can still pick another one for a single ad." />
+      <PartTitle title="Brand voice" lead="Every new brief starts with this voice." />
       <div className="grid gap-8 @4xl/page:grid-cols-[minmax(0,1fr)_21.25rem] @4xl/page:items-start @4xl/page:gap-9 @wide/page:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @wide/page:gap-12">
         <form noValidate className="flex min-w-0 flex-col gap-5" onSubmit={(event) => { event.preventDefault(); void save(); }}>
           <div className="flex flex-col gap-1.5"><label htmlFor={`${id}-tone`} className="type-tm">Default tone</label>

@@ -55,24 +55,24 @@ export function MetaRules({ one, shop: whole }: { one: boolean; shop: boolean })
 const Back = () => <Link href={HOME} className="-my-2 inline-flex min-h-11 items-center gap-2 self-start type-tm text-slate underline decoration-1 underline-offset-[3px] hover:text-ink"><Icon name="arrow-left" size={18} />Meta rules</Link>;
 
 const COMMON: Array<[GlyphName, string, string]> = [
-  ["gate/open", "No rule found", "None of the rules we check stops the product."],
-  ["gate/conditions", "Conditions to keep", "You can advertise it if the ad keeps to a few conditions."],
-  ["gate/question", "One question first", "The listing leaves something open, so we ask you."],
-  ["gate/closed", "Not allowed", "One of Meta’s rules bans it from ads."],
-  ["gate/unavailable", "Can’t check now", "Something is missing, or the check didn’t finish."],
+  ["gate/open", "No rule found", "No rule we check stops it."],
+  ["gate/conditions", "Conditions to keep", "The ad has to keep to them."],
+  ["gate/question", "One question first", "Only you can answer it."],
+  ["gate/closed", "Not allowed", "A rule bans it from ads."],
+  ["gate/unavailable", "Can’t check now", "Something is missing."],
 ];
 
 function Overview({ snapshot, arriving, one, whole, checked, onShop }: { snapshot: Snapshot; arriving: boolean; one: boolean; whole: boolean; checked: number; onShop: () => void }) {
   usePageTour("meta", snapshot.products.length > 0);
   return (
     <>
-      <PageHead title="What do Meta’s rules say?" lead={one && whole ? "Check one product, or ask us which ones in your shop are worth advertising." : one ? "Pick a product and we’ll check it for you." : "Ask us which products in your shop are worth advertising."} />
+      <PageHead title="What do Meta’s rules say?" lead={one && whole ? "Check one product, or find the ones worth advertising." : one ? "Pick a product and we’ll check it for you." : "Ask us which products in your shop are worth advertising."} />
       <div className="flex flex-col gap-5 @4xl/page:flex-row @4xl/page:items-stretch @4xl/page:gap-6">
         {one && <PickOne snapshot={snapshot} />}
         {whole && <WholeShop snapshot={snapshot} arriving={arriving} checked={checked} onStart={onShop} alone={!one} />}
       </div>
       <section data-tour="outcomes" className="flex flex-col gap-4 pt-2">
-        <PartHead title="Common Meta outcomes" lead="Here’s what we might tell you about a product." />
+        <PartHead title="Common Meta outcomes" />
         <ul className="grid border-t border-hair @4xl/page:grid-cols-5">
           {COMMON.map(([glyph, title, text], i) => (
             <li key={glyph} className={cn("flex items-center gap-4 border-hair py-3.5 max-@4xl/page:border-b @4xl/page:flex-col @4xl/page:items-start @4xl/page:gap-2.5 @4xl/page:py-6 @4xl/page:pr-4", i > 0 && "@4xl/page:border-l @4xl/page:pl-5")}>
@@ -80,7 +80,7 @@ function Overview({ snapshot, arriving, one, whole, checked, onShop }: { snapsho
             </li>
           ))}
         </ul>
-        <p className="type-bm text-slate">We check the rules, not your finished ad. Meta reviews every ad itself and could still turn it down.</p>
+        <p className="type-bm text-slate">Meta reviews every ad itself and could still turn it down.</p>
       </section>
     </>
   );
@@ -99,10 +99,10 @@ function PickOne({ snapshot }: { snapshot: Snapshot }) {
     <Pane data-tour="one" className="flex-1 gap-5 @wide/page:gap-7 @wide/page:p-10">
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-1"><h2 className="type-section">Can I advertise this product?</h2><HelpTip term="meta" /></div>
-        <p className="type-bl text-slate">We’ll compare it with the Meta rules we know. It takes a few seconds and doesn’t use a credit.</p>
+        <p className="type-bl text-slate">It takes a few seconds and it’s free.</p>
       </div>
       <form className="flex flex-1 flex-col gap-5 @wide/page:gap-7" onSubmit={(event) => { event.preventDefault(); start(); }}>
-        <label className="flex h-12 items-center gap-2.5 rounded-full border border-line bg-white px-4 focus-within:border-steel focus-within:shadow-focus">
+        <label className="flex h-12 items-center gap-2.5 rounded-full border border-line bg-white px-4 focus-within:border-focus focus-within:shadow-focus">
           <Icon name="search" size={18} /><span className="sr-only">Search your products</span>
           <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={`Search ${total === 1 ? "your product" : `${total.toLocaleString("en")} products`}`} className="min-w-0 flex-1 self-stretch bg-transparent type-bl outline-none placeholder:text-slate [&::-webkit-search-cancel-button]:hidden" />
         </label>
@@ -138,7 +138,7 @@ function WholeShop({ snapshot, arriving, checked, onStart, alone }: { snapshot: 
   return (
     <section data-tour="shop" className={cn("flex min-w-0 flex-col justify-between gap-6 rounded-3xl bg-lagoon-600 p-5 text-white md:p-7 @wide/page:p-10", alone ? "flex-1" : "@4xl/page:w-[24.5rem] @wide/page:w-[31rem]")}>
       <div className="flex flex-col gap-4.5">
-        <div className="flex flex-col gap-1.5"><div className="flex items-end gap-1"><h2 className="type-section">Which products <br />should I advertise?</h2><HelpTip term="queue" on="dark" /></div><p className="type-bl">We’ll take the products that bring in new customers and ask three things about each one.</p></div>
+        <div className="flex flex-col gap-1.5"><div className="flex items-end gap-1"><h2 className="type-section">Which products <br />should I advertise?</h2><HelpTip term="queue" on="dark" /></div><p className="type-bl">We check the ones that bring in new customers.</p></div>
         <ul className="flex flex-col">{THREE.map(([icon, text], i) => <li key={icon} className={cn("flex min-h-12.5 items-center gap-3.5 border-white/30 @wide/page:min-h-16", i > 0 && "border-t")}><Icon name={icon} size={22} /><span className="type-tl">{text}</span></li>)}</ul>
       </div>
       {why ? <p className="rounded-2xl bg-lagoon-800 px-4 py-3.5 type-bm">{why}</p>
@@ -153,7 +153,7 @@ function OneProduct({ id, snapshot }: { id: string; snapshot: Snapshot }) {
   // A new outcome takes the place of the old one: the reader starts at its heading.
   React.useEffect(() => { if (data) heading.current?.focus({ preventScroll: true }); }, [data]);
   const missing = check.failed instanceof MetaCheckError && check.failed.code === "product_not_found";
-  if (missing) return <><Back /><Stopped icon="package" title="We couldn’t find this product" text="It may be new, or no longer in your shop. New products show up the next time we refresh."><Refresh big variant="primary">Refresh from Shopify</Refresh><Button size="lg" variant="secondary" asChild><Link href={HOME}>Choose another product</Link></Button></Stopped></>;
+  if (missing) return <><Back /><Stopped icon="package" title="We couldn’t find this product" text="It may be new, or no longer in your shop."><Refresh big variant="primary">Refresh from Shopify</Refresh><Button size="lg" variant="secondary" asChild><Link href={HOME}>Choose another product</Link></Button></Stopped></>;
   if (data === null) return <><Back /><Stopped icon="gate" title="The Meta check is switched off here" text="We don’t write an ad for a product we haven’t checked, so briefs have to wait until it’s back on."><Button size="lg" asChild><Link href={productHref(id)}>Back to the product</Link></Button></Stopped></>;
 
   const steps: Step[] = data ? stepsOf(data) : ["again", "product"];
@@ -180,7 +180,7 @@ function OneProduct({ id, snapshot }: { id: string; snapshot: Snapshot }) {
         <div aria-busy={check.busy} className="flex min-w-0 flex-1 flex-col gap-5.5 @4xl/page:justify-center @4xl/page:py-2">
           {check.checking ? (
             <div role="status" className="flex flex-col gap-5">
-              <div className="flex flex-col gap-2.5"><h1 className={title}>Checking Meta’s rules</h1><p className="max-w-[36rem] type-bl text-slate">We’re comparing the product, its category and its words with the Meta rules we know. It takes a few seconds and doesn’t use a credit.</p></div>
+              <div className="flex flex-col gap-2.5"><h1 className={title}>Checking Meta’s rules</h1><p className="max-w-[36rem] type-bl text-slate">This takes a few seconds and it’s free.</p></div>
               <p className="flex items-center gap-3 type-tl"><Icon name="refresh" size={22} className="animate-spin text-slate motion-reduce:animate-none" />Waiting for the answer</p>
             </div>
           ) : <>

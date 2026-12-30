@@ -107,7 +107,7 @@ export function ShopLanes({ check, snapshot }: { check: ReturnType<typeof useSho
   );
 
   const title = !done ? `Checking your first ${five(waiting.length)}` : `We recommend ${yes === 0 ? "none" : yes} of ${found?.next ? `the first ${done}` : done}`;
-  const lead = !done ? "We’re looking at money, your shop and Meta’s rules for each product. You’ll get all the answers together."
+  const lead = !done ? "You’ll get all the answers together."
     : found?.next ? <><span className="@5xl/page:hidden">The three marks stand for money, your shop and Meta’s rules.</span><span className="hidden @5xl/page:inline">Each line ends where a product stopped.</span></> : "These are all the products we can judge today. We’ll be able to judge more as orders come in.";
   return (
     <>
@@ -125,7 +125,7 @@ export function ShopLanes({ check, snapshot }: { check: ReturnType<typeof useSho
       {!checking && stopped === "changed" && <Notice icon="refresh" title="Your shop has newer numbers now" action={<Button onClick={() => ask(true)}>Start again</Button>}>The order of your products may have changed, so we’d have to begin with the first one again.</Notice>}
       {!checking && (stopped === "unavailable" || stopped === "off") && <Notice tone="caution" title="We couldn’t check the next products" action={<Button variant="secondary" onClick={() => ask()}>Try again</Button>}>The problem is on our side. What you’ve checked so far is still here.</Notice>}
       {!checking && !stopped && found?.next && <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4"><Button size="lg" onClick={() => ask()}>Check the next {left === 1 ? "one" : left}</Button><p className="type-bm text-slate">You can check 10 times an hour.</p></div>}
-      <p className="max-w-[45rem] type-bm text-slate">We recommend a product when it passes all three. That isn’t Meta’s approval, and you can still write a brief for the others.</p>
+      <p className="max-w-[45rem] type-bm text-slate">A recommendation isn’t Meta’s approval.</p>
     </>
   );
 }

@@ -15,7 +15,7 @@ export function CostsPart({ initial }: { initial: StoredInputs }) {
   usePageTour("settings", true);
   return (
     <div className="flex flex-col gap-7">
-      <PartTitle title="What an order costs you" lead="If you don’t know something, leave it empty. We’ll say “not known” instead of guessing." />
+      <PartTitle title="What an order costs you" lead="Leave empty what you don’t know." />
       <div className="flex flex-col gap-7 @wide/page:grid @wide/page:grid-cols-[minmax(0,1fr)_minmax(24rem,34rem)] @wide/page:items-start @wide/page:gap-12">
         <Example amounts={amounts} />
         <form noValidate className="flex min-w-0 flex-col gap-8" onSubmit={(event) => { event.preventDefault(); void amounts.save(); }}>
@@ -27,7 +27,7 @@ export function CostsPart({ initial }: { initial: StoredInputs }) {
               </div>
             </fieldset>
           ))}
-          <SaveBar amounts={amounts} label="Save costs" what="costs" note="You’ll find the cost of the product itself in Shopify, next to its price." />
+          <SaveBar amounts={amounts} label="Save costs" what="costs" note="The product’s own cost is in Shopify, next to its price." />
         </form>
       </div>
     </div>
@@ -46,7 +46,7 @@ function Example({ amounts }: { amounts: Amounts }) {
         <SaleBar sale={sale} />
         <p className="type-bs text-slate">{sale.kept === null ? "You’ll keep less than this, because some costs are still empty." : "Once a product has orders, its own page goes by those."}</p>
       </> : state === "wait" ? <><Bone className="h-6 w-64 max-w-full bg-lagoon-100" /><Bone className="h-15 w-full rounded-xl bg-lagoon-100" /></>
-        : <><h3 className="type-tl">What a sale leaves you</h3><div className="h-13 rounded-xl border border-dashed border-line" aria-hidden="true" /><p className="type-bm max-w-[36rem]">When one of your products has a price and a cost in Shopify, you’ll see here where the money of a sale goes.</p></>}
+        : <><h3 className="type-tl">What a sale leaves you</h3><div className="h-13 rounded-xl border border-dashed border-line" aria-hidden="true" /><p className="type-bm max-w-[36rem]">You’ll see it here once a product has a price and a cost in Shopify.</p></>}
     </Pane>
   );
 }

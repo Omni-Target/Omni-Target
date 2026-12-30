@@ -14,7 +14,6 @@ import type { CurrentAnswer, OwnerQuestions } from "@/modules/policy/owner";
 
 const NOT_APPROVAL = "This is not Meta's approval: Meta reviews every ad itself.";
 const NOT_PROHIBITED = "This doesn't mean that Meta bans the product.";
-const NOTHING_USED = "Nothing was written and no credit was used.";
 
 /** The subject of each area of the ruleset, in ordinary words. */
 export const AREA_SUBJECTS: Readonly<Record<string, string>> = Object.freeze({
@@ -230,11 +229,11 @@ export function channelOutcome(kind: Extract<MetaOutcome, "rules_expired" | "una
   return kind === "rules_expired"
     ? tell({
       outcome: "rules_expired", title: "We need to review Meta's rules first",
-      message: `Our last review of Meta's rules is out of date, so we can't check any product until we finish a new one. This is on our side. ${NOTHING_USED}`,
+      message: `Our last review of Meta's rules is out of date, so we can't check any product until we finish a new one. This is on our side.`,
       next: "There is nothing for you to fix. Please try again later.",
     })
     : tell({
-      outcome: "unavailable", title: "We can't check Meta's rules right now", message: `The check didn't finish. This is on our side. ${NOTHING_USED}`,
+      outcome: "unavailable", title: "We can't check Meta's rules right now", message: `The check didn't finish. This is on our side.`,
       next: "Please try again in a few minutes.",
     });
 }
@@ -254,11 +253,11 @@ function unclear(product: AssessedProduct, words: RulesetWords, base: Partial<Me
   const open = unresolvedAreas(areas);
   if (reasons.includes("bundle_contents_unverifiable")) {
     return tell({ ...base, outcome: "unclear", title: "We can't check this bundle",
-      message: `Meta's rules apply to everything in a bundle, and we can't see what is inside this one. ${NOTHING_USED}`, next: "Choose one of the products inside it and write a brief for that." });
+      message: `Meta's rules apply to everything in a bundle, and we can't see what is inside this one.`, next: "Choose one of the products inside it and write a brief for that." });
   }
   if (reasons.includes("combined_listing_composition_unverifiable")) {
     return tell({ ...base, outcome: "unclear", title: "We can't check this combined listing",
-      message: `This listing groups several products, and Meta's rules apply to each one. ${NOTHING_USED}`, next: "Choose one of the products in it and write a brief for that." });
+      message: `This listing groups several products, and Meta's rules apply to each one.`, next: "Choose one of the products in it and write a brief for that." });
   }
   const subjects = list(open.map(([area]) => subjectOf(area)));
   const rules = ruleLinks(words, open.flatMap(([, area]) => area.rules), "unresolved");
@@ -268,13 +267,13 @@ function unclear(product: AssessedProduct, words: RulesetWords, base: Partial<Me
     const says = `The listing says ${list(found.map((word) => `“${word}”`))}, which points to Meta's rules on ${subjects}`;
     return answered
       ? tell({ ...base, outcome: "unclear", detail: "word_in_listing", rules: shown, title: "Your answer and the listing don't match",
-        message: `${says}, but your answer says otherwise. ${NOT_PROHIBITED} ${NOTHING_USED}`,
+        message: `${says}, but your answer says otherwise. ${NOT_PROHIBITED}`,
         next: "If the listing is misleading, change it in Shopify and check again. If your answer was wrong, correct it below." })
-      : tell({ ...base, outcome: "unclear", detail: "word_in_listing", rules: shown, title: "A word in the listing needs a look", message: `${says}. ${NOT_PROHIBITED} ${NOTHING_USED}`,
+      : tell({ ...base, outcome: "unclear", detail: "word_in_listing", rules: shown, title: "A word in the listing needs a look", message: `${says}. ${NOT_PROHIBITED}`,
         next: "If the word is misleading, change the listing in Shopify and check again. If it is right, we can't write a Meta brief for this product." });
   }
   return tell({ ...base, outcome: "unclear", rules: shown, title: "Meta's rule isn't clear for this product",
-    message: `Meta has rules on ${subjects}, but they don't say whether they cover a product like this one, so we can't write a Meta brief for it. ${NOT_PROHIBITED} ${NOTHING_USED}`,
+    message: `Meta has rules on ${subjects}, but they don't say whether they cover a product like this one, so we can't write a Meta brief for it. ${NOT_PROHIBITED}`,
     next: answered ? "If one of your answers below was wrong, correct it. Otherwise, choose another product." : "There is no question that would settle this. Choose another product." });
 }
 
@@ -302,22 +301,22 @@ export function assessedOutcome(product: AssessedProduct, words: RulesetWords, q
   }
   if (primary_reason === "prohibited") {
     return tell({ ...base, rules: ruleLinks(words, applied, "prohibited"), outcome: "prohibited", title: "Meta doesn't allow ads for this product",
-      message: `This product falls under a Meta rule that bans it from ads. ${NOTHING_USED}`,
+      message: `This product falls under a Meta rule that bans it from ads.`,
       next: answers.length > 0 ? "Choose another product. If one of your answers below was wrong, withdraw it and answer again." : "Choose another product. If the product's category in Shopify is wrong, correct it and check again." });
   }
   if (primary_reason === "not_covered") {
     if (assessment.category === "uncategorised") {
       return tell({ ...base, outcome: "missing_category", title: "This product has no category in Shopify",
-        message: `Meta's rules depend on the kind of product, and Shopify doesn't say what kind this is. ${NOTHING_USED}`, next: "Set this product's category in Shopify, come back here and check again." });
+        message: `Meta's rules depend on the kind of product, and Shopify doesn't say what kind this is.`, next: "Set this product's category in Shopify, come back here and check again." });
     }
     return tell({ ...base, outcome: "category_not_covered", title: "We haven't checked this category against Meta's rules",
-      message: `We can't say yet whether Meta allows ads for products in this category. ${NOT_PROHIBITED} ${NOTHING_USED}`,
+      message: `We can't say yet whether Meta allows ads for products in this category. ${NOT_PROHIBITED}`,
       next: "If the category is wrong, correct it in Shopify and check again. Otherwise, choose another product." });
   }
   if (primary_reason === "requirement_outstanding") {
     return tell({ ...base, rules: ruleLinks(words, assessment.requirements.map((r) => r.rule), "restricted"),
       required: [...new Set(assessment.requirements.map(requirementText))], permissions: permissionsOf(assessment.requirements), outcome: "needs_permission", title: "Meta asks for more before this product can be advertised",
-      message: `Meta allows ads for this kind of product only with what is listed below. We can't confirm it yet, so we can't write this brief. ${NOT_PROHIBITED} ${NOTHING_USED}`,
+      message: `Meta allows ads for this kind of product only with what is listed below. We can't confirm it yet, so we can't write this brief. ${NOT_PROHIBITED}`,
       next: "Read Meta's rule to see how to apply. For now, choose another product." });
   }
   const asked = questions ? questionsOf(words, questions, unresolvedAreas(assessment.areas).map(([area]) => area)) : [];
@@ -327,8 +326,8 @@ export function assessedOutcome(product: AssessedProduct, words: RulesetWords, q
   const waiting = asked.some((q) => open.includes(q.question_id) && (!q.ask_when || (chosen[q.ask_when.question_id] ?? []).some((v) => q.ask_when!.values.includes(v))));
   if (!waiting) return unclear(product, words, { ...base, questions: asked }, answers.length > 0);
   return tell({ ...base, questions: asked, outcome: "needs_answer", title: "We need to know more about this product",
-    message: `Meta has rules that may cover this product, and the listing doesn't say. Your answer decides whether we can write the brief. ${NOTHING_USED}`,
-    next: "Answer below, and we'll check again straight away." });
+    message: `Meta may have a rule for this product. Your answer decides whether we can write the brief.`,
+    next: "Answer below." });
 }
 
 /** Why the gate held a product back, in one sentence: what a request that skipped the check is told (gate.ts). The check itself says more. */
@@ -337,7 +336,7 @@ export function withheldWords(primaryReason: string, category: PolicyAssessment[
     : primaryReason === "requirement_outstanding" ? "Meta asks for a permission or a certificate before this product can be advertised."
       : primaryReason === "not_covered" ? (category === "uncategorised" ? "This product has no category in Shopify, so we can't check it against Meta's rules. Set its category and try again." : "We haven't compared this product's category with Meta's rules yet.")
         : "We need to know more about this product before we can check it against Meta's rules.";
-  return `${why} ${NOTHING_USED}`;
+  return `${why} Nothing was written. No credit was charged.`;
 }
 
 function marketOutcome(reason: string, constraints: readonly PolicyConstraint[], targetCountry: string | null, base: Partial<MetaEligibility>): MetaEligibility {
@@ -347,12 +346,12 @@ function marketOutcome(reason: string, constraints: readonly PolicyConstraint[],
     const excluding = constraints.find((c) => c.constraint.type === "excluded_countries" && countriesOf(c)?.includes(target));
     const note = excluding?.constraint.reason === "subnational_rules_not_representable" ? "Meta's rules there differ from state to state, and we can only target whole countries." : null;
     return tell({ ...base, conditions: conditionLines(constraints), outcome: "market_not_allowed", title: `We can't write this brief for ${placeName(target)}`,
-      message: `${note ?? `Meta doesn't allow ads for this product in ${placeName(target)}, your store's country.`} ${NOTHING_USED}`, next: "Choose another product." });
+      message: `${note ?? `Meta doesn't allow ads for this product in ${placeName(target)}, your store's country.`}`, next: "Choose another product." });
   }
   if (reason === "permitted_geography_unknown") {
     return tell({ ...base, conditions: conditionLines(constraints), outcome: "market_not_allowed", detail: "country_unknown", title: "We don't know your store's country",
-      message: `Meta doesn't allow ads for this product in some countries, and we couldn't read which one your store is in. ${NOTHING_USED}`, next: "Check your store's address in Shopify, then check again." });
+      message: `Meta doesn't allow ads for this product in some countries, and we couldn't read which one your store is in.`, next: "Check your store's address in Shopify, then check again." });
   }
   return tell({ ...base, outcome: "market_not_allowed", detail: "conditions_unsupported", title: "We can't keep to Meta's conditions for this product",
-    message: `Meta allows this product only with conditions that we can't apply yet. ${NOT_PROHIBITED} ${NOTHING_USED}`, next: "Choose another product." });
+    message: `Meta allows this product only with conditions that we can't apply yet. ${NOT_PROHIBITED}`, next: "Choose another product." });
 }

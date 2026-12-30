@@ -41,19 +41,19 @@ export function ProductsFigure({ products }: { products: HomeModel["products"] }
   const { total, looked, inStock, soldOut } = products, n = (value: number) => value.toLocaleString("en");
   if (inStock === null || soldOut === null) return <Figure name="Active products" value={n(total)} drawing={<NotKnown label="How many are in stock is not known" />} note="We don’t know how many of them are in stock." />;
   // A very large shop: the closest look was at some of the products, and the figure says of which.
-  if (total > looked) return <Figure name="Active products" value={n(total)} drawing={<PartBar part={inStock} whole={looked} label={`${n(inStock)} of ${n(looked)} products are in stock`} />} note={`We looked closely at ${n(looked)} of them. ${n(inStock)} are in stock and ${n(soldOut)} are sold out.`} />;
+  if (total > looked) return <Figure name="Active products" value={n(total)} drawing={<PartBar part={inStock} whole={looked} label={`${n(inStock)} of ${n(looked)} products are in stock`} />} note={`Of the ${n(looked)} we compared, ${n(inStock)} are in stock.`} />;
   return <Figure name="Active products" value={n(inStock)} drawing={<PartBar part={inStock} whole={total} label={`${n(inStock)} of ${n(total)} products are in stock`} />}
-    note={soldOut ? `That’s out of ${n(total)} in your shop. The other ${soldOut === 1 ? "one is" : `${n(soldOut)} are`} sold out.` : total === 1 ? "It’s in stock." : `All ${n(total)} products in your shop are in stock.`} />;
+    note={soldOut ? `${n(soldOut)} more ${soldOut === 1 ? "is" : "are"} sold out.` : total === 1 ? "It’s in stock." : `All ${n(total)} products in your shop are in stock.`} />;
 }
 
 export function AverageFigure({ model, currency }: { model: HomeModel; currency: string }) {
   const { average, orders, parts } = model;
   if (!average) return <Figure name="Average order" tip="average" value={parts.orders && orders === 0 ? "No orders yet" : "Not known yet"} drawing={<NotKnown label="The average order is not known" />} note={parts.orders ? "We’ll show this once you’ve had an order." : "We can work this out once your orders are in."} />;
   const counted = average.orders30;
-  if (average.few) return <Figure name="Average order" tip="average" tag={few} value={money(average.value, currency)} drawing={<NotKnown label="Too few orders to compare with your prices" />} note={counted ? `This is based on ${counted} ${counted === 1 ? "order" : "orders"} in the last 30 days, so one big order could change it a lot.` : "You had no orders in the last 30 days, so this is from the most recent ones we can read. One big order could change it a lot."} />;
+  if (average.few) return <Figure name="Average order" tip="average" tag={few} value={money(average.value, currency)} drawing={<NotKnown label="Too few orders to compare with your prices" />} note={counted ? `From only ${counted} ${counted === 1 ? "order" : "orders"} in the last 30 days, so it can still change a lot.` : "From your latest orders, because there were none in the last 30 days."} />;
   const line = average.prices.length > 1;
   return <Figure name="Average order" tip="average" value={money(average.value, currency)} drawing={line ? <PriceLine prices={average.prices} average={average.value} currency={currency} /> : undefined}
-    note={`That’s from ${counted.toLocaleString("en")} orders in the last 30 days.${line ? " Each line is one of your prices." : ""}`} />;
+    note={`From ${counted.toLocaleString("en")} orders in the last 30 days.`} />;
 }
 
 export function ReturningFigure({ model, why }: { model: HomeModel; why?: string }) {

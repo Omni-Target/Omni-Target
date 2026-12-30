@@ -13,7 +13,7 @@ import type { CurrentAnswer, OwnerQuestions } from "@/modules/policy/owner";
 import { loadRuleset, rulesetContentSha256 } from "@/modules/policy/ruleset";
 import { prepareTaxonomy } from "@/modules/policy/taxonomy";
 import { MERCHANT_CHECKED_RULES } from "./limits";
-import { AREA_SUBJECTS, assessedOutcome, channelOutcome, CODE_CHECKED_RULES, conditionLines, PICTURE_RULES, rulesetWords } from "./outcome";
+import { AREA_SUBJECTS, assessedOutcome, channelOutcome, CODE_CHECKED_RULES, conditionLines, PICTURE_RULES, rulesetWords, withheldWords } from "./outcome";
 
 /**
  * Every labelled case of the active ruleset's reference corpus, through the real decision procedure and into the
@@ -78,12 +78,11 @@ describe("every outcome of the active rules, in the merchant's words (OA-5)", ()
     }
   });
 
-  it("gives every held product an honest next step, and says that nothing was charged", () => {
+  it("gives every held product an honest next step", () => {
     const held = [...cases.map((c) => c.eligibility), channelOutcome("rules_expired"), channelOutcome("unavailable")].filter((e) => !outcomeAllowsBrief(e.outcome));
     expect(held.length).toBeGreaterThan(400);
     for (const e of held) {
       expect(e.title.length * e.message.length * (e.next?.length ?? 0), e.outcome).toBeGreaterThan(0);
-      expect(e.message).toContain("Nothing was written and no credit was used.");
     }
     // Every outcome is reached: the corpus has no product without a category, so one is added.
     const reached = new Set([...held, ...cases.map((c) => c.eligibility), told({ title: "Plain tee", category_id: null }).eligibility].map((e) => e.outcome));
@@ -124,6 +123,13 @@ describe("every outcome of the active rules, in the merchant's words (OA-5)", ()
       }
     }
     for (const { id, eligibility } of ended("needs_permission")) expect(eligibility.required.length, id).toBeGreaterThan(0);
+  });
+  it("names each permission the merchant can hold with what noting it down needs, once", () => {
+    const named = ended("needs_permission").flatMap(({ eligibility }) => eligibility.permissions);
+    expect(named.length).toBeGreaterThan(0);
+    for (const one of named) expect(one).toMatchObject({ requirement_type: expect.stringMatching(/^[a-z_]+$/), holder_type: expect.stringMatching(/^[a-z_]+$/), issuers: expect.arrayContaining([expect.any(String)]), noted: "no" });
+    for (const { eligibility } of ended("needs_permission")) expect(new Set(eligibility.permissions.map((one) => `${one.requirement_type}|${one.holder_type}`)).size).toBe(eligibility.permissions.length);
+    for (const { eligibility } of cases) if (eligibility.outcome !== "needs_permission") expect(eligibility.permissions).toEqual([]);
   });
 });
 
@@ -198,4 +204,11 @@ describe("the outcomes the owner named", () => {
     expect(conditionLines([at({ type: "allowed_countries_only", countries: ["US", "CA", "GB"] }), at({ type: "excluded_countries", countries: ["CA"] })]))
       .toEqual(["Show the ad only in the United Kingdom and the United States."]);
   });
+});
+
+it("tells a request that skipped the check why the product was held back, and that nothing was charged", () => {
+  expect(withheldWords("not_covered", "uncategorised")).toBe("This product has no category in Shopify, so we can't check it against Meta's rules. Set its category and try again. Nothing was written. No credit was charged.");
+  const said = [["prohibited", "in_snapshot"], ["not_covered", "not_in_snapshot"], ["requirement_outstanding", "in_snapshot"], ["unresolved", "in_snapshot"]].map(([reason, category]) => withheldWords(reason, category as "in_snapshot"));
+  expect(new Set(said).size).toBe(4);
+  for (const words of said) expect(words).toMatch(/Nothing was written\. No credit was charged\.$/);
 });

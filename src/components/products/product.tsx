@@ -43,7 +43,7 @@ export function Product({ id, meta }: { id: string; meta: boolean }) {
       {ready && product ? <Answers product={product} snapshot={shop.snapshot!} orders={shop.state === "arriving" ? "coming" : shop.state === "partial" ? "unknown" : "known"} meta={meta} />
         : ready && looking ? <ProductLoading />
           : ready && failed ? <Stopped icon="refresh" title="We couldn’t get this product just now" text="The problem is on our side. Your shop is fine."><Button size="lg" onClick={again}><Icon name="refresh" size={20} />Try again</Button></Stopped>
-        : ready ? <Stopped icon="package" title="We couldn’t find this product" text="It may be new, or no longer in your shop. New products show up the next time we refresh."><Refresh big variant="primary">Refresh from Shopify</Refresh><Button size="lg" variant="secondary" asChild><Link href="/products">See all products</Link></Button></Stopped>
+        : ready ? <Stopped icon="package" title="We couldn’t find this product" text="It may be new, or no longer in your shop."><Refresh big variant="primary">Refresh from Shopify</Refresh><Button size="lg" variant="secondary" asChild><Link href="/products">See all products</Link></Button></Stopped>
           : shop.state === "wait" ? <ProductLoading /> : <ShopStopped state={shop.state} shop={shop} what="products" />}
     </PageContainer>
   );
@@ -160,21 +160,21 @@ function Earns({ query, product }: { query: CheckQuery; product: StoreProduct })
     const amount = money(Math.abs(sale.kept), sale.currency);
     if (sale.kept <= 0) return <Question {...ask} answer={sale.kept === 0 ? "A sale leaves you nothing" : `You’d lose ${amount} on each sale`} text={`That’s before you pay for any ad.${about}${rough}`}><SaleBar sale={sale} /><Loss /></Question>;
     if (sale.loses) return <Question {...ask} answer={`You’d only keep ${amount} from each sale`} text={`An ad would have to bring in each sale for less than that.${about}${rough}`}><SaleBar sale={sale} /><Loss /></Question>;
-    return <Question {...ask} answer={`You’d keep ${amount} from each sale`} text={`That’s after product, delivery and fees. Part of it can pay for ads, as long as an ad costs less than this per sale.${about}${rough}`}><SaleBar sale={sale} /></Question>;
+    return <Question {...ask} answer={`You’d keep ${amount} from each sale`} text={`An ad pays off while it costs less than this per sale.${about}${rough}`}><SaleBar sale={sale} /></Question>;
   }
   if (sale.missing.includes("price")) return <Question {...ask} answer="We can’t say yet" text="It has no price in Shopify.">{empty}<Add href={url} outside="Set a price in Shopify">An ad needs a price to show.</Add></Question>;
-  if (sale.cost !== "known") return <Question {...ask} answer="We can’t say yet" text={NO_COST[sale.cost]}>{empty}<Add href={url} outside={sale.cost === "missing" ? "Add the cost in Shopify" : "Look at the cost in Shopify"}>You can still write a brief. We’ll just leave out the budget advice.</Add></Question>;
+  if (sale.cost !== "known") return <Question {...ask} answer="We can’t say yet" text={NO_COST[sale.cost]}>{empty}<Add href={url} outside={sale.cost === "missing" ? "Add the cost in Shopify" : "Look at the cost in Shopify"}>You can still write a brief, without budget advice.</Add></Question>;
   const lacking = [sale.missing.includes("delivery") && "delivery", sale.missing.includes("fees") && "payment fees", sale.missing.includes("returns") && "returns"].filter(Boolean) as string[];
   const why = lacking.length ? `We don’t know your ${lacking.length > 1 ? `${lacking.slice(0, -1).join(", ")} and ${lacking.at(-1)}` : lacking[0]} yet, so the real amount is lower.` : sale.orders_read ? "A few of your costs are still missing, so the real amount is lower." : "We can be more exact once your orders are in.";
   return (
     <Question {...ask} answer={sale.at_most !== null && sale.at_most > 0 ? `You’d keep less than ${money(sale.at_most, sale.currency)} from each sale` : "We can’t say yet"} text={`${why}${about}`}>
       {sale.taken !== null && sale.product !== null && product.price > 0 ? <SaleBar sale={sale} /> : empty}
-      <Add href="/settings/costs">You can still write a brief. We’ll just leave out the budget advice.</Add>
+      <Add href="/settings/costs">You can still write a brief, without budget advice.</Add>
     </Question>
   );
 }
 
-const Loss = () => <FixRow fix={{ title: "You’d likely lose money advertising this", text: "You can still write the brief. Raising the price or selling it in a bundle would help." }} />;
+const Loss = () => <FixRow fix={{ title: "You’d likely lose money advertising this", text: "Raising the price or selling it in a bundle would help." }} />;
 const Add = ({ href, outside, children }: { href: string; outside?: string; children: React.ReactNode }) => (
   <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-4">
     <Button asChild>{outside ? <a href={href} target="_blank" rel="noreferrer"><Icon name="arrow-up-right" size={18} />{outside}<span className="sr-only"> in a new tab</span></a> : <Link href={href}><Icon name="coins" size={18} />Add your costs</Link>}</Button>
@@ -203,8 +203,8 @@ function shopAnswer(words: ReturnType<typeof shopWords>, launch: "blocked" | "un
   const soldOut = checks.some((check) => check.key === "stock" && check.look === "fail"), stops = checks.filter((check) => check.look === "fail").length;
   if (soldOut) return { answer: "Not while it is sold out", text: open === 1 ? "Everything else looks fine." : `${passed} of our ${all} checks look fine.` };
   if (!open) return { answer: `It passes all ${all} checks`, text: "Your shop is ready for this ad." };
-  if (stops || launch === "blocked") return { answer: `It passes ${passed} of our ${all} checks`, text: "You can write the brief now, but don’t start the ad before this is fixed." };
-  return { answer: `It passes ${passed} of our ${all} checks`, text: open === 1 ? "It’s nearly ready. There’s one thing to look at before you spend on ads." : `There are ${open} things to look at before you spend on ads.` };
+  if (stops || launch === "blocked") return { answer: `It passes ${passed} of our ${all} checks`, text: "Fix this before you start the ad." };
+  return { answer: `It passes ${passed} of our ${all} checks`, text: open === 1 ? "One thing to look at before you spend on ads." : `${open} things to look at before you spend on ads.` };
 }
 
 const Summary = ({ children }: { children: React.ReactNode }) => (
@@ -215,7 +215,7 @@ function ShopReady({ query }: { query: CheckQuery }) {
   const ask = { n: 3 as const, ask: "Is the shop ready for it?", tip: "shop" as const };
   if (query.isLoading) return <Waiting {...ask} />;
   const data: ProductCheck | undefined = query.data;
-  if (!data?.shop) return data ? <Question {...ask} answer="We can’t say yet" text="We don’t know enough about your shop yet. Refresh from Shopify and we’ll look again."><div><Refresh>Refresh from Shopify</Refresh></div></Question> : <Failed {...ask} query={query} />;
+  if (!data?.shop) return data ? <Question {...ask} answer="We can’t say yet" text="Refresh from Shopify and we’ll look again."><div><Refresh>Refresh from Shopify</Refresh></div></Question> : <Failed {...ask} query={query} />;
   const words = shopWords(data.shop.checks, { country: data.shop.country, kept: data.money?.kept ?? null });
   // What a sale leaves has its own part above, with its own way to fix it.
   const fixes = words.checks.filter((check) => check.fix && !(check.key === "economics" && check.look !== "fail" && data.money));
@@ -239,7 +239,7 @@ function ShopReady({ query }: { query: CheckQuery }) {
 function MetaRules({ id }: { id: string }) {
   const { data } = useQuery({ queryKey: metaCheckKey(id), queryFn: () => fetchMetaCheck(Number(id)), enabled: false });
   return (
-    <Question n={4} ask="What do Meta’s rules say?" tip="meta" answer={data ? data.title : "We haven’t checked this yet"} text={data ? "This is our check, not Meta’s approval." : "Ask us any time. It takes a few seconds and doesn’t use a credit."}>
+    <Question n={4} ask="What do Meta’s rules say?" tip="meta" answer={data ? data.title : "We haven’t checked this yet"} text={data ? "This is our check, not Meta’s approval." : "It takes a few seconds and it’s free."}>
       <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:gap-7">
         <Gate state={data ? gateOf(data) : "unchecked"} className="w-44 @wide/page:w-64" />
         <div className="flex flex-1 flex-col items-start gap-3">

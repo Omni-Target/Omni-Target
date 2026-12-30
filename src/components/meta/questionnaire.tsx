@@ -33,7 +33,7 @@ function Form({ check, busy, onAnswer }: React.ComponentProps<typeof Questionnai
     else if (!missing && changed.length) onAnswer(changed.map((one) => ({ question: one, values: of(one) })));
   };
   return (
-    <form className="flex flex-col gap-5 rounded-3xl bg-white p-5 max-md:border max-md:border-hair md:p-7" onSubmit={go} aria-label="Questions about this product">
+    <form className="flex flex-col gap-5 rounded-3xl border border-hair bg-white p-5 md:p-7" onSubmit={go} aria-label="Questions about this product">
       <div className="flex items-center gap-4">
         <ol aria-hidden="true" className="flex flex-1 gap-1.5">{asked.map((one, i) => <li key={one.question_id} className={cn("h-1.5 flex-1 rounded-full transition-colors", i < at || (of(one).length > 0 && i !== at) ? "bg-lagoon-600" : i === at ? "bg-orange" : "bg-fog")} />)}</ol>
         <p className="shrink-0 type-bs text-slate">Question {at + 1} of {asked.length}</p>
@@ -61,7 +61,7 @@ function Question({ question, chosen, disabled, onChoose, heading }: { question:
         {question.options.map((option) => {
           const on = chosen.includes(option.value);
           return (
-            <label key={option.value} className={cn("flex min-h-13 cursor-pointer items-center gap-3 rounded-xl border px-4 py-2.5 transition-colors has-focus-visible:border-steel has-focus-visible:shadow-focus", on ? "border-orange bg-orange-50" : "border-line hover:border-steel", ALONE.has(option.value) && !on && "border-dashed")}>
+            <label key={option.value} className={cn("flex min-h-13 cursor-pointer items-center gap-3 rounded-xl border px-4 py-2.5 transition-colors has-focus-visible:border-focus has-focus-visible:shadow-focus", on ? "border-orange bg-orange-50" : "border-line hover:border-steel", ALONE.has(option.value) && !on && "border-dashed")}>
               <input type={many ? "checkbox" : "radio"} name={id} checked={on} onChange={() => onChoose(option.value)} className="sr-only" />
               <span aria-hidden="true" className={cn("flex size-5.5 shrink-0 items-center justify-center border-[1.5px]", many ? "rounded-md" : "rounded-full", on ? "border-ink bg-ink text-white" : "border-line bg-white")}>{on && <Icon name="check" size={14} />}</span>
               <span className="type-bl">{option.label}</span>

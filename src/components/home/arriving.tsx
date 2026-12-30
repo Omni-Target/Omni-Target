@@ -87,7 +87,7 @@ export function Arriving({ products, total, currency, reading, outOfSight, onWat
     <div className="flex flex-col gap-7 md:gap-8">
       <p aria-live="polite" className="sr-only">{sayPartsIn(reading)}</p>
       <PageHead title={ordersIn ? "Your products and orders are here. Your numbers are next." : "Your products are here. Older orders are still coming."}
-        lead="You can look around and write a brief now. We’ll show what people buy first once the orders are in." actions={<StartABrief />} />
+        lead="You can already write a brief. What people buy first shows up with your orders." actions={<StartABrief />} />
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_21rem] @wide/page:grid-cols-[minmax(0,1fr)_26rem]">
         <ProductsIn products={products} total={total} currency={currency} />
         <div className="flex flex-col gap-4 md:max-xl:flex-row">

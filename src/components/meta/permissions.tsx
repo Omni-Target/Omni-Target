@@ -27,7 +27,7 @@ export function Permissions({ check, productId }: { check: MetaEligibility; prod
   return (
     <section aria-label="Permissions you hold" className="flex flex-col gap-3">
       {mine.map((note) => (
-        <div key={note.id} className="flex items-center gap-4 rounded-2xl bg-white px-4.5 py-4 max-md:border max-md:border-hair">
+        <div key={note.id} className="flex items-center gap-4 rounded-2xl bg-white px-4.5 py-4 border border-hair">
           <Icon name="key" size={24} className="text-lagoon-600" />
           <div className="min-w-0 flex-1"><p className="type-tl">{permissions.find((one) => keyOf(one) === keyOf(note))?.text.replace(/\.$/, "")}</p><p className="type-bm text-slate">Reference {note.reference}. {note.status === "expired" ? <span className="text-caution">It ran out{note.valid_until && ` on ${dayOf(note.valid_until)}`}.</span> : note.valid_until && `Valid until ${dayOf(note.valid_until)}.`}</p></div>
           <Button variant="secondary" onClick={() => setAsking(note)}>Remove</Button>
@@ -63,7 +63,7 @@ function NoteForm({ check, productId, desk, notes, onDone }: { check: MetaEligib
     desk.save.mutate({ note, replaces: notes.find((one) => keyOf(one) === keyOf(permission))?.id ?? null }, { onSuccess: onDone });
   };
   return (
-    <form onSubmit={save} noValidate className="flex flex-col gap-4 rounded-3xl bg-white p-5 max-md:border max-md:border-hair md:p-7">
+    <form onSubmit={save} noValidate className="flex flex-col gap-4 rounded-3xl bg-white p-5 border border-hair md:p-7">
       <div className="flex flex-col gap-1"><h2 className="type-hm">Note a permission you hold</h2><p className="type-bm text-slate">We’ll keep it with your shop. We can’t verify it yet, so it won’t unlock the brief.</p></div>
       {permissions.length > 1 && <Field label="What do you hold?" htmlFor={`${id}-what`}><Select id={`${id}-what`} value={which} onChange={(event) => { const next = Number(event.target.value); setWhich(next); set({ issuer: givenBy(permissions[next]) }); }}>{permissions.map((one, i) => <option key={keyOf(one)} value={i}>{one.text.replace(/\.$/, "")}</option>)}</Select></Field>}
       <div className="grid gap-4 sm:grid-cols-2">

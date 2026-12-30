@@ -18,7 +18,7 @@ export function LimitsPart({ initial }: { initial: StoredInputs }) {
   const amounts = useAmounts("limits", FIELDS, initial, "That’s saved. We’ll stay under these amounts in your next brief."), chosen = amounts.entries[PURCHASE_FIELD.key]!.text;
   return (
     <div className="flex flex-col gap-7">
-      <PartTitle title="Advertising limits" lead="Tell us the most you want to spend. We’ll never suggest more than this in a brief." />
+      <PartTitle title="Advertising limits" lead="We never suggest more than this in a brief." />
       <Month entries={amounts.entries} currency={initial.currency} />
       <form noValidate className="flex flex-col gap-8" onSubmit={(event) => { event.preventDefault(); void amounts.save(); }}>
         <div className="grid items-start gap-x-5 gap-y-5 sm:grid-cols-2 @wide/page:grid-cols-4">{LIMIT_FIELDS.map((field) => <AmountField key={field.key} field={field} amounts={amounts} currency={initial.currency} className="justify-start" />)}</div>
@@ -44,7 +44,7 @@ export function monthWords(month: number | null, test: number | null, say: (n: n
   if (month && test) return `One test of ${say(test)} would be more than your month allows, so we’d stay under ${say(month)}.`;
   if (month) return `We’ll never suggest more than ${say(month)} in a month.`;
   if (test) return `We’ll never suggest more than ${say(test)} for one test.`;
-  return "You haven’t set a limit yet. The most for one product test is a good one to start with.";
+  return "Start with the most for one product test.";
 }
 function Month({ entries, currency }: { entries: Entries; currency: string | null }) {
   const of = (key: string) => numberIn(entries[key]!.text) || null, month = of("ad_monthly_limit"), test = of("ad_test_limit"), say = (n: number) => (currency ? money(n, currency) : n.toLocaleString("en")), fits = month !== null && test !== null && test <= month;

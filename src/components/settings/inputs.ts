@@ -27,7 +27,7 @@ export const COST_GROUPS: Array<{ title: string; lead?: string; fields: Field[] 
     { key: "landed_cost_rate", label: "Landed costs not in your Shopify unit cost", kind: "percent", none: "Already in unit cost", tip: "landed", most: 500 },
     { key: "return_handling_cost", label: "Cost of handling one return", kind: "money", none: "Doesn’t apply" },
   ] },
-  { title: "What usually happens", lead: "We go by your orders first, and only use these numbers when your orders don’t show it.", fields: [
+  { title: "What usually happens", lead: "Used only when your orders don’t show it.", fields: [
     { key: "expected_discount_rate", label: "Expected discount", kind: "percent", estimate: true, hint: "Of the price", most: 100 },
     { key: "expected_refund_rate", label: "Expected refunds", kind: "percent", estimate: true, hint: "Of what you earn", most: 100 },
     { key: "expected_return_rate", label: "Expected returns", kind: "percent", estimate: true, hint: "Out of 100 orders", most: 100 },

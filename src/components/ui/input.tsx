@@ -15,7 +15,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         aria-invalid={invalid || undefined}
         className={cn(
           "h-12 w-full rounded-lg border bg-white type-bl text-ink transition-[border-color,box-shadow] duration-150 px-3.5 placeholder:text-steel",
-          "focus-visible:border-steel focus-visible:shadow-focus focus-visible:outline-none",
+          "focus-visible:border-focus focus-visible:shadow-focus focus-visible:outline-none",
           "disabled:cursor-not-allowed disabled:bg-fog disabled:text-slate",
           invalid
             ? "border-stop"

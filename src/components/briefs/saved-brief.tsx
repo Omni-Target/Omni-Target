@@ -44,7 +44,7 @@ export function SavedBrief({ first }: { first: Brief }) {
           <div className="flex flex-col gap-5 max-@4xl/page:order-3"><Facts desk={desk} /><TextLink href={studioHref(at)} icon="pencil" className="self-start">Change this ad in the studio</TextLink></div>
         </div>
       </div>
-      <Dialog open={asking} onOpenChange={setAsking} title="Finish this brief?" description="We’ll mark it as finished and save the length of your test. You can still open it, copy it and write new versions."
+      <Dialog open={asking} onOpenChange={setAsking} title="Finish this brief?" description="You can still change it, copy it and write new versions."
         footer={<><Button variant="ghost" onClick={() => setAsking(false)}>Not yet</Button><Button isLoading={desk.saving === "finish"} onClick={() => void desk.finish().then((done) => { if (done) setAsking(false); })}>Finish</Button></>}>
         {desk.failed ? <p role="alert" className="flex gap-2 type-bm text-stop"><Icon name="caution" size={18} className="mt-0.5 shrink-0" />{desk.failed}</p> : null}
       </Dialog>

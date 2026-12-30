@@ -182,7 +182,7 @@ function PartialHome({ snapshot, model, reading }: { snapshot: Snapshot; model: 
   return (
     <div className="flex flex-col gap-7 md:gap-8">
       <MissingPart reading={reading} />
-      <PageHead over={model.shop} title="Your products are here. We don’t have your orders." lead="You can look around and write a brief. Until your orders are in, we won’t guess what people buy first or who comes back." actions={<StartABrief />} />
+      <PageHead over={model.shop} title="Your products are here. We don’t have your orders." lead="You can already write a brief. What people buy first shows up with your orders." actions={<StartABrief />} />
       <ProductsIn products={snapshot.products} total={model.products.total} currency={snapshot.store.currency} note={model.products.soldOut === null ? "We don’t know how many of them are in stock." : model.products.soldOut ? `${model.products.inStock!.toLocaleString("en")} are in stock, and ${model.products.soldOut.toLocaleString("en")} sold out.` : "All of them are in stock."} />
       <Todos model={model} />
       <GoodToDo title="Good to do in the meantime" />
@@ -218,7 +218,7 @@ function NextStep({ model }: { model: HomeModel }) {
       <div className="flex flex-col gap-2.5">
         <p className="type-tm text-ink-muted">Next best step</p>
         <h2 className="type-hl line-clamp-5">Write an ad for {product.name}</h2>
-        <p className="type-bl text-ink-muted">{count ? `${people} bought it on their first order.${most ? within ? ` None of the ${within.toLocaleString("en")} products we looked at brings you more new customers.` : " No other product brings you more new customers." : ""}` : "It shows up more and more in first orders."}{check && " There’s something to check first, so have a look at the product."}</p>
+        <p className="type-bl text-ink-muted">{count ? `${people} bought it first${most ? within ? `, the most of the ${within.toLocaleString("en")} products we compared` : ", more than anything else you sell" : ""}.` : "It shows up more and more in first orders."}{check && " Have a look at the product first."}</p>
       </div>
       <div className="flex flex-col gap-2.5">
         <SpendButton size="lg" className="w-full" onClick={() => { handOver(product); router.push("/campaigns"); }}>Start a brief</SpendButton>
@@ -289,11 +289,11 @@ function FullHome({ userId, data, model, snapshot, follow, refreshFailed }: { us
   const { story, shelf, orders } = model, currency = snapshot.store.currency;
   const reading = follow.reading, blocked = reading ? BLOCKS.some((block) => reading.blocks[block] === "needs_permission") : false;
   const updated = <Updated data={data} going={follow.going && reading?.phase !== "ended"} quiet={reading?.phase === "quiet"} failed={refreshFailed} />;
-  const why = reading?.blocks.customers === "withheld" ? "Shopify doesn’t tell us who your customers are, so we can’t count who came back." : undefined;
+  const why = reading?.blocks.customers === "withheld" ? "Shopify doesn’t tell us who your customers are." : undefined;
   return (
     <div className="flex animate-[fade-in_.35s_both] flex-col gap-7 md:gap-8">
-      {data.needsReauthForOrders ? <Notice tone="caution" icon="key" title="We can only see the last 60 days of orders" action={<Give />}>Shopify needs your permission to show us older ones. Until then, your numbers only cover those 60 days.</Notice>
-        : data.needsShopifyReauthorization && !blocked ? <Notice tone="caution" icon="key" title="Shopify hasn’t let us see everything yet" action={<Give />}>Some checks need a little more of your shop. We only read, so nothing in your shop will change.</Notice>
+      {data.needsReauthForOrders ? <Notice tone="caution" icon="key" title="We can only see the last 60 days of orders" action={<Give />}>Shopify needs your permission to show us older ones.</Notice>
+        : data.needsShopifyReauthorization && !blocked ? <Notice tone="caution" icon="key" title="Shopify hasn’t let us see everything yet" action={<Give />}>A few checks need it. We only read, and never change anything.</Notice>
           : <MissingPart reading={reading} />}
       <Welcome userId={userId} follow={follow} model={model} />
       <PageHead className="lg:items-start" over={model.shop} title={story.lines.map((line, i) => <React.Fragment key={line}>{i > 0 && <> <br className="max-md:hidden" /></>}{line}</React.Fragment>)} lead={story.lead} actions={<div className="max-md:hidden">{updated}</div>} />

@@ -54,7 +54,7 @@ export function BriefList() {
     <PageContainer className="flex flex-col gap-6">
       <Head action={start} />
       <div data-tour="find" className="flex flex-col gap-2 md:w-max md:max-w-full md:flex-row md:flex-wrap md:items-center md:gap-2.5">
-        <label className="flex h-12 w-full items-center gap-2.5 rounded-full border border-line px-4 focus-within:border-steel focus-within:shadow-focus md:w-[21.25rem] @wide/page:w-[30rem]"><Icon name="search" size={18} />
+        <label className="flex h-12 w-full items-center gap-2.5 rounded-full border border-line px-4 focus-within:border-focus focus-within:shadow-focus md:w-[21.25rem] @wide/page:w-[30rem]"><Icon name="search" size={18} />
           <input type="search" aria-label="Search saved briefs" placeholder="Search by product or headline" value={typed} onChange={(event) => type(event.target.value)} className="min-w-0 flex-1 self-stretch bg-transparent type-bl outline-none placeholder:text-steel [&::-webkit-search-cancel-button]:hidden" />
           {typed && <button type="button" aria-label="Clear the search" onClick={() => type("")} className="-mr-2 flex size-9 items-center justify-center rounded-full hover:bg-fog"><Icon name="x" size={16} /></button>}
         </label>

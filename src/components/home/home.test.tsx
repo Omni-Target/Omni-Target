@@ -39,9 +39,9 @@ describe("the average order", () => {
 
   it("names the orders it comes from only when it knows how many there were", async () => {
     await show(<AverageFigure model={average(1)} currency="USD" />);
-    expect(host.textContent).toContain("This is based on 1 order in the last 30 days");
+    expect(host.textContent).toContain("From only 1 order in the last 30 days");
     await show(<AverageFigure model={average(0)} currency="USD" />);
-    expect(host.textContent).toContain("You had no orders in the last 30 days, so this is from the most recent ones we can read.");
+    expect(host.textContent).toContain("From your latest orders, because there were none in the last 30 days.");
     expect(host.textContent).not.toContain("2 orders");
   });
 });

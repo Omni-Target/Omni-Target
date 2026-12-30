@@ -69,7 +69,7 @@ export function TestChoice({ desk, test }: { desk: BriefDesk; test: TestPlan }) 
       <div className="flex items-end gap-3">
         <div className="flex w-40 shrink-0 flex-col gap-1.5">
           <label htmlFor={id} className="type-ts">Most you want to spend</label>
-          <div className={cn("flex h-12 items-center gap-1.5 rounded-lg border bg-white px-3.5 focus-within:border-steel focus-within:shadow-focus", wrong ? "border-stop" : "border-line")}>
+          <div className={cn("flex h-12 items-center gap-1.5 rounded-lg border bg-white px-3.5 focus-within:border-focus focus-within:shadow-focus", wrong ? "border-stop" : "border-line")}>
             {test.currency && <span aria-hidden="true" className="type-bl text-slate">{test.currency}</span>}
             <input id={id} inputMode="decimal" value={value} placeholder="Not set" disabled={locked} aria-invalid={wrong || undefined} aria-describedby={`${id}-note`} onChange={(event) => setTyped(event.target.value)} onBlur={keep} onKeyDown={(event) => { if (event.key === "Enter") keep(); }} className="w-full min-w-0 bg-transparent type-bl outline-none placeholder:text-steel" />
           </div>
@@ -101,6 +101,12 @@ function TestDialog({ desk, onClose }: { desk: BriefDesk; onClose: () => void })
       </div>
     </Dialog>
   );
+}
+
+/** One thing the ad leaves out. Why is there for whoever wants to know. */
+export function LeftOut({ line }: { line: string }) {
+  const cut = /^([^]+?[.!?])\s+(\S[^]*)$/.exec(line);
+  return cut ? <Fact look="missing" title={cut[1]}><details><summary className="cursor-pointer underline decoration-1 underline-offset-[3px]">Why?</summary><p className="pt-1">{cut[2]}</p></details></Fact> : <Fact look="missing" title={line} />;
 }
 
 const Gap = ({ title, children }: { title: string; children: React.ReactNode }) => <div className="flex flex-col gap-px rounded-lg border border-dashed border-line px-2.5 py-1.5"><span className="type-tm text-slate">{title}</span><span className="type-bs text-slate">{children}</span></div>;

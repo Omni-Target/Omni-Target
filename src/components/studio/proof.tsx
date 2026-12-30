@@ -35,7 +35,7 @@ export type Orders = "known" | "coming" | "unknown";
 function buyersAnswer(product: StoreProduct, orders: Orders): Answer {
   const base = { key: "buyers" as const, ask: "Who buys it first?", tip: "buyers" as const }, buyers = firstBuyersOf(product), role = roleWords(product);
   const mark = { glyph: role?.glyph ?? ("role/new" as const) };
-  if (orders === "coming") return { ...base, mark, short: "Orders still arriving", text: "Your orders are still arriving from Shopify, so we can’t tell yet. You can already write this ad." };
+  if (orders === "coming") return { ...base, mark, short: "Orders still arriving", text: "Your orders are still arriving." };
   if (!buyers || orders === "unknown") return { ...base, mark, short: "Not known yet", text: "We can’t tell who buys it first, so the ad won’t say anything about it." };
   const { first, back, all } = buyers;
   if (!first) return { ...base, mark, short: "Nobody so far", text: all ? "Nobody has bought this first so far. You can still write this ad." : "You haven’t had an order yet. You can still write this ad." };
@@ -72,11 +72,11 @@ function earnsAnswer({ data, isLoading }: CheckQuery): Answer {
   if (sale.kept !== null) {
     const kept = money(Math.abs(sale.kept), sale.currency), price = sale.taken === null ? "" : ` from each ${money(sale.taken, sale.currency)} sale`;
     if (sale.kept <= 0) return { ...base, mark: { icon: "caution", colour: "text-caution" }, short: sale.kept === 0 ? "Nothing is left" : `You’d lose ${kept}`, drawing, text: sale.kept === 0 ? "A sale leaves you nothing, so there’s nothing to pay for an ad with." : <><strong className="font-medium text-ink">You’d lose {kept} on each sale</strong>, before you pay for any ad.</> };
-    return { ...base, ...(sale.loses ? { mark: { icon: "caution" as const, colour: "text-caution" } } : {}), short: `${kept} a sale`, drawing, text: <><strong className="font-medium text-ink">You’d keep {sale.loses ? "only " : ""}{kept}</strong>{price} after costs. {sale.loses ? "That leaves very little to pay for ads." : "Part of that can pay for your ads."}</> };
+    return { ...base, ...(sale.loses ? { mark: { icon: "caution" as const, colour: "text-caution" } } : {}), short: `${kept} a sale`, drawing, text: <><strong className="font-medium text-ink">You’d keep {sale.loses ? "only " : ""}{kept}</strong>{price} after costs.{sale.loses ? " That leaves very little for ads." : ""}</> };
   }
   if (sale.missing.includes("price")) return { ...base, short: "No price", text: "It has no price in Shopify, so we can’t work this out." };
-  if (sale.cost !== "known") return { ...base, short: "No cost yet", text: `${sale.cost === "zero" ? "Shopify says it costs you nothing" : sale.cost === "partial" ? "Some of its options have no cost in Shopify" : sale.cost === "other_currency" ? "Its cost in Shopify is in another currency" : "Shopify doesn’t have a cost for this product"}, so we can’t work this out. You can still write the brief.` };
-  return { ...base, short: sale.at_most !== null && sale.at_most > 0 ? `Under ${money(sale.at_most, sale.currency)} a sale` : "Not known", drawing, text: sale.at_most !== null && sale.at_most > 0 ? <><strong className="font-medium text-ink">You’d keep less than {money(sale.at_most, sale.currency)}</strong>. Some of your costs are still missing, so the real amount is lower.</> : "Some of your costs are still missing, so we can’t work this out." };
+  if (sale.cost !== "known") return { ...base, short: "No cost yet", text: `${sale.cost === "zero" ? "Shopify says it costs you nothing" : sale.cost === "partial" ? "Some of its options have no cost in Shopify" : sale.cost === "other_currency" ? "Its cost in Shopify is in another currency" : "Shopify doesn’t have a cost for this product"}.` };
+  return { ...base, short: sale.at_most !== null && sale.at_most > 0 ? `Under ${money(sale.at_most, sale.currency)} a sale` : "Not known", drawing, text: sale.at_most !== null && sale.at_most > 0 ? <><strong className="font-medium text-ink">You’d keep less than {money(sale.at_most, sale.currency)}</strong>, because some costs are missing.</> : "Some of your costs are still missing, so we can’t work this out." };
 }
 
 function shopAnswer({ data, isLoading }: CheckQuery): Answer {

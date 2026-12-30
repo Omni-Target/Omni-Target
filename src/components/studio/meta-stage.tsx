@@ -32,12 +32,12 @@ export function MetaStage({ product, shop, onWrite, onAnother }: { product: Stor
     }
   };
   return (
-    <div className="flex flex-1 flex-col gap-7 @4xl/stage:flex-row @4xl/stage:items-start @4xl/stage:gap-12">
-      <GateScene state={data ? gateOf(data) : "unavailable"} name={product.name} picture={product.image_url} className="h-64 w-full @4xl/stage:sticky @4xl/stage:top-0 @4xl/stage:h-[32rem] @4xl/stage:w-[42%]" />
+    <div className="flex flex-1 flex-col gap-7 @2xl/stage:flex-row @2xl/stage:items-start @2xl/stage:gap-8 @4xl/stage:gap-12">
+      <GateScene state={data ? gateOf(data) : "unavailable"} name={product.name} picture={product.image_url} className="h-[17rem] w-full max-w-[26rem] @2xl/stage:sticky @2xl/stage:top-0 @2xl/stage:h-80 @2xl/stage:w-[32%] @4xl/stage:h-[min(32rem,60dvh)] @4xl/stage:w-[42%] @4xl/stage:max-w-none" />
       <div aria-busy={check.busy} className="flex min-w-0 flex-1 flex-col gap-6">
         <div className="flex flex-col gap-2">
           <h1 ref={heading} tabIndex={-1} className="type-hl outline-none @4xl/stage:text-[2.125rem] @4xl/stage:leading-[2.5625rem]">{title}</h1>
-          <p className="max-w-[38rem] type-bl text-slate">{message}</p>
+          <p className="max-w-[38rem] type-bl text-slate">{message}{data && data.next && <span className="md:hidden"> Nothing was written and no credit was used.</span>}</p>
         </div>
         {data && <Findings data={data} check={check} productId={id} />}
         <CheckProblem problem={check.problem} />
