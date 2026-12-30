@@ -48,7 +48,7 @@ export function AdCard({ brand, picture, product, domain, main, headline, detail
   );
 }
 
-const WORDS = { text: "type-at", head: "type-ah", detail: "type-bs text-slate" } as const;
+export const WORDS = { text: "type-at", head: "type-ah", detail: "type-bs text-slate", say: "type-hl" } as const;
 export type LinePart = keyof typeof WORDS;
 
 /** Lines that are still to come: as many dashes as a line would take. */

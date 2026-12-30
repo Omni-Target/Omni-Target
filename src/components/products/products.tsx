@@ -69,7 +69,7 @@ function List({ snapshot, arriving, partial, refreshing, at }: { snapshot: Snaps
   const question = useQuestion(), { show, sort, search } = question, phone = useOnPhone();
   const whole = React.useMemo(() => summaryOf(snapshot), [snapshot]), stacked = phone && !whole.large, size = whole.large ? LARGE_PAGE : PAGE;
   const one = useProductsPage({ search, show, sort }, { page: question.page, size, at, enabled: !stacked }), many = useProductsList({ search, show, sort }, { size: PHONE_STEP, at, enabled: stacked });
-  const pages = stacked ? many.data?.pages : one.data && [one.data], first: ProductsPage | undefined = pages?.[0], rows = React.useMemo(() => pages?.flatMap((page) => page.rows) ?? [], [pages]);
+  const pages = stacked ? many.data?.pages : one.data && [one.data], first: ProductsPage | undefined = pages?.[0], rows = pages?.flatMap((page) => page.rows) ?? [];
   const asked = stacked ? many : one, waiting = asked.isPlaceholderData && asked.isFetching;
   const currency = snapshot.store.currency, since = confirmedParts(snapshot).orders ? dayWords(snapshot.orders.oldest_order_date) : null;
   usePageTour("products", rows.length > 0);

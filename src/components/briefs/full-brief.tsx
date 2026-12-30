@@ -14,7 +14,7 @@ import type { CheckLook } from "@/lib/readiness-words";
 import { type FullBrief, fullBriefText, type Said, shopLines } from "@/lib/full-brief";
 import { cn } from "@/lib/utils";
 import { type Brief, briefHref, briefPdf, domainOf, fullBrief, heldBack, studioHref } from "./brief-model";
-import { CopyButton, Rest } from "./parts";
+import { CopyButton, EditTest, Rest } from "./parts";
 import { PdfFailed, PdfPreview, usePdfFile } from "./pdf";
 import { WaitingNote } from "./saved-brief";
 import { useBrief } from "./use-brief";
@@ -59,7 +59,7 @@ export function FullBriefPage({ first }: { first: Brief }) {
             <TheAd ad={full.ad} locked={held !== null} />
             <Openings openings={full.openings} locked={held !== null} />
             <Who who={full.who} />
-            <Money money={full.money} working={desk.figures === "working"} />
+            <Money money={full.money} working={desk.figures === "working" || desk.saving === "choice"} edit={<EditTest desk={desk} />} />
             <SetUp setup={full.setup} />
             <Checks checks={full.checks} />
             <Why why={full.why} />
@@ -169,7 +169,7 @@ function Who({ who }: { who: FullBrief["who"] }) {
   );
 }
 
-function Money({ money, working }: { money: FullBrief["money"]; working: boolean }) {
+function Money({ money, working, edit }: { money: FullBrief["money"]; working: boolean; edit: React.ReactNode }) {
   const amounts = [["In total", money.total], ["A day", money.daily], ["Length", `${money.days} days`]] as const;
   return (
     <Section id="money" title="Money and test" tip="test">
@@ -177,6 +177,7 @@ function Money({ money, working }: { money: FullBrief["money"]; working: boolean
       {working ? <div role="status"><span className="sr-only">Working out the amounts</span><Bone className="h-14 w-80 max-w-full" /></div>
         : money.total || money.daily ? <dl className="flex flex-wrap gap-x-10 gap-y-4 @wide/page:gap-x-16">{amounts.filter(([, value]) => value).map(([name, value]) => <div key={name}><dt className="type-bm text-slate">{name}</dt><dd className="type-fl text-[1.75rem] leading-9 @2xl/article:text-[2.25rem] @2xl/article:leading-[2.75rem] @wide/page:text-[2.875rem] @wide/page:leading-[3.375rem]">{value}</dd></div>)}</dl>
           : <Gap title={money.heading}>{money.explanation}</Gap>}
+      {edit}
       {(money.total || money.daily) && !working && <p className="max-w-[52rem] type-bl">{money.explanation}</p>}
       {money.sale && money.sale.product !== null && (money.sale.kept !== null || (money.sale.at_most ?? 0) > 0) && <div className="flex flex-col gap-3 pt-2"><h3 className="type-tl">Where the money of one sale goes</h3><SaleBar sale={money.sale} /></div>}
       <Rows>

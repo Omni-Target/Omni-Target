@@ -12,7 +12,7 @@ import { Icon, type IconName } from "@/components/ui/icon";
 import { Chip, linkClass, Notice, TextLink } from "@/components/ui/page-parts";
 import { cn } from "@/lib/utils";
 import { adText, audienceOf, type Brief, dayOf, domainOf, fullHref, type Held, heldBack, studioHref, testOf } from "./brief-model";
-import { CopyButton, testWords } from "./parts";
+import { CopyButton, EditTest, testWords } from "./parts";
 import { type BriefDesk, useBrief } from "./use-brief";
 
 /** One brief the merchant wrote before: the ad, and in a few lines who it is for and what the test may cost (Claude Design, file 05 V02). */
@@ -79,7 +79,7 @@ function Facts({ desk }: { desk: BriefDesk }) {
       <Fact icon="users" name="Age">{who.age ? <>{who.age}{who.gender && who.gender !== "all genders" && `, ${who.gender}`}</> : <Unknown>This brief doesn’t say</Unknown>}</Fact>
       <Fact icon="map-pin" name="Place" more={who.places?.detail}>{who.places?.names ?? <Unknown>{who.noPlaces}</Unknown>}</Fact>
       <Fact icon="tag" name="Interests" tip="interests">{who.interests.length ? <span className="flex flex-wrap gap-1.5">{who.interests.map((one) => <Chip key={one} className="bg-lagoon-100 text-lagoon-800">{one}</Chip>)}</span> : <Unknown>{who.noInterests}</Unknown>}</Fact>
-      <Fact icon="coins" name="Test" tip="test" more={words.each}>{desk.figures === "working" ? "Working it out" : words.amount}</Fact>
+      <Fact icon="coins" name="Test" tip="test" more={<span className="flex flex-col">{words.each}<EditTest desk={desk} /></span>}>{desk.figures === "working" ? "Working it out" : words.amount}</Fact>
       <Fact icon="video" name="Openings" tip="openings" more={hooks.length > 0 && hooks.map((hook) => `“${hook.primary_text_hook}”`).join(" ")}>{hooks.length ? `${["", "One", "Two", "Three"][hooks.length] ?? hooks.length} to film` : <Unknown>None passed our checks</Unknown>}</Fact>
       {version.id && <Fact icon="files" name="Versions" tip="versions" more={brief.chosen === last ? last > 0 ? "This is the newest one." : "There’s one so far." : <span className="flex flex-wrap items-center gap-x-3">This is version {brief.chosen + 1} of {last + 1}.<button type="button" onClick={() => desk.show(last)} className={cn(linkClass, "min-h-8")}>Go to the newest</button></span>}>
         <span className="flex gap-1.5">{brief.versions.map((one, i) => <button key={one.id} type="button" aria-pressed={i === brief.chosen} aria-label={`Version ${i + 1}`} onClick={() => desk.show(i)} className={cn("flex size-11 items-center justify-center rounded-full type-ll transition-colors", i === brief.chosen ? "bg-ink text-white" : "bg-fog hover:bg-rest")}>{i + 1}</button>)}</span>

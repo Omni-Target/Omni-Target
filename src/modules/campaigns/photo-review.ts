@@ -1,15 +1,8 @@
 import "server-only";
 import { wordingRefusal } from "@/lib/brief-omissions";
-import { reviewEdit, type BriefRules } from "@/lib/campaigns/brief-repair";
-import { briefTarget, siblingCatalog } from "@/lib/insights-engine";
+import { reviewEdit } from "@/lib/campaigns/brief-repair";
 import { copyOf, decide, isRecorded, PHOTO_REFUSALS, recordDecision, savedBrief, textAt, withText, type AppliedDecision, type PhotoDecisionRequest, type PhotoRefusal, type SavedPhotoDecision } from "@/lib/photo-review";
-import type { StoreData } from "@/lib/store-data";
-import { claimEvidenceFromPackage } from "@/modules/briefs/evidence-package/claim-evidence";
-import { loadEvidenceSource, loadStoredEvidencePackage } from "@/modules/briefs/evidence-package/repository";
-import { targetingInputsFromPackage } from "@/modules/briefs/evidence-package/targeting";
-import type { BriefPolicyRecord } from "@/modules/meta-gate/constraints";
-import { textRulesOf } from "@/modules/meta-gate/limits";
-import { brandVoiceFor } from "@/modules/workspaces/brand-voice";
+import { rulesOf } from "./brief-rules";
 import { changeBriefVersion, getBriefVersion, getCampaign, refreshChosenVersion, type TenantContext } from "./repository";
 
 /**
@@ -68,25 +61,4 @@ export async function savePhotoDecision(ctx: TenantContext, campaignId: string, 
     // Written or not, the next round reads what is there: a decision counts only once it is seen in the saved brief.
   }
   throw new Error("The brief kept changing while the decision was saved.");
-}
-
-/** The rules the version's text was held to, with its offers and policies as they are now. Null when its package is gone. */
-async function rulesOf(ctx: TenantContext, campaign: Campaign, version: Version, now: Date): Promise<BriefRules | null> {
-  const saved = version.brief_data as { merchantDescription?: unknown; policy?: Pick<BriefPolicyRecord, "constraints"> | null } | null;
-  const pkg = version.evidence_package_sha256 ? await loadStoredEvidencePackage(version.evidence_package_sha256) : null;
-  if (!pkg || pkg.workspace.id !== ctx.workspaceId) return null;
-  const [voice, current] = await Promise.all([
-    brandVoiceFor(ctx.workspaceId),
-    loadEvidenceSource(ctx.workspaceId, ctx.userId, pkg.product.shopify_id).catch((error) => {
-      console.warn("[Current mirror] It could not be read; no new offer or policy claim is allowed:", error);
-      return null;
-    }),
-  ]);
-  // The product's name, words and siblings are the package's; the store snapshot would add only sales figures.
-  const { product, snapshot } = targetingInputsFromPackage(pkg, { products: [] } as unknown as StoreData, null);
-  return {
-    evidence: claimEvidenceFromPackage(pkg, current, now, { brandName: campaign.brand_name || "Not recorded", notes: typeof saved?.merchantDescription === "string" ? saved.merchantDescription : null }),
-    target: briefTarget(product), catalog: siblingCatalog(snapshot, pkg.code_only.sibling_titles),
-    meta: { textRules: textRulesOf(saved?.policy?.constraints ?? []), minimumAge: null }, voice,
-  };
 }

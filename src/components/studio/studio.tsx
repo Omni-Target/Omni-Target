@@ -25,13 +25,15 @@ import { useShop } from "@/hooks/useShop";
 import { CAMPAIGN_DRAFT_KEY } from "@/lib/campaign-draft";
 import type { Ending } from "@/lib/campaigns/generation-client";
 import { needsReading } from "@/lib/meta-eligibility";
+import { textAt } from "@/lib/photo-review";
 import { cn } from "@/lib/utils";
 import { type Answers, answersFromDraft, askedFor, GOALS, goalFor, inShort, keepAnswers, keptAnswers, NO_ANSWERS, type Part as Question, pictureOf, sentenceOf, type Voice, voiceFor, VOICES } from "./answers";
 import { Clock, Frame, Next, PhoneRow, Sentence, type Status, StudioBar } from "./frame";
 import { MetaStage } from "./meta-stage";
 import { type Orders, ProofColumn, ProofRows, ProofStrip, useProof } from "./proof";
-import { copyAd, FinishedAside, ReviewAside, ReviewStage, Versions } from "./review";
+import { copyAd, FinishedAside, type LineDrafts, ReviewAside, ReviewStage, Versions } from "./review";
 import { type Asked, clearRun, letGo, lookAgain, resume, type Run, stopWriting, useRun, write } from "./live-run";
+import { forgetLiveEdits, takeLiveEdits } from "./live-edits";
 import { Choose, FactsEditor, GoalTiles, PicturePicker, ShopFacts, StageFoot, StageHead, useOwnFile, VoiceRows } from "./stages";
 import { anyWords, GateStage, LiveAd, WritingSteps } from "./writing";
 
@@ -102,7 +104,7 @@ function NewBrief({ run, userId }: { run: Run; userId: string }) {
 
   const send = (more: Partial<Asked> = {}) => {
     if (!product) return;
-    setGate(null); setSheet(null); setStage("ad");
+    setGate(null); setSheet(null); setStage("ad"); forgetLiveEdits();
     setNoMemory(!write({ ...askedFor(answers, product, shopName), ...more }, userId));
   };
   const start = async () => {
@@ -149,12 +151,12 @@ function NewBrief({ run, userId }: { run: Run; userId: string }) {
     if (run.at !== "writing") return null;
     const before = !anyWords(run.writing) && (run.writing.phase === null || run.writing.phase === "checking"), stopping = run.stop === "asked", { checked, phase } = run.writing, passed = client.getQueryData<MetaCheckResult>(metaCheckKey(answers.productId ?? ""))?.outcome === "allowed";
     const [title, text] = stopping ? ["Stopping", "We’ve asked the writer to stop. This takes a moment."] : before && passed ? ["Meta’s rules are checked", "The writer is starting now."] : phase === "saving" || checked ? ["Saving your ad", "Every line has been checked. This only takes a moment."]
-      : phase === "reviewing" ? ["Checking your ad", "We check every line against what your shop says. If one doesn’t match, we rewrite it or leave it out."] : ["Writing your ad", "You can leave this page if you like. We’ll keep writing and put the ad in Saved briefs."];
+      : phase === "reviewing" ? ["Checking your ad", "We check every line against what your shop says. If one doesn’t match, we rewrite it or leave it out."] : ["Writing your ad", "Click a finished line to put it in your own words. You can also leave this page: the ad will be in Saved briefs."];
     return (
       <>
         <Frame bar={bar(stopping ? { icon: "square", text: "Stopping" } : { icon: "pen-line", text: "Writing now", look: "busy" }, false)} row={row} sentence={<Sentence said={said} only={[]} small />}
           next={<Next icon={stopping ? "square" : phase === "reviewing" ? "eye" : "pen-line"} colour={stopping ? undefined : "text-orange-text"} title={title} text={text} time={run.startedAt}>{!stopping && <Button variant="secondary" className="w-full" onClick={() => setAsking("stop")}><Icon name="square" size={18} />Stop writing</Button>}</Next>} under={<WritingSteps writing={run.writing} />}
-          view="writing" stage={before && passed && !stopping ? clear : <LiveAd {...card} faded={stopping} />}
+          view="writing" stage={before && passed && !stopping ? clear : <LiveAd {...card} faded={stopping} editable={!stopping} />}
           strip={<ProofStrip answers={proof} onOpen={() => setSheet("proof")} />} aside={facts}
           thumb={<ThumbLine icon={phase === "reviewing" ? "eye" : "pen-line"} title={title} text={stopping ? "This takes a moment." : "You can leave this page."} from={run.startedAt} action={stopping ? undefined : <Button size="icon" variant="secondary" aria-label="Stop writing" onClick={() => setAsking("stop")}><Icon name="square" size={18} /></Button>} />} />
         {proofSheet}<StopDialog open={asking === "stop"} onClose={() => setAsking(null)} /><LeaveDialog open={asking === "leave"} onClose={() => setAsking(null)} onLeave={() => router.push("/dashboard")} />
@@ -271,6 +273,21 @@ function Review({ first, run, busyElsewhere, userId }: { first: Brief; run: Run;
   }
   const here = run.at === "ended" ? run : null, settled = here?.ending.kind === "saved";
   React.useEffect(() => { if (settled) clearRun(); }, [settled]);
+  // What the merchant changed while it was being written is saved now that there is an ad: one line after the other, each held to the rules.
+  const [drafts, setDrafts] = React.useState<Record<string, { text: string; messages: string[] }>>({}), [keeping, setKeeping] = React.useState(false);
+  const keepLines = React.useEffectEvent(async () => {
+    const lines = Object.entries(takeLiveEdits());
+    if (!lines.length) return;
+    setKeeping(true);
+    for (const [field, text] of lines) {
+      const before = textAt(version.ad, field), result = before.trim() === text.trim() ? { ok: true as const } : await desk.line(field, before, text);
+      if (!result.ok) setDrafts((now) => ({ ...now, [field]: { text, messages: result.messages } }));
+    }
+    setKeeping(false);
+  });
+  const mine = arrived !== null && version.id !== null && run.at !== "writing" && run.at !== "looking" ? version.id : null;
+  React.useEffect(() => { if (mine) void keepLines(); }, [mine]);
+  const own: LineDrafts = { of: (field) => drafts[field], done: (field) => setDrafts(({ [field]: gone, ...rest }) => { void gone; return rest; }) }, refused = Object.keys(drafts).length;
   usePageTour("review", run.at === "none" || settled);
 
   const { product } = useProduct(brief.productId, shop.snapshot?.products, shop.data?.snapshotAt), domain = domainOf(brief, version, shop.snapshot?.store.domain), left = versionsLeft(brief), goal = goalFor(brief.goal), voice = voiceFor(version.tone);
@@ -286,7 +303,7 @@ function Review({ first, run, busyElsewhere, userId }: { first: Brief; run: Run;
     return (
       <>
         <Frame bar={bar(stopping ? { icon: "square", text: "Stopping" } : { icon: "pen-line", text: "Writing now", look: "busy" })} row={<PhoneRow title={brief.productName} text={`Version ${brief.versions.length + 1}`} />} sentence={<Sentence said={{ ...said, voice: { look: "chosen", words: VOICES[voiceFor(run.asked.tonePreference) ?? "ours"].words } }} only={[]} small />}
-          next={<Next icon={phase === "reviewing" ? "eye" : "pen-line"} colour="text-orange-text" title={title} text={text} time={run.startedAt}>{!stopping && <Button variant="secondary" className="w-full" onClick={() => setAsking("stop")}><Icon name="square" size={18} />Stop writing</Button>}</Next>} under={<WritingSteps writing={run.writing} />} stage={<LiveAd {...card} faded={stopping} />}
+          next={<Next icon={phase === "reviewing" ? "eye" : "pen-line"} colour="text-orange-text" title={title} text={text} time={run.startedAt}>{!stopping && <Button variant="secondary" className="w-full" onClick={() => setAsking("stop")}><Icon name="square" size={18} />Stop writing</Button>}</Next>} under={<WritingSteps writing={run.writing} />} stage={<LiveAd {...card} faded={stopping} editable={!stopping} />}
           aside={<Part title="Your other versions"><p className="type-bm text-slate">{brief.versions.length === 1 ? "The one you have stays" : `The ${brief.versions.length} you have stay`} exactly as {brief.versions.length === 1 ? "it is" : "they are"}. You can compare them when this one is ready.</p></Part>}
           thumb={<ThumbLine icon="pen-line" title={title} text="This one is free." from={run.startedAt} action={stopping ? undefined : <Button size="icon" variant="secondary" aria-label="Stop writing" onClick={() => setAsking("stop")}><Icon name="square" size={18} /></Button>} />} />
         <Dialog open={asking === "stop"} onOpenChange={() => setAsking(null)} title="Stop writing?" description="We’ll ask the writer to stop and tell you what happened. If this version is already saved by then, you’ll see it with the others." footer={<><Button variant="ghost" onClick={() => setAsking(null)}>Keep writing</Button><Button onClick={() => { setAsking(null); void stopWriting(); }}>Stop</Button></>} />
@@ -296,7 +313,7 @@ function Review({ first, run, busyElsewhere, userId }: { first: Brief; run: Run;
   }
 
   const held = heldBack(version), open = photoOf(version).open, points = conditionsOf(version), stopped = here && !settled ? endWords(here.ending) : null, another = left > 0 && !busyElsewhere && version.id !== null ? () => setAsking("version") : null;
-  const again = (tone: Voice) => { setAsking(null); if (here) clearRun(); setNoMemory(!write({ brandName: brief.brand || "Your shop", merchantDescription: "", campaignGoal: brief.goal, tonePreference: VOICES[tone].value, imageUrl: brief.picture, campaignId: brief.id, isRegeneration: true }, userId)); };
+  const again = (tone: Voice) => { setAsking(null); forgetLiveEdits(); if (here) clearRun(); setNoMemory(!write({ brandName: brief.brand || "Your shop", merchantDescription: "", campaignGoal: brief.goal, tonePreference: VOICES[tone].value, imageUrl: brief.picture, campaignId: brief.id, isRegeneration: true }, userId)); };
   const finish = async () => { setAsking(null); if (await desk.finish()) { setOpening(null); setSheet(null); setFinished(true); } };
   const full = (size: "md" | "lg" = "md", className = "w-full", main = false) => <Button size={size} variant={main ? "primary" : "secondary"} className={className} asChild><Link data-tour="full" href={fullHref({ id: brief.id, version })}><Icon name="text" size={18} />View full brief</Link></Button>;
   const copy = (className = "w-full") => <CopyButton variant="secondary" className={className} disabled={held !== null} text={copyAd(version)}>Copy the ad text</CopyButton>;
@@ -306,14 +323,15 @@ function Review({ first, run, busyElsewhere, userId }: { first: Brief; run: Run;
   const next = finished ? <Next icon="circle-check" colour="text-pass" title="This brief is finished" text="You’ll find it in Saved briefs. The full brief has everything you need for Meta Ads Manager, plus the PDF.">{full("lg", "w-full", true)}{copy()}</Next>
     : held?.why === "photo" ? <Next icon="question" colour="text-caution" title={held.questions === 1 ? "1 line needs your answer" : `${held.questions} lines need your answer`} text="Once you’ve answered, you can copy, print or download this ad.">{full()}</Next>
       : held ? <Next icon="eye" colour="text-caution" title={held.points === 1 ? "1 condition to check" : `${held.points} conditions to check`} text={`Once you’ve confirmed ${held.points === 1 ? "it" : "them"}, you can copy, print or download this ad.`}>{full()}</Next>
+        : keeping ? <Next icon="pencil" colour="text-orange-text" title="Saving your own words" text="This takes a moment." /> : refused ? <Next icon="caution" colour="text-caution" title={refused === 1 ? "One of your lines needs a change" : `${refused} of your lines need a change`} text="The ad is saved with the writer’s words there. Change yours, or cancel to keep the writer’s." />
         : stopped || noMemory ? <Next icon={stopped?.icon ?? "caution"} title={stopped?.title === "The ad wasn’t written" ? "That version wasn’t written" : stopped?.title ?? "Your browser is blocking this page’s memory"} text={here?.ending.kind === "refused" ? here.ending.message : noMemory ? "Allow site data for this page and try again." : "We didn’t save another version. The ones you have are still here."}>{main}{full()}</Next>
           : <Next icon="circle-check" colour="text-pass" title={arrived === "late" ? "The ad was already saved" : arrived === "new" ? "Written and saved as a draft" : arrived === "version" ? `Version ${brief.versions.length} is ready` : brief.finished ? "This brief is finished" : "Saved as a draft"} text={arrived === "late" ? `It was finished before we could stop it, so it used 1 credit. ${free}` : arrived === "new" ? `This used 1 credit. ${free}` : arrived === "version" ? `This one was free. ${left ? free : "You’ve now used all your free versions."}` : brief.finished ? `You can still change it. ${free}` : free}>{main}{full()}{copy()}</Next>;
   const over = <button type="button" className={cn(linkClass, !finished && "text-slate")} onClick={() => (finished ? router.push("/campaigns") : setAsking("over"))}><Icon name={finished ? "plus" : "undo"} size={18} />{finished ? "Write an ad for another product" : "Start over"}</button>;
-  const aside = finished ? <FinishedAside desk={desk} /> : <ReviewAside desk={desk} picture={brief.picture} opening={opening} onOpening={setOpening} />;
+  const aside = finished ? <FinishedAside desk={desk} /> : <ReviewAside desk={desk} picture={brief.picture} opening={opening} onOpening={setOpening} drafts={own} />;
   return (
     <>
       <Frame bar={bar(status)} finished={finished} sentence={<Sentence said={said} only={another && !finished ? ["voice"] : []} onPart={() => setAsking("version")} small />} next={next} under={over}
-        stage={<ReviewStage desk={desk} picture={brief.picture} shop={shop.snapshot?.store.domain ?? null} opening={opening} onOpening={(index) => { setOpening(index); if (index !== null && window.matchMedia("(max-width: 79.99rem)").matches) setSheet("about"); }} onAnother={another} finished={finished} />}
+        stage={<ReviewStage desk={desk} picture={brief.picture} shop={shop.snapshot?.store.domain ?? null} opening={opening} onOpening={(index) => { setOpening(index); if (index !== null && window.matchMedia("(max-width: 79.99rem)").matches) setSheet("about"); }} onAnother={another} finished={finished} drafts={own} />}
         strip={<button type="button" onClick={() => setSheet("about")} className="flex min-h-14 w-full items-center gap-3 border-t border-hair pt-3 text-left"><Icon name="sliders" size={22} /><span className="flex flex-1 flex-col"><span className="type-tl">{held ? "Answer what’s open" : "About this ad"}</span><span className="type-bs text-slate">{finished ? "What to film, your test and what to look at before you publish" : "Why it’s written this way, what we left out, and your test"}</span></span><Icon name="chevron-right" size={18} /></button>}
         aside={aside}
         row={<>{row(finished ? "This brief is finished" : held?.why === "photo" ? "Saved as a draft, one answer needed" : `${brief.finished ? "Finished" : "Saved as a draft"}, version ${brief.chosen + 1}`)}<Link href={fullHref({ id: brief.id, version }, "who")} className="flex min-h-12 items-center gap-3 border-t border-hair px-4 type-tm"><Icon name="users" size={18} /><span className="flex-1 truncate">{audienceLine(audienceOf(version))}</span><Icon name="chevron-right" size={18} /></Link></>}

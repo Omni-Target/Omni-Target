@@ -75,11 +75,25 @@ export async function getBriefVersion(ctx: TenantContext, campaignId: string, ve
 export interface VersionChange { headline: string; primary_text: string; description: string; copywriter_note: string | null; brief_data: Record<string, unknown> }
 
 /** Writes a change of the version as it was read. False, and nothing written, when anything has been saved on it since. */
-export async function changeBriefVersion(ctx: TenantContext, version: { id: string; campaign_id: string; xmin: string }, change: VersionChange): Promise<boolean> {
+export async function changeBriefVersion(ctx: TenantContext, version: { id: string; campaign_id: string; xmin: string }, change: Partial<VersionChange>): Promise<boolean> {
   const { data, error } = await supabaseAdmin.from("campaign_brief_versions").update(change)
     .eq("id", version.id).eq("campaign_id", version.campaign_id).eq("workspace_id", ctx.workspaceId).eq("clerk_user_id", ctx.userId).eq("xmin", version.xmin).select("id");
   if (error) throw new Error("Could not save the brief version.");
   return (data ?? []).length === 1;
+}
+
+/**
+ * The figures of a version after its test was changed (Phase 7). `finalize_brief_version` lets a save change the merchant's own choices and
+ * nothing the server worked out, so new figures are put in the version first; the save that follows takes them over to the campaign.
+ */
+export async function saveVersionFigures(ctx: TenantContext, campaignId: string, versionId: string, figures: { economics: unknown; assessment: unknown }, now: Date): Promise<void> {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const version = await getBriefVersion(ctx, campaignId, versionId);
+    if (!version) throw new Error("version_not_found");
+    const data = version.brief_data && typeof version.brief_data === "object" ? version.brief_data as Record<string, unknown> : {};
+    if (await changeBriefVersion(ctx, version as { id: string; campaign_id: string; xmin: string }, { brief_data: { ...data, ...figures, figures_saved_at: now.toISOString() } })) return;
+  }
+  throw new Error("The brief kept changing while its figures were saved.");
 }
 
 /**

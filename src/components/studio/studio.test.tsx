@@ -26,6 +26,7 @@ describe("Brief Studio", () => {
   const settle = () => act(async () => { for (let i = 0; i < 4; i++) await new Promise((resolve) => setTimeout(resolve, 0)); });
   const button = (name: string) => { const found = [...document.querySelectorAll("button")].find((one) => one.textContent?.includes(name) || one.getAttribute("aria-label") === name); if (!found) throw new Error(`no button: ${name}`); return found; };
   const press = async (name: string) => { await act(async () => button(name).click()); await settle(); };
+  const pressOnly = async (name: string) => { const found = [...document.querySelectorAll("button")].find((one) => one.textContent === name); if (!found) throw new Error(`no button: ${name}`); await act(async () => found.click()); await settle(); };
   const sent = (path = "/api/campaigns/generate") => asked.filter((one) => one.path === path).map(({ body }) => body);
   const show = async (brief?: Brief) => {
     await act(async () => root.render(<QueryClientProvider client={new QueryClient()}><ToastProvider><Studio brief={brief} /></ToastProvider></QueryClientProvider>));
@@ -152,5 +153,60 @@ describe("Brief Studio", () => {
     expect(sent()[0]).not.toHaveProperty("productId");
     expect(host.textContent).toContain("Version 2 is ready");
     expect(host.textContent).toContain("Ride further");
+  });
+
+  const type = async (label: string, text: string) => {
+    const box = [...document.querySelectorAll("label")].find((one) => one.textContent === label), area = box && document.getElementById(box.htmlFor) as HTMLTextAreaElement | null;
+    if (!area) throw new Error(`no field: ${label}`);
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area, text); area.dispatchEvent(new Event("input", { bubbles: true })); });
+  };
+  const line = (headline: string) => Response.json({ ok: true, saved: { copy: { headline, primaryText: "Glides on ice.", description: "", copywriterNote: null }, creative_hooks: [], line_edits: { edits: [{}] } } });
+
+  it("saves one line in the merchant's own words, and asks for nothing else", async () => {
+    answers["/api/campaigns/c1/lines"] = () => line("Down you go");
+    await show(saved());
+    await press("Ride on. Change the headline");
+    await type("Your words for the headline", "Down you go");
+    await pressOnly("Save");
+    expect(sent("/api/campaigns/c1/lines")).toEqual([{ versionId: "v1", field: "headline", before: "Ride on", text: "Down you go" }]);
+    expect(sent()).toEqual([]);
+    expect(() => button("Down you go. Change the headline")).not.toThrow();
+  });
+
+  it("keeps the merchant's words in the line when they are refused, and says why", async () => {
+    answers["/api/campaigns/c1/lines"] = () => Response.json({ code: "wording_refused", messages: ["“organic” needs proof."] }, { status: 422 });
+    await show(saved());
+    await press("Ride on. Change the headline");
+    await type("Your words for the headline", "Organic boards");
+    await pressOnly("Save");
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("“organic” needs proof.");
+    expect(host.querySelector("textarea")?.value).toBe("Organic boards");
+    await press("Cancel");
+    expect(() => button("Ride on. Change the headline")).not.toThrow();
+  });
+
+  it("lets a line be changed while the ad is still being written, and saves it as soon as there is an ad", async () => {
+    let feed!: ReadableStreamDefaultController<Uint8Array>;
+    const tell = (event: unknown) => act(async () => { feed.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`)); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    answers["/api/campaigns/generate"] = () => new Response(new ReadableStream({ start: (controller) => { feed = controller; } }), { headers: { "Content-Type": "text/event-stream" } });
+    answers["/api/campaigns/c1/lines"] = () => line("Down you go");
+    draft();
+    await show();
+    await written();
+    await tell({ type: "section.started", section: "headline", text: "Ri" });
+    expect(() => button("Change the headline")).toThrow(); // still being written
+    await tell({ type: "section.drafted", section: "headline", text: "Ride on" });
+    await press("Ride on. Change the headline");
+    await type("Your words for the headline", "Down you go");
+    await pressOnly("Save");
+    expect(host.textContent).toContain("Your words");
+    expect(sent("/api/campaigns/c1/lines")).toEqual([]);
+    await tell({ type: "generation.saved", result: SAVED }); await act(async () => feed.close()); await settle();
+    expect(router.replace).toHaveBeenCalledWith("/campaigns/c1/studio");
+    await show(saved());
+    expect(sent("/api/campaigns/c1/lines")).toEqual([{ versionId: "v1", field: "headline", before: "Ride on", text: "Down you go" }]);
+    expect(host.textContent).toContain("Down you go");
+    await show(saved()); // once
+    expect(sent("/api/campaigns/c1/lines")).toHaveLength(1);
   });
 });

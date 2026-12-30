@@ -1,3 +1,4 @@
+import type { SavedLine } from "@/lib/line-edit";
 import type { AiInsights, GeneratedCopy, StoreInsights } from "@/components/campaigns/types";
 import { type BriefAssessment, budgetHeld, countryName, locationScopeText, parseBriefAssessment } from "@/lib/brief-assessment";
 import { type BriefEconomics, parseBriefEconomics } from "@/lib/brief-economics";
@@ -102,6 +103,10 @@ export function briefFromAnswer(answer: SavedAnswer, asked: { brand: string; pic
 /** The version after the merchant's answer about the photo, as the server saved it. */
 export const withDecision = (version: Version, { copy, creative_hooks, photo_review }: SavedPhotoDecision): Version =>
   ({ ...version, ad: { ...version.ad, ...copy, hooks: [...creative_hooks] }, data: { ...version.data, photo_review } });
+
+/** The version after the merchant changed one of its lines, as the server saved it. */
+export const withLine = (version: Version, { copy, creative_hooks, line_edits }: SavedLine): Version =>
+  ({ ...version, ad: { ...version.ad, ...copy, hooks: [...creative_hooks] }, data: { ...version.data, line_edits } });
 
 // ── What a version says ──────────────────────────────────────────────────────────────────────────────────────────────
 

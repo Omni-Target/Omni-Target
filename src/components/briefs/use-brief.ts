@@ -6,7 +6,9 @@ import { BRIEFS_QUERY_KEY } from "./list-query";
 import { useMetaConfirmation, usePhotoDecision } from "./use-decisions";
 import type { CreativeHook } from "@/lib/brief-pdf-types";
 import type { PhotoDecisionRequest } from "@/lib/photo-review";
-import { type Brief, type Choice, testOf, type Version, withChoice, withDecision } from "./brief-model";
+import { type SavedLine } from "@/lib/line-edit";
+import { type Brief, type Choice, testOf, type Version, withChoice, withDecision, withLine } from "./brief-model";
+import type { LineResult } from "./line-editor";
 
 const post = async (path: string, body: unknown, method: "POST" | "PUT" = "POST"): Promise<{ ok: boolean; body: Record<string, unknown> }> => {
   const response = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -32,8 +34,8 @@ export function useBrief(first: Brief) {
   const conditions = useMetaConfirmation();
   const saved = brief.versions[brief.chosen];
 
-  // The saved brief keeps the figures of the day it was written. When it was changed since then, the server works them out again.
-  const { days } = testOf(saved), old = brief.productId !== null && saved.id !== null && !fresh.has(saved.id) && brief.changed !== brief.made;
+  // A change of the test saves its figures with it. A brief changed before that was so keeps old ones: the server works them out again.
+  const { days } = testOf(saved), old = brief.productId !== null && saved.id !== null && !fresh.has(saved.id) && !saved.data.figures_saved_at && brief.changed !== brief.made;
   const figures = useQuery({
     queryKey: ["brief-figures", brief.id, days], enabled: old, staleTime: 5 * 60_000, retry: 1, refetchOnWindowFocus: false,
     queryFn: async () => {
@@ -72,8 +74,21 @@ export function useBrief(first: Brief) {
     }
   };
 
+  /** One line in the merchant's own words. The rest of the ad stays as it is. */
+  const line = async (field: string, before: string, text: string, confirmed = false): Promise<LineResult> => {
+    const wrong = "We couldn’t save your words just now. Please try again.";
+    if (!saved.id) return { ok: false, messages: [wrong] };
+    const id = saved.id;
+    try {
+      const { ok, body } = await post(`/api/campaigns/${brief.id}/lines`, { versionId: id, field, before, text, ...(confirmed ? { confirmed } : {}) });
+      if (ok && body.saved) { put(id, (one) => withLine(one, body.saved as SavedLine)); void client.invalidateQueries({ queryKey: BRIEFS_QUERY_KEY }); return { ok: true }; }
+      const messages = Array.isArray(body.messages) ? body.messages.filter((one): one is string => typeof one === "string") : [];
+      return { ok: false, messages: messages.length ? messages : [typeof body.error === "string" ? body.error : wrong], confirm: body.code === "confirm_first" };
+    } catch { return { ok: false, messages: [wrong] }; }
+  };
+
   return {
-    brief, version, saving, failed,
+    brief, version, saving, failed, line,
     /** The figures are being worked out, or stayed those of the day the brief was written. */
     figures: (old ? (figures.isLoading ? "working" : figures.isError ? "old" : "current") : "current") as "working" | "old" | "current",
     change: (choice: Choice) => save(choice),

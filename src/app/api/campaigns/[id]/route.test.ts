@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { requireUser, tenantFor, getCampaign, getBriefVersions, finalizeBriefVersion, economicsForBrief, assessmentForBrief } = vi.hoisted(() => ({
+const { requireUser, tenantFor, getCampaign, getBriefVersions, finalizeBriefVersion, saveVersionFigures, economicsForBrief, assessmentForBrief } = vi.hoisted(() => ({
   economicsForBrief: vi.fn(),
   assessmentForBrief: vi.fn(),
   requireUser: vi.fn(),
@@ -8,9 +8,10 @@ const { requireUser, tenantFor, getCampaign, getBriefVersions, finalizeBriefVers
   getCampaign: vi.fn(),
   getBriefVersions: vi.fn(),
   finalizeBriefVersion: vi.fn(),
+  saveVersionFigures: vi.fn(),
 }));
 vi.mock("@/lib/api/require-user", () => ({ requireUser }));
-vi.mock("@/modules/campaigns/repository", () => ({ tenantFor, getCampaign, getBriefVersions, finalizeBriefVersion }));
+vi.mock("@/modules/campaigns/repository", () => ({ tenantFor, getCampaign, getBriefVersions, finalizeBriefVersion, saveVersionFigures }));
 vi.mock("@/modules/economics/brief-run", () => ({ economicsForBrief }));
 vi.mock("@/modules/intelligence/assessment-service", () => ({ assessmentForBrief }));
 
@@ -153,9 +154,9 @@ describe("PUT /api/campaigns/[id] — Phase 4 economics", () => {
   });
 
   it("never stores a browser's copy of what the server alone writes (0072)", async () => {
-    await put({ versionId: "version-1", briefData: { selectedCta: "Shop Now", policy: { merchant_checks: [] }, recovered_creative_hooks: [{}], recovered_hooks_evidence: {} } });
+    await put({ versionId: "version-1", briefData: { selectedCta: "Shop Now", policy: { merchant_checks: [] }, recovered_creative_hooks: [{}], recovered_hooks_evidence: {}, line_edits: { edits: [{}] }, figures_saved_at: "x" } });
     expect(savedContext()).toMatchObject({ selectedCta: "Shop Now" });
-    for (const key of ["policy", "recovered_creative_hooks", "recovered_hooks_evidence"]) expect(savedContext()).not.toHaveProperty(key);
+    for (const key of ["policy", "recovered_creative_hooks", "recovered_hooks_evidence", "line_edits", "figures_saved_at"]) expect(savedContext()).not.toHaveProperty(key);
   });
 
   it("leaves the product's limit unchanged when none is sent, and clears it when emptied", async () => {

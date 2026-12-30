@@ -1,11 +1,13 @@
 "use client";
 
-import { AdCard, LiveWords, OpeningCard } from "@/components/briefs/ad-card";
+import { AdCard, type LinePart, LiveWords, OpeningCard } from "@/components/briefs/ad-card";
+import { EditableLine, type LineResult } from "@/components/briefs/line-editor";
 import { GateScene } from "@/components/meta/scene";
 import { Icon, type IconName } from "@/components/ui/icon";
 import type { SectionId } from "@/lib/campaigns/generation-events";
 import type { LiveLine, Writing } from "@/lib/campaigns/generation-client";
 import { cn } from "@/lib/utils";
+import { setLiveEdit, useLiveEdits } from "./live-edits";
 import { StageHead } from "./stages";
 
 /** The ad while it is being written (Claude Design, file 01 D10 to D13): the writer's own words as they come, always marked as a draft until they are checked. */
@@ -47,15 +49,32 @@ function State({ writing }: { writing: Writing }) {
   return <p className={cn("flex h-8 w-max items-center gap-1.5 self-center rounded-full pl-2.5 pr-3.5 type-ls", look)}><Icon name={icon} size={16} />{text}</p>;
 }
 
-export interface LiveAdProps { writing: Writing; brand: string; product: string; picture: string | null; domain: string | null; /** The writing stopped, or nobody knows whether it goes on. */ faded?: boolean; label?: boolean }
-export function LiveAd({ writing, brand, product, picture, domain, faded, label = true }: LiveAdProps) {
-  const { lines } = writing, button = lines.cta?.text;
+const keepAs = (field: string, written: string | null) => async (text: string): Promise<LineResult> => {
+  if (!text.trim()) return { ok: false, messages: ["The ad needs this line, so it can’t be left empty."] };
+  setLiveEdit(field, written !== null && text.trim() === written.trim() ? null : text.trim());
+  return { ok: true };
+};
+/** The merchant's own words in a line of a draft: kept through everything the writer still does, and saved with the ad. */
+function Own({ field, part, name, text }: { field: string; part: LinePart; name: string; text: string }) {
+  return <EditableLine key={text} part={part} name={name} value={text} onSave={keepAs(field, null)} className="whitespace-pre-line bg-orange-50"
+    mark={<span className="mt-1 flex w-max items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 type-bs text-ink"><Icon name="check" size={13} />Your words</span>} />;
+}
+
+export interface LiveAdProps { writing: Writing; brand: string; product: string; picture: string | null; domain: string | null; /** The writing stopped, or nobody knows whether it goes on. */ faded?: boolean; label?: boolean; /** Lines can be changed while the others are still being written. */ editable?: boolean }
+export function LiveAd({ writing, brand, product, picture, domain, faded, label = true, editable = false }: LiveAdProps) {
+  const { lines } = writing, button = lines.cta?.text, edits = useLiveEdits();
+  /** The writer's words as they come. A line that is written can be changed at once; the merchant's own words then stand there. */
+  const words = (field: SectionId, part: LinePart, name: string, rows: number) => {
+    const line = lines[field], own = edits[field];
+    if (!editable || !line?.text || (line.state === "writing" && own === undefined)) return own !== undefined && !line ? <Own field={field} part={part} name={name} text={own} /> : <LiveWords line={line} part={part} rows={rows} />;
+    return own !== undefined ? <Own field={field} part={part} name={name} text={own} /> : <EditableLine key={field} part={part} name={name} value={line.text} onSave={keepAs(field, line.text)} className={cn("whitespace-pre-line", line.state === "checking" && "bg-lagoon-50")} />;
+  };
   return (
     <div className={cn("flex flex-1 flex-col gap-5 @4xl/stage:gap-7", faded && "opacity-55")}>
       {label && <State writing={writing} />}
       <div className="flex flex-1 items-center justify-center">
         <AdCard brand={brand} picture={picture} product={product} domain={domain} className="max-w-[22rem] @4xl/stage:max-w-[26rem]"
-          main={<LiveWords line={lines.primaryText} part="text" rows={4} />} headline={<LiveWords line={lines.headline} part="head" rows={1} />} detail={<LiveWords line={lines.description} part="detail" rows={1} />}
+          main={words("primaryText" as SectionId, "text", "the main text", 4)} headline={words("headline" as SectionId, "head", "the headline", 1)} detail={words("description" as SectionId, "detail", "the line under the headline", 1)}
           button={button ? <span className="flex h-10 shrink-0 items-center rounded-lg bg-rest px-3.5 type-ll">{button}</span> : <span role="img" aria-label="The button isn’t chosen yet" className="flex h-10 w-23 shrink-0 items-center justify-center rounded-lg border border-dashed border-line"><span className="h-0.5 w-12 rounded bg-steel" /></span>} />
       </div>
       <div className="grid gap-2 sm:grid-cols-3 @4xl/stage:gap-4">

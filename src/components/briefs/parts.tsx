@@ -4,14 +4,17 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { HelpTip, type TipName } from "@/components/ui/help-tip";
 import { Icon, type IconName } from "@/components/ui/icon";
-import { Bone } from "@/components/ui/page-parts";
+import { Dialog } from "@/components/ui/dialog";
+import { Field } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Bone, linkClass } from "@/components/ui/page-parts";
 import { useToast } from "@/components/ui/toast";
 import { formatAmount } from "@/lib/brief-economics";
 import { normalizeMaxTotalBudget } from "@/lib/budget-plan";
 import { canRemove, fieldName, MAX_EDITED_TEXT, PHOTO_REFUSALS, type PhotoDecisionRequest, type PhotoQuestion, type Place, type SavedAd } from "@/lib/photo-review";
 import { cn } from "@/lib/utils";
 import { AdPicture } from "./ad-card";
-import type { Audience, TestPlan } from "./brief-model";
+import { type Audience, testOf, type TestPlan } from "./brief-model";
 import type { BriefDesk } from "./use-brief";
 
 /** The parts of a brief that the studio, the saved brief and the full brief share (Claude Design, files 01 and 05). */
@@ -73,8 +76,30 @@ export function TestChoice({ desk, test }: { desk: BriefDesk; test: TestPlan }) 
         </div>
         <div aria-live="polite" className="min-w-0 pb-1">{busy ? <><span className="sr-only">Working it out</span><Bone className="mb-1.5 h-5 w-24" /><Bone className="h-4 w-20" /></> : <><p className="type-tl">{words.amount}</p>{test.total !== null && <p className="type-bs text-slate">{words.each}</p>}</>}</div>
       </div>
-      <p id={`${id}-note`} className={cn("type-bs", wrong ? "text-stop" : "text-slate")}>{wrong ? "Use an amount like 150." : test.total === null && !busy ? words.each : desk.figures === "old" ? "These amounts are from the day the brief was written. We couldn’t work out newer ones just now." : "We’ll never suggest more than this for one test of this product."}</p>
+      <p id={`${id}-note`} className={cn("type-bs", wrong ? "text-stop" : "text-slate")}>{wrong ? "Use an amount like 150." : test.total === null && !busy ? words.each : desk.figures === "old" ? "These amounts are from the day the brief was written. We couldn’t work out newer ones just now." : "We never suggest more than this."}</p>
     </div>
+  );
+}
+
+/** Changes what the test may cost on a brief that is there already, wherever its amounts are shown. */
+export function EditTest({ desk, className }: { desk: BriefDesk; className?: string }) {
+  const [open, setOpen] = React.useState(false);
+  if (desk.version.id === null) return null;
+  return <><button type="button" onClick={() => setOpen(true)} className={cn(linkClass, "self-start print:hidden", className)}><Icon name="pencil" size={18} />Change the test</button>{open && <TestDialog desk={desk} onClose={() => setOpen(false)} />}</>;
+}
+function TestDialog({ desk, onClose }: { desk: BriefDesk; onClose: () => void }) {
+  const id = React.useId(), test = testOf(desk.version), [days, setDays] = React.useState<TestPlan["days"]>(test.days), [typed, setTyped] = React.useState(test.most === null ? "" : String(test.most));
+  const amount = typed.trim() ? normalizeMaxTotalBudget(typed) : null, wrong = typed.trim() !== "" && amount === null, busy = desk.saving !== null, same = days === test.days && amount === test.most;
+  const save = async () => { if (wrong || busy) return; if (same || await desk.change({ ...(days === test.days ? {} : { days }), ...(amount === test.most ? {} : { most: amount }) })) onClose(); };
+  return (
+    <Dialog open onOpenChange={() => { if (!busy) onClose(); }} title="Change the test" description="We work out the amounts again. The ad’s words stay as they are."
+      footer={<><Button variant="ghost" disabled={busy} onClick={onClose}>Cancel</Button><Button isLoading={busy} disabled={wrong} onClick={() => void save()}>Save</Button></>}>
+      <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-2"><p className="type-tm">How long should it run?</p><Segment label="Length of the test" options={DAYS} value={days} disabled={busy} onChange={setDays} /></div>
+        <Field label={<>The most you want to spend{test.currency && <span className="text-slate"> in {test.currency}</span>}</>} htmlFor={id} error={wrong ? "Use an amount like 150." : undefined} hint="Leave it empty for no limit of your own."><Input id={id} inputMode="decimal" value={typed} disabled={busy} invalid={wrong} placeholder="Not set" onChange={(event) => setTyped(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void save(); } }} /></Field>
+        {desk.failed && <p role="alert" className="flex gap-2 type-bm text-stop"><Icon name="caution" size={18} className="mt-0.5 shrink-0" />{desk.failed}</p>}
+      </div>
+    </Dialog>
   );
 }
 
