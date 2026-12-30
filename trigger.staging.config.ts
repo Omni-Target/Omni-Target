@@ -1,4 +1,5 @@
 import { syncEnvVars } from "@trigger.dev/build/extensions/core";
+import { defineConfig } from "@trigger.dev/sdk";
 import base from "./trigger.config";
 
 /**
@@ -19,7 +20,7 @@ const STAGING_APP = "https://staging.app.omnitarget.co";
 const SECRETS = ["SUPABASE_SERVICE_ROLE_KEY", "APP_ENCRYPTION_KEY", "APP_ENCRYPTION_PREVIOUS_KEYS", "SHOPIFY_CLIENT_SECRET", "SHOPIFY_WEBHOOK_SECRET", "REDACTION_SUPPRESSION_KEY"];
 const PLAIN = ["NEXT_PUBLIC_SUPABASE_URL", "APP_ENCRYPTION_KEY_VERSION", "SHOPIFY_CLIENT_ID"];
 
-const stagingConfig = {
+export default defineConfig({
   ...base,
   build: {
     ...base.build,
@@ -37,6 +38,4 @@ const stagingConfig = {
       }, { override: true }),
     ],
   },
-};
-
-export default stagingConfig;
+});
