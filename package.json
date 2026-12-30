@@ -63,7 +63,7 @@
     "playwright": "^1.61.1",
     "promptfoo": "0.126.0",
     "tailwindcss": "^4",
-    "trigger.dev": "4.8.5",
+    "trigger.dev": "4.9.10",
     "typescript": "^5",
     "vitest": "^4.1.9"
   },
