@@ -39,11 +39,15 @@ export function useProductsList(question: CatalogueQuestion, { size, at, enabled
   });
 }
 
-/** One product in full. `known`: those the page holds already, so a product the pages lead with needs no request. */
-export function useProduct(id: string | null, known: readonly StoreProduct[] | undefined, at?: string | null) {
+/**
+ * One product in full. `known`: those the page holds already, so a product the pages lead with needs no request. `live`: the product's own
+ * words and picture are asked for as Shopify has them now, also when the page holds the product, because what a merchant has just changed
+ * in Shopify must show on its page; the held product stands in until the answer is here.
+ */
+export function useProduct(id: string | null, known: readonly StoreProduct[] | undefined, at?: string | null, live = false) {
   const held = id === null ? undefined : known?.find((one) => String(one.id) === id);
   const query = useQuery<StoreProduct | null>({
-    queryKey: [...PRODUCTS_KEY, "one", id, at ?? null], enabled: id !== null && known !== undefined && !held, staleTime: FRESH, retry: again, placeholderData: (before) => (before && String(before.id) === id ? before : undefined),
+    queryKey: [...PRODUCTS_KEY, "one", id, at ?? null], enabled: id !== null && known !== undefined && (live || !held), staleTime: FRESH, retry: again, placeholderData: (before) => (before && String(before.id) === id ? before : held),
     queryFn: async ({ signal }) => {
       try {
         return (await read<{ product: StoreProduct }>(`/api/store/products/${id}`, signal)).product;
@@ -53,7 +57,7 @@ export function useProduct(id: string | null, known: readonly StoreProduct[] | u
       }
     },
   });
-  return { product: held ?? query.data ?? null, looking: id !== null && !held && (known === undefined || query.isPending), failed: !held && query.isError, again: () => void query.refetch() };
+  return { product: (live ? query.data ?? held : held ?? query.data) ?? null, looking: id !== null && !held && (known === undefined || query.isPending), failed: !held && query.isError, again: () => void query.refetch() };
 }
 
 /** A few products by their IDs. */

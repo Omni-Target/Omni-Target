@@ -88,7 +88,7 @@ export function LiveAd({ writing, brand, product, picture, domain, faded, label 
 export function GateStage({ state, name, picture, title, children }: { state: "unchecked" | "open"; name: string; picture: string | null; title: string; children: React.ReactNode }) {
   return (
     <div role="status" className="flex flex-1 flex-col items-center justify-center gap-7 text-center">
-      <GateScene state={state} name={name} picture={picture} className="h-90 w-full max-w-[30rem] text-left @4xl/stage:h-[30rem] @4xl/stage:max-w-[40rem]" />
+      <GateScene working={state === "unchecked"} state={state} name={name} picture={picture} className="h-90 w-full max-w-[30rem] text-left @4xl/stage:h-[30rem] @4xl/stage:max-w-[40rem]" />
       <StageHead title={title} className="max-w-[36rem] items-center">{children}</StageHead>
     </div>
   );

@@ -130,6 +130,15 @@ export function Bone({ className, style }: { className?: string; style?: React.C
   return <div aria-hidden="true" style={style} className={cn("animate-pulse rounded-md bg-fog motion-reduce:animate-none", className)} />;
 }
 
+/** Work that is under way and has no end we can name: a bar that keeps moving, so nobody wonders whether the page is stuck. Still, it shows no figure. */
+export function Sweep({ className }: { className?: string }) {
+  return (
+    <div aria-hidden="true" className={cn("h-1.5 w-full overflow-hidden rounded-full bg-lagoon-100", className)}>
+      <span className="block h-full w-1/3 rounded-full bg-lagoon-600 animate-sweep motion-reduce:w-full motion-reduce:animate-none motion-reduce:opacity-40" />
+    </div>
+  );
+}
+
 /** Shopify's CDN sends a picture in the width it is asked for: twice what is drawn, for sharp screens, and never the full original. */
 export function pictureUrl(src: string, width: number): string {
   if (!src.startsWith("https://cdn.shopify.com/")) return src;

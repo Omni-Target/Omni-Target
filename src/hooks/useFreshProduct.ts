@@ -3,6 +3,7 @@
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { metaCheckKey } from "@/components/campaigns/use-meta-check";
 import type { ProductRefresh } from "@/modules/insights/refresh";
+import { PRODUCTS_KEY } from "./useProducts";
 import { followFigures, STORE_DATA_QUERY_KEY, type StoreDataResponse } from "./useStoreData";
 
 /** How long a reading of Shopify counts as "just now". Coming back to the page after that reads it again. */
@@ -21,6 +22,7 @@ async function readAgain(client: QueryClient, id: string): Promise<ProductRefres
   if (read.changed) {
     void client.invalidateQueries({ queryKey: ["product-check", id] });
     void client.invalidateQueries({ queryKey: metaCheckKey(id) });
+    void client.invalidateQueries({ queryKey: [...PRODUCTS_KEY, "one", id] });
     void followFigures(client, before);
   }
   return read;

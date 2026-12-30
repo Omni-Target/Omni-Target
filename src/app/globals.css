@@ -162,6 +162,7 @@
   --animate-pulse-ring: pulse-ring 2.4s var(--ease-soft) infinite;
   --animate-progress-fill: progress-fill 2.6s var(--ease-out-expo) forwards;
   --animate-spin-slow: spin 2.4s linear infinite;
+  --animate-sweep: sweep 1.4s var(--ease-soft) infinite;
 }
 
 /* ---- Type: one name for each approved style ------------------------- */
@@ -319,6 +320,14 @@
   }
   100% {
     background-position: 200% 0;
+  }
+}
+@keyframes sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
   }
 }
 @keyframes float {

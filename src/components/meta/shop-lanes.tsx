@@ -7,7 +7,7 @@ import type { Snapshot } from "@/components/home/home-view";
 import { roleWords, summaryOf } from "@/components/products/product-view";
 import { Button } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
-import { Notice, PageHead, ProductPicture, Stopped } from "@/components/ui/page-parts";
+import { Notice, PageHead, ProductPicture, Stopped, Sweep } from "@/components/ui/page-parts";
 import { useProductsById } from "@/hooks/useProducts";
 import type { useShopCheck } from "@/hooks/useShopCheck";
 import { handOver } from "@/lib/campaign-draft";
@@ -29,13 +29,13 @@ const MARKS: Record<Mark, { icon: IconName | null; look: string; said: string }>
 const said = (marks: readonly Mark[]) => marks.map((mark, i) => `${STATIONS[i]}: ${MARKS[mark].said}`).join(". ");
 const NOT_YET: Lane["marks"] = ["none", "none", "none"];
 
-function Track({ marks }: { marks: Lane["marks"] }) {
+function Track({ marks, busy }: { marks: Lane["marks"]; busy?: boolean }) {
   return (
     <div role="img" aria-label={said(marks)} className="flex shrink-0 items-center gap-1 @5xl/page:w-75 @5xl/page:gap-0 @wide/page:w-[27rem]">
       {marks.map((mark, i) => (
         <React.Fragment key={STATIONS[i]}>
           <span className={cn("hidden min-w-0 flex-1 @5xl/page:block", mark === "none" ? "border-t-2 border-dashed border-rest" : "h-[3px] bg-ink")} />
-          <span className={cn("flex size-7 shrink-0 items-center justify-center @5xl/page:size-8 @wide/page:size-10", MARKS[mark].look)}>{MARKS[mark].icon && <Icon name={MARKS[mark].icon} size={17} />}</span>
+          <span className={cn("flex size-7 shrink-0 items-center justify-center @5xl/page:size-8 @wide/page:size-10", MARKS[mark].look, busy && "animate-pulse motion-reduce:animate-none")}>{MARKS[mark].icon && <Icon name={MARKS[mark].icon} size={17} />}</span>
         </React.Fragment>
       ))}
     </div>
@@ -58,24 +58,24 @@ function Row({ rank, product, lane }: { rank: number; product?: StoreProduct; la
           {role && <p className="hidden type-bs text-slate @5xl/page:block">{role.short}</p>}
           {lane && <p className={cn("type-bm @5xl/page:hidden", TONES[lane.tone])}>{lane.title}</p>}
         </div>
-        <div className="@5xl/page:hidden"><Track marks={lane?.marks ?? NOT_YET} /></div>
+        <div className="@5xl/page:hidden"><Track marks={lane?.marks ?? NOT_YET} busy={!lane} /></div>
       </div>
-      <div className="hidden @5xl/page:block"><Track marks={lane?.marks ?? NOT_YET} /></div>
+      <div className="hidden @5xl/page:block"><Track marks={lane?.marks ?? NOT_YET} busy={!lane} /></div>
       {lane ? <>
         <div className="min-w-0 flex-1"><p className="hidden type-tl @5xl/page:block">{lane.title}</p><p className="type-bm text-slate @wide/page:text-[0.9375rem] @wide/page:leading-[1.4375rem]">{lane.text}</p></div>
         {product && (href ? <Button variant={variant} className="self-start @5xl/page:self-auto" asChild><Link href={href}>{lane.action.label}<span className="sr-only">: {product.name}</span></Link></Button>
           : <Button variant={variant} className="self-start @5xl/page:self-auto" onClick={() => { handOver(product); router.push("/campaigns"); }}>{lane.action.label}<span className="sr-only">: {product.name}</span></Button>)}
-      </> : <p className="type-bm text-slate">Waiting</p>}
+      </> : <p className="flex items-center gap-2.5 type-bm text-slate"><Icon name="refresh" size={18} className="animate-spin-slow motion-reduce:animate-none" />Checking this one</p>}
     </li>
   );
 }
 
-function Cover({ done, total, others }: { done: number; total: number; others: number }) {
+function Cover({ done, total, others, busy }: { done: number; total: number; others: number; busy: boolean }) {
   return (
     <div className="flex flex-col gap-2.5">
       <div role="img" aria-label={`${done} of ${total} products checked`} className="flex h-4 gap-[3px]">
-        {total <= 40 ? Array.from({ length: total }, (_, i) => <span key={i} className={cn("flex-1 rounded-[3px]", i < done ? "bg-lagoon-600" : "bg-lagoon-200")} />)
-          : <><span className="rounded-[3px] bg-lagoon-600" style={{ flexGrow: done }} /><span className="rounded-[3px] bg-lagoon-200" style={{ flexGrow: total - done }} /></>}
+        {total <= 40 ? Array.from({ length: total }, (_, i) => <span key={i} className={cn("flex-1 rounded-[3px]", i < done ? "bg-lagoon-600" : "bg-lagoon-200", busy && i >= done && i < done + ROUND && "animate-pulse motion-reduce:animate-none")} />)
+          : <><span className="rounded-[3px] bg-lagoon-600" style={{ flexGrow: done }} /><span className={cn("rounded-[3px] bg-lagoon-200", busy && "animate-pulse motion-reduce:animate-none")} style={{ flexGrow: total - done }} /></>}
       </div>
       <div className="flex flex-col gap-0.5 sm:flex-row sm:justify-between sm:gap-6"><p className="type-bm">{done} of {total} checked, starting with the ones that bring in the most new people.</p>{others > 0 && <p className="type-bm text-slate">The other {others.toLocaleString("en")} are sold out, or don’t clearly bring in new people yet.</p>}</div>
     </div>
@@ -113,7 +113,8 @@ export function ShopLanes({ check, snapshot }: { check: ReturnType<typeof useSho
     <>
       <PageHead title={<span ref={heading} tabIndex={-1} className="outline-none">{title}</span>} lead={lead} />
       <p role="status" className="sr-only">{checking ? "Checking" : `${done} of ${total} products checked. ${yes} recommended.`}</p>
-      <Cover done={done} total={total} others={others} />
+      <Cover done={done} total={total} others={others} busy={checking} />
+      {checking && <Sweep />}
       <div>
         <div aria-hidden="true" className="hidden gap-7 pb-1 @5xl/page:flex @wide/page:gap-10"><span className="w-64 shrink-0 @wide/page:w-[24rem]" /><span className="flex w-75 shrink-0 @wide/page:w-[27rem]">{STATIONS.map((name) => <span key={name} className="flex-1 text-right type-ts text-slate @wide/page:type-tm">{name}</span>)}</span></div>
         <ul>

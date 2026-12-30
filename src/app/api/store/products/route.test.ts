@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const m = vi.hoisted(() => ({ requireUser: vi.fn(), workspace: vi.fn(), computedAt: vi.fn(), read: vi.fn(), limit: vi.fn(), refresh: vi.fn(), recalculate: vi.fn(), after: vi.fn() }));
+const m = vi.hoisted(() => ({ requireUser: vi.fn(), workspace: vi.fn(), computedAt: vi.fn(), read: vi.fn(), limit: vi.fn(), refresh: vi.fn(), recalculate: vi.fn(), after: vi.fn(), stored: vi.fn() }));
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: m.after }));
 vi.mock("@/lib/api/require-user", () => ({ requireUser: m.requireUser }));
 vi.mock("@/lib/api/rate-limit", () => ({ enforceRateLimit: m.limit }));
 vi.mock("@/modules/workspaces/current", () => ({ currentWorkspaceFor: m.workspace }));
 vi.mock("@/modules/ingestion/repository", () => ({ shopKeyFor: async (domain: string) => ({ "a.myshopify.com": 7, "b.myshopify.com": 8 })[domain] ?? null }));
-vi.mock("@/modules/insights/repository", () => ({ shopInsightsComputedAt: m.computedAt, readShopInsights: m.read }));
+vi.mock("@/modules/insights/repository", () => ({ shopInsightsComputedAt: m.computedAt, readShopInsights: m.read, insightProducts: m.stored }));
 vi.mock("@/modules/insights/refresh", () => ({ refreshProduct: m.refresh, recalculate: m.recalculate }));
 
 import { GET as list } from "./route";
@@ -23,6 +23,7 @@ beforeEach(() => {
   for (const fn of Object.values(m)) fn.mockReset();
   m.requireUser.mockResolvedValue({ ok: true, userId: "u1" });
   m.limit.mockResolvedValue({ ok: true });
+  m.stored.mockResolvedValue([]);
   m.workspace.mockResolvedValue({ status: "active", shop_domain: "a.myshopify.com" });
   time += 1;
   m.computedAt.mockResolvedValue(`t${time}`);
@@ -69,6 +70,24 @@ describe("GET /api/store/products", () => {
   it("gives one product in full", async () => {
     expect(await (await one(new Request("https://x.test"), params("3"))).json()).toMatchObject({ product: { id: "3", description: "Long words" } });
     expect((await one(new Request("https://x.test"), params("x"))).status).toBe(404);
+  });
+});
+
+describe("GET /api/store/products/:id, after an edit in Shopify", () => {
+  const stored = (over: Record<string, unknown> = {}) => ({ id: 3, title: "Mug three, renamed", handle: "mug-3", description: "<p>New   words</p>", tags: ["gift"], product_type: "Mugs", vendor: null, status: "active", created_at: null, variants: [], metafields: [], image_url: "https://cdn.shopify.com/new.jpg", fields_version: 3, ...over });
+
+  it("puts the product's present words and picture over the snapshot, and leaves its figures alone", async () => {
+    m.stored.mockResolvedValue([stored()]);
+    const body = await (await one(new Request("https://x.test"), params("3"))).json();
+    expect(m.stored).toHaveBeenCalledWith(7, [3]);
+    expect(body.product).toMatchObject({ id: "3", name: "Mug three, renamed", description: "New words", tags: ["gift"], product_type: "Mugs", collection: "Mugs", image_url: "https://cdn.shopify.com/new.jpg", price: 3, in_stock: false });
+  });
+
+  it("keeps what the snapshot has where the stored copy has nothing, and the snapshot itself when the copy cannot be read", async () => {
+    m.stored.mockResolvedValue([stored({ description: null, image_url: null })]);
+    expect((await (await one(new Request("https://x.test"), params("3"))).json()).product).toMatchObject({ name: "Mug three, renamed", description: "Long words", image_url: "x" });
+    m.stored.mockRejectedValue(new Error("down"));
+    expect((await (await one(new Request("https://x.test"), params("3"))).json()).product).toMatchObject({ name: "Mug 03", description: "Long words" });
   });
 });
 

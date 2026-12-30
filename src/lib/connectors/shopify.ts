@@ -120,7 +120,7 @@ const MISSING_ORDER_PRODUCTS_MAX_BATCHES = 2; // Up to 500 additional order-refe
 const MISSING_ORDER_PRODUCTS_BUDGET_MS = 6_000;
 export const MAX_SNAPSHOT_PRODUCTS = 1_000;
 const MAX_VARIANT_NAMES_PER_PRODUCT = 25;
-const MAX_PRODUCT_DESCRIPTION_CHARS = 600;
+export const MAX_PRODUCT_DESCRIPTION_CHARS = 600;
 
 interface PaginatedFetchOptions {
   maxPages?: number;

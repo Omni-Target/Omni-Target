@@ -12,7 +12,7 @@ const GROUND: Record<GateState, { ground: string; arch: string; block: string }>
 };
 
 /** One product in front of Meta's barrier. The words beside it say the same. */
-export function GateScene({ state, name, picture, className }: { state: GateState; name: string; picture?: string | null; className?: string }) {
+export function GateScene({ state, name, picture, className, working }: { state: GateState; name: string; picture?: string | null; className?: string; working?: boolean }) {
   const { ground, arch, block } = GROUND[state];
   return (
     <div className={cn("@container relative shrink-0 overflow-hidden rounded-[1.75rem]", ground, className)}>
@@ -21,7 +21,7 @@ export function GateScene({ state, name, picture, className }: { state: GateStat
         <ProductPicture src={picture} size={320} fluid className="aspect-square w-[92%] rounded-b-none rounded-t-xl bg-white object-cover" />
         <span aria-hidden="true" className={cn("w-full rounded-t-[4px]", block)} style={{ height: u(60) }} />
       </div>
-      <div className="absolute" style={{ left: u(190), bottom: u(76), width: u(226) }}><Gate state={state} className="w-full" /></div>
+      <div className="absolute" style={{ left: u(190), bottom: u(76), width: u(226) }}><Gate state={state} className={cn("w-full", working && "animate-pulse motion-reduce:animate-none")} /></div>
       <div className="absolute inset-x-0 bottom-0 flex items-center border-t-[3px] border-ink bg-white" style={{ height: u(74), paddingInline: u(34) }}>
         <p className="line-clamp-2 type-tm @lg:type-tl">{name}</p>
       </div>

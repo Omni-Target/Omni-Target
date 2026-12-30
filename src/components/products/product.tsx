@@ -9,6 +9,7 @@ import { fetchMetaCheck, metaCheckKey } from "@/components/campaigns/use-meta-ch
 import { PageContainer } from "@/components/layout/page-container";
 import { Gate } from "@/components/meta/gate";
 import { gateOf, metaRulesHref } from "@/components/meta/outcomes";
+import { Freshness } from "@/components/shop-reading/freshness";
 import { Refresh } from "@/components/shop-reading/refresh";
 import { ShopStopped } from "@/components/shop-reading/shop-stopped";
 import { usePageTour } from "@/components/tour/tour";
@@ -36,7 +37,7 @@ const Back = () => <Link href="/products" className="-my-2 inline-flex min-h-11 
 export function Product({ id, meta }: { id: string; meta: boolean }) {
   const shop = useShop();
   const ready = shop.state === "home" || shop.state === "arriving" || shop.state === "partial";
-  const { product, looking, failed, again } = useProduct(id, ready ? shop.snapshot?.products : undefined, shop.data?.snapshotAt);
+  const { product, looking, failed, again } = useProduct(id, ready ? shop.snapshot?.products : undefined, shop.data?.snapshotAt, true);
   return (
     <PageContainer className="flex flex-col gap-7">
       <Back />
@@ -89,10 +90,6 @@ function Answers({ product, snapshot, orders, meta }: { product: StoreProduct; s
 }
 
 /** Whether what follows is what Shopify says now. It is read again each time the merchant comes back to this page. */
-function Freshness({ fresh }: { fresh: ReturnType<typeof useFreshProduct> }) {
-  const [icon, colour, words] = fresh.reading ? ["refresh", "text-slate", "Looking for changes in Shopify"] as const : fresh.failed ? ["caution", "text-caution", "We couldn’t reach Shopify, so this is from earlier"] as const : fresh.read ? ["circle-check", "text-pass", "Up to date with Shopify"] as const : [null, "", ""] as const;
-  return <div className="flex min-h-11 items-center gap-2 pb-1 type-bm text-slate" role="status">{icon && <><Icon name={icon} size={18} className={cn(colour, fresh.reading && "animate-spin motion-reduce:animate-none")} />{words}{!fresh.reading && <button type="button" onClick={fresh.again} className="ml-1 min-h-11 type-ll text-ink underline decoration-1 underline-offset-[3px]">{fresh.failed ? "Try again" : "Check again"}</button>}</>}</div>;
-}
 
 /** One of the four questions: the answer on the left, the drawing it rests on beside it. */
 function Question({ n, ask, tip, answer, text, children }: { n: 1 | 2 | 3 | 4; ask: string; tip: TipName; answer: React.ReactNode; text?: React.ReactNode; children?: React.ReactNode }) {
