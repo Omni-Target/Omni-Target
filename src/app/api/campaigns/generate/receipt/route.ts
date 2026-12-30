@@ -20,6 +20,10 @@ export async function GET(request: Request) {
     if (!receipt) {
       return NextResponse.json({ status: "pending" }, { status: 202, headers: NO_STORE });
     }
+    // The merchant stopped it (generate/cancel): there is no brief, and there will be none for this request.
+    if (receipt.status === "cancelled") {
+      return NextResponse.json({ status: "cancelled", charged: false }, { headers: NO_STORE });
+    }
     return NextResponse.json({ status: "complete", receipt }, { headers: NO_STORE });
   } catch {
     return NextResponse.json({ error: "Brief save status is temporarily unavailable." }, { status: 503, headers: NO_STORE });

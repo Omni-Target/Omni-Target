@@ -13,7 +13,7 @@ type Scripted = Record<string, unknown> | Error;
 type Sent = { body: Record<string, unknown>; options: Record<string, unknown> };
 // The final read is answered apart from the script, with nothing found unless a test sets `read`, and is kept apart in `reads`
 // and by `trail`: most tests here are about what is written. "The final read", below, is about the read.
-const model = vi.hoisted(() => ({ script: [] as unknown[], calls: [] as Sent[], reads: [] as Sent[], read: null as unknown }));
+const model = vi.hoisted(() => ({ script: [] as unknown[], calls: [] as Sent[], reads: [] as Sent[], read: null as unknown, streamed: [] as unknown[], between: (async () => {}) as (sofar: string) => Promise<void> }));
 vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@anthropic-ai/sdk")>();
   class Scripted {
@@ -26,6 +26,23 @@ vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
         if (!next) throw new Error("no scripted answer");
         if (next instanceof Error) throw next;
         return next;
+      },
+      // The same answers in pieces, as the SDK's stream helper gives them ("a watched brief", below).
+      stream: (body: Record<string, unknown>, options: Record<string, unknown>) => {
+        let onText: (delta: string) => void = () => undefined;
+        return {
+          on: (_event: "text", listener: typeof onText) => { onText = listener; },
+          finalMessage: async () => {
+            model.streamed.push(body);
+            const next = await this.messages.create(body, options) as { content: Array<{ text: string }> };
+            const { text } = next.content[0];
+            for (let at = 0; at < text.length; at += 40) {
+              onText(text.slice(at, at + 40));
+              await model.between(text.slice(0, at + 40));
+            }
+            return next;
+          },
+        };
       },
     };
   }
@@ -46,13 +63,16 @@ vi.mock("@/lib/db", () => ({
   getExchangeRateCache: async () => null,
 }));
 // What the route checks before it reads the request: each lets the request through unless a test says otherwise.
-const preflight = vi.hoisted(() => ({ user: vi.fn(), limit: vi.fn(), workspace: vi.fn(), credits: vi.fn(), insights: vi.fn(), receipt: vi.fn() }));
+const preflight = vi.hoisted(() => ({ user: vi.fn(), limit: vi.fn(), workspace: vi.fn(), credits: vi.fn(), insights: vi.fn(), receipt: vi.fn(), cancelled: vi.fn() }));
+const later = vi.hoisted(() => ({ work: [] as Promise<unknown>[] }));
+vi.mock("next/server", async (importOriginal) => ({ ...await importOriginal<typeof import("next/server")>(), after: (work: () => Promise<unknown>) => { later.work.push(work()); } }));
 vi.mock("@/lib/api/require-user", () => ({ requireUser: preflight.user }));
 vi.mock("@/lib/api/rate-limit", () => ({ enforceRateLimit: preflight.limit }));
 vi.mock("@/modules/credits/ledger", () => ({ creditStatusFor: preflight.credits }));
 const campaigns = vi.hoisted(() => ({ campaign: null as Record<string, unknown> | null, versions: [] as Record<string, unknown>[] }));
 vi.mock("@/modules/campaigns/repository", () => ({
   getGenerationReceipt: preflight.receipt,
+  isGenerationCancelled: preflight.cancelled,
   getCampaign: async () => campaigns.campaign,
   getBriefVersions: async () => campaigns.versions,
 }));
@@ -121,6 +141,7 @@ vi.mock("@/lib/exchange-rates", async (importOriginal) => {
 import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { POST } from "./route";
+import type { GenerationEvent } from "@/lib/campaigns/generation-events";
 import { isDefinitiveGenerationResponse } from "@/lib/campaigns/pending-generation";
 import { STEP_CONFIG } from "@/platform/ai/models";
 import { TSHIRT_COPY, TSHIRT_FACTS, TSHIRT_HOOKS, TSHIRT_TITLE, WAISTBAND_SENTENCE } from "@/modules/creative/__fixtures__/tshirt";
@@ -266,7 +287,9 @@ const ctasOffered = (call: { body: Record<string, unknown> }) =>
   (call.body as { output_config: { format: { schema: { properties: { cta: { enum: string[] } } } } } }).output_config.format.schema.properties.cta.enum;
 
 beforeEach(() => {
-  Object.assign(model, { reads: [], read: null });
+  Object.assign(model, { reads: [], read: null, streamed: [], between: async () => {} });
+  later.work = [];
+  preflight.cancelled.mockReset().mockResolvedValue(false);
   vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
   preflight.user.mockReset().mockResolvedValue({ ok: true, userId: "user_test" });
   preflight.limit.mockReset().mockResolvedValue({ ok: true });
@@ -2313,6 +2336,233 @@ describe("Meta's rules decide before a brief is written (OT-ONEOFF-01; owner dec
       policy.results = [INCONSISTENT];
       expectRefusedBeforeModels(await generate([GOOD_COPY], variation()), "product_changed_since_brief", 409);
       expect(policy.stored).toHaveLength(1);
+    });
+  });
+});
+
+describe("a watched brief (Phase 7, incremental generation)", () => {
+  type Told = GenerationEvent & { v: number; seq: number; requestId: string | null; atMs: number };
+  const ask = (script: Scripted[], body: Record<string, unknown> = { requestId: REQUEST_ID, brandName: "KASA", productId: PRODUCT_ID }) => {
+    model.script = [...script];
+    return POST(new Request("http://test.invalid/api/campaigns/generate", { method: "POST", headers: { "content-type": "application/json", accept: "text/event-stream" }, body: JSON.stringify(body) }));
+  };
+  const parse = (text: string): Told[] => text.split("\n\n").filter((part) => part.startsWith("id: ")).map((part) => {
+    const [id, event, data] = part.split("\n");
+    const told = JSON.parse(data.slice("data: ".length)) as Told;
+    expect(id).toBe(`id: ${told.seq}`);
+    expect(event).toBe(`event: ${told.type}`);
+    return told;
+  });
+  async function watch(script: Scripted[], body?: Record<string, unknown>) {
+    const response = await ask(script, body);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toMatch(/^text\/event-stream/);
+    expect(response.headers.get("cache-control")).toMatch(/no-store.*no-transform/);
+    return parse(await response.text());
+  }
+  const types = (events: Told[]) => events.map((event) => (event.type === "generation.phase" ? event.phase : event.type)).filter((type, index, all) => type !== all[index - 1]);
+  const last = (events: Told[]) => events[events.length - 1];
+  const FINAL = /^generation\.(saved|refused|failed|cancelled|unknown)$/;
+  /** The events that carry the text of a section, by what they say of it. */
+  const drafts = (events: Told[]) => events.filter((event) => event.type === "section.started" || event.type === "section.draft" || event.type === "section.drafted");
+  const reviewedOnes = (events: Told[]) => events.filter((event) => event.type === "section.reviewed");
+  function expectOneEnd(events: Told[]) {
+    expect(events.map(({ seq }) => seq)).toEqual(events.map((_, index) => index + 1));
+    expect(events.filter(({ type }) => FINAL.test(type))).toHaveLength(1);
+    expect(last(events).type).toMatch(FINAL);
+    expect(events.every(({ v, requestId }) => v === 1 && requestId === REQUEST_ID)).toBe(true);
+  }
+
+  it("tells it in order: accepted, checked, drafted line by line, reviewed, saved, with one commit and the answer a plain request gets", async () => {
+    const plain = await generate([GOOD_COPY, TARGETING]);
+    const [asked, plainRows] = [model.calls.map(({ body }) => body), records.rows.map((row) => [row.step, row.outcome, row.cost_usd])];
+    Object.assign(model, { calls: [], reads: [] });
+    records.rows = [];
+    commit.mockClear();
+
+    const events = await watch([GOOD_COPY, TARGETING]);
+    expectOneEnd(events);
+    expect(types(events).filter((type) => !type.startsWith("section."))).toEqual([
+      "generation.accepted", "checking", "drafting", "reviewing", "review.started", "review.completed", "saving", "generation.saved",
+    ]);
+    expect(last(events)).toMatchObject({ type: "generation.saved", result: plain.body });
+    expect(commit).toHaveBeenCalledTimes(1);
+    // The same requests to the same models, no more of them, and the same records and cost.
+    expect(model.calls.map(({ body }) => body)).toEqual(asked);
+    expect(model.reads).toHaveLength(1);
+    expect(records.rows.map((row) => [row.step, row.outcome, row.cost_usd])).toEqual(plainRows);
+    // Only what is drafted is streamed; the review is never shown as it is written.
+    expect(model.streamed).toEqual(asked);
+  });
+
+  it("gives every section as a draft first, growing, and as reviewed only after the last check", async () => {
+    const events = await watch([GOOD_COPY, TARGETING]);
+    const wanted = ["headline", "primaryText", "description", "cta", "copywriterNote", ...[1, 2, 3].flatMap((n) => [`hook_${n}.visual_cue`, `hook_${n}.on_screen_text`, `hook_${n}.primary_text_hook`])];
+    for (const section of wanted) {
+      const own = drafts(events).filter((event) => "section" in event && event.section === section) as Array<Extract<Told, { type: "section.draft" | "section.started" | "section.drafted" }>>;
+      expect(own.map(({ type }) => type).filter((type, index, all) => type !== all[index - 1])).toEqual(expect.arrayContaining(["section.started", "section.drafted"]));
+      own.forEach((event, index) => {
+        expect(event.status).toBe("draft");
+        if (index) expect(event.text.startsWith(own[index - 1].text)).toBe(true);
+      });
+    }
+    const primary = drafts(events).filter((event) => "section" in event && event.section === "primaryText");
+    expect(primary.length).toBeGreaterThan(3); // in pieces, not at once
+    const firstReview = events.findIndex(({ type }) => type === "review.started");
+    expect(events.slice(firstReview).filter((event) => drafts([event]).length)).toEqual([]);
+    expect(events.slice(0, firstReview).some(({ type }) => type === "section.reviewed" || type === "review.completed")).toBe(false);
+    // The reviewed text is the saved text, line for line.
+    const { p_copy: copy, p_context: context } = commit.mock.calls[0][0];
+    const reviewed = Object.fromEntries(reviewedOnes(events).map((event) => (event.type === "section.reviewed" ? [event.section, event.text] : [])));
+    expect(reviewed).toMatchObject({ headline: copy.headline, primaryText: copy.primary_text, description: copy.description, cta: copy.cta, copywriterNote: copy.copywriter_note });
+    expect(reviewed["hook_2.visual_cue"]).toBe(context.aiInsights.creative_hooks[1].visual_cue);
+    // Nothing the model says to us alone is told: the angle, or the audience before Meta's limits are applied.
+    expect(JSON.stringify(events.slice(0, -1))).not.toMatch(/The wide-leg linen cut"|Core buyers|age_min/);
+  });
+
+  it("shows text before the model has finished writing it", async () => {
+    let shown = "";
+    let release: () => void = () => undefined;
+    model.between = (sofar) => (sofar.length > 60 && !shown ? new Promise((resolve) => { release = resolve; }) : Promise.resolve());
+    const response = await ask([GOOD_COPY, TARGETING]);
+    const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+    while (!shown.includes("section.drafted")) shown += (await reader.read()).value ?? "";
+    expect(parse(shown.slice(0, shown.lastIndexOf("\n\n") + 2)).some((event) => event.type === "section.drafted" && event.section === "headline")).toBe(true);
+    expect(model.calls).toHaveLength(1);
+    expect(commit).not.toHaveBeenCalled();
+    release();
+    for (let part = await reader.read(); !part.done; part = await reader.read()) shown += part.value;
+    expect(last(parse(shown)).type).toBe("generation.saved");
+  });
+
+  it("says which lines the review replaced and which it left out, with the text that is saved", async () => {
+    model.read = json({
+      findings: [
+        { line: "headline", quote: COPY.headline, kind: "not_in_shop_text", certain: "yes", why: "The merchant does not say it." },
+        { line: "hook_2.primary_text_hook", quote: "closer view", kind: "not_in_shop_text", certain: "yes", why: "The merchant does not say it." },
+      ],
+      rewrites: [{ line: "headline", text: "Wide-leg linen, beaded by hand" }],
+    });
+    const events = await watch([GOOD_COPY, TARGETING]);
+    const told = reviewedOnes(events) as Array<Extract<Told, { type: "section.reviewed" }>>;
+    const { p_copy: copy, p_context: context } = commit.mock.calls[0][0];
+    expect(told.find(({ draftSection }) => draftSection === "headline")).toMatchObject({ outcome: "replaced", section: "headline", text: "Wide-leg linen, beaded by hand" });
+    expect(copy.headline).toBe("Wide-leg linen, beaded by hand");
+    // An opening that lost a line is left out whole, and the third takes its place.
+    expect(told.filter(({ outcome }) => outcome === "removed").map(({ draftSection }) => draftSection)).toEqual(["hook_2.on_screen_text", "hook_2.primary_text_hook", "hook_2.visual_cue"]);
+    expect(told.find(({ section }) => section === "hook_2.on_screen_text")).toMatchObject({ outcome: "accepted", draftSection: "hook_3.on_screen_text", text: context.aiInsights.creative_hooks[1].on_screen_text });
+    expect(events.find(({ type }) => type === "review.completed")).toMatchObject({ accepted: 10, replaced: 1, added: 0, removed: 3 });
+  });
+
+  it("voids a draft whose answer cannot be used, and says nothing of an attempt that showed none", async () => {
+    const events = await watch([GOOD_COPY, status(529), TARGETING]);
+    expect(last(events).type).toBe("generation.saved");
+    expect(events.some(({ type }) => type === "draft.discarded")).toBe(false);
+    const refused = await watch([json(COPY, "refusal")]);
+    expect(refused.filter(({ type }) => type === "draft.discarded")).toHaveLength(1);
+    expect(last(refused)).toMatchObject({ type: "generation.refused", httpStatus: 422, charged: false, answer: { code: "model_refused" } });
+  });
+
+  it("ends uncharged and unsaved when the product may not be advertised, or the model's answer cannot be used", async () => {
+    runs.economics = async () => ({ ...ECONOMICS, verdict: "BLOCKED" });
+    const refused = await watch([GOOD_COPY, TARGETING]);
+    expect(types(refused)).toEqual(["generation.accepted", "checking", "generation.refused"]);
+    expect(last(refused)).toMatchObject({ httpStatus: 422, charged: false, answer: { code: "product_not_eligible", charged: false, requestId: REQUEST_ID } });
+    expect(model.calls).toHaveLength(0);
+    runs.economics = async () => ECONOMICS;
+    const failed = await watch([json(COPY, "max_tokens")]);
+    expect(last(failed)).toMatchObject({ type: "generation.failed", httpStatus: 502, charged: false, answer: { code: "output_truncated", charged: false, requestId: REQUEST_ID } });
+    for (const events of [refused, failed]) {
+      expectOneEnd(events);
+      expect(reviewedOnes(events)).toEqual([]);
+    }
+    expect(commit).not.toHaveBeenCalled();
+  });
+
+  it("reviews a variation's reused openings as reused, and does not pretend to write them", async () => {
+    const stored = storedPackage();
+    mirror.stored.mockImplementation(async () => parseStoredPackage(stored.canonical));
+    await generate([GOOD_COPY, TARGETING]);
+    const { aiInsights } = commit.mock.calls[0][0].p_context;
+    campaigns.campaign = { id: CAMPAIGN_ID, product_name: PRODUCT, product_description: DESCRIPTION, product_price: "10000.00", campaign_goal: "Drive Website Sales" };
+    campaigns.versions = [{ attempt_number: 1, evidence_package_sha256: stored.sha256, brief_data: { productName: PRODUCT, goal: "Drive Website Sales", evidencePackage: { sha256: stored.sha256 }, merchantDescription: null, aiInsights } }];
+    const events = await watch([GOOD_COPY], variation());
+    expect(last(events).type).toBe("generation.saved");
+    expect(drafts(events).some((event) => "section" in event && String(event.section).startsWith("hook_"))).toBe(false);
+    const started = events.find((event) => event.type === "review.started") as Extract<Told, { type: "review.started" }>;
+    expect(new Set(started.sections.map(({ section, origin }) => `${section.startsWith("hook_") ? "opening" : "copy"} ${origin}`))).toEqual(new Set(["copy written", "opening reused"]));
+  });
+
+  it("answers what is known at once as it always did, without a stream", async () => {
+    preflight.receipt.mockResolvedValue({ campaignId: "c-1", versionId: "v-1" });
+    const replay = await ask([]);
+    expect([replay.status, await replay.json()]).toEqual([200, { campaignId: "c-1", versionId: "v-1" }]);
+    preflight.receipt.mockResolvedValue(null);
+    preflight.credits.mockResolvedValue({ workspaceId: WORKSPACE, isUnlimited: false, balance: 0 });
+    const broke = await ask([]);
+    expect([broke.status, broke.headers.get("content-type")]).toEqual([402, "application/json"]);
+    preflight.user.mockResolvedValue({ ok: false, response: new Response(null, { status: 401 }) });
+    expect((await ask([])).status).toBe(401);
+    expect(model.calls).toHaveLength(0);
+  });
+
+  it("finishes, saves and charges once when the browser leaves, and the function is kept until then", async () => {
+    const response = await ask([GOOD_COPY, TARGETING]);
+    const reader = response.body!.getReader();
+    await reader.read();
+    await reader.cancel();
+    expect(commit).not.toHaveBeenCalled();
+    expect(later.work).toHaveLength(1);
+    await later.work[0];
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(commit.mock.calls[0][0]).toMatchObject({ p_request_id: REQUEST_ID, p_workspace: WORKSPACE });
+    // Once the browser has gone Next refuses to read its cookies, and `currentWorkspaceFor` would fall back to another of the
+    // user's workspaces. So it is read once, first, and whoever would read it again is given what it said.
+    expect(preflight.workspace).toHaveBeenCalledTimes(1);
+    expect([early.given.economics, early.given.assessment]).toEqual([expect.objectContaining({ shopKey: 7 }), expect.objectContaining({ shopKey: 7 })]);
+  });
+
+  it.each([
+    ["the save could not be confirmed", () => commit.mockReset().mockRejectedValue(new Error("Could not confirm the brief was saved. Please retry."))],
+    ["something unexpected happened", () => commit.mockReset().mockRejectedValue(new Error("socket hang up"))],
+  ])("says that it does not know, and where to ask, when %s", async (_why, arrange) => {
+    arrange();
+    const events = await watch([GOOD_COPY, TARGETING]);
+    expectOneEnd(events);
+    expect(last(events)).toMatchObject({ type: "generation.unknown", receipt: `/api/campaigns/generate/receipt?requestId=${REQUEST_ID}` });
+    expect(last(events)).not.toHaveProperty("charged");
+  });
+
+  describe("that the merchant stops", () => {
+    it("calls no further model once the stop is seen, and saves nothing", async () => {
+      preflight.cancelled.mockResolvedValue(true);
+      const events = await watch([GOOD_COPY, TARGETING]);
+      expectOneEnd(events);
+      expect(last(events)).toMatchObject({ type: "generation.cancelled", charged: false, answer: { code: "generation_cancelled", charged: false } });
+      expect(model.calls).toHaveLength(1); // the copy, which was already being written
+      expect(commit).not.toHaveBeenCalled();
+    });
+
+    it.each(["idempotency_conflict", "Could not confirm the brief was saved. Please retry."])("is cancelled when the stop reached the commit first (%s)", async (message) => {
+      preflight.cancelled.mockResolvedValueOnce(false).mockResolvedValueOnce(false).mockResolvedValue(true);
+      commit.mockReset().mockRejectedValue(new Error(message));
+      expect(last(await watch([GOOD_COPY, TARGETING]))).toMatchObject({ type: "generation.cancelled", charged: false });
+      expect(commit).toHaveBeenCalledTimes(1);
+    });
+
+    it("is not claimed when it cannot be read: the commit decides", async () => {
+      preflight.cancelled.mockRejectedValue(new Error("database unavailable"));
+      expect(last(await watch([GOOD_COPY, TARGETING])).type).toBe("generation.saved");
+      commit.mockReset().mockRejectedValue(new Error("Could not confirm the brief was saved. Please retry."));
+      expect(last(await watch([GOOD_COPY, TARGETING])).type).toBe("generation.unknown");
+    });
+
+    it("stays stopped when the same request is sent again, watched or not", async () => {
+      preflight.receipt.mockRejectedValue(new Error("idempotency_conflict"));
+      preflight.cancelled.mockResolvedValue(true);
+      expectRefusedBeforeModels(await generate([GOOD_COPY, TARGETING]), "generation_cancelled", 409);
+      const again = await ask([GOOD_COPY, TARGETING]);
+      expect([again.status, (await again.json()).code]).toEqual([409, "generation_cancelled"]);
     });
   });
 });

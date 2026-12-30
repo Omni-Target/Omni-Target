@@ -6,11 +6,13 @@ vi.mock("@/modules/workspaces/current", () => ({ currentWorkspaceFor: m.currentW
 
 import {
   acknowledgeBriefRules,
+  cancelGeneration,
   finalizeBriefVersion,
   getBriefVersions,
   getCampaign,
   getGenerationReceipt,
   getGenerationReceiptById,
+  isGenerationCancelled,
   listActiveCampaigns,
   listBriefCampaigns,
   saveRecoveredCreativeHooks,
@@ -115,5 +117,35 @@ describe("tenant guard (Phase 1 task 7)", () => {
     expect(m.rpc).toHaveBeenCalledWith("acknowledge_brief_rules", { p_workspace: "ws-1", p_user_id: "user-1", p_campaign_id: "c-1", p_version_id: "v-1" });
     m.rpc.mockResolvedValueOnce({ data: null, error: { message: "version_not_found" } });
     await expect(acknowledgeBriefRules(ctx, "c-9", "v-9")).rejects.toThrow("version_not_found");
+  });
+});
+
+describe("stopping a generation (Phase 7)", () => {
+  const REQUEST = "1b292510-9536-4c32-9964-6dca4adfcad1";
+  /** What the insert of the stop answers, then the row that was there first. */
+  function table(inserted: { error: unknown }, there: { data: unknown; error: unknown } = { data: null, error: null }) {
+    const insert = vi.fn(async () => inserted);
+    const q = query(there);
+    m.from.mockImplementation(() => Object.assign(q, { insert }));
+    return { insert, q };
+  }
+
+  it("takes the request's one receipt for its creator, with a hash no request can have", async () => {
+    const { insert } = table({ error: null });
+    await expect(cancelGeneration(ctx, REQUEST)).resolves.toBe("cancelled");
+    expect(m.from).toHaveBeenCalledWith("brief_generation_receipts");
+    expect(insert).toHaveBeenCalledWith({ clerk_user_id: "user-1", request_id: REQUEST, request_hash: "cancelled", response: { status: "cancelled" }, workspace_id: "ws-1" });
+  });
+
+  it("is saved when the brief took it first, cancelled when an earlier stop did, and claims neither when the database fails", async () => {
+    table({ error: { code: "23505" } }, { data: { request_hash: "a".repeat(64) }, error: null });
+    await expect(cancelGeneration(ctx, REQUEST)).resolves.toBe("saved");
+    const { q } = table({ error: { code: "23505" } }, { data: { request_hash: "cancelled" }, error: null });
+    await expect(cancelGeneration(ctx, REQUEST)).resolves.toBe("cancelled");
+    expect(q.eqs).toEqual([["clerk_user_id", "user-1"], ["request_id", REQUEST]]);
+    table({ error: { code: "57014" } });
+    await expect(cancelGeneration(ctx, REQUEST)).rejects.toThrow("Could not stop the generation.");
+    table({ error: null }, { data: null, error: { code: "57014" } });
+    await expect(isGenerationCancelled(ctx, REQUEST)).rejects.toThrow();
   });
 });

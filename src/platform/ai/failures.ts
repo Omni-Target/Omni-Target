@@ -48,6 +48,8 @@ export const FAILURE_STATUS = Object.freeze({
   policy_gate_changed: 409,
   /** The commit itself refused: it could not get a lock in time and rolled back (migration 0071). */
   policy_gate_busy: 503,
+  /** The merchant stopped it, and the stop was recorded before the save could be: the commit cannot succeed any more. */
+  generation_cancelled: 409,
 } as const);
 
 export type FailureCode = keyof typeof FAILURE_STATUS;
@@ -86,6 +88,7 @@ export const FAILURE_MESSAGES: Readonly<Record<FailureCode, string>> = Object.fr
   policy_constraint_violation: "What was written didn't keep to Meta's rules for this product, so nothing was saved. Please try again. No credit was charged.",
   policy_gate_changed: "The product, or our check of it against Meta's rules, changed while this was being saved, so nothing was saved. Please try again. No credit was charged.",
   policy_gate_busy: "Your store's data was being updated, so this brief was not saved. Please try again in a moment. No credit was charged.",
+  generation_cancelled: "You stopped this brief, so nothing was saved. No credit was charged.",
 });
 
 export interface FailureBody {

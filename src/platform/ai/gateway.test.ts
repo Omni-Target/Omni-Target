@@ -66,6 +66,7 @@ function harness(outcomes: Outcome[], options: { latencyMs?: number; budgetMs?: 
           if (next instanceof Error) throw next;
           return next;
         },
+        stream: () => { throw new Error("nobody watches these runs"); }, // gateway-stream.test.ts
       },
     }),
     record: async (row) => { rows.push(row); return options.recordId ? options.recordId(rows.length) : `record-${rows.length}`; },
@@ -422,7 +423,7 @@ describe("failure bodies", () => {
   it("use the approved statuses", () => {
     expect(FAILURE_STATUS).toEqual({
       product_not_found: 404, product_not_eligible: 422, eligibility_unavailable: 503, expected_loss: 409, media_unreadable: 422, model_timeout: 503, model_unavailable: 503, model_refused: 422, output_truncated: 502, output_invalid: 502,
-      claims_unsupported: 422, style_rules_failed: 422, targeting_unusable: 502, hooks_unusable: 502, policy_gate_busy: 503,
+      claims_unsupported: 422, style_rules_failed: 422, targeting_unusable: 502, hooks_unusable: 502, policy_gate_busy: 503, generation_cancelled: 409,
       // The Meta gate (OT-ONEOFF-01).
       channel_generation_unsupported: 422, policy_ruleset_missing: 503, policy_ruleset_invalid: 503, policy_ruleset_stale: 409, policy_unavailable: 503,
       policy_withheld: 409, policy_constraint_unsupported: 409, policy_target_market_excluded: 422, policy_no_permitted_country: 422, policy_age_range_incompatible: 422,

@@ -35,6 +35,13 @@ describe("generation receipt recovery", () => {
     expect((await response.json()).receipt.versionId).toBe("version-2");
   });
 
+  it("says that a stopped brief was cancelled and uncharged, never that it is complete", async () => {
+    getGenerationReceiptById.mockResolvedValue({ status: "cancelled" });
+    const response = await GET(request());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: "cancelled", charged: false });
+  });
+
   it("reports a database failure instead of treating it as an unsaved brief", async () => {
     getGenerationReceiptById.mockRejectedValue(new Error("database unavailable"));
     const response = await GET(request());

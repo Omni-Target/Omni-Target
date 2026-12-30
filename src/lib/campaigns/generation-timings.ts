@@ -85,15 +85,18 @@ export type GenerationOutcome =
   | "not_eligible"
   /** Turned away for another known reason before the eligibility check, such as no store, no credits or an unknown product. */
   | "refused"
+  /** The merchant stopped it before it was saved. */
+  | "cancelled"
   /** An error, unreadable media, a model or a rule stopped it, or the save did not go through. */
   | "failed";
 
 const REFUSED_WITH: Readonly<Record<number, GenerationOutcome>> = { 400: "invalid_request", 401: "unauthenticated", 429: "rate_limited" };
 
 /** Read from the answer that was sent, so an exit added later is classified too. `status` is missing when the route threw. */
-export function generationOutcome(report: Pick<TimingsReport, "unfinished" | "stages">, answer: { status?: number; replayed: boolean }): GenerationOutcome {
+export function generationOutcome(report: Pick<TimingsReport, "unfinished" | "stages">, answer: { status?: number; replayed: boolean; cancelled?: boolean }): GenerationOutcome {
   const { status, replayed } = answer;
   if (replayed) return "replayed";
+  if (answer.cancelled) return "cancelled";
   if (report.stages.save && !report.unfinished) return "saved";
   if (status === undefined || status < 400 || status >= 500) return "failed";
   if (report.unfinished === "preparation") return REFUSED_WITH[status] ?? "refused";

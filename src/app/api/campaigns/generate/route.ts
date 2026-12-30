@@ -5,6 +5,8 @@ import { pruneBrief, type BriefRules } from "@/lib/campaigns/brief-repair";
 import { decisionsFor, renderMetaRules, renderNameRule, type BriefContext } from "@/lib/campaigns/brief-context";
 import { paidEligibility } from "@/lib/campaigns/paid-eligibility";
 import { generationOutcome, startTimings, type GenerationTimings } from "@/lib/campaigns/generation-timings";
+import type { GenerationProgress } from "@/lib/campaigns/generation-events";
+import { streamGeneration, wantsEvents } from "@/lib/campaigns/generation-stream";
 import { loadBriefVisuals, photoToRead, UnreadableMediaError } from "@/lib/campaigns/brief-media";
 import { startProductReads, startStoreReads } from "@/lib/campaigns/brief-reads";
 import { fetchExchangeRateSnapshot } from "@/lib/exchange-rates";
@@ -37,7 +39,7 @@ import {
 import { promptVersion } from "@/platform/ai/attempts";
 import { COPY_SYSTEM } from "@/lib/campaigns/copy-prompt";
 import { economicsForBrief } from "@/modules/economics/brief-run";
-import { getBriefVersions, getCampaign, getGenerationReceipt } from "@/modules/campaigns/repository";
+import { getBriefVersions, getCampaign, getGenerationReceipt, isGenerationCancelled } from "@/modules/campaigns/repository";
 import { boundBriefEvidence } from "@/modules/briefs/evidence";
 import {
   BriefContentError,
@@ -152,12 +154,16 @@ function claimsRefused(unsupported: readonly UnsupportedClaim[], requestId: stri
   return coded("claims_unsupported", requestId, message, claims);
 }
 
+/** The merchant stopped this brief: its one receipt is the stop's (`cancelGeneration`), so no save of it can succeed. */
+class GenerationCancelledError extends Error {}
+
 /** What a request's timing line says, filled in as it becomes known. Measured only: no decision reads it. */
 interface GenerationTrace {
   readonly timings: GenerationTimings;
   requestId?: string;
   workspaceId?: string;
   replayed: boolean;
+  cancelled?: boolean;
   run?: GenerationRun;
   interestResearch?: InterestResearchTiming;
   /** How many images the copy call really got. */
@@ -165,10 +171,10 @@ interface GenerationTrace {
 }
 
 /** One line for every request that reaches the route, however it ended. It never changes the answer: a log that fails is let go. */
-function logTimings({ timings, replayed, requestId, workspaceId, interestResearch, visuals }: GenerationTrace, status: number | undefined) {
+function logTimings({ timings, replayed, cancelled, requestId, workspaceId, interestResearch, visuals }: GenerationTrace, status: number | undefined) {
   try {
     const report = timings.report();
-    log.info("Brief generation timings", { outcome: generationOutcome(report, { status, replayed }), status, requestId, workspaceId, interestResearch, visuals, ...report });
+    log.info("Brief generation timings", { outcome: generationOutcome(report, { status, replayed, cancelled }), status, requestId, workspaceId, interestResearch, visuals, ...report });
   } catch {
     // Nothing to do: the request has its answer.
   }
@@ -177,15 +183,30 @@ function logTimings({ timings, replayed, requestId, workspaceId, interestResearc
 /**
  * POST handler for generating ad copy via Claude
  * @param request The incoming HTTP request: the product's Shopify ID and the merchant's own choices (task 4, I1)
- * @returns JSON response with AI-generated ad creatives or an error object
+ * @returns JSON response with AI-generated ad creatives or an error object. With `Accept: text/event-stream`, the same brief
+ * made the same way, told as it is made (architecture/generation-stream.md)
  */
 export async function POST(request: Request) {
   // Every model call shares one deadline, measured from the request's arrival (task 3, AI-04).
   const startedAt = Date.now();
   const trace: GenerationTrace = { timings: startTimings(startedAt), replayed: false };
+  if (!wantsEvents(request)) return answer(request, startedAt, trace, null);
+  return streamGeneration((progress) => answer(request, startedAt, trace, progress), () => trace.requestId);
+}
+
+/** The timings, telling whoever watches which stage begins. */
+const announcing = (timings: GenerationTimings, progress: GenerationProgress): GenerationTimings => ({
+  ...timings,
+  enter(stage) {
+    timings.enter(stage);
+    progress.entered(stage);
+  },
+});
+
+async function answer(request: Request, startedAt: number, trace: GenerationTrace, progress: GenerationProgress | null) {
   let status: number | undefined;
   try {
-    const response = await recordingOperations(trace.timings, () => withDatabaseLimit(DATABASE_REQUESTS_AT_ONCE, () => generateBrief(request, startedAt, trace)));
+    const response = await recordingOperations(trace.timings, () => withDatabaseLimit(DATABASE_REQUESTS_AT_ONCE, () => generateBrief(request, startedAt, trace, progress)));
     status = response.status;
     return response;
   } finally {
@@ -195,8 +216,8 @@ export async function POST(request: Request) {
   }
 }
 
-async function generateBrief(request: Request, startedAt: number, trace: GenerationTrace) {
-  const { timings } = trace;
+async function generateBrief(request: Request, startedAt: number, trace: GenerationTrace, progress: GenerationProgress | null) {
+  const timings = progress ? announcing(trace.timings, progress) : trace.timings;
   let failureRequestId: string | null = null;
   const authResult = await requireUser();
   if (!authResult.ok) return authResult.response;
@@ -252,6 +273,12 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
   trace.workspaceId = workspaceId;
   // Campaigns stay creator-only inside the workspace the user is working in.
   const tenant = { userId: userId!, workspaceId };
+  /** Whether the merchant stopped it. A check that fails stops nothing: the commit decides (`cancelGeneration`). */
+  const stopped = async () => (trace.requestId ? isGenerationCancelled(tenant, trace.requestId).catch(() => false) : false);
+  /** Asked before the model calls a stop can still spare. A brief nobody watches makes no extra read: the commit meets its stop. */
+  const goOn = async () => {
+    if (progress && await stopped()) throw new GenerationCancelledError();
+  };
   const hasUnlimited = credits.isUnlimited;
   const hasCredits = credits.balance > 0;
 
@@ -349,7 +376,7 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
       console.error("[Model access] ANTHROPIC_API_KEY is not configured.");
       return coded("model_unavailable", requestId);
     }
-    const run = startGenerationRun({ requestId, workspaceId, userId: userId ?? null, budgetMs: MODEL_BUDGET_MS.brief, startedAt, deferRecords: true });
+    const run = startGenerationRun({ requestId, workspaceId, userId: userId ?? null, budgetMs: MODEL_BUDGET_MS.brief, startedAt, deferRecords: true, draft: progress?.draft });
     trace.run = run;
 
     // The snapshot is used only when it is of the package's shop: calculated values never mix two shops.
@@ -545,6 +572,7 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
     if (reusableRecommendations) {
       recommendations = { ...reusableRecommendations, timing: timingFromOrders(targetingSnapshot) };
     } else {
+      await goOn();
       timings.enter("targeting");
       recommendations = await generateRecommendations(targetingSnapshot, ratesRead ?? undefined, userId, targetProductOverride, angleUsed, run, writing);
       // AI-03: never charge for a brief whose AI targeting fell back to generic defaults. Throws before the commit (the
@@ -555,8 +583,11 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
     // ── Step 3: Correct what breaks a rule, and only that (task 6) ───────────
     // One call at most, for the copy and the hooks together. What is still wrong after it is left out; without a usable
     // headline, primary text or hook it throws, and the request ends before the commit. Text is never cut inside a sentence.
+    await goOn();
     timings.enter("correction");
-    const finished = await finishBrief({ copy: copyCall.output, hooks: wellFormedHooks(recommendations.creative_hooks) }, writing, run, photoToRead(visuals));
+    const drafted = { copy: copyCall.output, hooks: wellFormedHooks(recommendations.creative_hooks) };
+    progress?.reviewing(drafted, reusableRecommendations !== null);
+    const finished = await finishBrief(drafted, writing, run, photoToRead(visuals));
 
     // The assessment this brief rests on, and the record of every model call, are written before it is saved. Beside them the
     // same package is assessed again: a product, answer, authorisation or ruleset can change while the models write. The
@@ -647,6 +678,8 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
     };
     const violations = validatePolicyConstraints({ constraints, targetCountry, original: written, saved: context });
     if (violations.length > 0) return refusalResponse({ code: "policy_constraint_violation", problems: violations }, { requestId, workspaceId, run });
+    // The text is now what will be saved, if the commit takes it.
+    progress?.reviewed({ copy: finalCopy, hooks: final.draft.hooks });
     timings.enter("save");
     const result = await commitBriefGeneration({
       p_workspace: workspaceId, p_user_id: userId!, p_request_id: requestId, p_request_hash: hash,
@@ -679,6 +712,12 @@ async function generateBrief(request: Request, startedAt: number, trace: Generat
     timings.finish();
     return NextResponse.json(result);
   } catch (error) {
+    // A stop holds the request's one receipt, so a commit that met it, now or while it was saving, has rolled back.
+    const meetsAStop = error instanceof Error && (error.message === "idempotency_conflict" || error.message === "Could not confirm the brief was saved. Please retry.");
+    if (error instanceof GenerationCancelledError || (meetsAStop && await stopped())) {
+      trace.cancelled = true;
+      return coded("generation_cancelled", failureRequestId);
+    }
     console.error("Campaign API Generation Error:", error);
 
     if (error instanceof Error && error.message === "no_credits") {

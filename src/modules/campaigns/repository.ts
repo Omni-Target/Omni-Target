@@ -114,6 +114,32 @@ export async function getGenerationReceiptById(ctx: TenantContext, requestId: st
   return response && typeof response === "object" && !Array.isArray(response) ? (response as Record<string, unknown>) : null;
 }
 
+/** The request hash of a stopped generation. A real one is 64 hex digits, so no request can ever match it. */
+const CANCELLED = "cancelled";
+
+/**
+ * Stops a generation, by taking the one receipt its request may have. `commit_brief_generation` writes that receipt in the same
+ * transaction that saves the brief and takes the credit, and the table's primary key (creator, request) allows one. So
+ * exactly one of the two happens: with "cancelled", no save or charge for this request can succeed any more; with "saved",
+ * the brief was there first. While the commit is under way, this waits for it.
+ */
+export async function cancelGeneration(ctx: TenantContext, requestId: string): Promise<"cancelled" | "saved"> {
+  const { error } = await supabaseAdmin.from("brief_generation_receipts").insert({
+    clerk_user_id: ctx.userId, request_id: requestId, request_hash: CANCELLED, response: { status: CANCELLED }, workspace_id: ctx.workspaceId,
+  });
+  if (!error) return "cancelled";
+  if (error.code !== "23505") throw new Error("Could not stop the generation.");
+  return (await isGenerationCancelled(ctx, requestId)) ? "cancelled" : "saved";
+}
+
+/** Whether a stop was recorded for this request, whichever workspace its creator was in at the time. */
+export async function isGenerationCancelled(ctx: Pick<TenantContext, "userId">, requestId: string): Promise<boolean> {
+  const { data, error } = await supabaseAdmin.from("brief_generation_receipts")
+    .select("request_hash").eq("clerk_user_id", ctx.userId).eq("request_id", requestId).maybeSingle();
+  if (error) throw new Error("Could not check the generation receipt.");
+  return data?.request_hash === CANCELLED;
+}
+
 /** Keeps the chosen variation and the user's selections, through the atomic database function. */
 export async function finalizeBriefVersion(ctx: TenantContext, campaignId: string, versionId: string, context: unknown, copy: unknown, status?: string) {
   if (!(await getCampaign(ctx, campaignId))) throw new Error("campaign_not_found");

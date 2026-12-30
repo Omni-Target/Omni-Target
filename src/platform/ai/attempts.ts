@@ -52,6 +52,17 @@ export interface AttemptSummary {
   costUsd: number | null;
 }
 
+/**
+ * Somebody who shows a step's text while the model is still writing it. What it is given is the provider's own output as it
+ * arrives, before any check: a draft, never the answer. Only the steps it names are streamed.
+ */
+export interface DraftWatcher {
+  readonly steps: ReadonlySet<ModelStep>;
+  text(step: ModelStep, delta: string): void;
+  /** The attempt these texts came from failed or cannot be used. If another follows, it starts from nothing. */
+  discarded(step: ModelStep): void;
+}
+
 /** One request's model work: who it is for, and the deadline every attempt in it shares. */
 export interface GenerationRun {
   readonly requestId: string;
@@ -64,6 +75,7 @@ export interface GenerationRun {
    * them all (`recordsWritten`) before it saves or answers. Null: each is waited for where it is made.
    */
   readonly pendingRecords: Promise<unknown>[] | null;
+  readonly draft: DraftWatcher | null;
 }
 
 export function startGenerationRun(input: {
@@ -74,6 +86,7 @@ export function startGenerationRun(input: {
   startedAt?: number;
   /** The caller will wait for the records itself, with `recordsWritten`. */
   deferRecords?: boolean;
+  draft?: DraftWatcher | null;
 }): GenerationRun {
   return {
     requestId: input.requestId,
@@ -82,6 +95,7 @@ export function startGenerationRun(input: {
     deadline: (input.startedAt ?? Date.now()) + input.budgetMs,
     attempts: [],
     pendingRecords: input.deferRecords ? [] : null,
+    draft: input.draft ?? null,
   };
 }
 
